@@ -10,6 +10,7 @@
 //
 // Usage: node apps/portal/e2e/portal-e2e.mjs [--no-build]     (from the repository root; OMNIE_E2E_CHROME for another browser executable)
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
@@ -124,6 +125,7 @@ try {
       "--no-install",
       "wrangler",
       "dev",
+      "e2e/worker.ts",
       "--local",
       "--local-protocol",
       "https",
@@ -162,6 +164,9 @@ try {
 
   const browser = await chromium.launch({ executablePath: CHROME, headless: true });
   const violations = [];
+  const SCROLL_LOCK = /^\s*\.with-scroll-bars-hidden \{\s*overflow: hidden !important;/;
+  /** The scroll lock's hash, once a dialog has been open. */
+  let scrollLock = null;
   const watch = (page, label) => {
     page.on("console", (m) => {
       if (/content security policy|refused to (load|execute|connect)/i.test(m.text())) violations.push(`${label}: ${m.text()}`);
@@ -176,8 +181,8 @@ try {
     isUserVerified: true,
     automaticPresenceSimulation: true,
   };
-  const newContext = async () => {
-    const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
+  const newContext = async (more = {}) => {
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 }, ...more });
     const page = await context.newPage();
     const cdp = await context.newCDPSession(page);
     await cdp.send("WebAuthn.enable");
@@ -356,6 +361,190 @@ try {
     check((await sheet.textContent()).includes("Opdigtet vare"), "a workbook, and what was typed in it, is there after a reload");
     one.page.off("request", listen);
     check(sent.length === 0, `nothing of a workbook is sent anywhere (${sent.join(", ") || "only reads"})`);
+  }
+
+  // 6a2. A workbook the office shares (ADR-0012 step 3): four people, each in a browser of their own, against the organization's own store.
+  {
+    const orgId = parsed.organization.id;
+    const joins = async (name, role) => {
+      const invited = await one.page.evaluate(
+        async ([org, email, role]) => {
+          const r = await fetch(`/api/organizations/${org}/invitations`, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ email, role }),
+          });
+          return r.json();
+        },
+        [orgId, `${name.split(" ")[0].toLowerCase()}@testfirma.test`, role],
+      );
+      const it = await newContext({ locale: "da-DK" });
+      watch(it.page, name);
+      await it.page.goto(invited.link);
+      await it.page.fill("#display-name", name);
+      await it.page.click("#register-button");
+      await it.page.waitForURL(`${origin}/`, { timeout: 20_000 });
+      await appLoaded(it.page);
+      return it.page;
+    };
+    const to = async (pg) => {
+      await pg.evaluate(() => {
+        location.hash = "#/regneark";
+      });
+      await pg.getByRole("heading", { level: 1, name: /^(Regneark|Workbooks)$/ }).waitFor({ timeout: 20_000 });
+    };
+    const button = (pg, name) => pg.getByRole("button", { name, exact: true });
+    const dialog = (pg) => pg.getByRole("alertdialog");
+    const bar = (pg) => pg.getByLabel("Cellens indhold", { exact: true });
+    const go = async (pg, at) => {
+      await pg.getByLabel("Celle, eller et ord at finde").fill(at);
+      await pg.getByLabel("Celle, eller et ord at finde").press("Enter");
+    };
+    const write = async (pg, at, what) => {
+      await go(pg, at);
+      await bar(pg).fill(what);
+      await bar(pg).press("Enter");
+    };
+    const holds = async (pg, at) => {
+      await go(pg, at);
+      return bar(pg).inputValue();
+    };
+    const head = async (pg) => ((await pg.locator(".view-head").textContent()) ?? "").replace(/\s+/g, " ");
+    const at = (pg, version) =>
+      pg
+        .waitForFunction((v) => document.querySelector(".view-head")?.textContent?.includes(`Version ${v}, `), version, { timeout: 15_000 })
+        .then(
+          () => true,
+          () => false,
+        );
+    const name = "Nyt regneark.xlsx";
+
+    const sofie = await joins("Sofie Salg", "sales");
+    const per = await joins("Per Projektleder", "project-manager");
+    const fie = await joins("Fie Fitter", "fitter");
+
+    await to(sofie);
+    await to(per);
+    await button(sofie, "Nyt regneark").click();
+    await sofie.locator("#workbook-sheet").waitFor({ timeout: 15_000 });
+    await write(sofie, "A1", "Opdigtet vare");
+    await write(sofie, "B1", "100");
+    await write(sofie, "B2", "=B1*2");
+    await button(sofie, "Del").click();
+    // Radix's scroll lock adds a <style>, which the policy refuses and the stylesheet's own rules stand in for (web-checks.mjs
+    // 8c). That one alone is let pass below, known by the hash the refusal names; anything else refused is a failure.
+    await dialog(sofie).waitFor();
+    const locks = await sofie.evaluate(() => [...document.querySelectorAll("style")].map((e) => e.textContent ?? ""));
+    check(
+      locks.length === 1 && SCROLL_LOCK.test(locks[0]),
+      "an open dialog adds its scroll lock's <style> and no other",
+      locks.join(" | "),
+    );
+    scrollLock = `'sha256-${createHash("sha256")
+      .update(locks[0] ?? "")
+      .digest("base64")}'`;
+    await dialog(sofie).getByRole("button", { name: "Del", exact: true }).click();
+    check(await at(sofie, 1), "sharing a workbook keeps it with the organization", await head(sofie));
+
+    await per.reload();
+    await button(per, name).click();
+    await per.locator("#workbook-sheet").waitFor({ timeout: 15_000 });
+    check(
+      (await holds(per, "A1")) === "Opdigtet vare" && (await holds(per, "B2")) === "=B1*2",
+      "a colleague opens it with what is typed and worked out in it",
+    );
+
+    // Each in a cell of their own: the two are put together.
+    await write(sofie, "C1", "fra Sofie");
+    await button(sofie, "Gem").click();
+    check(await at(sofie, 2), "Gem saves it as the next version", await head(sofie));
+    await write(per, "D1", "fra Per");
+    await button(per, "Gem").click();
+    check(await at(per, 3), "a colleague who saved from the version before saves too", await head(per));
+    check(
+      (await per.getByText("Gemt sammen med det, Sofie Salg har gemt imens.").count()) === 1 &&
+        (await holds(per, "C1")) === "fra Sofie" &&
+        (await holds(per, "D1")) === "fra Per",
+      "with what both wrote, and says whose",
+    );
+    // Back at the page, Sofie is told, and shown it.
+    await sofie.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await button(sofie, "Vis den").click({ timeout: 10_000 });
+    check(
+      (await at(sofie, 3)) && (await holds(sofie, "D1")) === "fra Per",
+      "one who comes back is told of the newer version, and shown it",
+    );
+
+    // Both in the same cell: the person chooses, and nothing is written over unseen.
+    await write(sofie, "B1", "150");
+    await button(sofie, "Gem").click();
+    await at(sofie, 4);
+    await write(per, "B1", "120");
+    await write(per, "A5", "også fra Per");
+    await button(per, "Gem").click();
+    await dialog(per).waitFor({ timeout: 10_000 });
+    const asked = (await dialog(per).textContent()) ?? "";
+    check(
+      /I har begge rettet en celle/.test(asked) && /120/.test(asked) && /150/.test(asked),
+      "the same cell changed by both is asked about",
+      asked,
+    );
+    if (process.env.OMNIE_E2E_PICTURES) await per.screenshot({ path: `${process.env.OMNIE_E2E_PICTURES}/clash.png` });
+    await dialog(per)
+      .getByRole("button", { name: /^Sofie Salg:/ })
+      .click();
+    await dialog(per).getByRole("button", { name: "Gem", exact: true }).click();
+    check(
+      (await at(per, 5)) && (await holds(per, "B1")) === "150" && (await holds(per, "A5")) === "også fra Per",
+      "the one chosen stands, and everything else is kept",
+      await head(per),
+    );
+
+    // A fitter: none of it from the server, and Regneark's own address gives their own page.
+    await fie.evaluate(() => {
+      location.hash = "#/regneark";
+    });
+    await fie.reload();
+    await appLoaded(fie);
+    const refused = await fie.evaluate(async () => (await fetch("/api/workbooks", { credentials: "same-origin" })).status);
+    check(refused === 403 && (await fie.getByText(/regneark/i).count()) === 0, "a fitter is refused, and sees none of it", String(refused));
+
+    // An administrator: the name, and deleting it with a reason. Not what is in it.
+    await one.page.reload();
+    await to(one.page);
+    await one.page.getByText(name).first().waitFor({ timeout: 20_000 });
+    const erase = one.page.getByRole("button", { name: `Slet ${name} for alle` });
+    await erase.waitFor({ timeout: 10_000 });
+    const [workbook] = await one.page.evaluate(
+      async () => (await (await fetch("/api/workbooks", { credentials: "same-origin" })).json()).workbooks,
+    );
+    const opened = await one.page.evaluate(
+      async (id) => (await fetch(`/api/workbooks/${id}`, { credentials: "same-origin" })).status,
+      workbook.id,
+    );
+    check(opened === 403, "an administrator can't open it", String(opened));
+    await write(sofie, "A6", "ikke gemt");
+    await erase.click();
+    await dialog(one.page).getByRole("button", { name: "Slet for alle" }).click();
+    check(/Skriv hvorfor/.test((await dialog(one.page).textContent()) ?? ""), "deleting asks why");
+    await dialog(one.page).getByLabel("Hvorfor?").fill("Opdigtet grund");
+    if (process.env.OMNIE_E2E_PICTURES) await one.page.screenshot({ path: `${process.env.OMNIE_E2E_PICTURES}/erase.png` });
+    await dialog(one.page).getByRole("button", { name: "Slet for alle" }).click();
+    await dialog(one.page).waitFor({ state: "detached", timeout: 10_000 });
+    await erase.waitFor({ state: "detached", timeout: 10_000 });
+    check(
+      (await one.page.locator("details", { hasText: "Opdigtet grund" }).count()) === 1,
+      "deleted for everyone, with who, when and why left",
+    );
+    // Sofie had it open with something unsaved: that isn't lost.
+    await button(sofie, "Gem").click();
+    await sofie.getByText("Den er slettet for alle.").waitFor({ timeout: 10_000 });
+    check(
+      (await holds(sofie, "A6")) === "ikke gemt" && (await button(sofie, "Del").count()) === 1,
+      "one who had it open keeps their own in their browser, and is told",
+    );
+    for (const pg of [sofie, per, fie]) await pg.context().close();
   }
 
   // 6b. Another passkey, from the app's Indstillinger (the sign-in above is recent, as the portal wants). The browser here is English.
@@ -562,7 +751,8 @@ try {
   check(ms.url() === MS, "Fortsæt med Microsoft goes to the address the Worker answered");
   await stood.close();
 
-  check(violations.length === 0, "no Content-Security-Policy violation and no page error on any page", violations.join(" | "));
+  const wrong = violations.filter((v) => !(scrollLock && v.includes("Applying inline style") && v.includes(scrollLock)));
+  check(wrong.length === 0, "no Content-Security-Policy violation and no page error on any page", wrong.join(" | "));
   await browser.close();
 } catch (error) {
   failed++;

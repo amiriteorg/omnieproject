@@ -41,7 +41,8 @@
 | Calculations, offers, budget versions, change orders (ADR-0010) | The client's customers, named on an offer; staff, as authors and approvers | One SQLite store per organization, EU jurisdiction | Never deleted while the contract runs |
 | Hours (module 7) | Fitters | The organization's store | See *Time registration* below |
 | Subcontractors' contacts and invoices (module 8) | Subcontractors | The organization's store | As bookkeeping material |
-| Budgetarks and files the person opens | Anyone named in them | The person's own browser or disk (ADR-0009), never Omnie's servers | The person decides |
+| Budgetarks and files the person opens | Anyone named in them | The person's own browser or disk (ADR-0009), until they share a workbook (below) | The person decides |
+| Workbooks a person shares with the office (ADR-0012), whole: customers' names, addresses and phone numbers, prices, wages, whatever is in them | Anyone named in them | The organization's store. Management, finance, project manager and sales read and change, an auditor reads, a fitter is never told of one | Until an administrator erases it, with a reason (OMN11); Cloudflare's point-in-time copies up to 30 days more. **Not before ADR-0012 step 4:** a DPA that covers workbooks, a restore tried, and an erasure tried on Cloudflare |
 | Figures read from e-conomic | — | Memory only (ADR-0002) | Never stored |
 
 Cloudflare's jurisdiction setting decides where a Durable Object runs and keeps its data, not who can reach it.

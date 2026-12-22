@@ -38,8 +38,12 @@
   organization, in the EU). It belongs to a project number or to none.
 - **The file itself is stored as it came,** byte for byte, found by its SHA-256, in the same database, in pieces of at most
   1 MB. At most 20 MB a file. No second storage service: one organization is still one database, to back up or erase whole.
-- **A save is a version** as every record's is: who, when, and the cells changed. Never a new copy of the file. Any version
-  can be opened, and saved out as Excel, by laying its changes on the file.
+- **A save is a version** as every record's is: who, when, and the cells changed. Any version can be opened, and saved out as
+  Excel, by laying its changes on the file it lies on.
+  - _Amended 2026-12-22, as step 2 found:_ a save is a new copy of the file only where rows, columns or sheets were put in,
+    taken out or moved, or where the changes come to more than 1.5 MB. The versions before keep the file they lie on, and a
+    file that several versions lie on is there once.
+  - An organization's workbooks may take 5 GB in all.
 - Macros are kept in the file and never run. Links to other files are never followed.
 
 ### 2. Excel's answer is the measure
@@ -75,7 +79,8 @@
 - Workbooks hold customers' names, addresses and phone numbers. ADR-0010's records are never deleted, which is right for an
   approval and wrong here.
 - An administrator can erase a workbook: the file and every version's cells go, for good, from the store. What stays is
-  that it was there, who erased it, when and why. The database holds this as a rule (OMN09): only whole, only with a reason.
+  that it was there, who erased it, when and why. The database holds this as a rule (OMN11): only whole, only with a reason.
+  An administrator who has none of the four office roles sees which workbooks there are, by name, and can't open one.
 - Cloudflare's own point-in-time copies keep it for up to 30 days more. The page says so.
 - An organization that leaves gets its workbooks as Excel files, and its store is erased, by the operator.
 
@@ -105,6 +110,12 @@
    person may change is read, against the record as it is, and a sheet that can't be read whole changes nothing.
    Not in it yet: sorting, filtering and row heights; charts, which stay in the file but aren't drawn.
 3. The store: file, versions, erasing, roles, conflicts. Tested with invented workbooks only.
+   Built 2026-12-22: `apps/portal/src/store/workbooks.ts` and `workbooks.ts` (store migration 5, `/api/workbooks`), and in
+   the app `lib/workbooks/shared.ts`, `merge.ts` and `views/workbook-shared.tsx`. A workbook is shared by the person who has it
+   open, never by itself; what isn't saved yet stays in their browser, laid on the version it was made from. Where one of two
+   people moved rows, columns or sheets, the two can't be put together: the later may save theirs as a copy.
+   Not in it yet: keeping a workbook to named people (decision 3), and the project it belongs to, which is stored but not
+   shown or chosen. Not deployed: step 4 comes first.
 4. **Before the first real workbook is kept on the server,** and with the owner's go-ahead: the data processing agreement
    covers workbooks; restoring a store has been tried; erasing one has been tried on Cloudflare; the portal is deployed.
 5. The overview across every job, from the workbooks and the records together.
