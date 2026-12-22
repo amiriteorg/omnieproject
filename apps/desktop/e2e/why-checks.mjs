@@ -39,8 +39,8 @@ for (const lang of ["da", "en"]) {
   await pg.getByRole("button", { name: "Strandvejen 12" }).click();
   await pg.locator(".kpis").waitFor();
   const fix = flat(await pg.locator(".to-fix").innerText());
-  const kpi = flat(await pg.locator(".kpi").first().innerText());
-  const budget = flat(await pg.locator(".kpi").nth(1).innerText());
+  const kpi = flat(await pg.locator(".kpis .kpi").first().innerText());
+  const budget = flat(await pg.locator(".kpis .kpi").nth(1).innerText());
   if (lang === "da") {
     check(
       "the panel to fix names the total, both sums and the cell",

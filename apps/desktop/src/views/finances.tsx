@@ -54,11 +54,11 @@ import { EditedAmount, EditedNote, EditForm, EditStatus, lineLabel, UnplacedEdit
 // hairlines. Amounts are right-aligned and tabular.
 export const CELL =
   "px-4 py-[9px] text-left align-middle whitespace-nowrap @max-[820px]/work:px-[10px] [tr+tr>&]:border-border [tr+tr>&]:border-t [tbody+tbody>tr:first-child>&]:border-line-strong [tbody+tbody>tr:first-child>&]:border-t [tfoot_&]:border-line-strong [tfoot_&]:border-t";
-export const HEAD = cn(CELL, "py-[10px] border-border border-b font-medium text-[12.5px] text-ink-3 [th+&]:border-l");
+export const HEAD = cn(CELL, "py-[10px] border-border border-b font-medium text-note text-ink-3");
 export const NUM = "num text-right";
 export const TABLE = "w-full border-collapse tabular-nums [&_tbody_tr]:hover:bg-hover";
 /** A panel's title: a section title, as every panel's. */
-const TITLE = "m-0 font-semibold text-[15px] text-ink tracking-[-0.005em]";
+const TITLE = "m-0 font-semibold text-title text-ink tracking-[-0.005em]";
 /** A panel's head: its title, and at its right what it says or offers. */
 const HEADER = "finance-head flex items-baseline justify-between gap-4 px-5 pt-[14px] pb-[10px]";
 
@@ -308,7 +308,7 @@ function CostsPanel({
         </div>
         {/* How many lines are over budget (red, with the over icon), how many can't be read (amber, with the attention
             icon), or that none is over, in Ink 3. */}
-        <p className="finance-summary m-0 flex flex-wrap justify-end gap-x-4 gap-y-1 text-[13px] text-ink-3 [&>span]:inline-flex [&>span]:items-center [&>span]:gap-[6px]">
+        <p className="finance-summary m-0 flex flex-wrap justify-end gap-x-4 gap-y-1 text-body text-ink-3 [&>span]:inline-flex [&>span]:items-center [&>span]:gap-[6px]">
           {over > 0 ? (
             <span className="neg text-bad">
               <Icon name="over" size={15} />
@@ -350,7 +350,7 @@ function CostsPanel({
                 {t.finances.spent}
                 {/* Where it is from, as the list's columns say theirs: the sheet's own, which can lag e-conomic's (the QC
                     of 2026-12-20: "I alt … over" here was read against Over budget med, from e-conomic). */}
-                <span className="th-source mt-px block font-normal text-[11px] text-ink-3">{t.source.budgetark}</span>
+                <span className="th-source mt-px block font-normal text-note text-ink-3">{t.source.budgetark}</span>
               </th>
               <th scope="col" className={cn(HEAD, NUM)}>
                 {t.finances.left}
@@ -405,7 +405,7 @@ function CostsPanel({
                               type="button"
                               variant="ghost"
                               size="sm"
-                              className="edit-line h-7 rounded-[7px] px-2.5 font-normal text-[13px] text-ink-2 hover:bg-hover hover:text-ink dark:hover:bg-hover @max-[820px]/work:px-1"
+                              className="edit-line h-7 rounded-[7px] px-2.5 font-normal text-body text-ink-2 hover:bg-hover hover:text-ink dark:hover:bg-hover @max-[820px]/work:px-1"
                               aria-expanded={open === id}
                               aria-label={fill(t.adjust.editLabel, { line: label })}
                               onClick={() => (open === id ? close(id) : setOpen(id))}
@@ -762,7 +762,7 @@ function MonthChart({
               className={cn("absolute inset-x-0 border-t", tick === 0 ? "border-line-strong" : "border-border")}
               style={{ bottom: `${position(scale, tick) * 100}%` }}
             >
-              <span className="absolute top-[-8px] right-[calc(100%+10px)] whitespace-nowrap text-[11.5px] text-ink-3 tabular-nums">
+              <span className="absolute top-[-8px] right-[calc(100%+10px)] whitespace-nowrap text-note text-ink-3 tabular-nums">
                 {axisAmount(lang, tick, largest)}
               </span>
             </div>
@@ -829,7 +829,7 @@ function MonthChart({
                       <span
                         key={series}
                         className={cn(
-                          "bar-unknown absolute h-[18px] w-[min(34%,12px)] min-w-[10px] rounded-[3px] border border-warn border-dashed text-center text-[10.5px] text-warn leading-[16px]",
+                          "bar-unknown absolute h-[18px] w-[min(34%,12px)] min-w-[10px] rounded-[3px] border border-warn border-dashed text-center text-note text-warn leading-[16px]",
                           series,
                           SIDE[series],
                         )}
@@ -864,7 +864,7 @@ function MonthChart({
                     ellipsis, but never cut down (with WCAG text spacing its letters run below its 34px rather than lose
                     their feet). */}
                 <span
-                  className="column-label grid h-[34px] whitespace-nowrap pt-[6px] text-center text-[11.5px] text-ink-3 leading-[1.25]"
+                  className="column-label grid h-[34px] whitespace-nowrap pt-[6px] text-center text-note text-ink-3 leading-[1.25]"
                   aria-hidden="true"
                 >
                   <span
@@ -1012,7 +1012,7 @@ function ToDateLines({
             paintOrder="stroke"
             strokeWidth={3}
             strokeLinejoin="round"
-            className="fill-ink-2 stroke-surface text-[11.5px] tabular-nums forced-colors:fill-[CanvasText] forced-colors:stroke-[Canvas]"
+            className="fill-ink-2 stroke-surface text-note tabular-nums forced-colors:fill-[CanvasText] forced-colors:stroke-[Canvas]"
           >
             {line.text}
           </text>
@@ -1184,7 +1184,7 @@ export function MonthsPanel({
       {anything && sum ? (
         <p
           aria-live="polite"
-          className="months-says m-0 px-5 pt-[2px] pb-2 font-semibold text-[20px] text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
+          className="months-says m-0 px-5 pt-[2px] pb-2 font-semibold text-lead text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
         >
           {monthsSays(t, lang, sum, taken !== null, finances.revenueTotalsDisagree === true)}
         </p>
@@ -1308,7 +1308,7 @@ export function FinancesSection({
     <section className="finances grid grid-cols-[minmax(0,1fr)] gap-4" aria-labelledby="finances-title">
       {/* The section's title over its panels, the export at its right, the quiet button a size under a page's. */}
       <header className="finances-head mt-8 mb-[-4px] flex flex-wrap items-end justify-between gap-4">
-        <h2 id="finances-title" className="section-title m-0 scroll-mt-[64px] font-semibold text-[15px] text-ink tracking-[-0.005em]">
+        <h2 id="finances-title" className="section-title m-0 scroll-mt-[64px] font-semibold text-title text-ink tracking-[-0.005em]">
           {t.finances.title}
         </h2>
         {/* Something to export: its lines and months, or, where the sheet holds too much text for them, the changes

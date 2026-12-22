@@ -1,7 +1,7 @@
 import type { OfferText } from "@omnie/finance";
 import { type DesktopUi, fill, formatDateTime, type Lang } from "@omnie/localization";
 import { useCallback, useEffect, useState } from "react";
-import { EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { EMPTY, LINK, PAGE_BODY, PageHead, ROW_LINK } from "../components/page.tsx";
 import { Panel, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
@@ -17,7 +17,7 @@ import { DropHint, ImportButton, readCalculationFile, useFileDrop } from "./calc
 // none yet and doesn't offer the place. What a role may do is the portal's to decide; the page offers only what it can.
 
 const HEAD =
-  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-[12.5px] text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
+  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-note text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
 const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
 
 /** The calculation open when the person went to another place: open again when they come back, as they left it. */
@@ -236,11 +236,11 @@ export function CalculationsView({
         </Panel>
       ) : (
         <Panel className="overflow-x-auto">
-          <table className="calculations w-full border-collapse text-[14px]">
+          <table className="calculations w-full border-collapse text-body">
             <thead>
               <tr>
                 <th className={HEAD}>{c.columns.title}</th>
-                <th className={HEAD}>{c.columns.project}</th>
+                <th className={cn(HEAD, "@max-[480px]/work:hidden")}>{c.columns.project}</th>
                 <th className={HEAD}>{c.columns.state}</th>
                 <th className={cn(HEAD, "hidden @min-[700px]/work:table-cell")}>{c.columns.saved}</th>
               </tr>
@@ -249,11 +249,11 @@ export function CalculationsView({
               {fresh.map((d) => (
                 <tr key={d.opened.kind === "new" ? d.opened.key : ""} className="border-border border-t first:border-t-0">
                   <td className={CELL}>
-                    <button type="button" className={cn(LINK, "text-left text-ink")} onClick={() => open(d.opened)}>
+                    <button type="button" className={ROW_LINK} onClick={() => open(d.opened)}>
                       {d.working.title.trim() || c.newTitle}
                     </button>
                   </td>
-                  <td className={cn(CELL, "text-ink-2")}>{projectName(d.working.project)}</td>
+                  <td className={cn(CELL, "text-ink-2 @max-[480px]/work:hidden")}>{projectName(d.working.project)}</td>
                   <td className={cn(CELL, "whitespace-nowrap font-medium text-ink")}>{c.newDraft}</td>
                   <td className={cn(CELL, "hidden @min-[700px]/work:table-cell")} />
                 </tr>
@@ -261,11 +261,15 @@ export function CalculationsView({
               {list.records.map((r) => (
                 <tr key={r.id} className="border-border border-t first:border-t-0">
                   <td className={CELL}>
-                    <button type="button" className={cn(LINK, "text-left text-ink")} onClick={() => open({ kind: "stored", id: r.id })}>
+                    <button type="button" className={ROW_LINK} onClick={() => open({ kind: "stored", id: r.id })}>
                       {r.title}
                     </button>
+                    {/* On a phone the project has no column: under the name, where there is one. */}
+                    {r.project ? (
+                      <span className="block text-ink-3 text-note @min-[480px]/work:hidden">{projectName(r.project)}</span>
+                    ) : null}
                   </td>
-                  <td className={cn(CELL, "text-ink-2")}>{projectName(r.project)}</td>
+                  <td className={cn(CELL, "text-ink-2 @max-[480px]/work:hidden")}>{projectName(r.project)}</td>
                   <td className={cn(CELL, "whitespace-nowrap", r.state === "approved" ? "text-good" : "text-ink-2")}>
                     <span className="inline-flex items-center gap-1.5">
                       {r.state === "approved" ? <Icon name="check" size={15} /> : null}

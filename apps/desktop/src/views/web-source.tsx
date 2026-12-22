@@ -77,7 +77,7 @@ export function WebSourceNotes({
   }, [version]);
   if (!capabilities.browserStorage) return null;
   return (
-    <div className="grid gap-2 text-[13px] text-ink-3" data-testid="web-source">
+    <div className="grid gap-2 text-body text-ink-3" data-testid="web-source">
       {source?.mode === "folder" && source.permission !== "granted" && source.name ? (
         <div className="flex flex-wrap items-center gap-3">
           <Button type="button" variant="default" onClick={onAllow}>

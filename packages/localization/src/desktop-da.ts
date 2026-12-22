@@ -8,6 +8,8 @@ export const desktopDa: DesktopUi = {
     name: "Omnie Project",
     /** The ⓘ beside a panel's title, said with the title: what the panel is. */
     about: "Forklaring",
+    /** The ⋯ button: everything else that can be done here. */
+    more: "Mere",
     /** A padlock chip beside a panel's title: its records are kept here and sent nowhere. */
     keptHere: "Kun på denne computer",
     /** A padlock chip: what the panel shows is read when asked, not stored, and never sent to an AI. */
@@ -2119,6 +2121,8 @@ export const desktopDa: DesktopUi = {
     },
   },
   calculation: {
+    /** The bar under the price: its largest costs, the rest as one, and what is earned. */
+    split: { label: "Hvad prisen går til", rest: "Resten", earned: "I tjener", part: "{name} {share}" },
     title: "Kalkulationer",
     count: "{count} kalkulationer",
     countOne: "1 kalkulation",
@@ -2144,7 +2148,7 @@ export const desktopDa: DesktopUi = {
     rule: "Pris ud fra",
     rules: { markup: "Gearing (faktor)", margin: "Dækningsgrad (DG)", fixed: "Aftalt pris" },
     ruleValue: { markup: "Faktor", margin: "DG %", fixed: "Pris, kr." },
-    roundTo: "Rund enhedspriser af til",
+    roundTo: "Afrund til",
     steps: { "0.01": "øre", "1": "1 kr.", "10": "10 kr.", "100": "100 kr.", "1000": "1.000 kr." },
     figures: "Nøgletal",
     cost: "Kostpris",
@@ -2181,6 +2185,7 @@ export const desktopDa: DesktopUi = {
     addPercent: "Tilføj tillæg i %",
     addGroup: "Tilføj type",
     groupDefault: "Type {letter}",
+    groupMore: "Mere om {name}",
     copyGroup: "Kopiér",
     copyOf: "{name} (kopi)",
     removeGroup: "Fjern",
@@ -3379,6 +3384,11 @@ export const desktopDa: DesktopUi = {
     cut: "Kun de 2.000 nyeste tilbud er vist.",
     add: "Nyt tilbud",
     stages: { draft: "Under arbejde", sent: "Sendt", won: "Vundet", lost: "Tabt" },
+    /** The three ways to see the same quotes. */
+    views: { label: "Vis som", list: "Liste", board: "Tavle", figures: "Tal" },
+    /** The groups of the list, a quote whose day has come apart from those still out. */
+    groups: { due: "Følg op", sent: "Hos kunden", draft: "Under arbejde", won: "Vundet", lost: "Tabt" },
+    says: { out: "{amount} kr. ude hos kunder", none: "Intet ude hos kunder", due: "{count} skal følges op", dueOne: "1 skal følges op" },
     empty: { draft: "Ingen under arbejde", sent: "Intet ude", won: "Ingen vundet", lost: "Ingen tabt" },
     kpi: {
       label: "Salget",
@@ -3854,6 +3864,8 @@ export const desktopDa: DesktopUi = {
     title: "Nøgletal",
     /** The bar of the page's sections, under its head; the sections whose titles are long are named short in it. */
     sections: { label: "Afsnit", inOut: "Ind og ud", months: "Alle projekter" },
+    /** The page's one sentence: where the margin ends, against what was sold. */
+    says: { moved: "DG ender på {dg}, {points} siden salget", same: "DG ender på {dg}, som solgt" },
     summary: "{count} projekter, fra deres Budgetark og e-conomic",
     summaryOne: "1 projekt, fra dets Budgetark og e-conomic",
     figures: "Nøgletal nu",

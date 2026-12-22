@@ -122,7 +122,7 @@ function Row({
             {phase ? (
               <>
                 {" "}
-                <span className="tl-phase truncate text-[12px] text-ink-3 leading-[1.25]">{phaseName(lang, phase)}</span>
+                <span className="tl-phase truncate text-note text-ink-3 leading-[1.25]">{phaseName(lang, phase)}</span>
               </>
             ) : null}
           </span>
@@ -436,8 +436,8 @@ export function TimelineView({
             ) : (
               <div className="tl-scroll mx-5 overflow-x-auto pb-2" ref={setScroller}>
                 <div className="tl-body" style={{ "--months": count, "--now": nowAt } as CSSProperties}>
-                  <div className="tl-head h-[42px] items-center border-border border-b text-[11.5px] text-ink-3" aria-hidden="true">
-                    <span className="tl-name-head sticky left-0 z-[1] flex items-center self-stretch bg-card font-medium text-[12.5px]">
+                  <div className="tl-head h-[42px] items-center border-border border-b text-note text-ink-3" aria-hidden="true">
+                    <span className="tl-name-head sticky left-0 z-[1] flex items-center self-stretch bg-card font-medium text-note">
                       {t.timeline.project}
                     </span>
                     <span className="tl-months" style={grid}>

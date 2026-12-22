@@ -22,9 +22,9 @@ export function Row({
             {label}
           </Label>
         ) : (
-          <span className="font-medium text-ink text-sm leading-none">{label}</span>
+          <span className="font-medium text-ink text-body leading-none">{label}</span>
         )}
-        {hint ? <p className="m-0 text-[12.5px] text-ink-3">{hint}</p> : null}
+        {hint ? <p className="m-0 text-note text-ink-3">{hint}</p> : null}
       </div>
       <div className="min-w-0 @2xl:justify-self-end">{children}</div>
     </div>

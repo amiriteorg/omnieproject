@@ -176,7 +176,7 @@ export function PortalEconomic({ t, lang, reload }: { t: DesktopUi; lang: Lang; 
               placeholder="omnie-pt-…"
               onChange={(e) => setTyped(e.currentTarget.value.trim() !== "")}
             />
-            <p className="m-0 text-[12.5px] text-ink-3">{t.portal.tokenHint}</p>
+            <p className="m-0 text-note text-ink-3">{t.portal.tokenHint}</p>
             <Button type="submit" variant={connected ? "outline" : "default"} className="justify-self-start" disabled={busy || !typed}>
               {t.portal.tokenSave}
             </Button>
@@ -225,7 +225,7 @@ export function PortalEconomic({ t, lang, reload }: { t: DesktopUi; lang: Lang; 
               <a className="font-medium underline" href={link.url} target="_blank" rel="noopener noreferrer">
                 {t.portal.openLink}
               </a>
-              <span className="text-[12.5px] text-ink-3">{t.portal.openHint}</span>
+              <span className="text-note text-ink-3">{t.portal.openHint}</span>
             </p>
           ) : null}
           {status && status.status !== "pending" ? (

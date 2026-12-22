@@ -59,10 +59,10 @@ export function SectionsBar({
   return (
     // Stays at the top of the window while the page scrolls: quiet buttons on the ground, a hairline under them. The
     // headings they lead to stop below it.
-    // On a phone it is one row that scrolls sideways, not three rows held over the page.
+    // One row at every width, which scrolls sideways where it is too long: never two or three rows held over the page.
     <nav
       ref={watch}
-      className="section-bar sticky top-0 z-[3] mb-4 flex flex-wrap gap-1 border-border border-b bg-background py-2 @max-[600px]/work:flex-nowrap @max-[600px]/work:overflow-x-auto @max-[600px]/work:[scrollbar-width:none]"
+      className="section-bar sticky top-[var(--bar)] z-[3] -mx-2.5 -mt-4 mb-4 flex gap-0.5 overflow-x-auto bg-background py-2 [scrollbar-width:none]"
       aria-label={label}
     >
       {sections
@@ -76,7 +76,7 @@ export function SectionsBar({
             type="button"
             variant="ghost"
             size="sm"
-            className="section-link h-7 shrink-0 rounded-[7px] px-2.5 font-normal text-[13px] text-ink-2 hover:bg-hover hover:text-ink dark:hover:bg-hover"
+            className="section-link h-7 shrink-0 rounded-full px-2.5 font-normal text-body text-ink-3 hover:bg-hover hover:text-ink dark:hover:bg-hover"
             onClick={() => bringTo(document.getElementById(id), "start")}
           >
             {name}

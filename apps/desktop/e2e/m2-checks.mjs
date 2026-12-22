@@ -201,7 +201,8 @@ for (const lang of ["da", "en"]) {
   await pg.close();
 }
 
-// The current place is marked by one bar down its own left edge, inside the window.
+// The current place is marked by its own ground, on its item and inside the window, and by its ink (DESIGN.md: structure
+// felt, not drawn).
 {
   const pg = await page();
   const r = await pg.evaluate(() => {
@@ -210,11 +211,23 @@ for (const lang of ["da", "en"]) {
     const m = new DOMMatrix(mark.transform);
     const item = row.querySelector('button[aria-current="page"]').getBoundingClientRect();
     const box = row.getBoundingClientRect();
-    return { left: box.left + m.e, top: box.top + m.f - row.scrollTop, item: [item.left, item.top], bar: mark.boxShadow };
+    const current = row.querySelector('button[aria-current="page"]');
+    const other = row.querySelector("button:not([aria-current])");
+    return {
+      left: box.left + m.e,
+      top: box.top + m.f - row.scrollTop,
+      item: [item.left, item.top],
+      ground: mark.backgroundColor,
+      inks: [getComputedStyle(current).color, getComputedStyle(other).color],
+    };
   });
   check(
-    "the current place's bar is on its item, clear of the window's edge",
-    r.left >= 3 && Math.abs(r.left - r.item[0]) < 1 && Math.abs(r.top - r.item[1]) < 1 && /3px 0px 0px 0px inset/.test(r.bar),
+    "the current place's ground is on its item, clear of the window's edge, and its ink its own",
+    r.left >= 3 &&
+      Math.abs(r.left - r.item[0]) < 1 &&
+      Math.abs(r.top - r.item[1]) < 1 &&
+      !/rgba\(.*, 0\)/.test(r.ground) &&
+      r.inks[0] !== r.inks[1],
     JSON.stringify(r),
   );
   await pg.close();

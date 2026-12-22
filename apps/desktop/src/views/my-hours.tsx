@@ -526,7 +526,7 @@ export function MyHoursView({
             pick={pick}
             toMonth={toMonth}
           />
-          <p className="m-0 hidden text-center text-[12px] text-ink-3 md:block">{fill(m.keys, { save: MAC ? "⌘S" : "Ctrl+S" })}</p>
+          <p className="m-0 hidden text-center text-note text-ink-3 md:block">{fill(m.keys, { save: MAC ? "⌘S" : "Ctrl+S" })}</p>
           <SaveBar
             t={t}
             lang={lang}
@@ -583,7 +583,7 @@ function WeekStrip({
         >
           <Icon name="back" />
         </QuietButton>
-        <h2 id={id} className="m-0 text-center font-semibold text-[15px] tabular-nums">
+        <h2 id={id} className="m-0 text-center font-semibold text-title tabular-nums">
           {fill(m.week, { week: weekNumber(monday) })}
           <span className="font-normal text-ink-3 tabular-nums"> · {hoursText(t, lang, total)}</span>
         </h2>
@@ -619,8 +619,8 @@ function WeekStrip({
                 )}
               >
                 {/* Named by what it shows, the month and the unit said too: "tirs 15. december 7,5 t". */}
-                <span className="text-[11px] uppercase tracking-[0.04em]">{weekdayShort(lang, d)} </span>
-                <span className={cn("font-semibold text-[16px] tabular-nums leading-none", d === today && "text-ring")}>
+                <span className="text-note uppercase tracking-[0.04em]">{weekdayShort(lang, d)} </span>
+                <span className={cn("font-semibold text-lead tabular-nums leading-none", d === today && "text-ring")}>
                   <span aria-hidden="true">{Number(d.slice(8))}</span>
                   <span className="sr-only">{dayMonth(lang, d)} </span>
                 </span>
@@ -637,12 +637,12 @@ function WeekStrip({
                   ))}
                 </span>
                 {q > 0 ? (
-                  <span className="text-[11.5px] tabular-nums">
+                  <span className="text-note tabular-nums">
                     {number(lang, q)}
                     <span className="sr-only"> {unit(t)}</span>
                   </span>
                 ) : (
-                  <span className="text-[11.5px]">
+                  <span className="text-note">
                     <span aria-hidden="true">–</span>
                     <span className="sr-only">{m.none}</span>
                   </span>
@@ -720,10 +720,10 @@ function DayCard({
     <Panel aria-labelledby={id} className="day-card">
       <header className="flex items-start justify-between gap-3 px-5 pt-4">
         <div className="grid min-w-0 gap-0.5">
-          <h2 id={id} className="m-0 font-semibold text-[18px] tracking-[-0.01em]">
+          <h2 id={id} className="m-0 font-semibold text-lead tracking-[-0.01em]">
             {capital(longDay(lang, date))}
           </h2>
-          <p className="m-0 text-[13px] text-ink-3 tabular-nums">
+          <p className="m-0 text-body text-ink-3 tabular-nums">
             {when ? <span className="font-medium text-ring">{when} · </span> : null}
             {fill(m.dayTotal, { hours: hoursText(t, lang, total) })}
           </p>
@@ -743,7 +743,7 @@ function DayCard({
         </div>
       </header>
       {approved && approval?.at ? (
-        <p className="m-0 mx-5 mt-3 flex items-start gap-2 rounded-lg bg-good-soft px-3 py-2 text-[13px] text-ink-2" role="note">
+        <p className="m-0 mx-5 mt-3 flex items-start gap-2 rounded-lg bg-good-soft px-3 py-2 text-body text-ink-2" role="note">
           <Icon name="check" className="mt-[2px] text-good" />
           {fill(
             office
@@ -766,8 +766,8 @@ function DayCard({
           )}
         </p>
       ) : null}
-      {ahead ? <p className="m-0 px-5 pt-3 pb-4 text-[13.5px] text-ink-3">{m.future}</p> : null}
-      {!ahead && rows.length === 0 ? <p className="m-0 px-5 pt-3 pb-4 text-[13.5px] text-ink-3">{m.noWorkDay}</p> : null}
+      {ahead ? <p className="m-0 px-5 pt-3 pb-4 text-body text-ink-3">{m.future}</p> : null}
+      {!ahead && rows.length === 0 ? <p className="m-0 px-5 pt-3 pb-4 text-body text-ink-3">{m.noWorkDay}</p> : null}
       {offered.length > 0 && last ? (
         <div className="px-5 pt-3">
           <button
@@ -777,10 +777,10 @@ function DayCard({
           >
             <Icon name="copy" className="text-ring" />
             <span className="grid min-w-0 gap-0.5">
-              <span className="font-semibold text-[14px] text-ink">
+              <span className="font-semibold text-body text-ink">
                 {last.date === addDays(date, -1) && date === today ? m.sameYesterday : fill(m.same, { day: shortDay(lang, last.date) })}
               </span>
-              <span className="text-[12.5px] text-ink-3 tabular-nums">
+              <span className="text-note text-ink-3 tabular-nums">
                 {offered.map((l) => `${l.project} ${hoursText(t, lang, quarters(l.hours))}`).join(" · ")}
                 {" — "}
                 {m.sameHint}
@@ -860,14 +860,14 @@ function HoursRow({
       <div className="flex items-center gap-3">
         <span className={cn("size-2.5 shrink-0 rounded-full", colour)} aria-hidden="true" />
         <div className="grid min-w-0 flex-1 justify-items-start gap-0.5">
-          <span className="max-w-full truncate font-medium text-[15px]">{label}</span>
+          <span className="max-w-full truncate font-medium text-title">{label}</span>
           {line && !notOn && !locked && !noting && !line.note ? (
-            <button type="button" className={cn(LINK, "text-[12.5px] text-ink-3")} onClick={() => setNoting(true)}>
+            <button type="button" className={cn(LINK, "text-note text-ink-3")} onClick={() => setNoting(true)}>
               {m.addNote}
             </button>
           ) : null}
           {notOn ? (
-            <span className="flex items-center gap-1 text-[12.5px] text-warn">
+            <span className="flex items-center gap-1 text-note text-warn">
               <Icon name="attention" size={13} />
               {fill(m.notOn, { project })}
             </span>
@@ -996,7 +996,7 @@ function HoursField({
           }
         }}
         className={cn(
-          "hours h-10 w-[68px] rounded-[10px] border border-input bg-field px-1 text-center font-semibold text-[17px] text-ink tabular-nums",
+          "hours h-10 w-[68px] rounded-[10px] border border-input bg-field px-1 text-center font-semibold text-lead text-ink tabular-nums",
           "placeholder:text-ink-3 focus-visible:border-ring focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
           "aria-invalid:border-bad aria-invalid:ring-[3px] aria-invalid:ring-bad/25",
         )}
@@ -1005,7 +1005,7 @@ function HoursField({
         <span
           id={errorId}
           role="alert"
-          className="absolute top-full right-0 z-10 mt-1 w-[220px] rounded-md bg-card px-2 py-1 text-[12px] text-bad shadow-[var(--shadow)]"
+          className="absolute top-full right-0 z-10 mt-1 w-[220px] rounded-md bg-card px-2 py-1 text-note text-bad shadow-[var(--shadow)]"
         >
           {t.myHours.notHours}
         </span>
@@ -1047,7 +1047,7 @@ function NoteField({
         if (e.key === "Enter") e.currentTarget.blur();
         if (e.key === "Escape") setText(note);
       }}
-      className="h-9 w-full rounded-md border border-input bg-field px-3 text-[13.5px] text-ink placeholder:text-ink-3 focus-visible:border-ring focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+      className="h-9 w-full rounded-md border border-input bg-field px-3 text-body text-ink placeholder:text-ink-3 focus-visible:border-ring focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
     />
   );
 }
@@ -1099,7 +1099,7 @@ function Flaws({
               key={`${f.kind}${f.date}${f.kind === "not-on" ? f.project : ""}`}
               className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-2"
             >
-              <span className="min-w-0 flex-1 text-[13.5px] text-ink-2">{text}</span>
+              <span className="min-w-0 flex-1 text-body text-ink-2">{text}</span>
               {f.kind === "long-day" ? (
                 <QuietButton onClick={() => show(f.date)}>{m.showDay}</QuietButton>
               ) : locked(f.date) ? null : (
@@ -1164,7 +1164,7 @@ function MonthCard({
         >
           <Icon name="back" />
         </QuietButton>
-        <h2 id={id} className="m-0 font-semibold text-[15px]">
+        <h2 id={id} className="m-0 font-semibold text-title">
           {capital(fill(m.month, { month: name }))}
         </h2>
         <QuietButton
@@ -1177,8 +1177,8 @@ function MonthCard({
         </QuietButton>
       </header>
       <div className="px-5 pt-3">
-        <p className="m-0 font-[650] text-[32px] leading-none tracking-[-0.02em] tabular-nums">{hoursText(t, lang, total)}</p>
-        <p className="m-0 mt-1.5 text-[13px] text-ink-3 tabular-nums">
+        <p className="m-0 font-semibold text-answer leading-none tracking-[-0.02em] tabular-nums">{hoursText(t, lang, total)}</p>
+        <p className="m-0 mt-1.5 text-body text-ink-3 tabular-nums">
           {total === 0
             ? fill(m.monthNone, { month: name })
             : fill(worked === 1 ? m.monthSummaryOne : m.monthSummary, { hours: hoursText(t, lang, total), days: worked })}
@@ -1222,7 +1222,7 @@ function MonthCard({
       {projects.length > 0 ? (
         <ul className="m-0 grid list-none gap-1.5 px-5 pt-3.5 pb-4">
           {projects.map((p) => (
-            <li key={p.project} className="flex items-center gap-2.5 text-[13.5px]">
+            <li key={p.project} className="flex items-center gap-2.5 text-body">
               <span className={cn("size-2.5 shrink-0 rounded-[3px]", colour(p.project))} aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate text-ink-2">
                 {p.project} {nameOf(p.project)}
@@ -1282,7 +1282,7 @@ function SaveBar({
       )}
     >
       <p
-        className={cn("m-0 min-w-[10ch] flex-1 text-[13.5px]", status?.kind === "error" ? "text-bad" : "text-ink-2")}
+        className={cn("m-0 min-w-[10ch] flex-1 text-body", status?.kind === "error" ? "text-bad" : "text-ink-2")}
         role={status?.kind === "error" ? "alert" : "status"}
       >
         {status?.kind === "saved" ? <Icon name="check" className="mr-1.5 inline align-[-3px] text-good" /> : null}
@@ -1362,8 +1362,8 @@ export function FitterApp({
         <div className="mx-auto flex max-w-[680px] items-center gap-3 px-4 py-2.5 pt-[max(10px,env(safe-area-inset-top))]">
           <Mark className="size-8" />
           <span className="grid min-w-0 flex-1 leading-tight">
-            <span className="font-bold text-[16px] tracking-[-0.02em]">Omnie</span>
-            {organization ? <span className="truncate text-[12px] text-ink-3">{organization}</span> : null}
+            <span className="font-semibold text-lead tracking-[-0.02em]">Omnie</span>
+            {organization ? <span className="truncate text-note text-ink-3">{organization}</span> : null}
           </span>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -1396,7 +1396,7 @@ export function FitterApp({
           </DropdownMenu>
         </div>
       </header>
-      <main className="main mx-auto max-w-[680px] px-4 pt-4 pb-[max(40px,env(safe-area-inset-bottom))] max-[520px]:px-3">
+      <main className="main mx-auto max-w-[680px] px-[18px] pt-4 pb-[max(40px,env(safe-area-inset-bottom))]">
         {demo ? (
           <p className="banner note demo-banner" role="note">
             {fill(m.demo, { name: person.name })}{" "}

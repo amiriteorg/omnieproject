@@ -89,7 +89,7 @@ export function PortalConsents({ t, lang }: { t: DesktopUi; lang: Lang }) {
       </h3>
       {list.length > 0 ? (
         <>
-          <p className="m-0 text-[12.5px] text-ink-3">{t.portal.consentsLead}</p>
+          <p className="m-0 text-note text-ink-3">{t.portal.consentsLead}</p>
           <ul className="m-0 grid list-none gap-2 p-0">
             {list.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center gap-3">

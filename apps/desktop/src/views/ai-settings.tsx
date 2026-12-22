@@ -96,7 +96,7 @@ function ProviderRow({
     <li className="provider grid gap-3 py-4">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
         <strong className="font-semibold text-ink">{t.ai.kind[p.kind]}</strong>
-        <span className="font-mono text-[12.5px] text-ink-2">{p.model}</span>
+        <span className="font-mono text-note text-ink-2">{p.model}</span>
         {/* Where it runs, as a word with its icon: on the internet is the case that needs the organization's consent. */}
         <Badge variant="outline" className={p.location === "internet" ? "border-warn/40 text-warn" : "border-input text-ink-2"}>
           <Icon name={p.location === "internet" ? "internet" : "onTrack"} size={12} />
@@ -127,7 +127,7 @@ function ProviderRow({
           }
         />
       </div>
-      <div className="font-mono text-[12.5px] text-ink-3">{p.baseUrl}</div>
+      <div className="font-mono text-note text-ink-3">{p.baseUrl}</div>
       {p.takesKey ? (
         <form
           className="flex flex-wrap gap-2"
@@ -162,7 +162,7 @@ function ProviderRow({
           </Button>
         </form>
       ) : null}
-      <p className="m-0 text-[12.5px] text-ink-3 empty:hidden" role="status">
+      <p className="m-0 text-note text-ink-3 empty:hidden" role="status">
         {saved ? t.ai.keySaved : ""}
       </p>
       {p.location === "internet" ? (
@@ -170,7 +170,7 @@ function ProviderRow({
           {t.ai.consent}
         </Toggle>
       ) : null}
-      {p.location === "internet" && !p.consented ? <p className="m-0 text-[12.5px] text-ink-3">{t.ai.consentNeeded}</p> : null}
+      {p.location === "internet" && !p.consented ? <p className="m-0 text-note text-ink-3">{t.ai.consentNeeded}</p> : null}
     </li>
   );
 }
@@ -228,7 +228,7 @@ function AddProvider({
         cancel();
       }}
     >
-      <h3 className="m-0 font-semibold text-ink text-sm">{t.ai.add}</h3>
+      <h3 className="m-0 font-semibold text-ink text-body">{t.ai.add}</h3>
       <div className="grid gap-1.5">
         <Label htmlFor={ids.preset}>{t.ai.preset}</Label>
         <Select value={String(preset)} onValueChange={(v) => choose(Number(v))}>
@@ -274,7 +274,7 @@ function Snippet({ t, label, text }: { t: DesktopUi; label: string; text: string
   return (
     <div className="grid gap-1.5">
       <div className="flex items-center gap-2">
-        <span className="text-[12.5px] text-ink-3">{label}</span>
+        <span className="text-note text-ink-3">{label}</span>
         <Button
           type="button"
           variant="link"
@@ -301,7 +301,7 @@ function Snippet({ t, label, text }: { t: DesktopUi; label: string; text: string
 /** What may leave, in one line: how many providers, how many with consent, and whether agents get anything. */
 export function AiStatus({ t, settings }: { t: DesktopUi; settings: AiSettings }) {
   return (
-    <p className="advanced-status m-0 text-[13px] text-ink-2">
+    <p className="advanced-status m-0 text-body text-ink-2">
       {settings.providers.length === 0
         ? t.sources.statusNoProvider
         : fill(t.sources.statusProviders, {
@@ -342,7 +342,7 @@ export function AiSettingsBody({ t, ai }: { t: DesktopUi; ai: ReturnType<typeof 
         <p className="banner warning m-0">{t.ai.economicWithheld}</p>
       ) : null}
       <div>
-        <h3 ref={providersHeading} tabIndex={-1} className="m-0 font-semibold text-ink text-sm outline-none">
+        <h3 ref={providersHeading} tabIndex={-1} className="m-0 font-semibold text-ink text-body outline-none">
           {t.ai.providers}
         </h3>
         {s && s.providers.length === 0 ? (
@@ -389,19 +389,19 @@ export function AiSettingsBody({ t, ai }: { t: DesktopUi; ai: ReturnType<typeof 
       ) : null}
       <Separator />
       <div className="grid gap-3">
-        <h3 className="m-0 font-semibold text-ink text-sm">{t.agents.title}</h3>
-        <p className="m-0 text-[13px] text-ink-3">{t.agents.intro}</p>
-        <p className="m-0 text-[13px] text-ink-3">{t.agents.rules}</p>
+        <h3 className="m-0 font-semibold text-ink text-body">{t.agents.title}</h3>
+        <p className="m-0 text-body text-ink-3">{t.agents.intro}</p>
+        <p className="m-0 text-body text-ink-3">{t.agents.rules}</p>
         <Toggle checked={s?.mcpConsented ?? false} onChange={(on) => void ai.act(() => api.aiSetConsent({ recipient: "mcp" }, on))}>
           {t.agents.consent}
         </Toggle>
-        {s && !s.mcpConsented ? <p className="m-0 text-[12.5px] text-ink-3">{t.agents.off}</p> : null}
+        {s && !s.mcpConsented ? <p className="m-0 text-note text-ink-3">{t.agents.off}</p> : null}
         {/* The setup is for whoever adds Omnie to an agent: there when asked for. Drawn as the page's other disclosures
             are (14px, 500, Ink 2, a 16px masked chevron 6px before it, no button padding), so the three read as one kind. */}
         <Button
           type="button"
           variant="link"
-          className="h-auto justify-self-start gap-1.5 p-0 font-medium text-[14px] text-ink-2 hover:text-ink hover:no-underline"
+          className="h-auto justify-self-start gap-1.5 p-0 font-medium text-body text-ink-2 hover:text-ink hover:no-underline"
           aria-expanded={setup}
           onClick={() => setSetup(!setup)}
         >

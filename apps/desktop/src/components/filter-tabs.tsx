@@ -71,7 +71,7 @@ export function FilterTabs<K extends string>({
         // the keyboard reaches is brought clear of the fade (its scroll padding). Where the work area is narrow
         // the tabs draw closer, so five fit a 900px window (the QA run of 2026-12-09 found one cut mid-word), and all six
         // fit from 1000px up (the QA run of 2026-12-18 found Til underskrift cut at 1024px).
-        "tabs lens m-0 flex min-w-0 flex-1 flex-nowrap items-center gap-1 self-stretch overflow-x-auto scroll-pr-8 scroll-pl-1 border-0 p-0.5 [scrollbar-width:none] @max-[920px]/work:gap-0.5",
+        "tabs lens [--lens-r:999px] m-0 flex min-w-0 flex-1 flex-nowrap items-center gap-1 self-stretch overflow-x-auto scroll-pr-8 scroll-pl-1 border-0 p-0.5 [scrollbar-width:none] @max-[920px]/work:gap-0.5",
         tabsOverflow &&
           "overflowing [-webkit-mask-image:linear-gradient(to_right,currentColor_calc(100%-28px),transparent)] [mask-image:linear-gradient(to_right,currentColor_calc(100%-28px),transparent)]",
       )}
@@ -86,8 +86,8 @@ export function FilterTabs<K extends string>({
             variant="ghost"
             size="sm"
             className={cn(
-              "tab h-8 shrink-0 gap-1.5 rounded-[8px] px-2.5 font-normal text-[13px] text-ink-3 transition-colors has-[>svg]:px-2.5",
-              "@max-[920px]/work:gap-1 @max-[920px]/work:px-1.5 @max-[920px]/work:text-[12px] @max-[920px]/work:has-[>svg]:px-1.5",
+              "tab h-7 shrink-0 gap-1.5 rounded-full px-2.5 font-normal text-body text-ink-3 transition-colors has-[>svg]:px-2.5",
+              "@max-[920px]/work:gap-1 @max-[920px]/work:px-1.5 @max-[920px]/work:text-note @max-[920px]/work:has-[>svg]:px-1.5",
               "hover:bg-hover hover:text-ink dark:hover:bg-hover",
               // Chosen, in ink and 500 under the row's glass lens (index.css's .lens), which draws its fill and ring.
               "aria-pressed:font-medium aria-pressed:text-ink aria-pressed:hover:bg-transparent dark:aria-pressed:hover:bg-transparent",

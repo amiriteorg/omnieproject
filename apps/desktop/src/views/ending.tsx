@@ -1,9 +1,8 @@
 import { parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatMoney, formatMonth, formatPercent, formatPoints, type Lang } from "@omnie/localization";
-import { type CSSProperties, Fragment, type RefObject, useEffect, useState } from "react";
+import { type CSSProperties, Fragment, type RefObject, useState } from "react";
 import { AboutButton, AboutText, Panel, useAbout } from "../components/panel.tsx";
 import { bringTo, SectionsBar } from "../components/section-bar.tsx";
-import { Button } from "../components/ui/button.tsx";
 import { Kpi, TAG } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { contribution, contributionRatio, originalBudget } from "../lib/contribution.ts";
@@ -35,10 +34,13 @@ const kroner = (lang: Lang, amount: string) => moneyText(lang, amount).replace(/
 type TypeStep = Extract<BridgeStep, { kind: "type" }>;
 const typeSteps = (b: Bridge | null): TypeStep[] => (b?.steps ?? []).filter((s): s is TypeStep => s.kind === "type");
 
+/** The answer, and under it what moved it most. */
+type Says = { readonly head: string; readonly most: string | null };
+
 /** Hvor ender vi?'s answer, first (DESIGN.md, the Answer First Rule): where the DG ends against the original budget's,
  * and the cost type that moved it most; with a cost type taken hold of, what that type's lines come to. Null where the
  * expected contribution isn't known: the figures below say why. */
-function endSays(t: DesktopUi, lang: Lang, row: ProjectRow, f: Forecast, b: Bridge | null, open: number | null): string | null {
+function endSays(t: DesktopUi, lang: Lang, row: ProjectRow, f: Forecast, b: Bridge | null, open: number | null): Says | null {
   const s = t.project.endSays;
   const plan = row.plan;
   if (!plan) return null;
@@ -49,7 +51,10 @@ function endSays(t: DesktopUi, lang: Lang, row: ProjectRow, f: Forecast, b: Brid
   const held = typeSteps(b).find((x) => x.group === open);
   if (held) {
     const count = held.lines.length + (held.more?.count ?? 0);
-    return fill(count === 1 ? s.typeOne : s.type, { type: name(held.group), count, amount: kroner(lang, held.amount) });
+    return {
+      head: fill(count === 1 ? s.typeOne : s.type, { type: name(held.group), count, amount: kroner(lang, held.amount) }),
+      most: null,
+    };
   }
   if (f.result.state !== "known") return null;
   const db = contribution(plan);
@@ -63,7 +68,7 @@ function endSays(t: DesktopUi, lang: Lang, row: ProjectRow, f: Forecast, b: Brid
       : fill(moved.isNegative() ? s.under : s.over, { ratio, points: formatPoints(lang, moved.abs().toFixed(1)).replace(/^\+/, "") });
   } else head = fill(s.db, { db: kroner(lang, f.result.amount) });
   const most = typeSteps(b)[0];
-  return most ? `${head}. ${fill(s.most, { type: name(most.group), amount: kroner(lang, most.amount) })}` : head;
+  return { head, most: most ? fill(s.most, { type: name(most.group), amount: kroner(lang, most.amount) }) : null };
 }
 
 /** Units (10⁻¹² kr., lib/sort.ts) rounded to whole øre, half away from zero: what is shown is what is judged, so a
@@ -125,14 +130,14 @@ function Verdict({ t, lang, row, expected }: { t: DesktopUi; lang: Lang; row: Pr
       ) : (
         <p className={VERDICT}>{t.project.verdictSame}</p>
       )}
-      <p className="verdict-original m-0 text-[12.5px] text-ink-3 tabular-nums">{original}</p>
+      <p className="verdict-original m-0 text-note text-ink-3 tabular-nums">{original}</p>
     </div>
   );
 }
 
-const VERDICT = "verdict-line m-0 mb-[4px] flex items-center gap-2 font-medium text-[14px] tabular-nums";
+const VERDICT = "verdict-line m-0 mb-[4px] flex items-center gap-2 font-medium text-body tabular-nums";
 /** How a figure is worked out, behind one quiet disclosure (12.5px, its summary Ink 2), the text in Ink 3 at 68ch. */
-const METHOD = "ending-method mt-[4px] text-[12.5px] text-ink-3";
+const METHOD = "ending-method mt-[4px] text-note text-ink-3";
 const METHOD_TEXT = "ending-method-text m-0 mt-[6px] max-w-[68ch]";
 
 /** Invoicing against progress: what the project's stade says, where it has one, first; then the work done so far by cost
@@ -157,7 +162,7 @@ function Pace({
   return (
     <div className="ending-pace px-5 pb-[14px]">
       {stade ? (
-        <p className="pace-stade m-0 mb-[2px] font-medium text-[13.5px] tabular-nums">
+        <p className="pace-stade m-0 mb-[2px] font-medium text-body tabular-nums">
           {fill(stade.state === "under" ? t.project.stadeUnder : stade.state === "over" ? t.project.stadeOver : t.project.stadeEven, {
             month: formatMonth(lang, stade.month),
             amount: kroner(stade.amount),
@@ -166,7 +171,7 @@ function Pace({
       ) : null}
       {p ? (
         <>
-          <p className={cn("pace-line m-0 mb-[4px] text-[13.5px] tabular-nums", stade && "text-ink-2")}>
+          <p className={cn("pace-line m-0 mb-[4px] text-body tabular-nums", stade && "text-ink-2")}>
             {fill(p.state === "under" ? t.project.paceUnder : p.state === "ahead" ? t.project.paceAhead : t.project.paceEven, {
               invoiced: formatPercent(lang, p.invoicedPercent, 0),
               progress: formatPercent(lang, p.progressPercent, 0),
@@ -230,7 +235,7 @@ function BridgeRow({
           id={press.id}
           aria-expanded={press.open}
           aria-controls={press.controls}
-          className="bridge-type group/type inline-flex min-w-0 cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left font-normal text-[13px] text-ink-2 hover:text-ink aria-expanded:font-medium aria-expanded:text-ink"
+          className="bridge-type group/type inline-flex min-w-0 cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left font-normal text-body text-ink-2 hover:text-ink aria-expanded:font-medium aria-expanded:text-ink"
           onClick={press.toggle}
         >
           <span className="inline-flex flex-none text-ink-3 transition-transform duration-200 group-aria-expanded/type:rotate-180 motion-reduce:transition-none">
@@ -242,7 +247,7 @@ function BridgeRow({
         <button
           type="button"
           className={cn(
-            "bridge-link group/line min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left font-normal text-[13px] text-ink-2 hover:text-ink",
+            "bridge-link group/line min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left font-normal text-body text-ink-2 hover:text-ink",
             out && "pl-[19px]",
           )}
           onClick={go.to}
@@ -337,16 +342,16 @@ function DbBridge({
       }}
     >
       <div className="flex items-center gap-1">
-        <h3 id="ending-bridge-title" className="m-0 font-medium text-[13px] text-ink-2">
+        <h3 id="ending-bridge-title" className="m-0 font-medium text-body text-ink-2">
           {x.title}
         </h3>
         <AboutButton about={about} of="ending-bridge-title" />
       </div>
-      <AboutText about={about} className="mt-[2px] mb-[8px] text-[12.5px]">
+      <AboutText about={about} className="mt-[2px] mb-[8px] text-note">
         <p>{x.note}</p>
       </AboutText>
       {/* One grid for every row (each a subgrid of it), so every track is as wide and the bars line up. */}
-      <ol className="m-0 grid list-none grid-cols-[minmax(0,15rem)_minmax(0,1fr)_auto] gap-x-3 p-0 text-[13px] tabular-nums @max-[520px]/work:grid-cols-[minmax(0,1fr)_auto] @max-[520px]/work:gap-y-1">
+      <ol className="m-0 grid list-none grid-cols-[minmax(0,15rem)_minmax(0,1fr)_auto] gap-x-3 p-0 text-body tabular-nums @max-[520px]/work:grid-cols-[minmax(0,1fr)_auto] @max-[520px]/work:gap-y-1">
         <BridgeRow label={x.start} amount={moneyText(lang, b.start)} kind="total" from={0} to={start} at={at} />
         {steps.map(({ s, from, to }) => {
           if (s.kind !== "type") {
@@ -428,7 +433,7 @@ function DbBridge({
 }
 
 /** A line of Hvorfor that is a fact, not a way to a row. */
-const NOTE = "ending-note py-[4px] text-[13.5px] tabular-nums";
+const NOTE = "ending-note py-[4px] text-body tabular-nums";
 
 export function WhereWeEnd({
   t,
@@ -475,9 +480,9 @@ export function WhereWeEnd({
     none ||
     (!drawn && (regulated !== null || f.adjusted !== null || f.committed !== null || top.length > 0));
   return (
-    <Panel className="ending mb-4" aria-labelledby="ending-title">
-      <header className="ending-head flex items-center gap-2.5 px-5 pt-4">
-        <h2 id="ending-title" className="m-0 font-semibold text-[15px] text-ink tracking-[-0.005em]">
+    <Panel className="ending mb-10" aria-labelledby="ending-title">
+      <header className="ending-head flex items-center gap-2.5 px-5 pt-1">
+        <h2 id="ending-title" className="m-0 scroll-mt-[64px] font-semibold text-title text-ink tracking-[-0.005em]">
           {t.project.endTitle}
         </h2>
         <span className={TAG}>{t.project.endForecast}</span>
@@ -486,14 +491,20 @@ export function WhereWeEnd({
       {says === null ? null : (
         <p
           aria-live="polite"
-          className="ending-says m-0 px-5 pt-2 pb-1 font-semibold text-[20px] text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
+          className="ending-says m-0 px-5 pt-2 pb-2 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
         >
-          {says}
+          {says.head}
+          {says.most === null ? null : (
+            <>
+              . <span className="mt-0.5 block font-normal text-body text-ink-2 leading-[1.5] tracking-normal">{says.most}</span>
+            </>
+          )}
         </p>
       )}
-      {/* The page's loudest figures: "Hvor ender vi?" answers first. Down a little in a narrow window, so nine whole
-          digits still fit their half; on a phone one above the other, as no half holds them (the QC of 2026-12-20). */}
-      <dl className="ending-figures m-0 grid grid-cols-2 @max-[520px]/work:grid-cols-1 [&>.kpi+.kpi]:border-border [&>.kpi+.kpi]:border-l @max-[520px]/work:[&>.kpi+.kpi]:border-t @max-[520px]/work:[&>.kpi+.kpi]:border-l-0 [&_.kpi-value]:text-[clamp(30px,3.4vw,38px)] [&_.kpi-value]:leading-[1.1] [&_.kpi-value]:tracking-[-0.03em]">
+      <Verdict t={t} lang={lang} row={row} expected={f.result} />
+      {/* The two amounts behind it, on the same four columns as the key figures under them, and no louder: the sentence
+          above is the answer (the owner, 2026-12-22: "my eyes dont know where to go"). */}
+      <dl className="ending-figures m-0 mb-4 grid grid-cols-4 gap-x-8 gap-y-5 px-5 pt-3 @max-[900px]/work:grid-cols-2 @max-[480px]/work:gap-x-4">
         <Kpi
           t={t}
           lang={lang}
@@ -524,14 +535,13 @@ export function WhereWeEnd({
           notes={[f.ratio === null ? t.project.contributionNoRatio : fill(t.project.endRatio, { ratio: ratioText(lang, f.ratio) })]}
         />
       </dl>
-      <Verdict t={t} lang={lang} row={row} expected={f.result} />
       <Pace t={t} lang={lang} row={row} expectedCost={f.cost} stade={stade} />
       {b === null ? null : <DbBridge t={t} lang={lang} b={b} row={row} open={open} setOpen={setOpen} />}
       {/* Hvorfor: under a hairline, a quiet heading, then the regulation and the lines furthest past their budget, where
           the bridge doesn't draw them; nothing where it has nothing more to say. */}
       {why ? (
         <div className="ending-why border-border border-t px-5 pt-[14px]">
-          <h3 className="m-0 mb-[6px] font-medium text-[13px] text-ink-2">{t.project.why}</h3>
+          <h3 className="m-0 mb-[6px] font-medium text-body text-ink-2">{t.project.why}</h3>
           <ul className="m-0 list-none p-0">
             {!drawn && regulated !== null && f.regulated !== null ? (
               <li className={NOTE}>
@@ -571,7 +581,7 @@ export function WhereWeEnd({
                   {/* A line that leads to its row: underlined in a strong hairline under the pointer. */}
                   <button
                     type="button"
-                    className="ending-line group/line inline-flex cursor-pointer items-center gap-2 border-0 bg-transparent px-0 py-[4px] text-left font-normal text-[13.5px] text-ink tabular-nums"
+                    className="ending-line group/line inline-flex cursor-pointer items-center gap-2 border-0 bg-transparent px-0 py-[4px] text-left font-normal text-body text-ink tabular-nums"
                     onClick={() => bringTo(document.getElementById(costRowId(o.group, o.line)), "center")}
                   >
                     <span className="inline-flex flex-none text-bad">
@@ -589,7 +599,7 @@ export function WhereWeEnd({
               );
             })}
             {!drawn && more > 0 ? (
-              <li className="ending-more pt-[4px] pl-[22px] text-[12.5px] text-ink-3">
+              <li className="ending-more pt-[4px] pl-[22px] text-note text-ink-3">
                 {more === 1 ? t.project.whyMoreOne : fill(t.project.whyMore, { count: more })}
               </li>
             ) : null}
@@ -606,7 +616,7 @@ export function WhereWeEnd({
           </ul>
         </div>
       ) : null}
-      <div className="ending-rule px-5 pt-3 pb-4 text-[12.5px] text-ink-3">
+      <div className="ending-rule px-5 pt-3 pb-4 text-note text-ink-3">
         {/* A fact about these figures stays in view; how the forecast is made waits behind its own disclosure. */}
         {differs ? (
           <p className="m-0 mb-[4px] max-w-[68ch]">

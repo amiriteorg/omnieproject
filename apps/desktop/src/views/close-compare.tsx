@@ -124,18 +124,18 @@ export function SinceClose({
       <div className="px-5 pt-3 pb-4">
         {/* A later month whose file can't be read may hold the real last close: what this is set against is said. */}
         {unreadableLater !== null ? (
-          <p className="since-close-later-unreadable m-0 mb-3 flex items-center gap-2 text-[13.5px] text-warn">
+          <p className="since-close-later-unreadable m-0 mb-3 flex items-center gap-2 text-body text-warn">
             <Icon name="attention" size={15} />
             {fill(t.closes.laterUnreadable, { unreadable: formatMonth(lang, unreadableLater), month })}
           </p>
         ) : null}
         {closed === null ? (
-          <p className="since-close-absent m-0 text-[13.5px] text-ink-2">{fill(t.closes.notInClose, { month })}</p>
+          <p className="since-close-absent m-0 text-body text-ink-2">{fill(t.closes.notInClose, { month })}</p>
         ) : (
           <Compared t={t} lang={lang} c={compare(closed, row, close.calculation)} thenText={thenText} nowText={nowText} />
         )}
         {closed?.economic ? (
-          <div className="since-close-economic mt-3 grid justify-items-start gap-2 text-[13.5px]">
+          <div className="since-close-economic mt-3 grid justify-items-start gap-2 text-body">
             {"notRead" in closed.economic ? (
               <p className="m-0 text-ink-3">{t.closes.notReadThen}</p>
             ) : canFingerprint(row, data.connections) ? (
@@ -223,9 +223,9 @@ function Compared({
   ];
   return (
     <>
-      <table className="since-close-table w-full border-collapse text-[13.5px]">
+      <table className="since-close-table w-full border-collapse text-body">
         <thead>
-          <tr className="text-[12.5px] text-ink-3">
+          <tr className="text-note text-ink-3">
             <th scope="col" className="py-2 pr-3 text-left font-medium">
               {t.closes.figure}
             </th>
@@ -253,8 +253,8 @@ function Compared({
           ))}
         </tbody>
       </table>
-      <h3 className="m-0 mt-4 mb-[6px] font-medium text-[13px] text-ink-2">{t.closes.splitTitle}</h3>
-      <ul className="since-close-split m-0 grid list-none gap-[2px] p-0 text-[13.5px] tabular-nums">
+      <h3 className="m-0 mt-4 mb-[6px] font-medium text-body text-ink-2">{t.closes.splitTitle}</h3>
+      <ul className="since-close-split m-0 grid list-none gap-[2px] p-0 text-body tabular-nums">
         {parts.map((p) => (
           <li key={p.key} className={cn("flex justify-between gap-4", `split-${p.key}`)}>
             <span className="text-ink-2">{p.label}</span>
@@ -264,12 +264,10 @@ function Compared({
           </li>
         ))}
       </ul>
-      {c.olderCalculation ? <p className="since-close-older m-0 mt-2 text-[12.5px] text-ink-3">{t.closes.olderCalculation}</p> : null}
-      {c.newerCalculation ? <p className="since-close-newer m-0 mt-2 text-[12.5px] text-ink-3">{t.closes.newerFigures}</p> : null}
+      {c.olderCalculation ? <p className="since-close-older m-0 mt-2 text-note text-ink-3">{t.closes.olderCalculation}</p> : null}
+      {c.newerCalculation ? <p className="since-close-newer m-0 mt-2 text-note text-ink-3">{t.closes.newerFigures}</p> : null}
       {c.revenue !== null ? (
-        <p className="since-close-revenue m-0 mt-2 text-[12.5px] text-ink-3">
-          {fill(t.closes.revenue, { amount: signed(lang, c.revenue) })}
-        </p>
+        <p className="since-close-revenue m-0 mt-2 text-note text-ink-3">{fill(t.closes.revenue, { amount: signed(lang, c.revenue) })}</p>
       ) : null}
     </>
   );

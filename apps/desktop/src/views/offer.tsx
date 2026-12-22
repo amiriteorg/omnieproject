@@ -36,14 +36,14 @@ function Plain({ t, lang, value, places }: { t: DesktopUi; lang: Lang; value: Sh
   return <SheetAmount t={t} lang={lang} value={value} />;
 }
 
-const FIGURE_VALUE = "m-0 mt-[6px] whitespace-nowrap font-semibold text-[20px] leading-[1.2] tracking-[-0.015em] tabular-nums";
+const FIGURE_VALUE = "m-0 mt-[6px] whitespace-nowrap font-semibold text-lead leading-[1.2] tracking-[-0.015em] tabular-nums";
 
 function Figure({ label, note, children }: { label: string; note?: string | null; children: ReactNode }) {
   return (
     <div className="offer-figure min-w-0">
-      <dt className="text-[13px] text-ink-2">{label}</dt>
+      <dt className="text-body text-ink-3">{label}</dt>
       <dd className={FIGURE_VALUE}>{children}</dd>
-      {note ? <dd className="m-0 mt-[4px] text-[12.5px] text-ink-3">{note}</dd> : null}
+      {note ? <dd className="m-0 mt-[4px] text-note text-ink-3">{note}</dd> : null}
     </div>
   );
 }
@@ -64,7 +64,7 @@ function LineRow({ t, lang, line }: { t: DesktopUi; lang: Lang; line: OfferLine 
     <tr className="border-line border-t align-top">
       <th scope="row" className="py-[6px] pr-4 text-left font-normal">
         {line.label}
-        {line.detail ? <span className="block text-[12.5px] text-ink-3">{line.detail}</span> : null}
+        {line.detail ? <span className="block text-note text-ink-3">{line.detail}</span> : null}
       </th>
       <td className="py-[6px] pr-4 text-right">
         <Plain t={t} lang={lang} value={line.quantity} places={0} />
@@ -122,7 +122,7 @@ export function OfferPanel({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
   return (
     <Panel className="offer-panel mt-4" aria-labelledby="offer-title">
       {head}
-      {title ? <p className="offer-heading m-0 mt-[10px] px-5 text-[13.5px] text-ink-2">{title}</p> : null}
+      {title ? <p className="offer-heading m-0 mt-[10px] px-5 text-body text-ink-2">{title}</p> : null}
       <dl className="offer-figures m-0 mt-[14px] grid grid-cols-4 gap-x-6 gap-y-4 px-5 @max-[700px]/work:grid-cols-2">
         <Figure label={t.offer.exclVat}>
           <SheetAmount t={t} lang={lang} value={offer.exclVat} />
@@ -145,7 +145,7 @@ export function OfferPanel({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
           </>
         ) : null}
       </dl>
-      <div className="offer-lines mt-[14px] px-5 pb-[14px] text-[13.5px]">
+      <div className="offer-lines mt-[14px] px-5 pb-[14px] text-body">
         {differs ? (
           <p className="offer-differs m-0 mb-[8px] flex items-center gap-2 text-warn">
             <Icon name="attention" size={15} />
@@ -155,8 +155,8 @@ export function OfferPanel({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
         {included.length > 0 ? (
           // A phone's width scrolls it sideways in its place, and says so; the page itself never does (at 320px it did).
           <ScrollX>
-            <table className="w-full max-w-[860px] border-collapse text-[13px] text-ink tabular-nums">
-              <caption className="pb-[6px] text-left font-semibold text-[13.5px] text-ink">
+            <table className="w-full max-w-[860px] border-collapse text-body text-ink tabular-nums">
+              <caption className="pb-[6px] text-left font-semibold text-body text-ink">
                 {t.offer.linesTitle} <span className="font-normal text-ink-3">{t.offer.pricesIncl}</span>
               </caption>
               <thead>
@@ -215,7 +215,7 @@ export function OfferPanel({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
         {unincluded.length > 0 ? (
           <details className="offer-unincluded w-full text-ink-3">
             <summary>{fill(t.offer.unincluded, { count: unincluded.length })}</summary>
-            <ul className="m-0 mt-[6px] grid gap-[2px] pl-5 text-[13px] text-ink">
+            <ul className="m-0 mt-[6px] grid gap-[2px] pl-5 text-body text-ink">
               {unincluded.map((line) => (
                 <li key={line.cell}>{line.label}</li>
               ))}
@@ -225,7 +225,7 @@ export function OfferPanel({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
         {offer.schedule.length > 0 ? (
           <details className="offer-schedule w-full text-ink-3">
             <summary>{t.offer.schedule}</summary>
-            <table className="mt-[6px] w-full max-w-[720px] border-collapse text-[13px] text-ink">
+            <table className="mt-[6px] w-full max-w-[720px] border-collapse text-body text-ink">
               <tbody>
                 {offer.schedule.map((step) => (
                   <tr key={`${step.label}/${step.duration}`} className="border-line border-t align-top">
@@ -243,7 +243,7 @@ export function OfferPanel({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
           <details className="offer-options w-full text-ink-3">
             <summary>{t.offer.options}</summary>
             <p className="m-0 mt-[6px]">{t.offer.optionsIncl}</p>
-            <table className="mt-[6px] w-full max-w-[720px] border-collapse text-[13px] text-ink tabular-nums">
+            <table className="mt-[6px] w-full max-w-[720px] border-collapse text-body text-ink tabular-nums">
               <tbody>
                 {groups.map((group) => (
                   <OptionGroup key={group ?? ""} t={t} lang={lang} offer={offer} group={group} />
@@ -256,7 +256,7 @@ export function OfferPanel({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
         {offer.terms.length > 0 ? (
           <details className="offer-terms w-full text-ink-3">
             <summary>{t.offer.terms}</summary>
-            <ul className="m-0 mt-[6px] grid max-w-[760px] list-disc gap-[4px] pl-5 text-[13px] text-ink">
+            <ul className="m-0 mt-[6px] grid max-w-[760px] list-disc gap-[4px] pl-5 text-body text-ink">
               {offer.terms.map((term) => (
                 <li key={term}>{term}</li>
               ))}

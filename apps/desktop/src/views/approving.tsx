@@ -47,12 +47,12 @@ export function TakeBack({
 }) {
   return (
     <div className={cn("flex items-center justify-end gap-2", className)}>
-      <span className="flex h-8 items-center gap-1.5 whitespace-nowrap font-medium text-[13.5px] text-good tabular-nums">
+      <span className="flex h-8 items-center gap-1.5 whitespace-nowrap font-medium text-body text-good tabular-nums">
         <Icon name="check" size={16} />
         {did}
       </span>
       {done ? null : busy !== null ? (
-        <span className="text-[12.5px] text-ink-3">{busy}</span>
+        <span className="text-note text-ink-3">{busy}</span>
       ) : (
         <QuietButton className="relative overflow-clip" aria-label={label} onClick={onUndo}>
           {undo}

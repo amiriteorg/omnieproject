@@ -13,7 +13,8 @@ import {
 } from "@omnie/finance";
 import { type DesktopUi, fill, formatDateTime, formatPercent, type Lang } from "@omnie/localization";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead } from "../components/page.tsx";
+import { MoreMenu } from "../components/more-menu.tsx";
+import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, QUIET_CELLS } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { ProjectField } from "../components/project-field.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
@@ -111,7 +112,7 @@ const percent = (lang: Lang, d: Dec): string => formatPercent(lang, d.toDecimalP
 const signed = (lang: Lang, d: Dec): string => (d.isPositive() && !d.isZero() ? `+${amount(lang, d)}` : amount(lang, d));
 
 const CELL = "px-2 py-1.5 align-top";
-const HEAD = "px-2 pt-2 pb-1.5 text-left align-bottom font-medium text-[12.5px] text-ink-3";
+const HEAD = "px-2 pt-2 pb-1.5 text-left align-bottom font-medium text-note text-ink-3";
 
 type Loaded = { readonly state: "loading" } | { readonly state: "failed"; readonly failure: RecordsFailure } | { readonly state: "ready" };
 
@@ -485,14 +486,14 @@ export function BudgetEditor({
   };
 
   return (
-    <div ref={root} className={cn("budget-editor grid gap-4 pb-24", LOCKED_FIELDS)}>
-      <p className="m-0 -mb-2">{leave}</p>
+    <div ref={root} className={cn("budget-editor grid gap-4 pb-24", LOCKED_FIELDS, QUIET_CELLS)}>
       <PageHead
+        parent={{ label: b.back, go: close }}
         className="mb-0"
         title={heading}
         beside={
           <span
-            className={cn("budget-state inline-flex items-center gap-1.5 font-medium text-[13px]", approved ? "text-good" : "text-ink-2")}
+            className={cn("budget-state inline-flex items-center gap-1.5 font-medium text-body", approved ? "text-good" : "text-ink-2")}
           >
             {approved ? <Icon name="check" size={15} /> : null}
             {approved ? (isCurrent ? e.current : c.state.approved) : dirty ? c.unsaved : c.state.draft}
@@ -515,21 +516,19 @@ export function BudgetEditor({
                 {c.undo}
               </QuietButton>
             ) : null}
-            {id ? (
-              <QuietButton aria-pressed={historyOpen} onClick={() => void toggleHistory()}>
-                {c.history}
-              </QuietButton>
-            ) : null}
-            {hasSheets(capabilities) ? (
-              <QuietButton onClick={() => void exportFile("sheet")} aria-disabled={exporting}>
-                <Icon name="sheet" />
-                {t.export.asSheet}
-              </QuietButton>
-            ) : null}
-            <QuietButton onClick={() => void exportFile("file")} aria-disabled={exporting}>
-              <Icon name="export" />
-              {c.file.export}
-            </QuietButton>
+            <MoreMenu
+              label={t.app.more}
+              actions={[
+                hasSheets(capabilities) && {
+                  icon: "sheet",
+                  label: t.export.asSheet,
+                  run: () => void exportFile("sheet"),
+                  disabled: exporting,
+                },
+                { icon: "export", label: c.file.export, run: () => void exportFile("file"), disabled: exporting },
+                id !== null && { icon: "hours", label: c.history, run: () => void toggleHistory(), apart: true },
+              ]}
+            />
             {isCurrent && head && mayWrite(role, "budget") && viewing === null ? (
               begun ? (
                 <Button type="button" size="sm" onClick={() => open(typeof begun === "string" ? { kind: "stored", id: begun } : begun)}>
@@ -632,7 +631,7 @@ export function BudgetEditor({
       ) : null}
 
       <Panel className="grid gap-4 p-5 @min-[760px]/work:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <p className="m-0 text-[13.5px] text-ink-2 @min-[760px]/work:col-span-2 budget-basis">{madeFrom}</p>
+        <p className="m-0 text-body text-ink-2 @min-[760px]/work:col-span-2 budget-basis">{madeFrom}</p>
         <div className="grid content-start gap-1.5">
           <label className={FIELD_LABEL} htmlFor={projectId}>
             {e.project}
@@ -670,7 +669,7 @@ export function BudgetEditor({
             disabled={!editable}
             onValue={(v) => change((x) => setRevenue(x, v), "revenue")}
           />
-          <span className="text-[12.5px] text-ink-3">{e.revenueNote}</span>
+          <span className="text-note text-ink-3">{e.revenueNote}</span>
         </div>
       </Panel>
 
@@ -818,8 +817,8 @@ export function BudgetEditor({
             void save();
           }}
         >
-          <span className="font-medium text-[13px] text-ink-2">{c.unsaved}</span>
-          <button type="button" className={cn(LINK, "text-[13px]")} onClick={discard}>
+          <span className="font-medium text-body text-ink-2">{c.unsaved}</span>
+          <button type="button" className={cn(LINK, "text-body")} onClick={discard}>
             {c.discard}
           </button>
           <input
@@ -900,7 +899,7 @@ function Lines({
     <Panel aria-labelledby="budget-lines">
       <PanelHead id="budget-lines" title={e.lines} info={e.linesNote} />
       <ScrollX className="px-3 pb-2">
-        <table className="budget-lines w-full min-w-[620px] border-collapse text-[13.5px]">
+        <table className="budget-lines w-full min-w-[620px] border-collapse text-body">
           <thead>
             <tr>
               <th className={cn(HEAD, "w-[10%]")}>{e.number}</th>
@@ -1013,7 +1012,7 @@ function Lines({
             {e.addLine}
           </QuietButton>
           {problem ? (
-            <p className="m-0 basis-full text-[12.5px] text-bad" role="alert">
+            <p className="m-0 basis-full text-note text-bad" role="alert">
               {problem}
             </p>
           ) : null}
@@ -1056,7 +1055,7 @@ function ChangeOrdersPanel({
   const row = (k: KeptChangeOrder, action: ReactNode) => (
     <li
       key={k.head.id}
-      className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-border border-t py-2 text-[13.5px]"
+      className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-border border-t py-2 text-body"
       data-change-order={k.order.number}
     >
       <span className="font-medium text-ink">{fill(ce.number, { number: k.order.number })}</span>
@@ -1084,7 +1083,7 @@ function ChangeOrdersPanel({
       />
       {mine.length > 0 ? (
         <section className="mt-2">
-          <h3 className="m-0 font-medium text-[13px] text-ink-3">{revision ? ce.taken : ce.inBudget}</h3>
+          <h3 className="m-0 font-medium text-body text-ink-3">{revision ? ce.taken : ce.inBudget}</h3>
           <ul className="m-0 list-none p-0">
             {mine.map((k) =>
               row(
@@ -1101,7 +1100,7 @@ function ChangeOrdersPanel({
       ) : null}
       {beside.waiting.length > 0 ? (
         <section className="mt-2">
-          <h3 className="m-0 font-medium text-[13px] text-ink-3">{ce.waiting}</h3>
+          <h3 className="m-0 font-medium text-body text-ink-3">{ce.waiting}</h3>
           <ul className="m-0 list-none p-0">
             {beside.waiting.map((k) =>
               row(
@@ -1118,17 +1117,17 @@ function ChangeOrdersPanel({
         </section>
       ) : null}
       {beside.foreign.length > 0 ? (
-        <p className="m-0 mt-2 text-[13px] text-warn" role="status">
+        <p className="m-0 mt-2 text-body text-warn" role="status">
           {fill(ce.foreign, { numbers: beside.foreign.map((k) => k.order.number).join(", "), currency })}
         </p>
       ) : null}
       {earlier.length > 0 ? (
-        <p className="m-0 mt-2 text-[13px] text-ink-3">
+        <p className="m-0 mt-2 text-body text-ink-3">
           {ce.inBudget}: {earlier.map((k) => k.order.number).join(", ")}
         </p>
       ) : null}
       {beside.pending.length > 0 ? (
-        <p className="m-0 mt-2 text-[13px] text-ink-3">
+        <p className="m-0 mt-2 text-body text-ink-3">
           {fill(beside.pending.length === 1 ? ce.pendingOne : ce.pending, {
             count: beside.pending.length,
             revenue: amount(lang, pendingRevenue),
@@ -1173,7 +1172,7 @@ export function Look<F extends { readonly kind: string }>({
     <Panel aria-labelledby={id} className={cn(className, "px-5 pt-1 pb-4")}>
       <PanelHead id={id} className="px-0" title={e.look} />
       {flaws.length === 0 ? (
-        <p className="m-0 flex items-center gap-1.5 text-[13px] text-good" role="status">
+        <p className="m-0 flex items-center gap-1.5 text-body text-good" role="status">
           <Icon name="check" size={15} />
           {ready ? e.readyToApprove : e.ready}
         </p>
@@ -1186,7 +1185,7 @@ export function Look<F extends { readonly kind: string }>({
                 // biome-ignore lint/suspicious/noArrayIndexKey: the flaws have no ids, and are said again each time.
                 key={`${f.kind}:${i}`}
                 data-flaw={f.kind}
-                className={cn("flex items-start gap-1.5 text-[13px] leading-snug", s.stop ? "text-bad" : s.warn ? "text-warn" : "text-ink")}
+                className={cn("flex items-start gap-1.5 text-body leading-snug", s.stop ? "text-bad" : s.warn ? "text-warn" : "text-ink")}
               >
                 <Icon name="attention" size={15} className="mt-[1px] shrink-0" />
                 <span>
@@ -1322,7 +1321,7 @@ function ChainPanel({
     <Panel aria-labelledby="budget-chain">
       <PanelHead id="budget-chain" title={e.chain} info={e.chainNote} />
       <ScrollX className="px-3 pb-2">
-        <table className="budget-chain w-full min-w-[620px] border-collapse text-[13.5px]">
+        <table className="budget-chain w-full min-w-[620px] border-collapse text-body">
           <thead>
             <tr>
               <th className={HEAD}>{e.chainStage}</th>

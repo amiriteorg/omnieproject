@@ -29,7 +29,7 @@ export function PhaseChip({ t, lang, row, phasing }: { t: DesktopUi; lang: Lang;
   return (
     <button
       type="button"
-      className="phase-chip inline-flex h-6 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-surface px-2.5 font-medium text-[12.5px] text-ink-2 hover:bg-hover hover:text-ink"
+      className="phase-chip inline-flex h-6 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-surface px-2.5 font-medium text-note text-ink-2 hover:bg-hover hover:text-ink"
       title={current ? `${words} ${fill(t.phases.since, { date: formatDate(lang, current.from) })}` : undefined}
       aria-label={fill(t.phases.chip, { phase: words })}
       onClick={() => {
@@ -129,11 +129,11 @@ export function PhasePanel({ t, lang, row, phasing }: { t: DesktopUi; lang: Lang
             <p className="phase-current m-0 flex flex-wrap items-baseline gap-x-2">
               {current ? (
                 <>
-                  <span className="font-semibold text-[15px] text-ink">{phaseName(lang, current.phase)}</span>
-                  <span className="text-[13px] text-ink-3">{fill(t.phases.since, { date: formatDate(lang, current.from) })}</span>
+                  <span className="font-semibold text-title text-ink">{phaseName(lang, current.phase)}</span>
+                  <span className="text-body text-ink-3">{fill(t.phases.since, { date: formatDate(lang, current.from) })}</span>
                 </>
               ) : (
-                <span className="font-medium text-[15px] text-ink-2">{t.phases.none}</span>
+                <span className="font-medium text-title text-ink-2">{t.phases.none}</span>
               )}
             </p>
             <form className="phase-form flex flex-wrap items-start gap-x-4 gap-y-3" noValidate onSubmit={(e) => void save(e)}>
@@ -186,7 +186,7 @@ export function PhasePanel({ t, lang, row, phasing }: { t: DesktopUi; lang: Lang
                   aria-invalid={onDate}
                   aria-describedby={onDate ? `${id}-hint ${problemId}` : `${id}-hint`}
                 />
-                <span id={`${id}-hint`} className="text-[12px] text-ink-3">
+                <span id={`${id}-hint`} className="text-note text-ink-3">
                   {t.phases.fromHint}
                 </span>
               </div>
@@ -203,7 +203,7 @@ export function PhasePanel({ t, lang, row, phasing }: { t: DesktopUi; lang: Lang
         )}
         <PhaseStatus t={t} lang={lang} last={last} phasing={phasing} undone={() => trigger.current?.focus()} />
         {history.length > 0 ? (
-          <details className="phase-history text-[13px]">
+          <details className="phase-history text-body">
             <summary>{fill(t.phases.history, { count: history.length })}</summary>
             <ol className="m-0 mt-2 grid list-none gap-1.5 p-0">
               {history.map((c, i) => (
@@ -211,7 +211,7 @@ export function PhasePanel({ t, lang, row, phasing }: { t: DesktopUi; lang: Lang
                   <span className={i === 0 ? "font-medium text-ink" : "text-ink-2"}>
                     {fill(t.phases.historyItem, { phase: phaseName(lang, c.phase), date: formatDate(lang, c.from) })}
                   </span>
-                  <span className="text-[12px] text-ink-3">{fill(t.phases.recorded, { when: formatDateTime(lang, c.at) })}</span>
+                  <span className="text-note text-ink-3">{fill(t.phases.recorded, { when: formatDateTime(lang, c.at) })}</span>
                 </li>
               ))}
             </ol>
@@ -256,7 +256,7 @@ function PhaseStatus({
   return (
     <div role="status" className="phase-status empty:hidden">
       {said ? (
-        <p className="m-0 flex flex-wrap items-baseline gap-x-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-[13px] text-ink-2">
+        <p className="m-0 flex flex-wrap items-baseline gap-x-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-body text-ink-2">
           <span>{said}</span>
           {last?.undone ? null : (
             <button

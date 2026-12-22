@@ -56,7 +56,7 @@ import { MoneyPanel, ProgressChart } from "./stade-chart.tsx";
 // (ADR-0002), never kept. Each change is a step Undo takes back; what to look at is said with its fix.
 
 const HEAD =
-  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-[12.5px] text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
+  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-note text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
 const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
 const WIDE_COLUMN = "hidden @min-[900px]/work:table-cell";
 
@@ -94,7 +94,7 @@ function InvoicedAmount({ t, lang, invoiced }: { t: DesktopUi; lang: Lang; invoi
     <>
       {amount(lang, invoiced.amount)}
       {invoiced.asOf ? (
-        <span className="block text-[12px] text-ink-3">{fill(t.stade.asOf, { month: formatMonth(lang, invoiced.asOf) })}</span>
+        <span className="block text-note text-ink-3">{fill(t.stade.asOf, { month: formatMonth(lang, invoiced.asOf) })}</span>
       ) : null}
     </>
   );
@@ -336,38 +336,10 @@ export function StadeView({
               <div className="stade-says grid gap-2">
                 <p
                   aria-live="polite"
-                  className="stade-says-text m-0 font-semibold text-[20px] text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
+                  className="stade-says-text m-0 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
                 >
                   {stadeSays(t, lang, totals, counted.length, pickedName)}
                 </p>
-                {latest.length > 1 ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label htmlFor={showId} className="text-[12.5px] text-ink-3">
-                      {s.show}
-                    </label>
-                    <select
-                      id={showId}
-                      className={cn(SELECT, "stade-show h-8 w-auto min-w-[180px] max-w-full py-0 text-[13px]")}
-                      value={picked?.kept.head.id ?? ""}
-                      onChange={(e) => setChosen(e.target.value === "" ? null : e.target.value)}
-                      onKeyDown={(e) => {
-                        // Escape puts every project back (the Same Marks Rule).
-                        if (e.key === "Escape" && picked) {
-                          e.preventDefault();
-                          setChosen(null);
-                        }
-                      }}
-                    >
-                      <option value="">{s.allProjects}</option>
-                      {latest.map((r) => (
-                        <option key={r.kept.head.id} value={r.kept.head.id}>
-                          {r.kept.head.project === null ? s.wholeProject : projectLabel(projects, r.kept.head.project)}
-                        </option>
-                      ))}
-                    </select>
-                    {picked ? <QuietButton onClick={putBack}>{s.putBack}</QuietButton> : null}
-                  </div>
-                ) : null}
               </div>
               <KpiStrip label={s.figures} className="mb-0">
                 <Key label={s.earned} value={totals ? money(lang, totals.earned) : null} note={`${knownNote} · ${s.exclVat}`} />
@@ -375,6 +347,34 @@ export function StadeView({
                 <Key label={s.under} value={totals ? money(lang, totals.under) : null} note={s.underNote} />
                 <Key label={s.over} value={totals ? money(lang, totals.over) : null} note={s.overNote} />
               </KpiStrip>
+              {latest.length > 1 ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <label htmlFor={showId} className="text-note text-ink-3">
+                    {s.show}
+                  </label>
+                  <select
+                    id={showId}
+                    className={cn(SELECT, "stade-show h-8 w-auto min-w-[180px] max-w-full py-0 text-body")}
+                    value={picked?.kept.head.id ?? ""}
+                    onChange={(e) => setChosen(e.target.value === "" ? null : e.target.value)}
+                    onKeyDown={(e) => {
+                      // Escape puts every project back (the Same Marks Rule).
+                      if (e.key === "Escape" && picked) {
+                        e.preventDefault();
+                        setChosen(null);
+                      }
+                    }}
+                  >
+                    <option value="">{s.allProjects}</option>
+                    {latest.map((r) => (
+                      <option key={r.kept.head.id} value={r.kept.head.id}>
+                        {r.kept.head.project === null ? s.wholeProject : projectLabel(projects, r.kept.head.project)}
+                      </option>
+                    ))}
+                  </select>
+                  {picked ? <QuietButton onClick={putBack}>{s.putBack}</QuietButton> : null}
+                </div>
+              ) : null}
               <MoneyPanel
                 t={t}
                 lang={lang}
@@ -384,7 +384,7 @@ export function StadeView({
                 className="stade-money"
               />
               <Panel as="div" className="overflow-clip">
-                <table className="stade-table w-full table-fixed border-collapse text-[13.5px]">
+                <table className="stade-table w-full table-fixed border-collapse text-body">
                   <caption className="sr-only">{s.caption}</caption>
                   <thead>
                     <tr>
@@ -434,9 +434,9 @@ export function StadeView({
                             >
                               {label(r.kept.head.project)}
                             </button>
-                            {drafts.has(r.kept.head.id) ? <span className="block text-[12.5px] text-ink-3">{s.notSaved}</span> : null}
+                            {drafts.has(r.kept.head.id) ? <span className="block text-note text-ink-3">{s.notSaved}</span> : null}
                             {shownFlaws > 0 ? (
-                              <span className="stade-look mt-0.5 flex items-center gap-1 text-[12.5px] text-warn">
+                              <span className="stade-look mt-0.5 flex items-center gap-1 text-note text-warn">
                                 <Icon name="attention" size={13} />
                                 {shownFlaws === 1 ? s.lookOne : fill(s.look, { count: shownFlaws })}
                               </span>
@@ -472,6 +472,7 @@ export function StadeView({
                     <Button
                       type="button"
                       size="sm"
+                      variant="row"
                       aria-label={fill(s.waiting.makeLabel, { project: projectLabel(projects, x.number) })}
                       onClick={() => make(x.number)}
                     >
@@ -499,7 +500,7 @@ function Meter({ lang, percent, month }: { lang: Lang; percent: Dec | null; mont
         <span className="whitespace-nowrap font-semibold tabular-nums">
           {percent === null ? "–" : formatPercent(lang, percent.toFixed())}
         </span>
-        <span className="whitespace-nowrap text-[12.5px] text-ink-3">{formatMonth(lang, month, "short")}</span>
+        <span className="whitespace-nowrap text-note text-ink-3">{formatMonth(lang, month, "short")}</span>
       </span>
       <span className="block h-[6px] overflow-hidden rounded-full bg-[var(--track)]" aria-hidden="true">
         <span className="block h-full rounded-full bg-series-earned" style={{ width: `${share}%` }} />
@@ -898,11 +899,11 @@ function StadeEditor({
 
   return (
     <div ref={root} className="stade-editor grid gap-4 pb-24">
-      <p className="m-0 -mb-2">{leave}</p>
       <PageHead
+        parent={{ label: e.back, go: close }}
         className="mb-0"
         title={heading}
-        beside={dirty ? <span className="stade-state font-medium text-[13px] text-ink-2">{c.unsaved}</span> : null}
+        beside={dirty ? <span className="stade-state font-medium text-body text-ink-2">{c.unsaved}</span> : null}
         summary={
           head
             ? fill(c.version, { version: head.version, when: formatDateTime(lang, head.updatedAt), name: nameOf(head.updatedBy) })
@@ -1050,7 +1051,7 @@ function StadeEditor({
           // On a phone the months scroll sideways under their names, and the edge says there is more (the QC of
           // 2026-12-20).
           <ScrollX className="mt-2">
-            <table className="stade-months-table w-full min-w-[640px] border-collapse text-[13.5px]">
+            <table className="stade-months-table w-full min-w-[640px] border-collapse text-body">
               <thead>
                 <tr>
                   <th scope="col" className={cn(HEAD, PINNED, "pl-5")}>
@@ -1114,7 +1115,7 @@ function StadeEditor({
                       <td className="px-3 py-1.5 text-right align-middle tabular-nums">
                         <InvoicedAmount t={t} lang={lang} invoiced={row?.invoiced ?? null} />
                       </td>
-                      <td className="whitespace-nowrap px-3 py-1.5 align-middle text-[13px]">
+                      <td className="whitespace-nowrap px-3 py-1.5 align-middle text-body">
                         {row ? <Difference t={t} lang={lang} row={row} /> : null}
                       </td>
                       <td className="px-2 py-1.5">
@@ -1156,7 +1157,7 @@ function StadeEditor({
                 {fill(e.months.add, { month: formatMonth(lang, next) })}
               </Button>
             ) : (
-              <span className="text-[13px] text-ink-3">{e.months.addNone}</span>
+              <span className="text-body text-ink-3">{e.months.addNone}</span>
             )}
           </div>
         ) : null}
@@ -1164,7 +1165,7 @@ function StadeEditor({
 
       <Panel aria-labelledby="stade-parts" className="stade-parts overflow-clip" data-fix="values">
         <PanelHead id="stade-parts" title={e.parts.title} info={e.parts.note} />
-        <table className="stade-parts-table mt-2 w-full border-collapse text-[13.5px]">
+        <table className="stade-parts-table mt-2 w-full border-collapse text-body">
           <thead>
             <tr>
               <th scope="col" className={cn(HEAD, "pl-5")}>
@@ -1229,7 +1230,7 @@ function StadeEditor({
             </tr>
           </tfoot>
         </table>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-border border-t px-5 py-3 text-[13px] text-ink-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-border border-t px-5 py-3 text-body text-ink-3">
           {editable && stade.parts.length < STADE_LIMITS.parts ? (
             <QuietButton size="sm" onClick={() => addPartOf("0")}>
               <Icon name="plus" />
@@ -1265,8 +1266,8 @@ function StadeEditor({
             void save();
           }}
         >
-          <span className="font-medium text-[13px] text-ink-2">{c.unsaved}</span>
-          <button type="button" className={cn(LINK, "text-[13px]")} onClick={discard}>
+          <span className="font-medium text-body text-ink-2">{c.unsaved}</span>
+          <button type="button" className={cn(LINK, "text-body")} onClick={discard}>
             {c.discard}
           </button>
           <input

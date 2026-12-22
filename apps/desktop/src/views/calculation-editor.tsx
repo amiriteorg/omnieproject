@@ -34,8 +34,9 @@ import {
   useRef,
   useState,
 } from "react";
-import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, SELECT } from "../components/page.tsx";
-import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { MoreMenu } from "../components/more-menu.tsx";
+import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, QUIET_FIELD, SELECT } from "../components/page.tsx";
+import { AboutButton, AboutText, Panel, PanelHead, QuietButton, Reading, useAbout } from "../components/panel.tsx";
 import { ProjectField } from "../components/project-field.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
 import {
@@ -98,12 +99,13 @@ import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calcul
 import {
   calculationSheet,
   DropHint,
-  ImportButton,
+  FilePick,
   readCalculationFile,
   saveCalculationFile,
   useFileDrop,
 } from "./calculation-file-actions.tsx";
 import { OfferPanel, type SavedOffer } from "./offer-panel.tsx";
+import { PriceSplit } from "./price-split.tsx";
 import { QuoteStrip } from "./quote-card.tsx";
 
 // One sales calculation (module 1): its types and their lines, the price by a rule, the key figures and the cost and price
@@ -163,18 +165,54 @@ export const money = (lang: Lang, d: Dec): ReactNode => <Money rolls lang={lang}
 export const amount = (lang: Lang, d: Dec): string =>
   formatAmount(lang, d.toDecimalPlaces(2).toFixed(), d.toDecimalPlaces(2).isInteger() ? 0 : 2).replace(/^-/, "\u2212");
 
-const CELL = "px-2 py-1.5 align-top";
-const HEAD = "px-2 pt-2 pb-1.5 text-left align-bottom font-medium text-[12.5px] text-ink-3";
+const CELL = "px-0 py-0.5 align-top";
+const HEAD = "px-2 pt-1 pb-1 text-left align-bottom font-normal text-note text-ink-3";
+/** A property beside the work: its word, and what it is. */
+const PROP = "grid grid-cols-[86px_minmax(0,1fr)] items-center gap-x-1 min-h-8";
 const ITEMS_LIST = "calc-known-items";
 
 /** A key figure: its label, the amount large, or a dash with why it isn't known; a line under it. */
 export function Key({ label, value, note }: { label: string; value: ReactNode | null; note: ReactNode }) {
   return (
     <div className="kpi min-w-0 px-[18px] pt-[16px] pb-[17px]">
-      <dt className="text-[13px] text-ink-2">{label}</dt>
-      <dd className="m-0 mt-[10px] whitespace-nowrap font-semibold text-[22px] leading-[1.2] tracking-[-0.02em] tabular-nums">
+      <dt className="text-body text-ink-3">{label}</dt>
+      <dd className="m-0 mt-[6px] whitespace-nowrap font-medium text-lead leading-[1.2] tracking-[-0.015em] tabular-nums">
         {value ?? <span className="text-ink-3">–</span>}
       </dd>
+      {note ? <dd className={KPI_NOTE}>{note}</dd> : null}
+    </div>
+  );
+}
+
+/** The one figure a page is opened for: its word small over it, the amount the largest thing there is. */
+function Answer({ label, value, note }: { label: string; value: ReactNode | null; note: ReactNode }) {
+  return (
+    <div className="kpi mr-auto min-w-0">
+      <dt className="text-ink-3">{label}</dt>
+      <dd className="m-0 mt-0.5 whitespace-nowrap font-semibold text-answer leading-[1.15] tracking-[-0.028em] tabular-nums @max-[420px]/work:text-[28px]">
+        {value ?? <span className="text-ink-3">–</span>}
+      </dd>
+      {note ? <dd className={KPI_NOTE}>{note}</dd> : null}
+    </div>
+  );
+}
+
+/** What stands beside the answer and explains it: small, so it is second. */
+function Beside({
+  label,
+  value,
+  note = null,
+  tip,
+}: {
+  label: string;
+  value: ReactNode | null;
+  note?: ReactNode;
+  tip?: string | undefined;
+}) {
+  return (
+    <div className="kpi min-w-0 pb-1" title={tip}>
+      <dt className="text-ink-3 text-note">{label}</dt>
+      <dd className="m-0 mt-0.5 whitespace-nowrap font-medium text-title tabular-nums">{value ?? <span className="text-ink-3">–</span>}</dd>
       {note ? <dd className={KPI_NOTE}>{note}</dd> : null}
     </div>
   );
@@ -485,6 +523,7 @@ export function CalculationEditor({
     const file = cameBack(draftKey(stored));
     if (file) void importFile(file);
   }, [editable]);
+  const pick = useRef<(() => void) | null>(null);
   const dropping = useFileDrop(editable, (file) => void importFile(file));
   const showVersion = (version: number | null) => {
     if (!id) return;
@@ -539,17 +578,17 @@ export function CalculationEditor({
     : c.notSavedYet;
 
   return (
-    <div className={cn("calculation-editor grid gap-4 pb-24", LOCKED_FIELDS)}>
+    <div className={cn("calculation-editor grid grid-cols-[minmax(0,1fr)] gap-4 pb-24", LOCKED_FIELDS)}>
       {dropping ? <DropHint text={c.file.drop} /> : null}
-      <p className="m-0 -mb-2">{leave}</p>
       <PageHead
+        parent={{ label: backLabel ?? c.back, go: close }}
         className="mb-0"
         title={working.title.trim() || c.newTitle}
         beside={
           // A saved draft says nothing here: how far its quote has come is said right under it.
           head && !approved && !dirty ? null : (
             <span
-              className={cn("calc-state inline-flex items-center gap-1.5 font-medium text-[13px]", approved ? "text-good" : "text-ink-2")}
+              className={cn("calc-state inline-flex items-center gap-1.5 font-medium text-body", approved ? "text-good" : "text-ink-2")}
             >
               {approved ? <Icon name="check" size={15} /> : null}
               {approved ? c.state.approved : c.unsaved}
@@ -559,34 +598,23 @@ export function CalculationEditor({
         summary={summary}
         actions={
           <>
-            {editable ? (
-              <QuietButton onClick={back} disabled={undo.steps.length === 0}>
+            {editable && undo.steps.length > 0 ? (
+              <QuietButton onClick={back}>
                 <Icon name="undo" />
                 {c.undo}
               </QuietButton>
             ) : null}
-            {id ? (
-              <QuietButton aria-pressed={historyOpen} onClick={() => void toggleHistory()}>
-                {c.history}
-              </QuietButton>
-            ) : null}
-            {hasSheets(capabilities) ? (
-              <QuietButton onClick={() => void asSheet()} aria-disabled={exporting}>
-                <Icon name="sheet" />
-                {t.export.asSheet}
-              </QuietButton>
-            ) : null}
-            <QuietButton onClick={() => void exportFile()} aria-disabled={exporting}>
-              <Icon name="export" />
-              {c.file.export}
-            </QuietButton>
-            {editable ? <ImportButton label={c.file.import} onFile={(file) => void importFile(file)} /> : null}
-            {mayWrite(role) && head ? (
-              <QuietButton onClick={copyAsNew}>
-                <Icon name="copy" />
-                {c.copyAsNew}
-              </QuietButton>
-            ) : null}
+            <MoreMenu
+              label={t.app.more}
+              actions={[
+                hasSheets(capabilities) && { icon: "sheet", label: t.export.asSheet, run: () => void asSheet(), disabled: exporting },
+                { icon: "export", label: c.file.export, run: () => void exportFile(), disabled: exporting },
+                editable && { icon: "import", label: c.file.import, run: () => pick.current?.() },
+                mayWrite(role) && head !== null && { icon: "copy", label: c.copyAsNew, run: copyAsNew, apart: true },
+                id !== null && { icon: "hours", label: c.history, run: () => void toggleHistory(), apart: !(mayWrite(role) && head) },
+              ]}
+            />
+            {editable ? <FilePick pick={pick} onFile={(file) => void importFile(file)} /> : null}
             {/* Sold, it is ready to be a budget: one press, rather than the way round by Budgetter's list. */}
             {approved && head && toBudgets && mayWrite(role, "budget") ? (
               <QuietButton onClick={() => toBudgets({ kind: "make", calculation: head.id })}>
@@ -621,17 +649,6 @@ export function CalculationEditor({
           </>
         }
       />
-      {head && viewing === null ? (
-        <QuoteStrip
-          t={t}
-          lang={lang}
-          records={records}
-          id={head.id}
-          version={head.version}
-          state={head.state}
-          writes={mayWrite(role, "quote")}
-        />
-      ) : null}
 
       {failure ? (
         <FailureBanner
@@ -684,99 +701,117 @@ export function CalculationEditor({
         <History t={t} lang={lang} versions={versions} current={viewing ?? head?.version ?? null} show={showVersion} />
       ) : null}
 
-      <Panel className="grid gap-4 p-5 @min-[760px]/work:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <label className="grid content-start gap-1.5">
-          <span className={FIELD_LABEL}>{c.titleLabel}</span>
+      <div className="quote-page grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-7 @min-[960px]/work:grid-cols-[minmax(0,1fr)_260px]">
+        {/* What the page is opened for, first: its name, the price, and where the price goes. */}
+        <div className="min-w-0">
           <input
             ref={titleField}
             type="text"
-            className={FIELD}
+            aria-label={c.titleLabel}
+            placeholder={c.titleLabel}
+            className={cn(FIELD, QUIET_FIELD, "-ml-2 h-10 font-semibold text-figure tracking-[-0.018em]")}
             maxLength={200}
             disabled={!editable}
             value={working.title}
             onChange={(e) => step((w) => ({ ...w, title: plain(e.target.value, 200) }), "title")}
           />
-        </label>
-        <div className="grid content-start gap-1.5">
-          <label className={FIELD_LABEL} htmlFor={projectId}>
-            {c.projectLabel}
-          </label>
-          <ProjectField
-            t={t}
-            id={projectId}
-            projects={projects}
-            value={working.project}
-            none={c.noProject}
-            disabled={!editable}
-            onChange={(next) => step((w) => ({ ...w, project: next }))}
-          />
-        </div>
-      </Panel>
-
-      <Pricing t={t} lang={lang} calc={calc} figures={figures} editable={editable} change={change} />
-
-      <KpiStrip label={c.figures} className="mb-0">
-        <Key label={c.cost} value={money(lang, figures.cost)} note={null} />
-        <Key
-          label={c.price}
-          value={figures.price.known ? money(lang, figures.price.value) : null}
-          note={
-            figures.price.known
-              ? figures.rounding.known && !figures.rounding.value.isZero()
-                ? fill(c.rounding, { amount: amount(lang, figures.rounding.value) })
-                : null
-              : why(t, figures.price)
-          }
-        />
-        <Key
-          label={c.margin}
-          value={figures.margin.known ? <Lossy loss={loss}>{money(lang, figures.margin.value)}</Lossy> : null}
-          note={loss ? c.loss : why(t, figures.margin)}
-        />
-        <Key
-          label={c.ratio}
-          value={
-            figures.ratio.known ? (
-              <Lossy loss={loss}>{formatPercent(lang, figures.ratio.value.toDecimalPlaces(4).toFixed(), 1)}</Lossy>
-            ) : null
-          }
-          note={
-            loss
-              ? c.loss
-              : figures.ratio.known
-                ? figures.markup.known
+          <dl aria-label={c.figures} className="kpis quote-figures m-0 mt-5 flex flex-wrap items-end gap-x-8 gap-y-4">
+            <Answer
+              label={c.price}
+              value={figures.price.known ? money(lang, figures.price.value) : null}
+              note={
+                figures.price.known
+                  ? figures.rounding.known && !figures.rounding.value.isZero()
+                    ? fill(c.rounding, { amount: amount(lang, figures.rounding.value) })
+                    : null
+                  : why(t, figures.price)
+              }
+            />
+            <Beside label={c.cost} value={money(lang, figures.cost)} />
+            <Beside
+              label={c.margin}
+              value={figures.margin.known ? <Lossy loss={loss}>{money(lang, figures.margin.value)}</Lossy> : null}
+              note={loss ? c.loss : why(t, figures.margin)}
+            />
+            <Beside
+              label={c.ratio}
+              value={
+                figures.ratio.known ? (
+                  <Lossy loss={loss}>{formatPercent(lang, figures.ratio.value.toDecimalPlaces(4).toFixed(), 1)}</Lossy>
+                ) : null
+              }
+              note={loss ? c.loss : figures.ratio.known ? null : why(t, figures.ratio)}
+              tip={
+                !loss && figures.markup.known
                   ? fill(c.markup, { factor: formatAmount(lang, figures.markup.value.toDecimalPlaces(3).toFixed(), 3) })
-                  : null
-                : why(t, figures.ratio)
-          }
-        />
-      </KpiStrip>
-
-      {calc.groups.map((group, g) => {
-        const gf = figures.groups[g];
-        return (
-          <Group
-            key={group.id}
-            t={t}
-            lang={lang}
-            calc={calc}
-            index={g}
-            figures={gf}
-            editable={editable}
-            change={change}
-            known={known}
-            removed={(name) => setMessage({ text: fill(c.removed, { name }), undo: true })}
-          />
-        );
-      })}
-      {editable ? (
-        <div>
-          <QuietButton onClick={() => change((x) => addGroup(x, nextGroupName(x, c.groupDefault)))}>
-            <Icon name="plus" />
-            {c.addGroup}
-          </QuietButton>
+                  : undefined
+              }
+            />
+          </dl>
+          <PriceSplit t={t} lang={lang} calc={calc} figures={figures} />
         </div>
-      ) : null}
+
+        {/* What is true of the quote and what sets its price, in a quiet column beside the work: read when it is looked for. */}
+        <div className="quote-side grid content-start gap-6 @min-[960px]/work:row-span-2 @min-[960px]/work:border-border @min-[960px]/work:border-l @min-[960px]/work:pl-6 @max-[960px]/work:gap-x-10 @min-[640px]/work:@max-[960px]/work:grid-cols-2">
+          <div className="grid content-start gap-0.5">
+            {head && viewing === null ? (
+              <QuoteStrip
+                t={t}
+                lang={lang}
+                records={records}
+                id={head.id}
+                version={head.version}
+                state={head.state}
+                writes={mayWrite(role, "quote")}
+              />
+            ) : null}
+            <div className={PROP}>
+              <label className="text-ink-3" htmlFor={projectId}>
+                {c.projectLabel}
+              </label>
+              <ProjectField
+                t={t}
+                id={projectId}
+                projects={projects}
+                value={working.project}
+                none={c.noProject}
+                disabled={!editable}
+                className={QUIET_FIELD}
+                onChange={(next) => step((w) => ({ ...w, project: next }))}
+              />
+            </div>
+          </div>
+          <Pricing t={t} lang={lang} calc={calc} figures={figures} editable={editable} change={change} />
+        </div>
+
+        <div className="grid min-w-0 content-start gap-8">
+          {calc.groups.map((group, g) => {
+            const gf = figures.groups[g];
+            return (
+              <Group
+                key={group.id}
+                t={t}
+                lang={lang}
+                calc={calc}
+                index={g}
+                figures={gf}
+                editable={editable}
+                change={change}
+                known={known}
+                removed={(name) => setMessage({ text: fill(c.removed, { name }), undo: true })}
+              />
+            );
+          })}
+          {editable ? (
+            <div>
+              <QuietButton onClick={() => change((x) => addGroup(x, nextGroupName(x, c.groupDefault)))}>
+                <Icon name="plus" />
+                {c.addGroup}
+              </QuietButton>
+            </div>
+          ) : null}
+        </div>
+      </div>
 
       <Budget t={t} lang={lang} calc={calc} figures={figures} editable={editable} change={change} />
       <OfferPanel
@@ -808,8 +843,8 @@ export function CalculationEditor({
             void save();
           }}
         >
-          <span className="font-medium text-[13px] text-ink-2">{c.unsaved}</span>
-          <button type="button" className={cn(LINK, "text-[13px]")} onClick={discard}>
+          <span className="font-medium text-body text-ink-2">{c.unsaved}</span>
+          <button type="button" className={cn(LINK, "text-body")} onClick={discard}>
             {c.discard}
           </button>
           <input
@@ -864,73 +899,80 @@ function Pricing({
   change: (fn: (c: Calculation) => Calculation, key?: string | null) => void;
 }) {
   const c = t.calculation;
+  const about = useAbout();
   const p = calc.pricing;
   const field: Field = p.rule === "markup" ? "factor" : p.rule === "margin" ? "margin" : "amount";
   const value = p.rule === "markup" ? p.factor : p.rule === "margin" ? p.percent : p.amount;
   return (
-    <Panel aria-labelledby="calc-pricing">
-      <PanelHead id="calc-pricing" title={c.pricing} info={c.pricingNote} />
-      <div className="grid gap-4 px-5 pt-1 pb-5 @min-[760px]/work:grid-cols-3">
-        <label className="grid gap-1.5">
-          <span className={FIELD_LABEL}>{c.rule}</span>
-          <select
-            className={SELECT}
-            disabled={!editable}
-            value={p.rule}
-            onChange={(e) => change((x) => switchRule(x, e.target.value as typeof p.rule, figures))}
-          >
-            {(["margin", "markup", "fixed"] as const).map((r) => (
-              <option key={r} value={r}>
-                {c.rules[r]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="grid gap-1.5">
-          <span className={FIELD_LABEL} aria-hidden="true">
-            {c.ruleValue[p.rule]}
-          </span>
-          <NumberField
-            t={t}
-            lang={lang}
-            field={field}
-            value={value}
-            label={c.ruleValue[p.rule]}
-            disabled={!editable}
-            className="calc-price-rule h-9 text-[14px]"
-            // A DG has a price only below 100 % (the price is the cost over 1 - DG), and the record keeps one from -900 %
-            // (@omnie/finance's readPricing): outside that it is said in the field, never worked out.
-            {...(p.rule === "margin" ? { range: MARGIN_RANGE } : {})}
-            onValue={(v) =>
-              change(
-                (x) =>
-                  x.pricing.rule === "markup"
-                    ? { ...x, pricing: { ...x.pricing, factor: v } }
-                    : x.pricing.rule === "margin"
-                      ? { ...x, pricing: { ...x.pricing, percent: v } }
-                      : { ...x, pricing: { ...x.pricing, amount: v } },
-                "pricing",
-              )
-            }
-          />
-        </div>
-        <label className="grid gap-1.5">
-          <span className={FIELD_LABEL}>{c.roundTo}</span>
-          <select
-            className={cn(SELECT, "calc-round-to")}
-            disabled={!editable}
-            value={p.roundTo}
-            onChange={(e) => change((x) => ({ ...x, pricing: { ...x.pricing, roundTo: e.target.value as RoundingStep } }))}
-          >
-            {ROUNDING_STEPS.map((s) => (
-              <option key={s} value={s}>
-                {c.steps[s]}
-              </option>
-            ))}
-          </select>
-        </label>
+    <section aria-labelledby="calc-pricing" className="grid content-start gap-0.5">
+      <div className="flex items-center gap-1 pb-0.5">
+        <h2 id="calc-pricing" className="m-0 font-normal text-ink-3 text-note">
+          {c.pricing}
+        </h2>
+        <AboutButton about={about} of="calc-pricing" />
       </div>
-    </Panel>
+      <AboutText about={about} className="mb-1">
+        {c.pricingNote}
+      </AboutText>
+      <label className={PROP}>
+        <span className="text-ink-3">{c.rule}</span>
+        <select
+          className={cn(SELECT, QUIET_FIELD)}
+          disabled={!editable}
+          value={p.rule}
+          onChange={(e) => change((x) => switchRule(x, e.target.value as typeof p.rule, figures))}
+        >
+          {(["margin", "markup", "fixed"] as const).map((r) => (
+            <option key={r} value={r}>
+              {c.rules[r]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className={PROP}>
+        <span className="text-ink-3" aria-hidden="true">
+          {c.ruleValue[p.rule]}
+        </span>
+        <NumberField
+          t={t}
+          lang={lang}
+          field={field}
+          value={value}
+          label={c.ruleValue[p.rule]}
+          disabled={!editable}
+          className={cn(QUIET_FIELD, "calc-price-rule h-9 text-left font-medium")}
+          // A DG has a price only below 100 % (the price is the cost over 1 - DG), and the record keeps one from -900 %
+          // (@omnie/finance's readPricing): outside that it is said in the field, never worked out.
+          {...(p.rule === "margin" ? { range: MARGIN_RANGE } : {})}
+          onValue={(v) =>
+            change(
+              (x) =>
+                x.pricing.rule === "markup"
+                  ? { ...x, pricing: { ...x.pricing, factor: v } }
+                  : x.pricing.rule === "margin"
+                    ? { ...x, pricing: { ...x.pricing, percent: v } }
+                    : { ...x, pricing: { ...x.pricing, amount: v } },
+              "pricing",
+            )
+          }
+        />
+      </div>
+      <label className={PROP}>
+        <span className="text-ink-3">{c.roundTo}</span>
+        <select
+          className={cn(SELECT, QUIET_FIELD, "calc-round-to")}
+          disabled={!editable}
+          value={p.roundTo}
+          onChange={(e) => change((x) => ({ ...x, pricing: { ...x.pricing, roundTo: e.target.value as RoundingStep } }))}
+        >
+          {ROUNDING_STEPS.map((s) => (
+            <option key={s} value={s}>
+              {c.steps[s]}
+            </option>
+          ))}
+        </select>
+      </label>
+    </section>
   );
 }
 
@@ -994,7 +1036,12 @@ function Group({
   const name = group.name.trim() || fill(c.groupDefault, { letter: String(index + 1) });
   const budgetSelect = (line: CalculationLine, n: number) => (
     <select
-      className={cn(SELECT, NARROW, "min-w-[150px]")}
+      className={cn(
+        SELECT,
+        NARROW,
+        QUIET_FIELD,
+        "bg-none text-ink-2 hover:bg-[image:var(--chevron)] focus:bg-[image:var(--chevron)] hover:pr-[26px]",
+      )}
       aria-label={`${c.budgetLine}, ${fill(c.lineActions, { n, group: name })}`}
       disabled={!editable}
       value={line.budgetLine !== null && calc.budgetLines.some((b) => b.number === line.budgetLine) ? line.budgetLine : ""}
@@ -1010,27 +1057,22 @@ function Group({
   );
   return (
     <Panel aria-labelledby={headingId} className="calc-group">
-      <div className="flex flex-wrap items-end gap-3 px-5 pt-4 pb-3">
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-1 px-5">
         <h2 id={headingId} className="sr-only">
           {fill(c.groupActions, { name })}
         </h2>
-        <div className="grid min-w-[180px] flex-1 gap-1.5">
-          <span className={FIELD_LABEL} aria-hidden="true">
-            {c.groupName}
-          </span>
+        <div className="-ml-2 min-w-0 max-w-[320px]">
           <TextField
             value={group.name}
             label={c.groupName}
             max={CALCULATION_TEXT}
             disabled={!editable}
-            className="h-9 font-semibold text-[15px]"
+            placeholder={c.groupName}
+            className={cn(QUIET_FIELD, "h-9 min-w-[60px] max-w-full font-semibold text-title tracking-[-0.01em] [field-sizing:content]")}
             onValue={(v) => change((x) => updateGroup(x, group.id, { name: v }), `group-name:${group.id}`)}
           />
         </div>
-        <div className="grid w-[96px] gap-1.5">
-          <span className={FIELD_LABEL} aria-hidden="true">
-            {c.units}
-          </span>
+        <div className="min-w-[40px]">
           <NumberField
             t={t}
             lang={lang}
@@ -1038,14 +1080,11 @@ function Group({
             value={group.count}
             label={`${c.units}, ${name}`}
             disabled={!editable}
-            className="h-9"
+            className={cn(QUIET_FIELD, "h-9 min-w-[40px] text-ink-2 [field-sizing:content]")}
             onValue={(v) => change((x) => updateGroup(x, group.id, { count: v }), `group-count:${group.id}`)}
           />
         </div>
-        <div className="grid w-[84px] gap-1.5">
-          <span className={FIELD_LABEL} aria-hidden="true">
-            {c.groupUnit}
-          </span>
+        <div className="-ml-3 w-[60px]">
           {/* What one unit is, for any trade (m², lbm, sæt); empty, a piece. */}
           <TextField
             value={group.unit ?? ""}
@@ -1053,11 +1092,11 @@ function Group({
             max={CALCULATION_UNIT}
             disabled={!editable}
             placeholder={c.file.countUnit}
-            className="h-9"
+            className={cn(QUIET_FIELD, "h-9 text-ink-2 placeholder-shown:bg-transparent")}
             onValue={(v) => change((x) => updateGroup(x, group.id, { unit: v }), `group-unit:${group.id}`)}
           />
         </div>
-        <p className="m-0 min-w-[200px] flex-[2] pb-2 text-[13px] text-ink-2 tabular-nums">
+        <p className="group-sum m-0 ml-auto text-right text-ink-2 tabular-nums">
           {figures?.unitPrice.known
             ? fill(c.groupTotal, {
                 count: formatAmount(lang, group.count),
@@ -1066,7 +1105,7 @@ function Group({
               })
             : null}
           {figures ? (
-            <span className="block text-ink-3">
+            <span className="block text-ink-3 text-note">
               {fill(c.perUnit, {
                 cost: amount(lang, figures.unitCost),
                 price: figures.unitPrice.known ? amount(lang, figures.unitPrice.value) : "–",
@@ -1075,46 +1114,38 @@ function Group({
           ) : null}
         </p>
         {editable ? (
-          <div className="flex items-center gap-1 pb-0.5">
-            <QuietButton
-              size="icon-sm"
-              aria-label={`${c.moveUp}: ${name}`}
-              disabled={index === 0}
-              onClick={() => change((x) => moveGroup(x, group.id, -1))}
-            >
-              <Icon name="up" />
-            </QuietButton>
-            <QuietButton
-              size="icon-sm"
-              aria-label={`${c.moveDown}: ${name}`}
-              disabled={index === calc.groups.length - 1}
-              onClick={() => change((x) => moveGroup(x, group.id, 1))}
-            >
-              <Icon name="down" />
-            </QuietButton>
-            <QuietButton
-              aria-label={`${c.copyGroup}: ${name}`}
-              onClick={() => change((x) => copyGroup(x, group.id, plain(fill(c.copyOf, { name }), CALCULATION_TEXT)))}
-            >
-              <Icon name="copy" />
-              {c.copyGroup}
-            </QuietButton>
-            {/* Removed at once, said, with Undo beside it: no question first. */}
-            <QuietButton
-              aria-label={`${c.removeGroup}: ${name}`}
-              onClick={() => {
-                change((x) => removeGroup(x, group.id));
-                removed(name);
-              }}
-            >
-              <Icon name="remove" />
-              {c.removeGroup}
-            </QuietButton>
-          </div>
+          <MoreMenu
+            label={fill(c.groupMore, { name })}
+            className="-mr-1.5"
+            actions={[
+              {
+                icon: "copy",
+                label: c.copyGroup,
+                run: () => change((x) => copyGroup(x, group.id, plain(fill(c.copyOf, { name }), CALCULATION_TEXT))),
+              },
+              { icon: "up", label: c.moveUp, disabled: index === 0, run: () => change((x) => moveGroup(x, group.id, -1)) },
+              {
+                icon: "down",
+                label: c.moveDown,
+                disabled: index === calc.groups.length - 1,
+                run: () => change((x) => moveGroup(x, group.id, 1)),
+              },
+              // Removed at once, said, with Undo beside it: no question first.
+              {
+                icon: "remove",
+                label: c.removeGroup,
+                apart: true,
+                run: () => {
+                  change((x) => removeGroup(x, group.id));
+                  removed(name);
+                },
+              },
+            ]}
+          />
         ) : null}
       </div>
       {editable || group.description ? (
-        <div className="px-5 pb-3">
+        <div className="px-3 pb-1">
           {/* What the offer says under the type's name: what the customer gets (module 2). */}
           <TextArea
             value={group.description ?? ""}
@@ -1123,25 +1154,25 @@ function Group({
             disabled={!editable}
             rows={1}
             placeholder={c.groupDescriptionHint}
-            className="calc-group-description"
+            className={cn(QUIET_FIELD, "calc-group-description resize-none text-ink-2 placeholder-shown:bg-transparent")}
             onValue={(v) => change((x) => updateGroup(x, group.id, { description: v }), `group-description:${group.id}`)}
           />
         </div>
       ) : null}
-      <ScrollX className="px-3 pb-3">
-        <table className="w-full min-w-[760px] table-fixed border-collapse text-[13.5px]">
+      <ScrollX className="px-3 pb-1">
+        <table className="calc-lines w-full min-w-[640px] table-fixed border-collapse">
           <thead>
             <tr>
               <th className={HEAD}>{c.lineText}</th>
-              <th className={cn(HEAD, "w-[10%] text-right")}>{c.quantity}</th>
-              <th className={cn(HEAD, "w-[8%]")}>{c.unit}</th>
-              <th className={cn(HEAD, "w-[11%] text-right")}>{c.unitCost}</th>
-              <th className={cn(HEAD, "w-[19%]")}>{c.budgetLine}</th>
-              <th className={cn(HEAD, "w-[10%] text-right")}>{c.lineCost}</th>
+              <th className={cn(HEAD, "w-[66px] text-right")}>{c.quantity}</th>
+              <th className={cn(HEAD, "w-[62px]")}>{c.unit}</th>
+              <th className={cn(HEAD, "w-[92px] text-right")}>{c.unitCost}</th>
+              <th className={cn(HEAD, "w-[24%]")}>{c.budgetLine}</th>
+              <th className={cn(HEAD, "w-[86px] text-right")}>{c.lineCost}</th>
               {editable ? (
                 // Relative, so the hidden name is placed inside the scrolling table, not beyond it: placed against the page,
                 // it widened a phone's page by 299px (the QC of 2026-12-20).
-                <th className={cn(HEAD, "relative w-[100px]")}>
+                <th className={cn(HEAD, "relative w-[90px]")}>
                   <span className="sr-only">{c.actions}</span>
                 </th>
               ) : null}
@@ -1153,9 +1184,10 @@ function Group({
               const label = (what: string) => `${what}, ${fill(c.lineActions, { n, group: name })}`;
               const cost = figures?.lines[i];
               return (
-                <tr key={line.id} data-line={line.id} className="border-border border-t">
+                <tr key={line.id} data-line={line.id} className="group/line border-border border-t">
                   <td className={CELL}>
                     <TextField
+                      className={QUIET_FIELD}
                       value={line.text}
                       label={label(c.lineText)}
                       max={CALCULATION_TEXT}
@@ -1168,6 +1200,7 @@ function Group({
                     <>
                       <td className={CELL}>
                         <NumberField
+                          className={QUIET_FIELD}
                           t={t}
                           lang={lang}
                           field="quantity"
@@ -1179,6 +1212,7 @@ function Group({
                       </td>
                       <td className={CELL}>
                         <TextField
+                          className={QUIET_FIELD}
                           value={line.unit}
                           label={label(c.unit)}
                           max={CALCULATION_UNIT}
@@ -1188,6 +1222,7 @@ function Group({
                       </td>
                       <td className={CELL}>
                         <NumberField
+                          className={QUIET_FIELD}
                           t={t}
                           lang={lang}
                           field="unitCost"
@@ -1202,6 +1237,7 @@ function Group({
                     <>
                       <td className={CELL}>
                         <NumberField
+                          className={QUIET_FIELD}
                           t={t}
                           lang={lang}
                           field="percent"
@@ -1211,15 +1247,20 @@ function Group({
                           onValue={(v) => change((x) => updateLine(x, group.id, line.id, { percent: v }), `percent:${line.id}`)}
                         />
                       </td>
-                      <td className={cn(CELL, "pt-3 text-[12.5px] text-ink-3")} colSpan={2}>
+                      <td className={cn(CELL, "px-2 pt-2 text-note text-ink-3")} colSpan={2}>
                         {c.percentOf}
                       </td>
                     </>
                   )}
                   <td className={CELL}>{budgetSelect(line, n)}</td>
-                  <td className={cn(CELL, "pt-3 text-right tabular-nums")}>{cost ? amount(lang, cost) : "–"}</td>
+                  <td className={cn(CELL, "px-2 pt-2 text-right tabular-nums")}>{cost ? amount(lang, cost) : "–"}</td>
                   {editable ? (
-                    <td className={cn(CELL, "whitespace-nowrap")}>
+                    <td
+                      className={cn(
+                        CELL,
+                        "whitespace-nowrap text-right opacity-0 focus-within:opacity-100 group-hover/line:opacity-100 pointer-coarse:opacity-100",
+                      )}
+                    >
                       <RowButton
                         aria-label={label(c.moveUp)}
                         disabled={i === 0}
@@ -1246,7 +1287,7 @@ function Group({
         </table>
       </ScrollX>
       {editable ? (
-        <div className="flex flex-wrap items-center gap-2 border-border border-t px-5 py-3">
+        <div className="flex flex-wrap items-center gap-1 border-border border-t px-2.5 pt-1">
           <QuietButton onClick={() => addItem(false)}>
             <Icon name="plus" />
             {c.addLine}
@@ -1260,7 +1301,11 @@ function Group({
             {c.addPercent}
           </QuietButton>
           {/* Said once, under the first type: it is the same in every one (the audit of 2026-12-21). */}
-          {index === 0 ? <span className="calc-enter-hint ml-auto text-[12.5px] text-ink-3">{c.enterHint}</span> : null}
+          {index === 0 ? (
+            <span className="calc-enter-hint ml-auto pr-2.5 text-note text-ink-3 opacity-0 transition-opacity [.calc-group:focus-within_&]:opacity-100 pointer-coarse:hidden">
+              {c.enterHint}
+            </span>
+          ) : null}
         </div>
       ) : null}
     </Panel>
@@ -1308,7 +1353,7 @@ function Budget({
     <Panel aria-labelledby="calc-budget">
       <PanelHead id="calc-budget" title={c.budget} info={c.budgetNote} />
       <ScrollX className="px-3 pb-2">
-        <table className="w-full min-w-[560px] border-collapse text-[13.5px]">
+        <table className="w-full min-w-[480px] border-collapse">
           <thead>
             <tr>
               <th className={cn(HEAD, "w-[12%]")}>{c.budgetNumber}</th>
@@ -1323,9 +1368,10 @@ function Budget({
               const f = figures.budget[i];
               return (
                 <tr key={b.number} className="border-border border-t">
-                  <td className={cn(CELL, "pt-3 tabular-nums")}>{b.number}</td>
+                  <td className={cn(CELL, "px-2 pt-2 tabular-nums")}>{b.number}</td>
                   <td className={CELL}>
                     <TextField
+                      className={QUIET_FIELD}
                       value={b.name}
                       label={`${c.budgetName}, ${b.number}`}
                       max={CALCULATION_TEXT}
@@ -1342,8 +1388,8 @@ function Budget({
                       }
                     />
                   </td>
-                  <td className={cn(CELL, "pt-3 text-right tabular-nums")}>{f ? amount(lang, f.cost) : "–"}</td>
-                  <td className={cn(CELL, "pt-3 text-right tabular-nums")}>{f?.price.known ? amount(lang, f.price.value) : "–"}</td>
+                  <td className={cn(CELL, "px-2 pt-2 text-right tabular-nums")}>{f ? amount(lang, f.cost) : "–"}</td>
+                  <td className={cn(CELL, "px-2 pt-2 text-right tabular-nums")}>{f?.price.known ? amount(lang, f.price.value) : "–"}</td>
                   {editable ? (
                     <td className={cn(CELL, "w-0")}>
                       <RowButton
@@ -1365,16 +1411,16 @@ function Budget({
               );
             })}
             <tr className={cn("border-border border-t", off && "text-bad")}>
-              <td className={cn(CELL, "pt-3")} colSpan={2}>
+              <td className={cn(CELL, "px-2 pt-2 pb-2")} colSpan={2}>
                 {c.undistributed}
               </td>
-              <td className={cn(CELL, "pt-3 text-right tabular-nums")}>{amount(lang, figures.undistributed)}</td>
+              <td className={cn(CELL, "px-2 pt-2 text-right tabular-nums")}>{amount(lang, figures.undistributed)}</td>
               <td className={CELL} colSpan={editable ? 2 : 1} />
             </tr>
           </tbody>
         </table>
       </ScrollX>
-      <p className={cn("m-0 px-5 pb-3 text-[13px]", off ? "text-bad" : "text-ink-3")} role="status">
+      <p className={cn("m-0 px-5 pb-3 text-body", off ? "text-bad" : "text-ink-3")} role="status">
         {off ? fill(c.undistributedNote, { amount: amount(lang, figures.undistributed) }) : c.distributed}
       </p>
       {editable ? (
@@ -1403,7 +1449,7 @@ function Budget({
             {c.addBudgetLine}
           </QuietButton>
           {problem ? (
-            <p className="m-0 basis-full text-[12.5px] text-bad" role="alert">
+            <p className="m-0 basis-full text-note text-bad" role="alert">
               {problem}
             </p>
           ) : null}
@@ -1436,7 +1482,7 @@ export function History({
       ) : (
         <ol className="m-0 grid list-none gap-0 px-5 pb-3">
           {versions.map((v) => (
-            <li key={v.version} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-border border-t py-2 text-[13.5px]">
+            <li key={v.version} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-border border-t py-2 text-body">
               <span className="font-medium">{fill(c.historyItem, { version: v.version })}</span>
               <span className="text-ink-3">{fill(c.historyBy, { when: formatDateTime(lang, v.at), name: v.byName })}</span>
               {v.note ? <span className="text-ink-2">“{v.note}”</span> : null}
@@ -1550,10 +1596,10 @@ export function Approve({
         >
           <form onSubmit={(e) => void submit(e)} className="grid gap-4">
             <AlertDialogHeader>
-              <AlertDialogTitle className="text-[17px] text-ink">
+              <AlertDialogTitle className="text-lead text-ink">
                 {fill(c.approveTitle, { title: title.trim() || c.newTitle })}
               </AlertDialogTitle>
-              <AlertDialogDescription className="text-[13.5px] text-ink-2">
+              <AlertDialogDescription className="text-body text-ink-2">
                 {fill(c.approveBody, { version: head.version + (asks && number !== null ? 1 : 0) })}
               </AlertDialogDescription>
             </AlertDialogHeader>
@@ -1585,7 +1631,7 @@ export function Approve({
               </div>
             ) : null}
             {problem ? (
-              <p className="m-0 text-[13px] text-bad" role="alert">
+              <p className="m-0 text-body text-bad" role="alert">
                 {problem}
               </p>
             ) : null}

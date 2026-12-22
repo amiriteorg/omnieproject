@@ -1,5 +1,6 @@
 import { type KeyboardEvent, type Ref, useEffect, useRef, useState } from "react";
 import { FIELD, SELECT } from "@/components/page.tsx";
+import { cn } from "@/lib/utils.ts";
 import type { DesktopUi } from "../../../../packages/localization/src/index.ts";
 
 /** What the list's last choice is: no project's number, as a number has no line break. */
@@ -19,6 +20,7 @@ export function ProjectField({
   disabled,
   onChange,
   field,
+  className,
 }: {
   t: DesktopUi;
   /** The label's `htmlFor`. */
@@ -30,6 +32,8 @@ export function ProjectField({
   disabled?: boolean;
   onChange: (project: string | null) => void;
   field?: Ref<HTMLSelectElement>;
+  /** The look it takes where it stands (page.tsx's QUIET_FIELD). */
+  className?: string;
 }) {
   const w = t.projectField;
   const [typing, setTyping] = useState(false);
@@ -59,7 +63,7 @@ export function ProjectField({
         id={id}
         data-fix="project"
         type="text"
-        className={FIELD}
+        className={cn(FIELD, className)}
         maxLength={NUMBER_MAX}
         autoComplete="off"
         placeholder={w.number}
@@ -87,7 +91,7 @@ export function ProjectField({
         ref={field}
         id={id}
         data-fix="project"
-        className={SELECT}
+        className={cn(SELECT, className)}
         disabled={disabled}
         aria-describedby={unknown ? `${id}-hint` : undefined}
         value={value ?? ""}
@@ -108,7 +112,7 @@ export function ProjectField({
         <option value={OTHER}>{w.other}</option>
       </select>
       {unknown ? (
-        <span id={`${id}-hint`} className="project-unknown text-[12px] text-ink-3">
+        <span id={`${id}-hint`} className="project-unknown text-note text-ink-3">
           {w.unknown}
         </span>
       ) : null}

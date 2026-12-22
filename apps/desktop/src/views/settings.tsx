@@ -50,7 +50,7 @@ const sectionId = (s: Section) => `settings-${s}`;
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid gap-1 py-3.5 first:pt-0 last:pb-0 @2xl:grid-cols-[200px_minmax(0,1fr)] @2xl:gap-8">
-      <dt className="text-[13px] text-ink-3">{label}</dt>
+      <dt className="text-body text-ink-3">{label}</dt>
       <dd className="m-0 min-w-0 text-ink">{children}</dd>
     </div>
   );
@@ -73,19 +73,19 @@ function SettingsSection({
   const headingId = useId();
   return (
     <section id={sectionId(section)} aria-labelledby={headingId} className="scroll-mt-6">
-      <Card className="gap-5 py-5 shadow-[var(--shadow)]">
-        <CardHeader className="gap-1.5 px-6">
+      <Card>
+        <CardHeader className="gap-1.5">
           <h2
             id={headingId}
             ref={headingRef}
             tabIndex={-1}
-            className="m-0 font-semibold text-[15px] text-ink tracking-[-0.005em] outline-none"
+            className="m-0 font-semibold text-title text-ink tracking-[-0.005em] outline-none"
           >
             {title}
           </h2>
-          {intro ? <CardDescription className="max-w-[68ch] text-[13px] text-ink-3">{intro}</CardDescription> : null}
+          {intro ? <CardDescription className="max-w-[68ch] text-body text-ink-3">{intro}</CardDescription> : null}
         </CardHeader>
-        <CardContent className="px-6">{children}</CardContent>
+        <CardContent>{children}</CardContent>
       </Card>
     </section>
   );
@@ -102,7 +102,7 @@ const TONE: Readonly<Record<Tone, string>> = {
 /** A state in a word, with its icon beside it; its colour only ever says the same again. */
 export function StateBadge({ tone, icon, children }: { tone: Tone; icon: IconName; children: string }) {
   return (
-    <Badge variant="outline" className={cn("h-6 gap-1.5 px-2.5 text-[12.5px]", TONE[tone])}>
+    <Badge variant="outline" className={cn("h-6 gap-1.5 px-2.5 text-note", TONE[tone])}>
       <Icon name={icon} size={13} />
       {children}
     </Badge>
@@ -506,7 +506,7 @@ export function SettingsView({
               >
                 <div className="flex flex-wrap items-center gap-3 @2xl:justify-end">
                   {folder ? (
-                    <span className="break-all font-mono text-[12.5px] text-ink-2">{folder}</span>
+                    <span className="break-all font-mono text-note text-ink-2">{folder}</span>
                   ) : (
                     <span className="text-ink-3">{t.sources.noFolder}</span>
                   )}
@@ -532,7 +532,7 @@ export function SettingsView({
               <OrphanEdits t={t} lang={lang} portfolio={data ?? null} editing={editing} />
               <OrphanCommitments t={t} lang={lang} portfolio={data ?? null} committing={committing} />
               {fileProblems > 0 ? (
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-surface-2/50 px-3.5 py-2.5 text-[13px]">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-surface-2/50 px-3.5 py-2.5 text-body">
                   <Icon name="noBudgetark" size={15} className="text-warn" />
                   <span className="text-ink">
                     {fileProblems === 1 ? t.sources.oneFileProblem : fill(t.sources.manyFileProblems, { count: fileProblems })}
@@ -575,8 +575,8 @@ export function SettingsView({
                 </Fact>
               ) : null}
               <Fact label={t.sources.settingsFolder}>
-                {settings ? <span className="break-all font-mono text-[12.5px] text-ink-2">{settings.connectDir}</span> : t.app.reading}
-                <p className="mt-1 mb-0 text-[12.5px] text-ink-3">{t.settings.connectFolderHint}</p>
+                {settings ? <span className="break-all font-mono text-note text-ink-2">{settings.connectDir}</span> : t.app.reading}
+                <p className="mt-1 mb-0 text-note text-ink-3">{t.settings.connectFolderHint}</p>
               </Fact>
               <Fact label={t.settings.appData}>
                 {capabilities.demo ? t.settings.appDataValueDemo : capabilities.ai ? t.settings.appDataValue : t.settings.appDataValueNoAi}

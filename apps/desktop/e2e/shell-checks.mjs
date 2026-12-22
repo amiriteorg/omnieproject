@@ -40,7 +40,7 @@ const aside = (pg) => pg.locator("aside");
   const mark = aside(pg).locator("svg[data-omnie-mark]");
   // The octopus in one flat colour, the text's own (the owner, 2026-12-22), on no tile: decoration beside the name.
   const drawn = await mark.evaluate((el) => ({
-    fill: getComputedStyle(el.querySelector("path")).fill,
+    fill: getComputedStyle(el.querySelector(":scope > path")).fill,
     ink: getComputedStyle(document.body).color,
     ground: [el, el.parentElement].map((n) => getComputedStyle(n).backgroundColor).join(" "),
     filter: getComputedStyle(el).filter,
@@ -69,7 +69,7 @@ const aside = (pg) => pg.locator("aside");
   const marks = () =>
     pg.evaluate(() =>
       [...document.querySelectorAll(".places button")].map(
-        (b) => `${b.getAttribute("aria-current") ?? "-"}:${getComputedStyle(b).fontWeight === "500" ? 1 : 0}`,
+        (b) => `${b.getAttribute("aria-current") ?? "-"}:${Number(getComputedStyle(b).fontWeight) >= 500 ? 1 : 0}`,
       ),
     );
   check(
@@ -167,7 +167,7 @@ const aside = (pg) => pg.locator("aside");
   );
   const ink = () =>
     aside(pg)
-      .locator("svg[data-omnie-mark] path")
+      .locator("svg[data-omnie-mark] > path")
       .evaluate((el) => getComputedStyle(el).fill);
   const inDark = await ink();
   await light.click();
@@ -179,7 +179,7 @@ const aside = (pg) => pg.locator("aside");
   const inLight = await ink();
   check(
     "the mark is near black on light and near white on dark",
-    inLight === "rgb(15, 15, 14)" && inDark === "rgb(242, 242, 242)",
+    inLight === "rgb(37, 39, 44)" && inDark === "rgb(239, 240, 241)",
     `${inLight} / ${inDark}`,
   );
   await pg.close();
@@ -250,8 +250,8 @@ const aside = (pg) => pg.locator("aside");
 }
 
 for (const [w, side] of [
-  [900, 200],
-  [1440, 232],
+  [900, 220],
+  [1440, 220],
 ]) {
   const pg = await page({ width: w });
   const at = await aside(pg).evaluate((el) => Math.round(el.getBoundingClientRect().width));

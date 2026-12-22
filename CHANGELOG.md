@@ -6,6 +6,14 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **A calmer Omnie** (the owner: "my eyes don't know where to go", and "look at Linear"). Every page opens with one line that
+  says what matters, its figures quiet under it, and no boxes round anything. One typeface, Inter, in six sizes. Every page has
+  the same bar, with its one filled button last and what is done seldom behind ⋯. Red and amber are in the small icon, not in
+  the words. A calculation shows its price first and where the money goes in one bar. The octopus has its folds back.
+- **A project opens on where it ends**, in one sentence, with the reason under it and no figure louder than it; what is sold,
+  spent and invoiced comes after. On a phone a record's name stands whole on its own line, and lists use the whole width.
+- **Tilbud is a list**, one line per quote, what to follow up first; _Tavle_ and _Tal_ show the same quotes as a board and as
+  figures, and the choice is remembered on the device.
 - **Tilbud**, a new place under Salg (the owner: "way nicer sales experience"): every quote as a card under _Under arbejde_,
   _Sendt_, _Vundet_ or _Tabt_, with who it is to and its price. _Sendt_, _Vundet_ and _Tabt_ are one press, or drag the card;
   Fortryd takes it back. A quote sent is to be followed up in 14 days, or the day you choose, and stands on I dag when the day

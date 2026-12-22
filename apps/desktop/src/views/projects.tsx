@@ -83,11 +83,11 @@ const TAB_TONE: Readonly<Record<Exclude<Filter, "all">, string>> = {
 };
 
 // Where the work area gives a money column up, so the name keeps 200px or more: Faktureret first (under 970px: a 1280px
-// window shows both), then Solgt (under 770px: a 1024px window still shows it). The sort note follows the same widths.
+// window shows both), then Solgt (under 700px: a 1024px window still shows it). The sort note follows the same widths.
 // Written out whole, as Tailwind reads them from the source.
 const HIDES = {
   invoiced: { cell: "@max-[970px]/work:hidden", note: "@max-[970px]/work:block" },
-  revenue: { cell: "@max-[770px]/work:hidden", note: "@max-[770px]/work:block" },
+  revenue: { cell: "@max-[700px]/work:hidden", note: "@max-[700px]/work:block" },
 } as const;
 // The phase column, from where the work area has room for it beside the name's 200px (Nr., Solgt, Faktureret, Status and
 // the phase's 120px, and Budget brugt's 27%): a 1440px window shows it. Narrower, the phase stands under the status
@@ -179,10 +179,10 @@ function FirstRun({ t, data, toSettings }: { t: DesktopUi; data: Portfolio; toSe
       <header className="flex items-start gap-3">
         <Hook className="mt-[2px] size-[18px] text-ink-2" />
         <div className="grid gap-1">
-          <h2 id={titleId} className="m-0 font-semibold text-[15px] text-ink tracking-[-0.005em]">
+          <h2 id={titleId} className="m-0 font-semibold text-title text-ink tracking-[-0.005em]">
             {t.list.empty}
           </h2>
-          <p className="m-0 max-w-[68ch] text-[13px] text-ink-3">{t.list.emptyIntro}</p>
+          <p className="m-0 max-w-[68ch] text-body text-ink-3">{t.list.emptyIntro}</p>
         </div>
       </header>
       <ul className="m-0 list-none divide-y divide-border p-0">
@@ -192,7 +192,7 @@ function FirstRun({ t, data, toSettings }: { t: DesktopUi; data: Portfolio; toSe
               <Icon name={need.icon} size={16} className="mt-[2px] text-ink-2" />
               <div className="grid min-w-0 gap-0.5">
                 <p className="m-0 font-medium text-ink">{need.name}</p>
-                <p className="m-0 text-[13px] text-ink-3 [overflow-wrap:anywhere]">{need.hint}</p>
+                <p className="m-0 text-body text-ink-3 [overflow-wrap:anywhere]">{need.hint}</p>
               </div>
             </div>
             <QuietButton size="default" onClick={() => toSettings(need.section)}>
@@ -229,7 +229,11 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: DesktopUi; lang: Lang;
     const flagged = counted.filter((r) => r.plan?.needsAttention).length;
     const line = fill(totals.projects === 1 ? t.kpi.countedOne : t.kpi.counted, { count, total: totals.projects });
     const tail = after ? ` · ${after}` : "";
-    if (flagged === 0) return { shown: `${line}${tail}`, said: `${line}${tail}` };
+    // Every project counted is what a total is taken to be: only one that leaves some out says so on the page.
+    const all = count === totals.projects;
+    const attention = fill(flagged === 1 ? t.kpi.attentionOne : t.kpi.attention, { count: flagged });
+    if (flagged === 0 || all)
+      return { shown: all ? (after ?? "") : `${line}${tail}`, said: flagged === 0 ? `${line}${tail}` : `${line} · ${attention}${tail}` };
     return {
       shown: (
         <>
@@ -240,7 +244,7 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: DesktopUi; lang: Lang;
           {tail}
         </>
       ),
-      said: `${line} · ${fill(flagged === 1 ? t.kpi.attentionOne : t.kpi.attention, { count: flagged })}${tail}`,
+      said: `${line} · ${attention}${tail}`,
     };
   };
   const known = (pick: (r: ProjectRow) => Figure) => rows.filter((r) => pick(r).state === "known");
@@ -263,7 +267,7 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: DesktopUi; lang: Lang;
             // Only the icon and the count in the count's box; the words after it wrap as text does. Inside the box they
             // wrapped in English, and the box then lay over the sentence said in its place (axe: partially obscured).
             shown: (
-              <span className="font-medium text-bad">
+              <span className="font-medium text-ink">
                 <Counted icon="over" tone="bad">
                   {overruns.length}
                 </Counted>{" "}
@@ -579,8 +583,8 @@ export function ProjectsView({
         className={cn(
           // Sticks to the top of the window while the projects scroll under it; the lines between the heads are drawn as
           // shadows, so they stick with it (collapsed borders stay behind).
-          "sticky-head sticky top-0 z-[1] whitespace-normal bg-card px-3 py-2.5 text-left align-middle font-medium text-[12.5px] text-ink-3",
-          "shadow-[inset_0_-1px_0_var(--line)] [&+th]:border-l-0 [&+th]:shadow-[inset_1px_0_0_var(--line),inset_0_-1px_0_var(--line)]",
+          "sticky-head sticky top-[var(--bar)] z-[1] whitespace-normal bg-card px-3 py-2.5 text-left align-middle font-medium text-note text-ink-3",
+          "shadow-[inset_0_-1px_0_var(--line)]",
           className,
         )}
         aria-sort={sorted ? (sort.descending ? "descending" : "ascending") : undefined}
@@ -598,7 +602,7 @@ export function ProjectsView({
             className={cn("sort-icon", sorted ? "text-ink" : "text-ink-3 opacity-55")}
           />
         </button>
-        {source ? <span className={cn("th-source mt-px block font-normal text-[11px] text-ink-3", sourceClass)}>{source}</span> : null}
+        {source ? <span className={cn("th-source mt-px block font-normal text-note text-ink-3", sourceClass)}>{source}</span> : null}
       </th>
     );
   };
@@ -642,13 +646,13 @@ export function ProjectsView({
                       }
                     }}
                     className={cn(
-                      "h-9 w-[250px] bg-[var(--field-bg)] pl-8 text-sm shadow-none placeholder:text-ink-3 dark:bg-[var(--field-bg)] @max-[720px]/work:w-[200px] @max-[520px]/work:w-full",
+                      "h-9 w-[250px] bg-[var(--field-bg)] pl-8 text-body shadow-none placeholder:text-ink-3 dark:bg-[var(--field-bg)] @max-[720px]/work:w-[200px] @max-[520px]/work:w-full",
                       query.trim() !== "" && "pr-[76px]",
                     )}
                   />
                   {/* How many the search found, of how many (the QC of 2026-12-20: the page said every project while
                       the list showed four). A status, so a screen reader hears it change. */}
-                  <span role="status" className="pointer-events-none absolute right-8 text-[12px] text-ink-3 tabular-nums">
+                  <span role="status" className="pointer-events-none absolute right-8 text-note text-ink-3 tabular-nums">
                     {query.trim() !== "" ? fill(t.list.found, { count: shown.length, total: projects.length }) : ""}
                   </span>
                 </div>
@@ -703,6 +707,16 @@ export function ProjectsView({
         {session && loaded.data ? (
           <FirstSteps t={t} session={session} data={loaded.data} toSettings={toSettings} onShown={setStepsShown} />
         ) : null}
+        {/* The answer first, in solid ink, said to a screen reader as it changes; empty (and of no height) where the tab and
+            the phase leave no project, whose own line then speaks. */}
+        {projects.length > 0 ? (
+          <p
+            aria-live="polite"
+            className="projects-says m-0 mb-6 font-semibold text-ink text-figure leading-[1.3] tracking-[-0.015em] tabular-nums empty:mb-0"
+          >
+            {says}
+          </p>
+        ) : null}
         {loaded.data && projects.length > 0 ? <PortfolioFigures t={t} lang={lang} totals={loaded.data.totals} rows={projects} /> : null}
         {/* "No projects yet" only when the list was read: a read that failed has its own banner, not an empty list. While
             the first read runs, the page holds its shape, quietly, and says what it is reading; on a reload it stays calm. */}
@@ -724,14 +738,6 @@ export function ProjectsView({
           </div>
         ) : projects.length === 0 ? null : (
           <Panel as="div" className="list panel overflow-clip">
-            {/* The answer first, in solid ink, said to a screen reader as it changes; empty (and of no height) where the
-                tab and the phase leave no project, whose own line then speaks. */}
-            <p
-              aria-live="polite"
-              className="projects-says m-0 px-4 pt-3.5 pb-1 font-semibold text-[20px] text-ink leading-[1.3] tracking-[-0.018em] tabular-nums empty:p-0 @max-[760px]/work:px-3"
-            >
-              {says}
-            </p>
             <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b px-2 py-2 @max-[760px]/work:px-1">
               <FilterTabs
                 label={t.filter.label}
@@ -747,7 +753,7 @@ export function ProjectsView({
                   projects it closes; in the page's head its actions would no longer fit beside the title at 1280px. */}
               {phasesShown || closeOffered ? (
                 // It wraps where the filter and Afslut måned don't both fit (at 320px the button was cut at the panel's edge).
-                <div className="toolbar-under flex basis-full flex-wrap items-center gap-2">
+                <div className="toolbar-under flex basis-full flex-wrap items-center gap-2 @min-[1080px]/work:basis-auto">
                   {phasesShown ? (
                     <LoadBoundary t={t} resetKey="phase-filter" compact>
                       <Suspense fallback={<div className="phase-filter h-[38px] basis-full" />}>
@@ -783,7 +789,7 @@ export function ProjectsView({
               {hiddenSort ? (
                 // Sorted by a column a narrow work area hides: then this says so, and how to go back (shown only where
                 // that column is hidden, by the same container query).
-                <p className={cn("sort-note m-0 hidden basis-full px-2 pt-0.5 pb-1 text-[12.5px] text-ink-3", hiddenSort.note)}>
+                <p className={cn("sort-note m-0 hidden basis-full px-2 pt-0.5 pb-1 text-note text-ink-3", hiddenSort.note)}>
                   {fill(sort.descending ? t.list.sortedByLargest : t.list.sortedBySmallest, {
                     column: sort.key === "revenue" ? t.columns.revenue : t.columns.invoiced,
                   })}{" "}
@@ -842,18 +848,18 @@ export function ProjectsView({
                 {/* A fixed layout: the table is always exactly its panel's width, whatever the names, amounts, language or
                     the window's width. Number, the amounts and status have widths of their own, budget used a share, and
                     the name the rest, cut with an ellipsis; figures and status words wrap rather than push it wider. */}
-                <table className="list-table w-full table-fixed border-collapse text-[13.5px]">
+                <table className="list-table w-full table-fixed border-collapse text-body">
                   <caption className="sr-only">{t.list.caption}</caption>
                   <thead>
                     <tr>
-                      {head("number", t.columns.number, undefined, "col-number w-[64px] pr-2 pl-4")}
+                      {head("number", t.columns.number, undefined, "col-number w-[64px] pr-2 pl-5")}
                       {head("name", t.columns.name)}
                       {/* Not a sort: the phase is filtered by, beside the tabs. */}
                       <th
                         scope="col"
                         className={cn(
-                          "sticky-head sticky top-0 z-[1] whitespace-normal bg-card px-3 py-2.5 text-left align-middle font-medium text-[12.5px] text-ink-3",
-                          "shadow-[inset_1px_0_0_var(--line),inset_0_-1px_0_var(--line)]",
+                          "sticky-head sticky top-[var(--bar)] z-[1] whitespace-normal bg-card px-3 py-2.5 text-left align-middle font-medium text-note text-ink-3",
+                          "shadow-[inset_0_-1px_0_var(--line)]",
                           "col-phase w-[120px]",
                           PHASE_COLUMN,
                         )}
@@ -885,7 +891,7 @@ export function ProjectsView({
                         data-enter={searching && i === 0 && query.trim() !== "" ? "" : undefined}
                         className="cursor-pointer hover:bg-hover data-[enter]:bg-hover data-[enter]:shadow-[inset_3px_0_0_var(--accent)]"
                       >
-                        <td className="number w-auto whitespace-nowrap py-3 pr-3 pl-4 align-middle text-ink-3 tabular-nums">{p.number}</td>
+                        <td className="number w-auto whitespace-nowrap py-3 pr-3 pl-5 align-middle text-ink-3 tabular-nums">{p.number}</td>
                         <th scope="row" className="name min-w-0 px-3 py-3 text-left align-middle font-normal">
                           <button
                             type="button"
@@ -904,7 +910,7 @@ export function ProjectsView({
                         </th>
                         <td
                           className={cn(
-                            "phase-cell whitespace-normal px-3 py-3 align-middle text-[13px] hyphens-auto [overflow-wrap:anywhere]",
+                            "phase-cell whitespace-normal px-3 py-3 align-middle text-body hyphens-auto [overflow-wrap:anywhere]",
                             PHASE_COLUMN,
                           )}
                         >
@@ -933,7 +939,7 @@ export function ProjectsView({
                           {p.costBudget.state === "known" &&
                           p.costBudget.source === "omnie" &&
                           p.adjusted?.sheetCostBudget.state === "known" ? (
-                            <p className="bar-edited m-0 mt-[5px] text-[12px] text-ink-3 tabular-nums">
+                            <p className="bar-edited m-0 mt-[5px] text-note text-ink-3 tabular-nums">
                               <span className={TAG}>{t.adjust.tag}</span>
                               {/* A no-break space: WebKit (the Mac app's webview) drops a plain one alone in a hidden span, and its text ran
                                   the tag into the figure ("Justeret i Omnie250.000"). */}
@@ -953,7 +959,7 @@ export function ProjectsView({
                           {/* What needs fixing, in words under the status, so it is seen at a glance and read by a screen reader
                               with the row, not only in a hover title a keyboard never reaches (the critique of 2026-12-13). */}
                           {p.status === "needs-attention" && p.plan?.problems[0] ? (
-                            <span className="status-reason mt-[5px] block text-[12px] text-ink-3 leading-[1.3] hyphens-auto [overflow-wrap:anywhere]">
+                            <span className="status-reason mt-[5px] block text-note text-ink-3 leading-[1.3] hyphens-auto [overflow-wrap:anywhere]">
                               {/* A separator for a screen reader, which otherwise runs the status into the reason. */}
                               <span className="sr-only">{":\u00a0"}</span>
                               {problemText(lang, p.plan.problems[0])}
@@ -962,13 +968,13 @@ export function ProjectsView({
                           {/* A project whose forecast can't be worked out because the commitments aren't known says so, rather
                               than look like one heading for no loss (the second review of #47). */}
                           {p.plan && p.commitments && "unknown" in p.commitments ? (
-                            <span className="status-forecast-unknown mt-[5px] block text-[12px] text-warn leading-[1.3] hyphens-auto [overflow-wrap:anywhere]">
+                            <span className="status-forecast-unknown mt-[5px] block text-note text-warn leading-[1.3] hyphens-auto [overflow-wrap:anywhere]">
                               <span className="sr-only">{":\u00a0"}</span>
                               {t.commitments.listUnknown[p.commitments.unknown]}
                             </span>
                           ) : null}
                           {losses.has(p.key) ? (
-                            <span className="status-forecast neg mt-[5px] flex items-start gap-[5px] text-[12px] text-bad leading-[1.3] tabular-nums">
+                            <span className="status-forecast neg mt-[5px] flex items-start gap-[5px] text-note text-bad leading-[1.3] tabular-nums">
                               <Icon name="over" size={13} className="mt-[1px] shrink-0" />
                               {/* A long amount breaks where it must rather than leave the cell (the layout sweep's 12 digits). */}
                               <span className="min-w-0 [overflow-wrap:anywhere]">
@@ -979,7 +985,7 @@ export function ProjectsView({
                           ) : null}
                           {/* Worse than at the last monthly close: by how much, and since which close. */}
                           {slipped.has(p.key) && last ? (
-                            <span className="status-close-worse mt-[5px] flex items-start gap-[5px] text-[12px] text-warn leading-[1.3] tabular-nums">
+                            <span className="status-close-worse mt-[5px] flex items-start gap-[5px] text-note text-warn leading-[1.3] tabular-nums">
                               <Icon name="attention" size={13} className="mt-[1px] shrink-0" />
                               <span className="min-w-0 [overflow-wrap:anywhere]">
                                 <span className="sr-only">{":\u00a0"}</span>
@@ -1001,7 +1007,7 @@ export function ProjectsView({
                           ) : null}
                           {/* Where the work area has no room for the phase's column, the phase under the status. */}
                           {phasing.ready || phasing.problem ? (
-                            <span className={cn("phase-under mt-[5px] text-[12px] hyphens-auto [overflow-wrap:anywhere]", PHASE_UNDER)}>
+                            <span className={cn("phase-under mt-[5px] text-note hyphens-auto [overflow-wrap:anywhere]", PHASE_UNDER)}>
                               {/* A no-break space: WebKit (the Mac app's webview) drops a plain one at the end of a hidden span,
                                   and a screen reader then read "Fase:Udførelse". */}
                               <span className="sr-only">{`${t.phases.column}:\u00a0`}</span>

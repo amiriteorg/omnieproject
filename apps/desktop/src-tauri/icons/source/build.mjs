@@ -1,9 +1,9 @@
-// Builds every icon from public/omnie.svg, the octopus in one flat colour (README.md here): white on a near-black tile, a
+// Builds every icon from src/lib/mark.ts, the octopus in one flat colour with its folds (README.md here): white on a near-black tile, a
 // 1024 px master with the tile rounded as the macOS grid has it (824 px, radius 186), then `tauri icon` into a temporary
 // folder, of which only the files tauri.conf.json names (and icon.png) are copied into icons/; and public/omnie-180.png, the
 // home screen's on an iPad or iPhone, square, as iOS rounds it itself. Run from this folder: node build.mjs
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,9 +13,14 @@ const icons = join(here, "..");
 const desktop = join(here, "..", "..", "..");
 const { launch } = await import(join(desktop, "e2e", "browser.mjs"));
 
-const path = /<path[^>]*\bd="([^"]+)"/.exec(readFileSync(join(desktop, "public", "omnie.svg"), "utf8"))[1];
+const { MARK, MARK_EYE: eye, MARK_FOLDS, MARK_JOINS } = await import(join(desktop, "src", "lib", "mark.ts"));
+const eyeAt = (cx, turn) =>
+  `<ellipse cx="${cx}" cy="${eye.cy}" rx="${eye.rx}" ry="${eye.ry}" transform="rotate(${turn} ${cx} ${eye.cy})"/>`;
+// Every fold, as the icon is seen large; the small icons are the same picture made smaller.
 const octopus = (size) =>
-  `<svg viewBox="0 0 64 64" width="${size}" height="${size}" style="display:block"><path fill="#f7f7f5" fill-rule="evenodd" d="${path}"/></svg>`;
+  `<svg viewBox="0 0 64 64" width="${size}" height="${size}" style="display:block"><mask id="cut"><path fill="#fff" d="M0 0h64v64H0z"/>
+  <path d="${MARK_FOLDS}${MARK_JOINS}" fill="none" stroke="#000" stroke-width="0.8" stroke-linecap="round"/>${eyeAt(eye.cx, eye.turn)}${eyeAt(66 - eye.cx, -eye.turn)}</mask>
+  <path fill="#f7f7f5" d="${MARK}" mask="url(#cut)"/></svg>`;
 const tile = `<div style="position:absolute;left:100px;top:100px;width:824px;height:824px;border-radius:186px;background:#0f0f0e;
   display:grid;place-items:center">${octopus(640)}</div>`;
 const work = mkdtempSync(join(tmpdir(), "omnie-icon-"));

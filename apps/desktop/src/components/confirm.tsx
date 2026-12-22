@@ -37,8 +37,8 @@ export function Confirm({
       <AlertDialogPrimitive.Trigger asChild>{trigger}</AlertDialogPrimitive.Trigger>
       <AlertDialogContent className="confirm-dialog sm:max-w-md">
         <AlertDialogHeader>
-          <AlertDialogTitle className="text-[17px] text-ink">{title}</AlertDialogTitle>
-          <AlertDialogDescription className="text-[13.5px] text-ink-2">{body}</AlertDialogDescription>
+          <AlertDialogTitle className="text-lead text-ink">{title}</AlertDialogTitle>
+          <AlertDialogDescription className="text-body text-ink-2">{body}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel className="border-input bg-surface-2 text-ink hover:bg-hover dark:bg-surface-2">{cancel}</AlertDialogCancel>

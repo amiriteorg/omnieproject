@@ -14,7 +14,7 @@ import { cn } from "../lib/utils.ts";
 // opens its page. Read from the sheets only.
 
 /** A section title, as every panel's. */
-export const FIX_HEADING = "m-0 font-semibold text-[15px] text-ink tracking-[-0.005em]";
+export const FIX_HEADING = "m-0 font-semibold text-title text-ink tracking-[-0.005em]";
 
 /** A Budgetark's things to fix: each on its own line with the amber attention icon, how many more the sheet holds, and
  * the file. On Til rettelse under its project, and on a project's page above its key figures. */
@@ -56,7 +56,7 @@ export function FixPanel({
           {fileName ? (
             <p className="m-0 min-w-0 text-ink-3 [overflow-wrap:anywhere]">
               {file}
-              <span className="font-mono text-[12.5px]">{fileName}</span>
+              <span className="font-mono text-note">{fileName}</span>
             </p>
           ) : null}
           {/* Fixed in the sheet, it is read again from here: the one thing to do next. */}

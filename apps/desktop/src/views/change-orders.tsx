@@ -33,9 +33,9 @@ const ChangeOrderRecordsPage = retryable(() => import("./change-order-records.ts
 // sheets only; nothing is written or sent anywhere. Where the organization keeps change orders in Omnie, they come first,
 // and this list follows under its own heading.
 
-/** A table head: Ink 3, 12.5px, the lines between heads drawn as the list's are. */
+/** A table head: Ink 3, 12.5px, a hairline under them, as the list's are. */
 const HEAD =
-  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-[12.5px] text-ink-3 shadow-[inset_0_-1px_0_var(--line)] [&+th]:shadow-[inset_1px_0_0_var(--line),inset_0_-1px_0_var(--line)]";
+  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-note text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
 const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
 // No column for a date: the sheet gives a change order none, which the page's ⓘ says once rather than every row saying
 // "Ingen dato i arket" (the audit of 2026-12-21, sales 10). The export keeps its Dato column: its columns are a file
@@ -203,7 +203,7 @@ export function ChangeOrdersView({
             </div>
             {/* A fixed layout, always its panel's width: the project and the amounts have widths of their own, the
                   change order's text the rest; long words break rather than push it wider. */}
-            <table className="change-order-table w-full table-fixed border-collapse text-[13.5px]">
+            <table className="change-order-table w-full table-fixed border-collapse text-body">
               <caption className="sr-only">{t.changeOrders.caption}</caption>
               <thead>
                 <tr>
@@ -216,10 +216,10 @@ export function ChangeOrdersView({
                   <th scope="col" className={cn(HEAD, "w-[136px] text-right")}>
                     {t.changeOrders.amount}
                   </th>
-                  <th scope="col" className={cn(HEAD, "w-[100px]")}>
+                  <th scope="col" className={cn(HEAD, "w-[100px] @min-[900px]/work:w-[136px]")}>
                     {t.changeOrders.signed}
                   </th>
-                  <th scope="col" className={cn(HEAD, "w-[19%]")}>
+                  <th scope="col" className={cn(HEAD, "w-[19%] @min-[900px]/work:w-[13%]")}>
                     {t.changeOrders.invoiced}
                   </th>
                 </tr>
@@ -246,7 +246,7 @@ export function ChangeOrdersView({
                       </td>
                       <th scope="row" className={cn(CELL, "text-left font-normal")}>
                         <span className="change-label block">{e.order.label}</span>
-                        <span className="change-cell block text-[12px] text-ink-3">{fill(t.project.cell, { cell: e.order.cell })}</span>
+                        <span className="change-cell block text-note text-ink-3">{fill(t.project.cell, { cell: e.order.cell })}</span>
                       </th>
                       <td className={cn(CELL, "change-amount text-right tabular-nums")}>
                         {why === null && e.order.amount.state === "amount" ? (

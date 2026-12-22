@@ -51,7 +51,7 @@ export function EditedAmount({ t, lang, value, sheet }: { t: DesktopUi; lang: La
         <span className="sr-only">{"\u00a0"}</span>
         {shown(value)}
       </span>
-      <span className="edited-sheet font-normal text-[12px] text-ink-3 @max-[820px]/work:max-w-[6em] @max-[820px]/work:whitespace-normal">
+      <span className="edited-sheet font-normal text-note text-ink-3 @max-[820px]/work:max-w-[6em] @max-[820px]/work:whitespace-normal">
         {fill(t.adjust.sheet, { amount: shown(sheet) })}
       </span>
     </span>
@@ -64,7 +64,7 @@ export function EditedNote({ t, lang, line }: { t: DesktopUi; lang: Lang; line: 
   if (!line.edit) return null;
   const { edit, changed } = line.edit;
   return (
-    <span className="edited-note mt-[3px] grid gap-[2px] text-[12px] text-ink-3">
+    <span className="edited-note mt-[3px] grid gap-[2px] text-note text-ink-3">
       <span>
         {fill(t.adjust.madeAt, { when: formatDateTime(lang, edit.at) })}
         {edit.note ? ` · ${edit.note}` : ""}
@@ -157,14 +157,14 @@ export function EditForm({
           onKeyDown={key}
         >
           <div className="grid gap-1">
-            <p id={`${id}-title`} className="m-0 font-semibold text-[14px] text-ink">
+            <p id={`${id}-title`} className="m-0 font-semibold text-body text-ink">
               {fill(t.adjust.title, { line: label })}
             </p>
-            <p className="m-0 text-[13px] text-ink-3">
+            <p className="m-0 text-body text-ink-3">
               {own === null ? t.adjust.introBlank : fill(t.adjust.intro, { sheet: formatMoney(lang, own, "DKK") })}
             </p>
             {line.edit?.changed && current ? (
-              <p className="edit-changed m-0 inline-flex items-start gap-[6px] text-[13px] text-warn">
+              <p className="edit-changed m-0 inline-flex items-start gap-[6px] text-body text-warn">
                 <Icon name="attention" size={15} className="mt-[2px]" />
                 <span>
                   {t.adjust.changed}.{" "}
@@ -190,7 +190,7 @@ export function EditForm({
                 aria-invalid={problem !== null}
                 aria-describedby={problem ? `${id}-hint ${id}-problem` : `${id}-hint`}
               />
-              <span id={`${id}-hint`} className="text-[12px] text-ink-3">
+              <span id={`${id}-hint`} className="text-note text-ink-3">
                 {t.adjust.amountHint}
               </span>
             </label>
@@ -265,7 +265,7 @@ export function EditStatus({
   return (
     <div role="status" className="edit-status px-5 empty:hidden">
       {last ? (
-        <p className="m-0 flex flex-wrap items-baseline gap-x-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-[13px] text-ink-2">
+        <p className="m-0 flex flex-wrap items-baseline gap-x-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-body text-ink-2">
           <span>{fill(t.adjust[last.said], { line: last.label })}</span>
           {last.said === "undone" ? null : (
             <button
@@ -381,12 +381,12 @@ export function OrphanEdits({
   };
   return (
     <section
-      className="orphan-edits grid gap-2 rounded-lg border border-border bg-surface-2/50 px-3.5 py-3 text-[13px]"
+      className="orphan-edits grid gap-2 rounded-lg border border-border bg-surface-2/50 px-3.5 py-3 text-body"
       aria-labelledby="orphan-edits-title"
     >
       {orphans.length > 0 ? (
         <>
-          <h3 id="orphan-edits-title" className="m-0 inline-flex items-center gap-[6px] font-medium text-[13.5px] text-ink">
+          <h3 id="orphan-edits-title" className="m-0 inline-flex items-center gap-[6px] font-medium text-body text-ink">
             <Icon name="attention" size={15} className="text-warn" />
             {t.adjust.orphansTitle}
           </h3>

@@ -1,7 +1,7 @@
 import { budgetFromCalculation, type ProjectBudget } from "@omnie/finance";
 import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localization";
 import { useCallback, useEffect, useState } from "react";
-import { EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { EMPTY, LINK, PAGE_BODY, PageHead, ROW_LINK } from "../components/page.tsx";
 import { Panel, PanelHead, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
@@ -28,7 +28,7 @@ import { amount, KIND as CALCULATION, failureText } from "./calculation-editor.t
 // can.
 
 const HEAD =
-  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-[12.5px] text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
+  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-note text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
 const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
 
 /** The budget open when the person went to another place: open again when they come back, as they left it. */
@@ -267,7 +267,7 @@ export function BudgetsView({
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                         <span className="min-w-0 flex-1">
                           <span className="font-medium text-ink">{calc.title}</span>
-                          <span className="ml-3 text-[13px] text-ink-2">
+                          <span className="ml-3 text-body text-ink-2">
                             {calc.project === null ? b.ready.noProject : projectLabel(projects, calc.project)}
                           </span>
                         </span>
@@ -276,20 +276,20 @@ export function BudgetsView({
                             {b.ready.resume}
                           </Button>
                         ) : writes ? (
-                          <Button type="button" size="sm" onClick={() => void make(calc)} disabled={making !== null}>
+                          <Button type="button" size="sm" variant="row" onClick={() => void make(calc)} disabled={making !== null}>
                             <Icon name="plus" />
                             {making === calc.id ? b.ready.making : b.ready.make}
                           </Button>
                         ) : null}
                       </div>
                       {calc.project !== null && twice.has(calc.project) ? (
-                        <p className="m-0 flex items-center gap-1.5 text-[13px] text-warn" data-flaw="sold-twice">
+                        <p className="m-0 flex items-center gap-1.5 text-body text-warn" data-flaw="sold-twice">
                           <Icon name="attention" size={15} className="shrink-0" />
                           {fill(b.ready.soldTwice, { count: twice.get(calc.project) ?? 0 })}
                         </p>
                       ) : null}
                       {refused?.id === calc.id ? (
-                        <p className="m-0 text-[13px] text-bad" role="alert">
+                        <p className="m-0 text-body text-bad" role="alert">
                           {refused.text}
                         </p>
                       ) : null}
@@ -305,7 +305,7 @@ export function BudgetsView({
             </Panel>
           ) : (
             <Panel className="overflow-x-auto">
-              <table className="budgets w-full border-collapse text-[14px]">
+              <table className="budgets w-full border-collapse text-body">
                 <thead>
                   <tr>
                     <th className={HEAD}>{b.columns.project}</th>
@@ -346,7 +346,7 @@ export function BudgetsView({
                       <tr key={chain.project} className="border-border border-t first:border-t-0">
                         <td className={CELL}>
                           {target ? (
-                            <button type="button" className={cn(LINK, "text-left text-ink")} onClick={() => open(target)}>
+                            <button type="button" className={ROW_LINK} onClick={() => open(target)}>
                               {projectLabel(projects, chain.project)}
                             </button>
                           ) : (
@@ -363,7 +363,7 @@ export function BudgetsView({
                             b.noneApproved
                           )}
                           {chain.forked.length > 0 ? (
-                            <span className="mt-1 flex items-center gap-1.5 text-[13px] text-bad">
+                            <span className="mt-1 flex items-center gap-1.5 text-body text-bad">
                               <Icon name="attention" size={14} />
                               {b.forkedRow}
                             </span>
@@ -384,7 +384,7 @@ export function BudgetsView({
                           {next}
                           {/* Signed change orders the budget in force doesn't take in yet (module 4). */}
                           {waiting > 0 ? (
-                            <span className="budgets-waiting mt-1 flex items-center gap-1.5 text-[13px] text-ink">
+                            <span className="budgets-waiting mt-1 flex items-center gap-1.5 text-body text-ink">
                               <Icon name="attention" size={14} className="text-warn" />
                               {waiting === 1 ? b.waitingRowOne : fill(b.waitingRow, { count: waiting })}
                             </span>

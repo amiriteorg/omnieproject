@@ -33,14 +33,14 @@ import type { ToBudgets } from "./project-budget.tsx";
 // What a role may do is the portal's to decide; the page offers only what it can.
 
 const HEAD =
-  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-[12.5px] text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
+  "whitespace-normal bg-card px-3 py-2.5 text-left align-bottom font-medium text-note text-ink-3 shadow-[inset_0_-1px_0_var(--line)]";
 const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
 // The cost's column, from where the work area has room for it; narrower, the price and DB say enough.
 const COST_COLUMN = "hidden @min-[760px]/work:table-cell";
 // The project's column, from the same width; narrower, the project is a line under the change order (the QC of 2026-12-20
 // found the fixed money columns leaving it 0px on a phone, "048 Lyngby Hovedgade 22" one letter to a line).
 const PROJECT_COLUMN = "hidden @min-[760px]/work:table-cell";
-const PROJECT_LINE = "block text-[12.5px] text-ink-2 [overflow-wrap:normal] @min-[760px]/work:hidden";
+const PROJECT_LINE = "block text-note text-ink-2 [overflow-wrap:normal] @min-[760px]/work:hidden";
 // DB, on a phone left to the opened change order, as the payment plans' contract is.
 const NOT_ON_A_PHONE = "@max-[520px]/work:hidden";
 
@@ -289,7 +289,7 @@ export function ChangeOrderRecordsPage({
           ) : null}
           {rows.length === 0 ? (
             // One line, not a panel of its own: the Budgetarks' change orders, which there are, come straight after it.
-            <p className="change-order-none m-0 text-[13px] text-ink-3">{writes ? r.noneWrite : r.none}</p>
+            <p className="change-order-none m-0 text-body text-ink-3">{writes ? r.noneWrite : r.none}</p>
           ) : (
             <>
               <Totals t={t} lang={lang} signed={totals.signed} pending={totals.pending} />
@@ -297,7 +297,7 @@ export function ChangeOrderRecordsPage({
                 <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b px-2 py-2 @max-[760px]/work:px-1">
                   <FilterTabs label={t.filter.label} tabs={tabs} counts={counts} chosen={filter} choose={setChosen} />
                 </div>
-                <table className="change-order-records-table w-full table-fixed border-collapse text-[13.5px]">
+                <table className="change-order-records-table w-full table-fixed border-collapse text-body">
                   <caption className="sr-only">{r.caption}</caption>
                   <thead>
                     <tr>
@@ -355,7 +355,7 @@ export function ChangeOrderRecordsPage({
                               {projects.find((p) => p.number === row.project)?.name ?? ""}
                             </span>
                           )}
-                          <span className="block truncate text-[12.5px] text-ink-3">
+                          <span className="block truncate text-note text-ink-3">
                             {row.description.split("\n")[0]?.trim() || r.noDescription}
                           </span>
                         </th>
@@ -373,11 +373,11 @@ export function ChangeOrderRecordsPage({
                             {r.status[row.status]}
                           </span>
                           {row.inBudget === null ? null : (
-                            <span className={cn("block text-[12.5px]", row.inBudget ? "text-ink-3" : "text-warn")}>
+                            <span className={cn("block text-note", row.inBudget ? "text-ink-3" : "text-warn")}>
                               {row.inBudget ? r.inBudget : r.notInBudget}
                             </span>
                           )}
-                          {row.unsaved ? <span className="block text-[12.5px] text-ink-3">{r.notSaved}</span> : null}
+                          {row.unsaved ? <span className="block text-note text-ink-3">{r.notSaved}</span> : null}
                         </td>
                       </tr>
                     ))}
@@ -396,12 +396,12 @@ export function ChangeOrderRecordsPage({
           <header className="mb-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
             <div className="grid min-w-0 gap-1">
               <div className="flex items-center gap-1.5">
-                <h2 id={sheetsId} className="m-0 font-semibold text-[17px] text-ink tracking-[-0.01em]">
+                <h2 id={sheetsId} className="m-0 font-semibold text-lead text-ink tracking-[-0.01em]">
                   {r.sheets}
                 </h2>
                 <AboutButton about={sheetsAbout} of={sheetsId} />
               </div>
-              {sheets.summary ? <p className="m-0 text-[13px] text-ink-3">{sheets.summary}</p> : null}
+              {sheets.summary ? <p className="m-0 text-body text-ink-3">{sheets.summary}</p> : null}
               <AboutText about={sheetsAbout}>{sheets.about}</AboutText>
             </div>
             {sheets.actions}

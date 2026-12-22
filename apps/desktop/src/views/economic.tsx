@@ -108,7 +108,7 @@ function BesideTheCard({
 }
 
 // The amount columns are as narrow as their figures (w-px), so the names have the rest of a phone's width.
-const TH = "border-border border-b py-[6px] pr-[10px] pl-0 text-left font-medium text-[12.5px] text-ink-3";
+const TH = "border-border border-b py-[6px] pr-[10px] pl-0 text-left font-medium text-note text-ink-3";
 const TD = "border-border border-b py-[6px] pr-[10px] pl-0 text-left";
 const NUM = "whitespace-nowrap text-right";
 const FOOT = "border-b-0 border-t border-t-line-strong font-semibold";
@@ -137,8 +137,8 @@ function CompareCosts({
       </p>
       {/* Relative: the cells' screen-reader text is placed absolutely, and so stays inside the scroll, not past the page. */}
       <ScrollX className="relative max-w-[860px]">
-        <table className="economic-compare mb-[10px] w-full border-collapse tabular-nums @max-md/work:text-[13px]">
-          <caption className="caption-top pb-[6px] text-left font-medium text-[13px] text-ink-2">{t.economic.compare}</caption>
+        <table className="economic-compare mb-[10px] w-full border-collapse tabular-nums @max-md/work:text-body">
+          <caption className="caption-top pb-[6px] text-left font-medium text-body text-ink-2">{t.economic.compare}</caption>
           <thead>
             <tr>
               <th scope="col" className={TH}>
@@ -209,7 +209,7 @@ function CompareCosts({
       </ScrollX>
       {c.economicOnly.length > 0 ? (
         <table className="economic-only mb-[10px] w-full max-w-[860px] border-collapse tabular-nums">
-          <caption className="caption-top pb-[6px] text-left text-[13px] text-ink-2">
+          <caption className="caption-top pb-[6px] text-left text-body text-ink-2">
             <span className="font-medium">{t.economic.onlyEconomic}.</span>{" "}
             <span className="text-ink-3">{t.economic.onlyEconomicNote}</span>
           </caption>
@@ -350,7 +350,7 @@ export function EconomicCosts({
     >
       <div className="economic-head mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <h2 id="economic-costs" className="economic-title m-0 scroll-mt-[64px] font-semibold text-[15px] text-ink tracking-[-0.005em]">
+          <h2 id="economic-costs" className="economic-title m-0 scroll-mt-[64px] font-semibold text-title text-ink tracking-[-0.005em]">
             {t.economic.title}
           </h2>
           <AboutButton about={about} of="economic-costs" />
@@ -366,7 +366,7 @@ export function EconomicCosts({
         <p>{intro}</p>
       </AboutText>
       {!read && !reading ? (
-        <p className="economic-ask m-0 text-[13px] text-ink-3">
+        <p className="economic-ask m-0 text-body text-ink-3">
           {gives.costs && gives.invoiced ? t.economic.ask.both : gives.costs ? t.economic.ask.costs : t.economic.ask.invoiced}
         </p>
       ) : null}
@@ -405,18 +405,18 @@ export function EconomicCosts({
             <p className="economic-note m-0 mb-[10px]">{t.economic.noLines}</p>
           ) : (
             <table className="mt-[6px] mb-[10px] w-full max-w-[860px] border-collapse tabular-nums">
-              <caption className="caption-top pb-[6px] text-left font-medium text-[13px] text-ink-2">{t.economic.costs}</caption>
+              <caption className="caption-top pb-[6px] text-left font-medium text-body text-ink-2">{t.economic.costs}</caption>
               <thead>
                 <tr>
-                  <th scope="col" className="border-border border-b py-[6px] pr-[10px] pl-0 text-left font-medium text-[12.5px] text-ink-3">
+                  <th scope="col" className="border-border border-b py-[6px] pr-[10px] pl-0 text-left font-medium text-note text-ink-3">
                     {t.economic.number}
                   </th>
-                  <th scope="col" className="border-border border-b py-[6px] pr-[10px] pl-0 text-left font-medium text-[12.5px] text-ink-3">
+                  <th scope="col" className="border-border border-b py-[6px] pr-[10px] pl-0 text-left font-medium text-note text-ink-3">
                     {t.economic.costType}
                   </th>
                   <th
                     scope="col"
-                    className="border-border border-b py-[6px] pr-[10px] pl-0 text-left whitespace-nowrap text-right font-medium text-[12.5px] text-ink-3"
+                    className="border-border border-b py-[6px] pr-[10px] pl-0 text-left whitespace-nowrap text-right font-medium text-note text-ink-3"
                   >
                     {t.economic.amount}
                   </th>

@@ -81,7 +81,7 @@ function Tool({
   );
 }
 const TOOL =
-  "grid h-7 min-w-7 flex-none cursor-pointer place-items-center rounded-md border-0 bg-transparent px-1.5 text-[13px] text-ink-2 hover:bg-hover hover:text-ink pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:text-[16px]";
+  "grid h-7 min-w-7 flex-none cursor-pointer place-items-center rounded-md border-0 bg-transparent px-1.5 text-body text-ink-2 hover:bg-hover hover:text-ink pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:text-lead";
 
 function Palette({
   name,
@@ -124,7 +124,7 @@ function Palette({
             />
           ))}
         </div>
-        <label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[13px] hover:bg-hover">
+        <label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body hover:bg-hover">
           <input
             type="color"
             className="size-5 cursor-pointer border-0 bg-transparent p-0"
@@ -209,10 +209,7 @@ export function LookTools({
 }) {
   const w = t.workbooks.look;
   const held = MAC ? "⌘" : "Ctrl ";
-  const select = cn(
-    FIELD,
-    "h-7 flex-none cursor-pointer appearance-none px-2 text-[12.5px] pointer-coarse:h-11 pointer-coarse:text-[16px]",
-  );
+  const select = cn(FIELD, "h-7 flex-none cursor-pointer appearance-none px-2 text-note pointer-coarse:h-11 pointer-coarse:text-lead");
   const named = formatNameOf(look.format);
   const rule = <span aria-hidden="true" className="mx-1 h-4 w-px flex-none bg-line-strong" />;
   return (
@@ -257,7 +254,7 @@ export function LookTools({
           ))}
       </select>
       {rule}
-      <Tool name={w.bold} keys={`${held}B`} pressed={look.bold} className="font-bold" onClick={() => dress({ bold: !look.bold })}>
+      <Tool name={w.bold} keys={`${held}B`} pressed={look.bold} className="font-semibold" onClick={() => dress({ bold: !look.bold })}>
         {w.boldSign}
       </Tool>
       <Tool name={w.italic} keys={`${held}I`} pressed={look.italic} className="italic" onClick={() => dress({ italic: !look.italic })}>
@@ -278,7 +275,7 @@ export function LookTools({
         none={w.colorNone}
         custom={w.colorOther}
         current={look.color}
-        mark={<span className="font-semibold text-[13px]">A</span>}
+        mark={<span className="font-semibold text-body">A</span>}
         choose={(color) => dress({ color })}
       />
       <Palette
@@ -336,7 +333,7 @@ export function LookTools({
           {named === "custom" ? (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuLabel className="font-mono font-normal text-[12px] text-ink-3">{look.format}</DropdownMenuLabel>
+              <DropdownMenuLabel className="font-mono font-normal text-note text-ink-3">{look.format}</DropdownMenuLabel>
             </>
           ) : null}
         </DropdownMenuContent>
