@@ -73,7 +73,11 @@ export function PageHead({
           </h1>
           {info ? <AboutButton about={about} of={headingId} /> : null}
           {beside}
-          {summary ? <p className="subtitle m-0 min-w-0 shrink-[99] truncate text-ink-3 tabular-nums">{summary}</p> : null}
+          {summary ? (
+            <p className={cn("subtitle m-0 min-w-0 shrink-[99] truncate text-ink-3 tabular-nums", parent && "max-[600px]:hidden")}>
+              {summary}
+            </p>
+          ) : null}
         </div>
         {actions ? (
           <div className={cn("view-actions flex max-w-full flex-wrap items-center justify-end gap-1", actionsClassName)}>{actions}</div>
@@ -109,6 +113,12 @@ export const FIELD =
 
 /** A native select, as FIELD, with the drawn chevron the other selects have; a long option is cut in the field. */
 export const SELECT = `${FIELD} cursor-pointer appearance-none text-ellipsis bg-[image:var(--chevron)] bg-[position:right_11px_center] bg-no-repeat pr-[34px]`;
+
+/** A field that is the text it holds until it is taken hold of: no box at rest, a tint under the pointer, its edge and the
+ * focus ring while it is typed in (a line of a quote, a property beside it). An empty one, and any on a touch screen, keeps
+ * a tint, so it is seen to be a field. */
+export const QUIET_FIELD =
+  "border-transparent bg-transparent pl-2 [&:not(select)]:pr-2 [&:is(select)]:bg-[position:right_8px_center] [&:is(select)]:pr-[26px] hover:bg-hover focus:bg-field focus:border-ring placeholder-shown:bg-surface-2 pointer-coarse:bg-surface-2 dark:bg-transparent";
 
 /** A dialog over a dimmed page (a native modal dialog, so the browser keeps the focus in it and Escape cancels it):
  * liquid glass (index.css's .liquid, its rim and its tinted page too), 14px. */

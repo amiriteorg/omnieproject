@@ -159,32 +159,33 @@ export function Money({
   currency?: string;
   rolls?: boolean;
 }) {
+  const parts = formatMoneyParts(lang, amount, currency);
+  // Øre that are nothing aren't drawn ("1.626.900 kr."), and are still there to copy and to a screen reader: the amount is
+  // exact, and one that has øre shows them.
+  const whole = parts.some(({ part, minor }) => minor && part === "00");
   return (
     <span className="money">
-      {formatMoneyParts(lang, amount, currency).map(({ part, minor }, i) => (
-        // The parts of one formatted amount never reorder, so their position is their identity. The øre and currency
-        // are quiet, 0.62em in Ink 3; a negative amount's in its full red, quiet by size alone, as faded red fell under
-        // 4.5:1 in the light theme.
-        <span
-          // biome-ignore lint/suspicious/noArrayIndexKey: see above
-          key={i}
-          className={minor ? "minor font-medium text-[max(0.62em,11px)] text-ink-3 tracking-normal [.neg_&]:text-inherit" : undefined}
-        >
-          {/^[,.]00/.test(part) && minor ? (
-            // Øre that are nothing aren't drawn, and are still there to copy and to a screen reader: the amount is exact.
-            <>
-              <span className="text-[0px]">{part.slice(0, 3)}</span>
-              {part.slice(3)}
-            </>
-          ) : rolls ? (
-            <Roll text={part === "-" ? "\u2212" : part} />
-          ) : part === "-" ? (
-            "\u2212"
-          ) : (
-            part
-          )}
-        </span>
-      ))}
+      {parts.map(({ part, minor }, i) => {
+        const nothing = whole && minor && (part === "00" || part === "," || part === ".");
+        return (
+          // The parts of one formatted amount never reorder, so their position is their identity. The øre and currency
+          // are quiet, 0.62em in Ink 3; a negative amount's in its full red, quiet by size alone, as faded red fell under
+          // 4.5:1 in the light theme.
+          <span
+            // biome-ignore lint/suspicious/noArrayIndexKey: see above
+            key={i}
+            className={
+              nothing
+                ? "text-[0px]"
+                : minor
+                  ? "minor font-medium text-[max(0.62em,11px)] text-ink-3 tracking-normal [.neg_&]:text-inherit"
+                  : undefined
+            }
+          >
+            {rolls && !nothing ? <Roll text={part === "-" ? "\u2212" : part} /> : part === "-" ? "\u2212" : part}
+          </span>
+        );
+      })}
     </span>
   );
 }

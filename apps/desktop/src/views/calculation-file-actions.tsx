@@ -1,6 +1,6 @@
 import type { Calculation } from "@omnie/finance";
 import { type DesktopUi, fill, formatDateTime, type Lang } from "@omnie/localization";
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { QuietButton } from "../components/panel.tsx";
 import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
@@ -92,6 +92,32 @@ export function ImportButton({ label, onFile, disabled }: { label: string; onFil
         }}
       />
     </>
+  );
+}
+
+/** The file window alone, for an action that is in a menu: `pick` opens it. */
+export function FilePick({ pick, onFile }: { pick: RefObject<(() => void) | null>; onFile: (file: File) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    pick.current = () => input.current?.click();
+    return () => {
+      pick.current = null;
+    };
+  }, [pick]);
+  return (
+    <input
+      ref={input}
+      type="file"
+      accept={ACCEPT}
+      hidden
+      tabIndex={-1}
+      aria-hidden="true"
+      onChange={(e) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (file) onFile(file);
+      }}
+    />
   );
 }
 

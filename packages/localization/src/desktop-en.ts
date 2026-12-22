@@ -9,6 +9,7 @@ const EN = {
   app: {
     name: "Omnie Project",
     /** The ⓘ beside a panel's title, said with the title: what the panel is. */
+    more: "More",
     about: "About",
     /** A padlock chip beside a panel's title: its records are kept here and sent nowhere. */
     keptHere: "On this computer only",
@@ -2127,6 +2128,7 @@ const EN = {
     },
   },
   calculation: {
+    split: { label: "What the price goes to", rest: "The rest", earned: "You earn", part: "{name} {share}" },
     title: "Estimates",
     count: "{count} estimates",
     countOne: "1 estimate",
@@ -2152,7 +2154,7 @@ const EN = {
     rule: "Price by",
     rules: { markup: "Markup factor", margin: "Contribution ratio (DG)", fixed: "Agreed price" },
     ruleValue: { markup: "Factor", margin: "DG %", fixed: "Price, DKK" },
-    roundTo: "Round unit prices to",
+    roundTo: "Round to",
     steps: { "0.01": "DKK 0.01", "1": "DKK 1", "10": "DKK 10", "100": "DKK 100", "1000": "DKK 1,000" },
     figures: "Key figures",
     cost: "Cost",
@@ -2189,6 +2191,7 @@ const EN = {
     addPercent: "Add surcharge in %",
     addGroup: "Add type",
     groupDefault: "Type {letter}",
+    groupMore: "More about {name}",
     copyGroup: "Copy",
     copyOf: "{name} (copy)",
     removeGroup: "Remove",
@@ -3381,6 +3384,14 @@ const EN = {
     cut: "Only the 2,000 newest quotes are shown.",
     add: "New quote",
     stages: { draft: "In progress", sent: "Sent", won: "Won", lost: "Lost" },
+    views: { label: "Show as", list: "List", board: "Board", figures: "Figures" },
+    groups: { due: "Follow up", sent: "With the customer", draft: "In progress", won: "Won", lost: "Lost" },
+    says: {
+      out: "DKK {amount} out with customers",
+      none: "Nothing out with customers",
+      due: "{count} to follow up",
+      dueOne: "1 to follow up",
+    },
     empty: { draft: "None in progress", sent: "Nothing out", won: "None won", lost: "None lost" },
     kpi: {
       label: "Sales",

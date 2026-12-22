@@ -10,7 +10,7 @@ import {
 } from "@omnie/finance";
 import { type DesktopUi, fill, type Lang, shortDates } from "@omnie/localization";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { FIELD, FIELD_LABEL, SELECT } from "../components/page.tsx";
+import { FIELD, FIELD_LABEL, QUIET_FIELD, SELECT } from "../components/page.tsx";
 import { QuietButton } from "../components/panel.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { localToday } from "../lib/phases.ts";
@@ -122,15 +122,48 @@ export type SalesHand = ReturnType<typeof useSales>;
 
 const ACT = "h-7 gap-1 px-2 has-[>svg]:px-1.5 text-note pointer-coarse:h-9 pointer-coarse:px-3";
 
+/** A quote's stage as one small mark, the same everywhere it is: a dashed ring while it is worked on, half full at the
+ * customer, amber when its day to follow up has come, a tick in the one green when won, a grey cross when lost. */
+export function StageMark({ stage, due = false, className }: { stage: QuoteStage; due?: boolean; className?: string }) {
+  const ring = (stroke: string, dash?: string) => (
+    <circle cx="8" cy="8" r="6" fill="none" stroke={stroke} strokeWidth="1.6" strokeDasharray={dash} />
+  );
+  const ink = due ? "var(--warn)" : "var(--ink)";
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" className={cn("stage-mark size-4 shrink-0", className)}>
+      {stage === "draft" ? (
+        ring("var(--ink-3)", "2.3 2.4")
+      ) : stage === "sent" ? (
+        <>
+          {ring(ink)}
+          <path d="M8 4.8A3.2 3.2 0 0 1 8 11.2Z" fill={ink} />
+        </>
+      ) : (
+        <>
+          <circle cx="8" cy="8" r="6.8" fill={stage === "won" ? "var(--gain)" : "var(--ink-3)"} />
+          <path
+            d={stage === "won" ? "m5.2 8.2 2 2 3.7-4.2" : "m5.8 5.8 4.4 4.4m0-4.4-4.4 4.4"}
+            fill="none"
+            stroke="var(--surface)"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </>
+      )}
+    </svg>
+  );
+}
+
 /** What can be done to a quote where it stands, one press each. */
-export function QuoteActs({ t, sale, hand }: { t: DesktopUi; sale: Sale; hand: SalesHand }) {
+export function QuoteActs({ t, sale, hand, className }: { t: DesktopUi; sale: Sale; hand: SalesHand; className?: string }) {
   const a = t.quotes.act;
   const title = sale.head.title;
   if (sale.unread || sale.stage === "won" || sale.stage === "lost") return null;
   const act = (stage: QuoteStage, icon: IconName, word: string, long: string) => (
     <QuietButton
       key={stage}
-      className={ACT}
+      className={cn(ACT, className)}
       data-act={stage}
       aria-label={`${word}: ${fill(long, { title })}`}
       onClick={() => hand.move(sale, stage)}
@@ -150,7 +183,21 @@ export function QuoteActs({ t, sale, hand }: { t: DesktopUi; sale: Sale; hand: S
 }
 
 /** Where a quote stands, in a line: the day it was sent, to follow up, or decided. */
-export function QuoteLine({ t, lang, sale }: { t: DesktopUi; lang: Lang; sale: Sale }) {
+export function QuoteLine({
+  t,
+  lang,
+  sale,
+  row,
+  asked,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  sale: Sale;
+  /** In one line of a list: where it is narrow, the day to follow up stands without the day it was sent. */
+  row?: boolean;
+  /** Its approval is a button beside this, and needn't be said as well. */
+  asked?: boolean;
+}) {
   const c = t.quotes.card;
   const { quote, stage } = sale;
   const today = localToday();
@@ -160,7 +207,9 @@ export function QuoteLine({ t, lang, sale }: { t: DesktopUi; lang: Lang; sale: S
     const late = quote.followUp === null ? 0 : daysBetween(quote.followUp, today);
     return (
       <>
-        <span>{fill(c.sent, { date: date(quote.sent.on) })}</span>
+        <span className={cn(row && quote.followUp !== null && "@max-[700px]/work:hidden")}>
+          {fill(c.sent, { date: date(quote.sent.on) })}
+        </span>
         {quote.followUp === null ? null : (
           <span className={cn("inline-flex items-center gap-1", sale.due && "font-medium text-warn")}>
             {sale.due ? <Icon name="attention" size={13} /> : null}
@@ -181,7 +230,7 @@ export function QuoteLine({ t, lang, sale }: { t: DesktopUi; lang: Lang; sale: S
     return (
       <>
         {sale.decidedOn ? <span>{fill(c.won, { date: date(sale.decidedOn) })}</span> : null}
-        {sale.toApprove ? (
+        {sale.toApprove && !asked ? (
           <span className="inline-flex items-center gap-1 font-medium text-ink">
             <Icon name="signature" size={13} />
             {c.toApprove}
@@ -223,28 +272,31 @@ export function WhyLost({ t, sale, hand, className }: { t: DesktopUi; sale: Sale
 }
 
 /** The rest of a quote: its days, where the job came from, why it was lost, and the way back. */
-export function QuoteFields({ t, sale, hand }: { t: DesktopUi; sale: Sale; hand: SalesHand }) {
+/** `side`: beside the calculation, each field a quiet line after its word; on a card, under its word. */
+export function QuoteFields({ t, sale, hand, side = false }: { t: DesktopUi; sale: Sale; hand: SalesHand; side?: boolean }) {
   const a = t.quotes.act;
   const id = useId();
   const { quote, stage } = sale;
   const today = localToday();
   const keep = (next: Quote) => hand.change(sale.head.id, next, null);
-  const field = "h-8 px-2 text-body pointer-coarse:h-10 pointer-coarse:text-lead";
+  const field = cn("h-8 px-2 text-body pointer-coarse:h-10 pointer-coarse:text-lead", side && QUIET_FIELD);
+  const row = side ? "grid min-h-8 grid-cols-[86px_minmax(0,1fr)] items-center gap-x-1" : "grid gap-1";
+  const word = side ? "text-ink-3" : FIELD_LABEL;
   // A year half typed is a day too ("0002-12-22"): only one that can be meant is kept.
   const day = (v: string) => /^2\d{3}-/.test(v);
   return (
-    <div className="quote-fields grid gap-2.5 border-border border-t pt-2.5">
+    <div className={cn("quote-fields grid", side ? "gap-0.5" : "gap-2.5 border-border border-t pt-2.5")}>
       {stage === "sent" && quote.sent ? (
         <>
-          <div className="grid gap-1">
-            <label className={FIELD_LABEL} htmlFor={`${id}-follow`}>
+          <div className={row}>
+            <label className={word} htmlFor={`${id}-follow`}>
               {a.follow}
             </label>
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className={cn("flex flex-wrap items-center", side ? "gap-x-0" : "gap-1.5")}>
               <input
                 id={`${id}-follow`}
                 type="date"
-                className={cn(FIELD, field, "w-auto flex-1")}
+                className={cn(FIELD, field, "w-auto min-w-0 flex-1", side && "basis-full")}
                 value={quote.followUp ?? ""}
                 onChange={(e) => (e.target.value === "" || day(e.target.value)) && keep({ ...quote, followUp: e.target.value || null })}
               />
@@ -260,8 +312,8 @@ export function QuoteFields({ t, sale, hand }: { t: DesktopUi; sale: Sale; hand:
               ))}
             </div>
           </div>
-          <div className="grid gap-1">
-            <label className={FIELD_LABEL} htmlFor={`${id}-sent`}>
+          <div className={row}>
+            <label className={word} htmlFor={`${id}-sent`}>
               {a.sentOn}
             </label>
             <input
@@ -280,8 +332,8 @@ export function QuoteFields({ t, sale, hand }: { t: DesktopUi; sale: Sale; hand:
           </div>
         </>
       ) : null}
-      <div className="grid gap-1">
-        <label className={FIELD_LABEL} htmlFor={`${id}-source`}>
+      <div className={row}>
+        <label className={word} htmlFor={`${id}-source`}>
           {a.source}
         </label>
         <select
@@ -356,8 +408,8 @@ export function DoneBar({ t, hand, className }: { t: DesktopUi; hand: SalesHand;
   );
 }
 
-/** A calculation's quote, on the calculation's own page: how far it has come, what can be done to it, and the rest of it a
- * press away. Nothing where the quotes can't be read: the calculation is what the page is for. */
+/** A calculation's quote, beside the calculation: how far it has come, what can be done to it in a press, its days and
+ * where the job came from. Nothing where the quotes can't be read: the calculation is what the page is for. */
 export function QuoteStrip({
   t,
   lang,
@@ -379,69 +431,37 @@ export function QuoteStrip({
   const q = t.quotes;
   const hand = useSales(t, lang, records);
   const { read, load } = hand;
-  const [more, setMore] = useState(false);
-  const fields = useId();
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new version is what reads it again.
   useEffect(() => {
     void load();
   }, [load, version, state]);
   const sale = read.state === "ready" ? read.sales.find((s) => s.head.id === id) : undefined;
   if (!sale) return null;
-  const steps: readonly QuoteStage[] = ["draft", "sent", sale.stage === "lost" ? "lost" : "won"];
-  const at = steps.indexOf(sale.stage);
   return (
     <>
-      <section aria-label={q.here.label} className="quote-strip grid gap-2.5 rounded-xl border border-border bg-card px-4 py-2.5">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <ol className="m-0 flex list-none items-center gap-1.5 p-0 text-body">
-            {steps.map((step, i) => (
-              <li
-                key={step}
-                aria-current={i === at ? "step" : undefined}
-                className={cn("flex items-center gap-1.5", i === at ? "font-semibold text-ink" : i < at ? "text-ink-2" : "text-ink-3")}
-              >
-                {i > 0 ? <span aria-hidden="true" className={cn("h-px w-5", i <= at ? "bg-ink" : "bg-line-strong")} /> : null}
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "grid size-[18px] place-items-center rounded-full border",
-                    i <= at ? "border-ink bg-ink text-surface" : "border-line-strong text-transparent",
-                  )}
-                >
-                  <Icon name={step === "lost" ? "close" : "check"} size={11} />
-                </span>
-                {q.stages[step]}
-              </li>
-            ))}
-          </ol>
-          <span className="flex flex-wrap gap-x-3 text-note text-ink-3 tabular-nums empty:hidden">
+      <section aria-label={q.here.label} className="quote-strip grid gap-0.5">
+        <div className="grid min-h-8 content-center gap-0.5 pb-1.5">
+          <p className="m-0 flex items-center gap-2 font-medium text-title" aria-current="step">
+            <StageMark stage={sale.stage} due={sale.due} />
+            {q.stages[sale.stage]}
+          </p>
+          <p className="m-0 flex flex-wrap gap-x-3 pl-6 text-note text-ink-3 tabular-nums empty:hidden">
             <QuoteLine t={t} lang={lang} sale={sale} />
-          </span>
-          {writes && !sale.unread ? (
-            <span className="ml-auto flex flex-wrap items-center gap-1.5">
-              {sale.quote.decided?.outcome === "lost" && sale.quote.decided.reason === null ? (
-                <WhyLost t={t} sale={sale} hand={hand} className="w-auto" />
-              ) : null}
-              <QuoteActs t={t} sale={sale} hand={hand} />
-              <button
-                type="button"
-                aria-expanded={more}
-                aria-controls={fields}
-                aria-label={fill(q.act.more, { title: sale.head.title })}
-                onClick={() => setMore(!more)}
-                className="grid size-7 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-ink-3 hover:bg-hover hover:text-ink pointer-coarse:size-[44px]"
-              >
-                <Icon name={more ? "up" : "down"} size={15} />
-              </button>
-            </span>
-          ) : null}
+          </p>
         </div>
-        <div id={fields} hidden={!more} className="max-w-[360px]">
-          {more ? <QuoteFields t={t} sale={sale} hand={hand} /> : null}
-        </div>
+        {writes && !sale.unread ? (
+          <>
+            {sale.quote.decided?.outcome === "lost" && sale.quote.decided.reason === null ? (
+              <WhyLost t={t} sale={sale} hand={hand} className="mb-1.5" />
+            ) : null}
+            <div className="mb-2 flex gap-1.5 empty:hidden">
+              <QuoteActs t={t} sale={sale} hand={hand} className="flex-1 border-input" />
+            </div>
+            <QuoteFields t={t} sale={sale} hand={hand} side />
+          </>
+        ) : null}
       </section>
-      {/* Above the save bar, and out of the page's spacing. */}
-      <DoneBar t={t} hand={hand} className="bottom-20 -mt-4" />
+      <DoneBar t={t} hand={hand} className="fixed inset-x-0 bottom-20" />
     </>
   );
 }

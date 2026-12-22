@@ -37,6 +37,8 @@ const PATHS = {
   sheet: "M6 3.5h8l4 4v13H6Zm8 0v4h4M8.5 11h7v6.5h-7Zm0 3.25h7M12 11v6.5",
   folder: "M3.5 6.5a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1Z",
   close: "m6 6 12 12M18 6 6 18",
+  // Three dots: everything else that can be done here.
+  more: "M5 12a.9.9 0 1 0 1.8 0 .9.9 0 1 0-1.8 0Zm6.1 0a.9.9 0 1 0 1.8 0 .9.9 0 1 0-1.8 0Zm6.1 0a.9.9 0 1 0 1.8 0 .9.9 0 1 0-1.8 0Z",
   // Three lines: the places, behind the menu button on a narrow screen.
   menu: "M4 7h16M4 12h16M4 17h16",
   // The menu folded away or back: a page with its side.

@@ -50,6 +50,7 @@
 @source "./views/calculation-editor.tsx";
 @source "./views/calculation-file-actions.tsx";
 @source "./views/calculation-fields.tsx";
+@source "./views/price-split.tsx";
 @source "./views/offer-panel.tsx";
 @source "./views/budgets.tsx";
 @source "./views/budget-editor.tsx";
@@ -149,6 +150,11 @@
     --good: #50504d;
     /* Money earned and a job won (the owner's references, 2026-12-22): the one green, for a figure that is good news. */
     --gain: #1b7a48;
+    /* A price's costs, largest first (views/price-split.tsx): told apart by lightness, a gap between them, named beside. */
+    --split-1: #1a1a19;
+    --split-2: #5e5e5b;
+    --split-3: #969691;
+    --split-4: #cbcbc6;
     --warn: #8a5000;
     --bad: #c42f1a;
     --bad-soft: rgba(196, 47, 26, 0.06);
@@ -264,6 +270,10 @@
     --action-ink: #0b0b0b;
     --good: #b0b0ac;
     --gain: #4cc283;
+    --split-1: #e4e4e1;
+    --split-2: #a0a09c;
+    --split-3: #6a6a66;
+    --split-4: #464644;
     --warn: #e8b04a;
     --bad: #ff6b5e;
     --bad-soft: rgba(255, 107, 94, 0.1);
@@ -1125,24 +1135,21 @@ html:has(.save-bar) {
    row to swipe (#78), which hid an overdue sum seven cards along and gave the keyboard no way to it (the review of
    2026-12-22). A last one alone takes the row. Outside the layers, so it wins over the strip's own columns. */
 @container work (max-width: 479.98px) {
-  .kpis {
+  .kpis:not(.quote-figures) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    gap: 18px 16px;
   }
-  .kpis > .kpi {
-    padding: 11px 12px 12px;
-  }
-  .kpis > .kpi:last-child:nth-child(odd) {
+  .kpis:not(.quote-figures) > .kpi:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
-  .kpis > .kpi > dt {
+  .kpis:not(.quote-figures) > .kpi > dt {
     font-size: var(--type-note);
   }
   .kpis > .kpi > dd {
     overflow-wrap: anywhere;
   }
-  .kpis > .kpi > dt + dd {
-    margin-top: 5px;
+  .kpis:not(.quote-figures) > .kpi > dt + dd {
+    margin-top: 3px;
     font-size: var(--type-lead);
   }
 }
