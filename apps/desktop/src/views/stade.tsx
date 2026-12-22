@@ -336,38 +336,10 @@ export function StadeView({
               <div className="stade-says grid gap-2">
                 <p
                   aria-live="polite"
-                  className="stade-says-text m-0 font-semibold text-lead text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
+                  className="stade-says-text m-0 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
                 >
                   {stadeSays(t, lang, totals, counted.length, pickedName)}
                 </p>
-                {latest.length > 1 ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label htmlFor={showId} className="text-note text-ink-3">
-                      {s.show}
-                    </label>
-                    <select
-                      id={showId}
-                      className={cn(SELECT, "stade-show h-8 w-auto min-w-[180px] max-w-full py-0 text-body")}
-                      value={picked?.kept.head.id ?? ""}
-                      onChange={(e) => setChosen(e.target.value === "" ? null : e.target.value)}
-                      onKeyDown={(e) => {
-                        // Escape puts every project back (the Same Marks Rule).
-                        if (e.key === "Escape" && picked) {
-                          e.preventDefault();
-                          setChosen(null);
-                        }
-                      }}
-                    >
-                      <option value="">{s.allProjects}</option>
-                      {latest.map((r) => (
-                        <option key={r.kept.head.id} value={r.kept.head.id}>
-                          {r.kept.head.project === null ? s.wholeProject : projectLabel(projects, r.kept.head.project)}
-                        </option>
-                      ))}
-                    </select>
-                    {picked ? <QuietButton onClick={putBack}>{s.putBack}</QuietButton> : null}
-                  </div>
-                ) : null}
               </div>
               <KpiStrip label={s.figures} className="mb-0">
                 <Key label={s.earned} value={totals ? money(lang, totals.earned) : null} note={`${knownNote} · ${s.exclVat}`} />
@@ -375,6 +347,34 @@ export function StadeView({
                 <Key label={s.under} value={totals ? money(lang, totals.under) : null} note={s.underNote} />
                 <Key label={s.over} value={totals ? money(lang, totals.over) : null} note={s.overNote} />
               </KpiStrip>
+              {latest.length > 1 ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <label htmlFor={showId} className="text-note text-ink-3">
+                    {s.show}
+                  </label>
+                  <select
+                    id={showId}
+                    className={cn(SELECT, "stade-show h-8 w-auto min-w-[180px] max-w-full py-0 text-body")}
+                    value={picked?.kept.head.id ?? ""}
+                    onChange={(e) => setChosen(e.target.value === "" ? null : e.target.value)}
+                    onKeyDown={(e) => {
+                      // Escape puts every project back (the Same Marks Rule).
+                      if (e.key === "Escape" && picked) {
+                        e.preventDefault();
+                        setChosen(null);
+                      }
+                    }}
+                  >
+                    <option value="">{s.allProjects}</option>
+                    {latest.map((r) => (
+                      <option key={r.kept.head.id} value={r.kept.head.id}>
+                        {r.kept.head.project === null ? s.wholeProject : projectLabel(projects, r.kept.head.project)}
+                      </option>
+                    ))}
+                  </select>
+                  {picked ? <QuietButton onClick={putBack}>{s.putBack}</QuietButton> : null}
+                </div>
+              ) : null}
               <MoneyPanel
                 t={t}
                 lang={lang}

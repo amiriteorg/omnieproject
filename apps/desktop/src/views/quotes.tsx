@@ -266,7 +266,7 @@ function Figures({ t, lang, sales, today }: { t: DesktopUi; lang: Lang; sales: r
       <dt className="text-body text-ink-3">{label}</dt>
       <dd
         className={cn(
-          "m-0 mt-[8px] flex items-center gap-2 font-semibold text-figure leading-[1.2] tracking-[-0.02em] tabular-nums",
+          "m-0 mt-[8px] flex items-center gap-2 font-medium text-lead leading-[1.2] tracking-[-0.015em] tabular-nums",
           attention && "text-warn",
         )}
       >
@@ -305,7 +305,7 @@ function Says({ t, lang, sales, today }: { t: DesktopUi; lang: Lang; sales: read
   const w = t.quotes.says;
   const f = figuresOf(sales, today);
   return (
-    <p className="quotes-says m-0 mb-5 font-semibold text-lead tracking-[-0.015em]">
+    <p className="quotes-says m-0 mb-5 font-semibold text-figure tracking-[-0.015em]">
       {f.out.count === 0 ? w.none : fill(w.out, { amount: headlineAmount(lang, f.out.value, f.out.value) })}
       {f.due > 0 ? <span className="text-warn"> · {f.due === 1 ? w.dueOne : fill(w.due, { count: f.due })}</span> : null}
     </p>

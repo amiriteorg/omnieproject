@@ -216,10 +216,10 @@ export function ChangeOrdersView({
                   <th scope="col" className={cn(HEAD, "w-[136px] text-right")}>
                     {t.changeOrders.amount}
                   </th>
-                  <th scope="col" className={cn(HEAD, "w-[100px]")}>
+                  <th scope="col" className={cn(HEAD, "w-[100px] @min-[900px]/work:w-[136px]")}>
                     {t.changeOrders.signed}
                   </th>
-                  <th scope="col" className={cn(HEAD, "w-[19%]")}>
+                  <th scope="col" className={cn(HEAD, "w-[19%] @min-[900px]/work:w-[13%]")}>
                     {t.changeOrders.invoiced}
                   </th>
                 </tr>

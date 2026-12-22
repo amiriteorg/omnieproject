@@ -448,6 +448,14 @@ export function KeyFiguresView({
           }
         />
         {/* The page's sections, each a Tab or two away (the QC of 2026-12-20: the first chart was 24 Tabs in). */}
+        {now.expectedRatio && now.moved ? (
+          <p className="kf-says m-0 mb-7 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums">
+            {fill(now.moved.toDecimalPlaces(1).isZero() ? k.says.same : k.says.moved, {
+              dg: pct(lang, now.expectedRatio),
+              points: formatPoints(lang, now.moved.toFixed(1)),
+            })}
+          </p>
+        ) : null}
         <SectionsBar
           label={k.sections.label}
           page={body}

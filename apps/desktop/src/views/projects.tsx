@@ -229,7 +229,11 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: DesktopUi; lang: Lang;
     const flagged = counted.filter((r) => r.plan?.needsAttention).length;
     const line = fill(totals.projects === 1 ? t.kpi.countedOne : t.kpi.counted, { count, total: totals.projects });
     const tail = after ? ` · ${after}` : "";
-    if (flagged === 0) return { shown: `${line}${tail}`, said: `${line}${tail}` };
+    // Every project counted is what a total is taken to be: only one that leaves some out says so on the page.
+    const all = count === totals.projects;
+    const attention = fill(flagged === 1 ? t.kpi.attentionOne : t.kpi.attention, { count: flagged });
+    if (flagged === 0 || all)
+      return { shown: all ? (after ?? "") : `${line}${tail}`, said: flagged === 0 ? `${line}${tail}` : `${line} · ${attention}${tail}` };
     return {
       shown: (
         <>
@@ -240,7 +244,7 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: DesktopUi; lang: Lang;
           {tail}
         </>
       ),
-      said: `${line} · ${fill(flagged === 1 ? t.kpi.attentionOne : t.kpi.attention, { count: flagged })}${tail}`,
+      said: `${line} · ${attention}${tail}`,
     };
   };
   const known = (pick: (r: ProjectRow) => Figure) => rows.filter((r) => pick(r).state === "known");
@@ -263,7 +267,7 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: DesktopUi; lang: Lang;
             // Only the icon and the count in the count's box; the words after it wrap as text does. Inside the box they
             // wrapped in English, and the box then lay over the sentence said in its place (axe: partially obscured).
             shown: (
-              <span className="font-medium text-bad">
+              <span className="font-medium text-ink">
                 <Counted icon="over" tone="bad">
                   {overruns.length}
                 </Counted>{" "}
@@ -708,7 +712,7 @@ export function ProjectsView({
         {projects.length > 0 ? (
           <p
             aria-live="polite"
-            className="projects-says m-0 mb-6 font-semibold text-ink text-lead leading-[1.3] tracking-[-0.015em] tabular-nums empty:mb-0"
+            className="projects-says m-0 mb-6 font-semibold text-ink text-figure leading-[1.3] tracking-[-0.015em] tabular-nums empty:mb-0"
           >
             {says}
           </p>
@@ -749,7 +753,7 @@ export function ProjectsView({
                   projects it closes; in the page's head its actions would no longer fit beside the title at 1280px. */}
               {phasesShown || closeOffered ? (
                 // It wraps where the filter and Afslut måned don't both fit (at 320px the button was cut at the panel's edge).
-                <div className="toolbar-under flex basis-full flex-wrap items-center gap-2">
+                <div className="toolbar-under flex basis-full flex-wrap items-center gap-2 @min-[1080px]/work:basis-auto">
                   {phasesShown ? (
                     <LoadBoundary t={t} resetKey="phase-filter" compact>
                       <Suspense fallback={<div className="phase-filter h-[38px] basis-full" />}>

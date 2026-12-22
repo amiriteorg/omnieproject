@@ -403,7 +403,7 @@ export function Kpi({
       </dt>
       <dd
         className={cn(
-          "kpi-value m-0 mt-[6px] whitespace-nowrap font-semibold text-[min(var(--type-figure),11cqi)] leading-[1.25] tracking-[-0.022em] tabular-nums",
+          "kpi-value m-0 mt-[6px] whitespace-nowrap font-medium text-[min(var(--type-lead),11cqi)] leading-[1.25] tracking-[-0.015em] tabular-nums",
           negative && "neg text-bad",
         )}
         title={figure.state === "known" ? from : undefined}

@@ -344,7 +344,7 @@ function BudgetKey({ label, value, note = null }: { label: string; value: ReactN
   return (
     <div className="kpi min-w-0">
       <dt className="text-body text-ink-3">{label}</dt>
-      <dd className="m-0 mt-[10px] whitespace-nowrap font-semibold text-figure leading-[1.2] tracking-[-0.02em] tabular-nums">
+      <dd className="m-0 mt-[6px] whitespace-nowrap font-medium text-lead leading-[1.2] tracking-[-0.015em] tabular-nums">
         {value ?? <span className="text-ink-3">–</span>}
       </dd>
       {note ? <dd className={KPI_NOTE}>{note}</dd> : null}

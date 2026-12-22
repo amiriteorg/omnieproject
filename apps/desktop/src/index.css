@@ -110,8 +110,8 @@
     --type-body: 13px;
     --type-title: 14px;
     --type-lead: 16px;
-    --type-figure: 22px;
-    --type-answer: 34px;
+    --type-figure: 20px;
+    --type-answer: 28px;
     /* How far down a sticky head starts: under the page's bar. */
     --bar: 57px;
   }
@@ -130,40 +130,40 @@
   :root[data-theme="light"] {
     color-scheme: light;
     --ground: #ffffff;
-    --sidebar: #f7f7f6;
+    --sidebar: #f8f8f8;
     --surface: #ffffff;
-    --surface-2: #f5f5f3;
+    --surface-2: #f6f6f7;
     --field-bg: #ffffff;
-    --line: #ebebe8;
+    --line: #e9e8ea;
     /* Strong lines take the glass's darker rim (#98a4b2 in the icon). */
-    --line-strong: #d4d4cf;
-    --rim: #8c8c86;
-    --hover: rgba(20, 20, 10, 0.04);
-    --ink: #1a1a19;
-    --ink-2: #50504d;
-    --ink-3: #6b6b67;
+    --line-strong: #d6d5d9;
+    --rim: #86848d;
+    --hover: rgba(20, 22, 30, 0.04);
+    --ink: #25272c;
+    --ink-2: #4a4d55;
+    --ink-3: #62616a;
     /* The one blue: the selection, the caret, what is held and the keyboard's ring. The primary action is ink. */
-    --accent: #1a5ce0;
-    --accent-soft: rgba(26, 92, 224, 0.16);
-    --action: #1a1a19;
+    --accent: #2a5bca;
+    --accent-soft: rgba(45, 95, 208, 0.14);
+    --action: #282a30;
     --action-ink: #ffffff;
-    --good: #50504d;
+    --good: #4a4d55;
     /* Money earned and a job won (the owner's references, 2026-12-22): the one green, for a figure that is good news. */
-    --gain: #1b7a48;
+    --gain: #177142;
     /* A price's costs, largest first (views/price-split.tsx): told apart by lightness, a gap between them, named beside. */
-    --split-1: #1a1a19;
-    --split-2: #5e5e5b;
-    --split-3: #969691;
-    --split-4: #cbcbc6;
-    --warn: #8a5000;
-    --bad: #c42f1a;
+    --split-1: #282a30;
+    --split-2: #62646c;
+    --split-3: #9a9ba2;
+    --split-4: #cdced3;
+    --warn: #8a5200;
+    --bad: #bb2e1c;
     --bad-soft: rgba(196, 47, 26, 0.06);
     --warn-soft: rgba(190, 120, 0, 0.08);
     --good-soft: rgba(0, 0, 0, 0.04);
     /* A bar is a glass tube: its clear track with the icon's halftone inside, the used share in solid glass. */
-    --track: #ecece8;
-    --dots: rgba(20, 20, 10, 0.2);
-    --fill: #1c1c1a;
+    --track: #ececef;
+    --dots: rgba(20, 22, 30, 0.2);
+    --fill: #282a30;
     /* Timer's day shades: how much of the fill each of the four steps mixes into the card. On white the steps are wide
        enough apart to tell in the legend, OKLab lightness 0.06 or more between neighbours (at 12/24/36/50 % they were
        0.047, the review of 2026-12-21), and the hours' ink keeps 7.4:1 on the darkest. */
@@ -174,30 +174,30 @@
     /* Chart series: costs in steel blue, the glass's slate with colour enough to read as a series and not as grey;
        invoicing in violet; never a status colour. Validated (dataviz) on white beside the violet and the orange, every
        pair: lightness 0.45, chroma 0.10, normal-vision ΔE 16.8 and colour-blind ΔE 13.2 from the violet. */
-    --series-cost: #949490;
-    --series-invoiced: #1f5fe6;
+    --series-cost: #8f9097;
+    --series-invoiced: #4a76dc;
     /* Work done (stade, module 6) in burnt orange: apart from the violet for every colour vision (validated, dataviz). */
-    --series-earned: #0f0f0e;
+    --series-earned: #1f2126;
     /* The Ordrebogen's dots (views/order-book.tsx): the pile at rest in the bars' solid glass (4.1:1 on white), stepped
        back beside a slice, and quieter still under the slice's rows. The slice itself is deep glass blue: selection. */
-    --swarm-rest: #33332f;
-    --swarm-aside: #d2d2cc;
-    --swarm-quiet: rgba(20, 20, 10, 0.12);
+    --swarm-rest: #383a41;
+    --swarm-aside: #d3d4d8;
+    --swarm-quiet: rgba(20, 22, 30, 0.12);
     /* A slice's dot still to invoice: the deep glass blue at 45% on white, 3.2:1 from an invoiced dot even where a dot
        is a pixel or two and no line inside it can show (2.1:1 on white; the amounts are said in words). */
     --swarm-coming: #cfe0ff;
     /* A person's projects (Mine timer, module 7), three at most, then the rest as one in --fill: told apart by every
        colour vision, every pair (validated, dataviz). Under 3:1 on white for two of them, so the hours are always said
        in words beside them. */
-    --project-1: #1f5fe6;
-    --project-2: #0f0f0e;
-    --project-3: #8f8f89;
+    --project-1: #4a76dc;
+    --project-2: #1f2126;
+    --project-3: #8f9097;
     /* Bemanding's projects take five: these three, then violet and magenta (1, 2, 3, 7, 5: validated, dataviz, every
        adjacent pair apart for every colour vision, light and dark). Never the yellow, green and red of the set the
        eight came from: amber, green and red are status (the audit of 2026-12-21 found a project's amber bar on a double
        booking's amber week). A bar names its project in ink on a tint of its colour, the colour on its leading edge. */
     --project-5: #8db4fb;
-    --project-7: #55554f;
+    --project-7: #565860;
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235a6674' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
     --chevron-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
     /* Clear glass: a white top highlight, a hairline fall and a soft shadow below. */
@@ -218,18 +218,18 @@
     /* On light glass the quiet ink and the status hues are a step deeper (7.0 to 7.2:1 on white rather than 5.3 to
        5.9), so the glass can stay clear enough to show what is behind it and every word on it still clears 4.5:1 over a
        primary button. */
-    --glass-ink-3: #646460;
+    --glass-ink-3: #5e5d66;
     --glass-bad: #b32a17;
-    --glass-good: #50504d;
+    --glass-good: #4a4d55;
     --glass-warn: #7a4800;
     /* Its rim, a lit edge a step darker than white so it shows on a white page: a cool-dark hairline (lighter along
        the top and the left, deeper at the foot and the right), with a white line inside its top and left. */
-    --glass-rim-top: #d2d2cc;
-    --glass-rim-left: #d2d2cc;
-    --glass-rim-right: #d2d2cc;
-    --glass-rim-bottom: #d2d2cc;
+    --glass-rim-top: #dcdbdf;
+    --glass-rim-left: #dcdbdf;
+    --glass-rim-right: #dcdbdf;
+    --glass-rim-bottom: #dcdbdf;
     --glass-rim-shadow: 0 0 0 0 transparent;
-    --glass-fall: 0 2px 6px rgba(20, 20, 10, 0.05), 0 24px 56px -16px rgba(20, 20, 10, 0.28);
+    --glass-fall: 0 2px 6px rgba(20, 22, 30, 0.05), 0 20px 48px -16px rgba(20, 22, 30, 0.24);
     /* A tip is small and sits on white cards: a tighter, darker fall parts it from them. */
     --glass-fall-tip: 0 6px 16px -4px rgba(0, 0, 0, 0.28);
     /* A glass control: light falling from above (its sheen), a white line along its top edge and a soft fall below;
@@ -246,42 +246,42 @@
     --lens-specular: linear-gradient(transparent, transparent);
     --lens-shadow: 0 0 0 0 transparent;
     /* The sidebar's current place: the same lens in clear glass, ringed in the rim, with a pane's fall. */
-    --place-lens-fill: #e9e9e6;
+    --place-lens-fill: #ebebed;
     --place-lens-shadow: 0 0 0 0 transparent;
   }
 
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --ground: #121212;
-    --sidebar: #0b0b0b;
-    --surface: #121212;
-    --surface-2: #1c1c1b;
-    --field-bg: #121212;
-    --line: #232322;
-    --line-strong: #3c3c3a;
-    --rim: #4a4a4a;
-    --hover: rgba(255, 255, 255, 0.055);
-    --ink: #ededeb;
-    --ink-2: #b0b0ac;
-    --ink-3: #8f8f8b;
-    --accent: #6ea3ff;
-    --accent-soft: rgba(59, 130, 246, 0.26);
-    --action: #ededeb;
-    --action-ink: #0b0b0b;
-    --good: #b0b0ac;
+    --ground: #0f1011;
+    --sidebar: #090a0b;
+    --surface: #0f1011;
+    --surface-2: #17181a;
+    --field-bg: #0f1011;
+    --line: #222326;
+    --line-strong: #383a3f;
+    --rim: #4d4f55;
+    --hover: rgba(255, 255, 255, 0.05);
+    --ink: #eff0f1;
+    --ink-2: #b8bcc4;
+    --ink-3: #9094a0;
+    --accent: #7f9ff0;
+    --accent-soft: rgba(94, 128, 220, 0.28);
+    --action: #e5e5e6;
+    --action-ink: #08090a;
+    --good: #b8bcc4;
     --gain: #4cc283;
-    --split-1: #e4e4e1;
-    --split-2: #a0a09c;
-    --split-3: #6a6a66;
-    --split-4: #464644;
-    --warn: #e8b04a;
-    --bad: #ff6b5e;
+    --split-1: #e2e3e6;
+    --split-2: #9da0a8;
+    --split-3: #676a72;
+    --split-4: #44464c;
+    --warn: #e0ad4c;
+    --bad: #f0716a;
     --bad-soft: rgba(255, 107, 94, 0.1);
     --warn-soft: rgba(232, 176, 74, 0.1);
     --good-soft: rgba(255, 255, 255, 0.05);
-    --track: #262626;
+    --track: #24252a;
     --dots: rgba(255, 255, 255, 0.24);
-    --fill: #e4e4e4;
+    --fill: #dfe0e3;
     /* Timer's day shades (as in light): on the dark card these steps are 0.06 or more apart already, and wider ones
        would take the hours' ink toward 4.5:1 on the darkest; here it keeps 5.9:1. */
     --heat-1: 9%;
@@ -291,20 +291,20 @@
     /* Costs a quiet steel blue, the slate's hue: at #b9c6d6 they were the loudest mark on the page (the audit of
        2026-12-20). Validated (dataviz) on --surface beside the violet and the orange, every pair: lightness 0.52,
        chroma 0.11, normal-vision ΔE 18.4 and colour-blind ΔE 14.0 from the violet, 3:1 or more on the surface. */
-    --series-cost: #6a6a6a;
-    --series-invoiced: #4a8cf8;
-    --series-earned: #f2f2f2;
+    --series-cost: #686b73;
+    --series-invoiced: #6489e6;
+    --series-earned: #eff0f1;
     /* The Ordrebogen's dots at night: at rest 4.4:1 on the surface, stepped back, quieter still; the slice in ice. */
-    --swarm-rest: #d6d6d6;
-    --swarm-aside: #444444;
+    --swarm-rest: #d3d4d8;
+    --swarm-aside: #43454b;
     --swarm-quiet: rgba(255, 255, 255, 0.16);
     /* Still to invoice: the ice at 45% on the surface, 3.3:1 from an invoiced dot (3.0:1 on the surface). */
     --swarm-coming: #1c3462;
-    --project-1: #4a8cf8;
-    --project-2: #f2f2f2;
-    --project-3: #8a8a8a;
+    --project-1: #6489e6;
+    --project-2: #eff0f1;
+    --project-3: #888b93;
     --project-5: #9cc0ff;
-    --project-7: #5e5e5e;
+    --project-7: #5c5f66;
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238d99a8' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
     --chevron-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
     --shadow: 0 0 0 0 transparent;
@@ -312,17 +312,17 @@
     --ground-wash: linear-gradient(transparent, transparent);
     --sheen: linear-gradient(transparent, transparent);
     /* Night glass: what is behind is dimmed rather than lifted; the rim's top is ice-bright. */
-    --glass: #161616;
-    --glass-ink-3: #9a9a9a;
+    --glass: #151618;
+    --glass-ink-3: #989ca5;
     --glass-bad: #ff7a6e;
-    --glass-good: #b8b8b8;
+    --glass-good: #b8bcc4;
     --glass-warn: #e8b04a;
     --glass-filter: none;
-    --glass-solid: #161616;
-    --glass-rim-top: #363636;
-    --glass-rim-left: #363636;
-    --glass-rim-right: #363636;
-    --glass-rim-bottom: #363636;
+    --glass-solid: #151618;
+    --glass-rim-top: #303237;
+    --glass-rim-left: #303237;
+    --glass-rim-right: #303237;
+    --glass-rim-bottom: #303237;
     --glass-rim-shadow: 0 0 0 0 transparent;
     --glass-fall: 0 20px 48px -12px rgba(0, 0, 0, 0.9);
     --glass-fall-tip: 0 8px 18px -4px rgba(0, 0, 0, 0.9);
@@ -334,7 +334,7 @@
     --pill-primary-shadow: 0 0 0 0 transparent;
     --lens-specular: linear-gradient(transparent, transparent);
     --lens-shadow: 0 0 0 0 transparent;
-    --place-lens-fill: #1f1f1e;
+    --place-lens-fill: #1a1b1e;
     --place-lens-shadow: 0 0 0 0 transparent;
   }
 }
@@ -380,7 +380,7 @@
       "Segoe UI",
       system-ui,
       sans-serif;
-    letter-spacing: -0.006em;
+    letter-spacing: -0.01em;
     font-optical-sizing: auto;
     -webkit-font-smoothing: antialiased;
     caret-color: var(--accent);
@@ -538,6 +538,10 @@ html:has(.save-bar) {
 }
 
 @theme inline {
+  /* Between the usual steps, as the variable face allows: enough to rank a word, never enough to shout it. */
+  --font-weight-medium: 510;
+  --font-weight-semibold: 590;
+  --font-weight-bold: 680;
   --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   /* Six sizes, and no others: a note, the body, a section's title, a chart's sentence, a page's title or a key figure,
      and the one answer a page is opened for. */
@@ -598,6 +602,21 @@ html:has(.save-bar) {
   --radius-md: 6px;
   --radius-lg: 8px;
   --radius-xl: 10px;
+}
+
+/* A status is its mark: the icon wears the hue and its words stay in ink, so a page of them is read and not alarmed at
+   (Linear's lists, measured 2026-12-22). A status word with no icon beside it keeps its hue. */
+@layer utilities {
+  .text-warn:has(> svg),
+  .text-bad:has(> svg) {
+    color: var(--ink);
+  }
+  .text-warn > svg {
+    color: var(--warn);
+  }
+  .text-bad > svg {
+    color: var(--bad);
+  }
 }
 
 @layer components {
@@ -715,7 +734,7 @@ html:has(.save-bar) {
     gap: 10px;
     padding: 11px 14px;
     margin: 0 0 14px;
-    border-radius: 12px;
+    border-radius: 8px;
     border: 1px solid transparent;
   }
   .banner::before {
@@ -724,7 +743,7 @@ html:has(.save-bar) {
     width: 16px;
     height: 16px;
     margin-top: 2px;
-    background: currentColor;
+    background: var(--banner-mark, currentColor);
     -webkit-mask: var(--banner-icon) center / 16px no-repeat;
     mask: var(--banner-icon) center / 16px no-repeat;
   }
@@ -736,15 +755,13 @@ html:has(.save-bar) {
   }
   .banner.warning {
     --banner-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-13v5m0 3.2v.01'/%3E%3C/svg%3E");
-    color: var(--warn);
+    --banner-mark: var(--warn);
     background: var(--warn-soft);
-    border-color: color-mix(in srgb, var(--warn) 22%, transparent);
   }
   .banner.critical {
     --banner-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5 2.8 19.5h18.4L12 3.5Zm0 6v4.5m0 3v.01'/%3E%3C/svg%3E");
-    color: var(--bad);
+    --banner-mark: var(--bad);
     background: var(--bad-soft);
-    border-color: color-mix(in srgb, var(--bad) 22%, transparent);
   }
   /* A note that is no status (the demo's): neutral, with the circle-i. */
   .banner.note {
@@ -829,7 +846,7 @@ html:has(.save-bar) {
     align-items: center;
     gap: 8px;
     font-weight: 600;
-    font-size: 16px;
+    font-size: 15px;
     letter-spacing: -0.01em;
     color: var(--ink);
   }

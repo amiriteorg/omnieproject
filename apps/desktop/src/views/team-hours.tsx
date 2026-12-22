@@ -364,7 +364,7 @@ export function TeamHoursView({
               <div className="hours-says flex flex-wrap items-center gap-x-3 gap-y-2">
                 <p
                   aria-live="polite"
-                  className="hours-says-text m-0 font-semibold text-lead text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
+                  className="hours-says-text m-0 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
                 >
                   {hoursSays(t, lang, { name, period, due, today }, people, taken)}
                 </p>

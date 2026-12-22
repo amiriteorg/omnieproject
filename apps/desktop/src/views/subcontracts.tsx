@@ -394,6 +394,64 @@ export function SubcontractsView({
       toStade={toStade && d.row.firm.head.project ? () => toStade(d.row.firm.head.project ?? "") : null}
     />
   );
+  const filter =
+    withFirms.length > 1 || only !== null || rows.length > 1 ? (
+      <div className="ue-filter flex flex-wrap items-center gap-x-4 gap-y-2">
+        {withFirms.length > 1 || only !== null ? (
+          <span className="flex flex-wrap items-center gap-2">
+            <label htmlFor="ue-project" className={FIELD_LABEL}>
+              {u.filter}
+            </label>
+            <select
+              id="ue-project"
+              className={cn(SELECT, "w-auto min-w-[16rem]")}
+              value={only ?? ""}
+              onChange={(e) => {
+                const project = e.target.value === "" ? null : e.target.value;
+                // A firm on another project is put back with it.
+                if (picked && project !== null && picked.firm.head.project !== project) setChosen(null);
+                setOnly(project);
+              }}
+            >
+              <option value="">{u.allProjects}</option>
+              {withFirms.map((number) => (
+                <option key={number} value={number}>
+                  {projectText(number)}
+                </option>
+              ))}
+            </select>
+          </span>
+        ) : null}
+        {rows.length > 1 ? (
+          <span className="flex flex-wrap items-center gap-2">
+            <label htmlFor={firmId} className={FIELD_LABEL}>
+              {u.firm}
+            </label>
+            <select
+              id={firmId}
+              className={cn(SELECT, "ue-show w-auto min-w-[14rem]")}
+              value={picked?.firm.head.id ?? ""}
+              onChange={(e) => choose(e.target.value === "" ? null : e.target.value)}
+              onKeyDown={(e) => {
+                // Escape puts every firm back (the Same Marks Rule).
+                if (e.key === "Escape" && picked) {
+                  e.preventDefault();
+                  choose(null);
+                }
+              }}
+            >
+              <option value="">{u.allFirms}</option>
+              {rows.map((r) => (
+                <option key={r.firm.head.id} value={r.firm.head.id}>
+                  {r.firm.body.name}
+                </option>
+              ))}
+            </select>
+            {picked ? <QuietButton onClick={putBack}>{u.putBack}</QuietButton> : null}
+          </span>
+        ) : null}
+      </div>
+    ) : null;
   return (
     <div className={cn(PAGE_BODY, "subcontracts")}>
       <PageHead
@@ -408,12 +466,6 @@ export function SubcontractsView({
                   {u.addFirm}
                 </QuietButton>
               ) : null}
-              {writes && rows.length > 0 ? (
-                <Button size="sm" onClick={() => openForm({ kind: "invoice", firm: null })}>
-                  <Icon name="plus" />
-                  {u.addInvoice}
-                </Button>
-              ) : null}
               {rows.length > 0 ? (
                 <ExportButton
                   below
@@ -425,6 +477,12 @@ export function SubcontractsView({
                     return subcontractsReport(u, rows, names);
                   }}
                 />
+              ) : null}
+              {writes && rows.length > 0 ? (
+                <Button size="sm" onClick={() => openForm({ kind: "invoice", firm: null })}>
+                  <Icon name="plus" />
+                  {u.addInvoice}
+                </Button>
               ) : null}
             </div>
           )
@@ -450,67 +508,10 @@ export function SubcontractsView({
           {rows.length > 0 ? (
             <p
               aria-live="polite"
-              className="ue-says-text m-0 font-semibold text-lead text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
+              className="ue-says-text m-0 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
             >
               {subcontractsSays(t, lang, sums, shown.length, picked?.firm.body.name)}
             </p>
-          ) : null}
-          {withFirms.length > 1 || only !== null || rows.length > 1 ? (
-            <div className="ue-filter flex flex-wrap items-center gap-x-4 gap-y-2">
-              {withFirms.length > 1 || only !== null ? (
-                <span className="flex flex-wrap items-center gap-2">
-                  <label htmlFor="ue-project" className={FIELD_LABEL}>
-                    {u.filter}
-                  </label>
-                  <select
-                    id="ue-project"
-                    className={cn(SELECT, "w-auto min-w-[16rem]")}
-                    value={only ?? ""}
-                    onChange={(e) => {
-                      const project = e.target.value === "" ? null : e.target.value;
-                      // A firm on another project is put back with it.
-                      if (picked && project !== null && picked.firm.head.project !== project) setChosen(null);
-                      setOnly(project);
-                    }}
-                  >
-                    <option value="">{u.allProjects}</option>
-                    {withFirms.map((number) => (
-                      <option key={number} value={number}>
-                        {projectText(number)}
-                      </option>
-                    ))}
-                  </select>
-                </span>
-              ) : null}
-              {rows.length > 1 ? (
-                <span className="flex flex-wrap items-center gap-2">
-                  <label htmlFor={firmId} className={FIELD_LABEL}>
-                    {u.firm}
-                  </label>
-                  <select
-                    id={firmId}
-                    className={cn(SELECT, "ue-show w-auto min-w-[14rem]")}
-                    value={picked?.firm.head.id ?? ""}
-                    onChange={(e) => choose(e.target.value === "" ? null : e.target.value)}
-                    onKeyDown={(e) => {
-                      // Escape puts every firm back (the Same Marks Rule).
-                      if (e.key === "Escape" && picked) {
-                        e.preventDefault();
-                        choose(null);
-                      }
-                    }}
-                  >
-                    <option value="">{u.allFirms}</option>
-                    {rows.map((r) => (
-                      <option key={r.firm.head.id} value={r.firm.head.id}>
-                        {r.firm.body.name}
-                      </option>
-                    ))}
-                  </select>
-                  {picked ? <QuietButton onClick={putBack}>{u.putBack}</QuietButton> : null}
-                </span>
-              ) : null}
-            </div>
           ) : null}
           {said ? (
             <p className={cn("banner m-0", said.bad ? "critical" : "note")} role={said.bad ? "alert" : "status"}>
@@ -574,6 +575,7 @@ export function SubcontractsView({
               }}
             />
           ) : null}
+          {rows.length === 0 ? filter : null}
           {rows.length === 0 ? (
             form ? null : (
               <Panel>
@@ -613,6 +615,7 @@ export function SubcontractsView({
                 />
                 <Key label={u.kpi.retained} value={money(lang, sums.retained)} note={`${u.kpi.retainedNote} · ${u.exclVat}`} />
               </KpiStrip>
+              {filter}
               <Panel aria-labelledby="ue-decisions" className="ue-decisions">
                 <PanelHead id="ue-decisions" title={u.decisions.title} info={u.decisions.note} />
                 {/* A press in the list is said here, not in a line over it: nothing may move under the next press. */}

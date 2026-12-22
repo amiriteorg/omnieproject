@@ -555,6 +555,10 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
                 <QuietButton size="default" onClick={() => setEditing({ kind: "person", person: null })}>
                   {t.crew.addPerson}
                 </QuietButton>
+                {/* Every plan, and the weeks shown (as many as fit); it leaves the computer only as the person saves it. */}
+                {plan.people.length > 0 ? (
+                  <ExportButton t={t} lang={lang} words={() => [t.export.crew]} report={() => crewReport(t, plan, start, count)} />
+                ) : null}
                 <Button
                   type="button"
                   disabled={plan.people.length === 0}
@@ -562,10 +566,6 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
                 >
                   {t.crew.assign}
                 </Button>
-                {/* Every plan, and the weeks shown (as many as fit); it leaves the computer only as the person saves it. */}
-                {plan.people.length > 0 ? (
-                  <ExportButton t={t} lang={lang} words={() => [t.export.crew]} report={() => crewReport(t, plan, start, count)} />
-                ) : null}
               </>
             ) : null
           }
@@ -576,27 +576,6 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
             {errorText(t, error)}
           </p>
         ) : null}
-        <p
-          className="crew-said m-0 mb-1.5 flex h-[20px] min-w-0 items-center gap-x-3 [&>span]:min-w-0 [&>span]:truncate [&>button]:shrink-0 text-body text-ink-2"
-          role="status"
-        >
-          {said && !error ? (
-            <>
-              <span>{said.text}</span>
-              {said.before ? (
-                <button type="button" className={LINK} disabled={saving} title={MAC ? "⌘Z" : "Ctrl Z"} onClick={() => void undo()}>
-                  {t.crew.said.undo}
-                </button>
-              ) : null}
-            </>
-          ) : plan && plan.assignments.length > 0 ? (
-            // Where what was done is said, how: in its place, so nothing under it moves as it changes.
-            <span className="text-note text-ink-3">
-              ↔ <span className="@max-[600px]/work:hidden">{t.crew.hold.hint}</span>
-              <span className="hidden @max-[600px]/work:inline">{t.crew.hold.hintShort}</span>
-            </span>
-          ) : null}
-        </p>
 
         {/* The answer first (DESIGN.md, place 8): who is free in the weeks asked; at rest, the first week shown. */}
         {plan && shown.length > 0 ? (
@@ -608,7 +587,7 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
           >
             <p
               aria-live="polite"
-              className="crew-says-text m-0 font-semibold text-lead text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
+              className="crew-says-text m-0 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
             >
               {held ? (
                 <span className="crew-held flex min-w-0 flex-wrap items-center gap-x-3 @max-[600px]/work:text-body">
@@ -644,6 +623,27 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
             {taken ? <QuietButton onClick={putBack}>{t.crew.putBack}</QuietButton> : null}
           </div>
         ) : null}
+        <p
+          className="crew-said m-0 mt-1.5 mb-1.5 flex h-[20px] min-w-0 items-center gap-x-3 [&>span]:min-w-0 [&>span]:truncate [&>button]:shrink-0 text-body text-ink-2"
+          role="status"
+        >
+          {said && !error ? (
+            <>
+              <span>{said.text}</span>
+              {said.before ? (
+                <button type="button" className={LINK} disabled={saving} title={MAC ? "⌘Z" : "Ctrl Z"} onClick={() => void undo()}>
+                  {t.crew.said.undo}
+                </button>
+              ) : null}
+            </>
+          ) : plan && plan.assignments.length > 0 ? (
+            // Where what was done is said, how: in its place, so nothing under it moves as it changes.
+            <span className="text-note text-ink-3">
+              ↔ <span className="@max-[600px]/work:hidden">{t.crew.hold.hint}</span>
+              <span className="hidden @max-[600px]/work:inline">{t.crew.hold.hintShort}</span>
+            </span>
+          ) : null}
+        </p>
         {!plan ? null : people.length === 0 ? (
           <div className={EMPTY}>
             <p className="m-0">{t.crew.empty}</p>

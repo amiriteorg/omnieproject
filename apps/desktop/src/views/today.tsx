@@ -406,7 +406,7 @@ export function TodayView({
           {/* On a phone it keeps room for two lines: shorter by a line as things are done, it would pull the list up. */}
           <p
             aria-live="polite"
-            className="today-says m-0 @max-[520px]/work:min-h-[2.6em] font-semibold text-lead text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
+            className="today-says m-0 @max-[520px]/work:min-h-[2.6em] font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
           >
             {says}
           </p>

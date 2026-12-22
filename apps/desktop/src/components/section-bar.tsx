@@ -76,7 +76,7 @@ export function SectionsBar({
             type="button"
             variant="ghost"
             size="sm"
-            className="section-link h-7 shrink-0 rounded-md px-2.5 font-normal text-body text-ink-3 hover:bg-hover hover:text-ink dark:hover:bg-hover"
+            className="section-link h-7 shrink-0 rounded-full px-2.5 font-normal text-body text-ink-3 hover:bg-hover hover:text-ink dark:hover:bg-hover"
             onClick={() => bringTo(document.getElementById(id), "start")}
           >
             {name}
