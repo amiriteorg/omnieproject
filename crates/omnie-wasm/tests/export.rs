@@ -49,7 +49,9 @@ fn the_bytes_read_back_with_the_sheets_the_page_named() {
     assert_eq!(names.first().map(String::as_str), Some("Projekter"));
     assert_eq!(names.len(), 6);
     let list = read.read(0).unwrap();
-    assert_eq!(list.cell(0, 0), Some(&Cell::text("Nr.")));
+    // The list's sheet starts with its name; its column heads are in row 3.
+    assert_eq!(list.cell(0, 0), Some(&Cell::text("Projekter")));
+    assert_eq!(list.cell(2, 0), Some(&Cell::text("Nr.")));
 }
 
 #[test]
