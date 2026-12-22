@@ -239,7 +239,12 @@ fn a_workbook_is_dressed_to_be_sent_on() {
 #[test]
 fn a_table_leads_the_eye_and_says_no_more_than_it_needs() {
     let percent = |p: &str| Some(Value::Percent { percent: p.into() });
-    let date = |d: &str| Some(Value::Date { date: d.into() });
+    let date = |d: &str| {
+        Some(Value::Date {
+            date: d.into(),
+            input: false,
+        })
+    };
     let row = |nr: &str, name: &str, whole: &str, exact: &str, share: &str, day: &str| {
         line(
             Look::Plain,
@@ -538,6 +543,15 @@ fn formulas_are_written_with_omnies_figures_and_read_back() {
     assert_eq!(at(4, 4), Some("C5*D5"));
     assert_eq!(at(5, 4), Some("SUMPRODUCT(C5:C7,D5:D7)*C6/100"));
     assert_eq!(at(7, 4), Some(r#"IF(C2<100,E4*C4*100/(100-C2),"")"#));
+}
+
+#[test]
+fn a_day_that_may_be_changed_is_filled_as_the_other_inputs_are() {
+    let page = r#"{"sheets":[{"name":"A","rows":[{"cells":[{"kind":"date","date":"2026-12-22","input":true},{"kind":"date","date":"2026-12-22"}]}]}]}"#;
+    let file = write_xlsx(&serde_json::from_str::<Book>(page).unwrap()).unwrap();
+    let (open, shut) = (look(&file, 1, "A1"), look(&file, 1, "B1"));
+    assert_eq!((open.1, shut.1), (INPUT, 0));
+    assert_eq!(open.3, shut.3, "the same day format");
 }
 
 #[test]
