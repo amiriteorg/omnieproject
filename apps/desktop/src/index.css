@@ -640,7 +640,9 @@ html:has(.save-bar) {
     background: var(--ground);
     padding: 8px calc(var(--gutter) + 8px) 64px var(--gutter);
   }
-  .window-frame {
+  /* The window's edge, over what scrolls under it. Not an element: nothing in the page lies over a dialog. */
+  .app::after {
+    content: "";
     position: fixed;
     inset: 8px 8px 8px var(--side);
     z-index: 30;
@@ -694,7 +696,7 @@ html:has(.save-bar) {
       --gutter: 18px;
       padding: 0 var(--gutter) max(48px, env(safe-area-inset-bottom));
     }
-    .window-frame {
+    .app::after {
       display: none;
     }
     .page-bar {
