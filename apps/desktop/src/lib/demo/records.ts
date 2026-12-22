@@ -7,17 +7,23 @@ import {
   changeOrdersProblem,
   type HoursApproval,
   hoursByProject,
+  type LostReason,
   newestApproved,
+  newQuote,
   oneOf,
   type ProjectCrew,
   paymentPlanProblem,
   progressOf,
+  type Quote,
+  type QuoteSource,
+  quoteProblem,
   readBudget,
   readCalculation,
   readChangeOrder,
   readCrew,
   readHoursApproval,
   readPaymentPlan,
+  readQuote,
   readRates,
   readSettings,
   readStade,
@@ -66,7 +72,8 @@ import { company } from "./portfolio.ts";
 // with a fitter's reach: the demo is seen as the office or as one of its fitters (`DemoActor`, DEMO_FITTER), who reaches
 // their own timesheets and the projects they are on, nothing else, as the portal has it; subcontracts and their invoices
 // (module 8), an invoice on one of its project's subcontracts, its number once there, approved only with what is approved
-// of it and no hold (`subcontractInvoiceProblem`). Two invented calculations to start from, four stades and a payment
+// of it and no hold (`subcontractInvoiceProblem`). Two invented calculations to start from and
+// a year of quotes, four stades and a payment
 // plan for each of those projects, five fitters on five projects with their hours, six firms with their invoices. Gone
 // when the page is closed.
 
@@ -143,6 +150,10 @@ function prepare(
   if (kind === "settings") {
     const read = readSettings(body);
     return read.ok ? { ok: true, body: { ...read.settings } } : { ok: false, problems: [...read.problems] };
+  }
+  if (kind === "quote") {
+    const read = readQuote(body);
+    return read.ok ? { ok: true, body: { ...read.quote } } : { ok: false, problems: [...read.problems] };
   }
   if (kind !== "calculation") return { ok: false, problems: [{ path: "", problem: "unknown" }] };
   const read = readCalculation(body);
@@ -584,6 +595,206 @@ function balconies(typeCount: string, glass: string, dg: string) {
   };
 }
 
+/** The demo's quotes (Tilbud): invented jobs over the past year, most of them decided. Days are from today: `sent` 30 is
+ * thirty days ago; `follow` 3 is three days from now, -2 two days ago. */
+interface QuoteSpec {
+  readonly title: string;
+  readonly customer: string;
+  readonly count: string;
+  readonly glass: string;
+  readonly dg: string;
+  readonly source: QuoteSource | null;
+  readonly made: number;
+  readonly sent?: number;
+  readonly follow?: number;
+  readonly won?: number;
+  readonly lost?: number;
+  readonly reason?: LostReason;
+}
+const QUOTES: readonly QuoteSpec[] = [
+  {
+    title: "Rosenvangen 14-18",
+    customer: "Ejerforeningen Rosenvangen",
+    count: "24",
+    glass: "6.4",
+    dg: "22",
+    source: "recommended",
+    made: 330,
+    sent: 322,
+    won: 300,
+  },
+  {
+    title: "Havnegade 31",
+    customer: "Eksempel Ejendomme A/S",
+    count: "18",
+    glass: "5.8",
+    dg: "24",
+    source: "tender",
+    made: 318,
+    sent: 310,
+    lost: 290,
+    reason: "price",
+  },
+  {
+    title: "Birkevej 7",
+    customer: "Andelsforeningen Birken",
+    count: "12",
+    glass: "6.2",
+    dg: "26",
+    source: "known",
+    made: 280,
+    sent: 275,
+    won: 262,
+  },
+  {
+    title: "Skovbrynet 2-6",
+    customer: "Boligselskabet Prøven",
+    count: "36",
+    glass: "6.4",
+    dg: "19",
+    source: "tender",
+    made: 262,
+    sent: 250,
+    lost: 221,
+    reason: "price",
+  },
+  {
+    title: "Møllegade 9",
+    customer: "Ejerforeningen Møllen",
+    count: "10",
+    glass: "6",
+    dg: "28",
+    source: "web",
+    made: 236,
+    sent: 230,
+    won: 210,
+  },
+  {
+    title: "Kastanjevej 40",
+    customer: "Andelsforeningen Kastanjen",
+    count: "16",
+    glass: "6.2",
+    dg: "23",
+    source: "adviser",
+    made: 205,
+    sent: 198,
+    won: 176,
+  },
+  {
+    title: "Vestergade 52",
+    customer: "Eksempel Ejendomme A/S",
+    count: "20",
+    glass: "5.6",
+    dg: "25",
+    source: "known",
+    made: 170,
+    sent: 166,
+    lost: 139,
+    reason: "time",
+  },
+  {
+    title: "Lindealle 11",
+    customer: "Ejerforeningen Linden",
+    count: "14",
+    glass: "6.4",
+    dg: "24",
+    source: "recommended",
+    made: 150,
+    sent: 144,
+    won: 128,
+  },
+  {
+    title: "Strandpromenaden 8",
+    customer: "Boligselskabet Prøven",
+    count: "42",
+    glass: "6.6",
+    dg: "18",
+    source: "tender",
+    made: 132,
+    sent: 120,
+    lost: 92,
+    reason: "other-firm",
+  },
+  {
+    title: "Nørre Alle 23",
+    customer: "Andelsforeningen Nørren",
+    count: "15",
+    glass: "6",
+    dg: "25",
+    source: "known",
+    made: 104,
+    sent: 98,
+    won: 81,
+  },
+  {
+    title: "Engvej 5",
+    customer: "Ejerforeningen Engen",
+    count: "8",
+    glass: "6.2",
+    dg: "29",
+    source: "web",
+    made: 77,
+    sent: 73,
+    lost: 55,
+    reason: "dropped",
+  },
+  {
+    title: "Parkvej 60",
+    customer: "Andelsforeningen Parken",
+    count: "22",
+    glass: "6.4",
+    dg: "22",
+    source: "recommended",
+    made: 46,
+    sent: 41,
+    won: 3,
+  },
+  {
+    title: "Fjordgade 17",
+    customer: "Ejerforeningen Fjorden",
+    count: "28",
+    glass: "6.4",
+    dg: "21",
+    source: "adviser",
+    made: 34,
+    sent: 30,
+    follow: -2,
+  },
+  {
+    title: "Søndergade 4",
+    customer: "Eksempel Ejendomme A/S",
+    count: "11",
+    glass: "5.9",
+    dg: "26",
+    source: "known",
+    made: 22,
+    sent: 14,
+    follow: 0,
+  },
+  {
+    title: "Bakkevej 33",
+    customer: "Boligselskabet Prøven",
+    count: "32",
+    glass: "6.4",
+    dg: "20",
+    source: "tender",
+    made: 15,
+    sent: 9,
+    follow: 5,
+  },
+  {
+    title: "Ahornvej 12",
+    customer: "Andelsforeningen Ahorn",
+    count: "9",
+    glass: "6.1",
+    dg: "27",
+    source: "web",
+    made: 6,
+    sent: 4,
+    follow: 10,
+  },
+];
+
 export function demoRecords(now: () => Date = () => new Date(), actor: () => DemoActor = () => "office"): Records {
   const kept = new Map<string, Kept>();
   // The demo's records are kept in the page: once anything is created, saved or approved, a reload would lose it.
@@ -688,6 +899,17 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
         id,
         heads("settings").map((r) => r.head.id),
       );
+      return problem ? { code: "bad-basis", problem } : null;
+    }
+    if (kind === "quote") {
+      if (project !== null) return { code: "bad-input" };
+      const read = readQuote(body);
+      if (!read.ok) return null;
+      const others = heads("quote")
+        .filter((r) => r.head.id !== id)
+        .map((r) => (r.versions.at(-1)?.body as { calculation: string } | undefined)?.calculation ?? "");
+      const of = kept.get(key("calculation", read.quote.calculation));
+      const problem = quoteProblem(read.quote, of?.head.version ?? null, others, copenhagenDay(now()));
       return problem ? { code: "bad-basis", problem } : null;
     }
     if (kind === "subcontract") return project === null ? { code: "bad-input" } : null;
@@ -875,6 +1097,31 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
       { title: "Eksempelvej 7, tilbud", project: null, body: balconies("6", "6.2", "30"), note: null },
       new Date(now().getTime() - 2 * day).toISOString(),
     );
+    // Jobs quoted over the past year, so Tilbud has something to show.
+    for (const spec of QUOTES) {
+      const on = (ago: number) => copenhagenDay(new Date(now().getTime() - ago * day));
+      const calculation = await put(
+        "calculation",
+        { title: spec.title, project: null, body: balconies(spec.count, spec.glass, spec.dg), note: null },
+        new Date(now().getTime() - spec.made * day).toISOString(),
+        // Approved when it was won, but for the newest, which waits for it.
+        spec.won !== undefined && spec.won > 7 ? "Solgt til kunden" : undefined,
+      );
+      customers.set(calculation.head.id, { text: spec.customer, revision: 1, at: calculation.head.createdAt, byName: DEMO_PERSON.name });
+      const quote: Quote = {
+        ...newQuote(calculation.head.id),
+        source: spec.source,
+        sent: spec.sent === undefined ? null : { on: on(spec.sent), version: 1 },
+        followUp: spec.follow === undefined ? null : on(-spec.follow),
+        decided:
+          spec.won !== undefined
+            ? { outcome: "won", on: on(spec.won) }
+            : spec.lost !== undefined
+              ? { outcome: "lost", on: on(spec.lost), reason: spec.reason ?? null }
+              : null,
+      };
+      await put("quote", { title: spec.title, project: null, body: quote, note: null }, calculation.head.createdAt);
+    }
     // Four projects under way with a stade each (module 6), measured to the month just ended; the rest have none yet.
     for (const spec of STADES) {
       await put(
@@ -1047,6 +1294,7 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
         kind === "stade" ||
         kind === "crew" ||
         kind === "rates" ||
+        kind === "quote" ||
         kind === "subcontract" ||
         kind === "settings" ||
         kind === "hours-approval" ||
@@ -1087,6 +1335,31 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
         }
       }
       return ok(work.sort((a, b) => a.project.localeCompare(b.project, "da", { numeric: true })));
+    },
+    async quotes() {
+      await ready;
+      if (fitter()) return forbidden();
+      const quotes = new Map(
+        heads("quote").map((r) => {
+          const body = r.versions.at(-1)?.body as { calculation: string };
+          return [body.calculation, { id: r.head.id, version: r.head.version, body: structuredClone(body) }] as const;
+        }),
+      );
+      const rows = heads("calculation").sort((a, b) => b.head.updatedAt.localeCompare(a.head.updatedAt));
+      return ok({
+        quotes: rows.map((r) => {
+          const body = r.versions.at(-1)?.body as { currency: string; figures: { price: string | null } };
+          return {
+            head: r.head,
+            price: body.figures.price,
+            currency: body.currency,
+            quote: quotes.get(r.head.id) ?? null,
+            customer: customers.get(r.head.id)?.text?.split("\n")[0]?.trim() || null,
+          };
+        }),
+        cut: false,
+        names: namesOf(...rows.map((r) => r.head)),
+      });
     },
     async customer(calculation) {
       await ready;

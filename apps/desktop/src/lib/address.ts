@@ -13,6 +13,7 @@ const WORDS: Readonly<Record<Place, string>> = {
   crew: "bemanding",
   changeOrders: "tillaeg",
   workbooks: "regneark",
+  quotes: "tilbud",
   calculations: "kalkulationer",
   budgets: "budgetter",
   paymentPlans: "betalingsplaner",

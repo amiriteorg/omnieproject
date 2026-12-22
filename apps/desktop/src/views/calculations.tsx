@@ -23,6 +23,16 @@ const CELL = "px-3 py-3 align-top [overflow-wrap:anywhere]";
 /** The calculation open when the person went to another place: open again when they come back, as they left it. */
 let lastOpened: Opened | null = null;
 
+/** Asked for from Tilbud: a new calculation, once the list it starts from is read; and the way back there. */
+let newWanted = false;
+let wayBack: (() => void) | null = null;
+/** Opens a calculation, or a new one, the next time the place is shown; closed, it goes `back`. */
+export function showInCalculations(which: string | "new", back: () => void): void {
+  newWanted = which === "new";
+  lastOpened = which === "new" ? null : { kind: "stored", id: which };
+  wayBack = back;
+}
+
 type List =
   | { readonly state: "loading" }
   | { readonly state: "failed"; readonly failure: RecordsFailure }
@@ -117,6 +127,13 @@ export function CalculationsView({
     });
   };
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once the list is read, not each time the page is drawn.
+  useEffect(() => {
+    if (!newWanted || list.state === "loading" || !records || !mayWrite(role)) return;
+    newWanted = false;
+    startNew();
+  }, [list, records]);
+
   if (records === undefined) {
     return (
       <div className={PAGE_BODY}>
@@ -145,7 +162,13 @@ export function CalculationsView({
           role={role}
           projects={projects}
           opened={opened.at}
-          close={() => setOpened(null)}
+          close={() => {
+            const back = wayBack;
+            wayBack = null;
+            setOpened(null);
+            back?.();
+          }}
+          backLabel={wayBack ? t.quotes.here.back : undefined}
           // Saved, a new one is itself from now on: coming back opens it, not a copy not saved yet (the QC of 2026-12-21).
           changed={(id) => {
             lastOpened = { kind: "stored", id };

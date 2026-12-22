@@ -51,6 +51,8 @@ const PATHS = {
   sortBoth: "m8 10 4-4 4 4M8 14l4 4 4-4",
   check: "m5 12.5 4.5 4.5L19 7.5",
   // The sales calculation (module 1): a calculator for the place, and the editor's own actions.
+  // A page on its way out: a quote sent.
+  quote: "M5 3.5h9l4 4v5M5 3.500v17h7M14 3.500v4h4M8.500 11.500h5m-5 4h3M14.500 18h6.500m-2.500-2.500L21 18l-2.500 2.500",
   calculation:
     "M6.5 3.5h11a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1Zm2 3.5h7v3h-7Zm0 6.5h.01m3.5 0h.01m3.5 0h.01M8.5 17h.01m3.5 0h.01m3.5 0h.01",
   // Stacked bars on a base line: a budget, a part for each line of the job.

@@ -3,6 +3,7 @@ import {
   CHANGE_ORDER_PROBLEMS,
   HOURS_PROBLEMS,
   PAYMENT_PLAN_PROBLEMS,
+  QUOTE_PROBLEMS,
   SETTINGS_PROBLEMS,
   STADE_PROBLEMS,
   SUBCONTRACT_PROBLEMS,
@@ -13,6 +14,7 @@ import type {
   Fitter,
   HoursCost,
   Names,
+  QuoteRow,
   RecordHead,
   RecordRule,
   Records,
@@ -43,6 +45,7 @@ const RULES: readonly RecordRule[] = [
   ...CHANGE_ORDER_PROBLEMS,
   ...HOURS_PROBLEMS,
   ...PAYMENT_PLAN_PROBLEMS,
+  ...QUOTE_PROBLEMS,
   ...SETTINGS_PROBLEMS,
   ...STADE_PROBLEMS,
   ...SUBCONTRACT_PROBLEMS,
@@ -156,6 +159,24 @@ function customer(value: unknown): Customer | null {
     : null;
 }
 
+/** A calculation with its quote as the portal answers one; anything else is left out. */
+function quoteRow(item: unknown): QuoteRow[] {
+  const q = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+  const words = (v: unknown): v is string | null => v === null || typeof v === "string";
+  const kept = q.quote as Record<string, unknown> | null;
+  if (typeof q.head !== "object" || q.head === null || !words(q.price) || !words(q.currency) || !words(q.customer)) return [];
+  if (kept !== null && (typeof kept !== "object" || typeof kept.id !== "string" || !Number.isInteger(kept.version))) return [];
+  return [
+    {
+      head: q.head as RecordHead,
+      price: q.price !== null && DECIMAL.test(q.price) ? q.price : null,
+      currency: q.currency,
+      quote: kept && { id: kept.id as string, version: kept.version as number, body: kept.body },
+      customer: q.customer,
+    },
+  ];
+}
+
 const names = (body: Record<string, unknown>): Names => (typeof body.names === "object" && body.names ? (body.names as Names) : {});
 const written = (body: Record<string, unknown>): Written => ({ record: body.record as RecordHead, names: names(body) });
 
@@ -222,6 +243,13 @@ export function webRecords(orgId: string, fetcher: Fetch = (url, init) => fetch(
       const got = await call(fetcher, orgId, `/api/hours-cost?${new URLSearchParams({ project })}`, {}, hoursCost);
       if (!got.ok) return got;
       return got.value ? { ok: true, value: got.value } : { ok: false, failure: { code: "unexpected" } };
+    },
+    quotes() {
+      return call(fetcher, orgId, "/api/quotes", {}, (b) => ({
+        quotes: Array.isArray(b.quotes) ? b.quotes.flatMap(quoteRow) : [],
+        cut: b.cut === true,
+        names: names(b),
+      }));
     },
     async customer(calculation) {
       if (!ID.test(calculation)) return refused();

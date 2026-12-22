@@ -25,6 +25,7 @@ export type PalettePlace =
   | "crew"
   | "changeOrders"
   | "workbooks"
+  | "quotes"
   | "calculations"
   | "budgets"
   | "paymentPlans"
@@ -100,6 +101,7 @@ export function Palette({
   const places: readonly Choice[] = [
     ...(calculations ? [{ kind: "place", place: "today", label: t.app.today, icon: "today", key: null } as const] : []),
     ...(calculations ? [{ kind: "place", place: "workbooks", label: t.app.workbooks, icon: "sheet", key: null } as const] : []),
+    ...(calculations ? [{ kind: "place", place: "quotes", label: t.app.quotes, icon: "quote", key: null } as const] : []),
     ...(calculations ? [{ kind: "place", place: "calculations", label: t.app.calculations, icon: "calculation", key: null } as const] : []),
     { kind: "place", place: "projects", label: t.app.projects, icon: "projects", key: hint(1) },
     { kind: "place", place: "timeline", label: t.app.timeline, icon: "timeline", key: hint(2) },

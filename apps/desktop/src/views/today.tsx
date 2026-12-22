@@ -20,6 +20,7 @@ import {
   waitingForPlan,
 } from "../lib/payment-plan-record.ts";
 import { localToday } from "../lib/phases.ts";
+import { inStage, readSales, type Sale } from "../lib/quotes.ts";
 import { mayApprove, mayWrite, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
 import { type KeptStade, readStades, sheetInvoiced, stadeFlaws, stadeRows } from "../lib/stade-record.ts";
 import { type Decision, type FirmRow, readSubcontracts, withMade } from "../lib/subcontracts.ts";
@@ -43,6 +44,7 @@ export interface TodayWays {
   readonly toStade: (project: string) => void;
   readonly toSubcontracts: (project: string) => void;
   readonly toHours: (() => void) | null;
+  readonly toQuotes: () => void;
 }
 
 type LateHours = { readonly key: string; readonly period: string; readonly month: boolean; readonly count: number };
@@ -56,6 +58,8 @@ type Read =
       readonly firms: readonly FirmRow[];
       readonly stades: readonly KeptStade[];
       readonly late: readonly LateHours[];
+      /** Quotes whose day to ask the customer again has come. */
+      readonly quotes: readonly Sale[];
     };
 /** An instalment marked invoiced here a moment ago. */
 type Sent = { readonly number: string; readonly timer: number /** Past its Fortryd. */; readonly kept: boolean };
@@ -98,6 +102,7 @@ export function TodayView({
   // Taken back, and its plan not read again yet: it stays in its place meanwhile, with what was typed.
   const [back, setBack] = useState<ReadonlySet<string>>(new Set());
   const mayInvoice = mayWrite(role, PAYMENT_PLAN_KIND);
+  const mayQuote = mayWrite(role, "quote");
   const mayDecide = mayApprove(role, "subcontract-invoice");
   const withHours = ways.toHours !== null && mayApprove(role, "timesheet");
 
@@ -118,21 +123,24 @@ export function TodayView({
     const month = currentMonth(new Date());
     const hours = withHours ? hoursOf(await readOrgSettings(records)) : null;
     const months = hours === null || isCalendarMonths(hours.period);
-    const [plans, firms, stades, team] = await Promise.all([
+    const [plans, firms, stades, sales, team] = await Promise.all([
       readPaymentPlans(records),
       readSubcontracts(records, day),
       readStades(records),
+      mayQuote ? readSales(records, day) : null,
       hours ? readTeam(records, months ? monthPeriod(month) : periodOf(hours.period, day)) : null,
     ]);
-    for (const part of [plans, firms, stades, team])
+    for (const part of [plans, firms, stades, sales, team])
       if (part?.state === "failed") return setRead({ state: "failed", failure: part.failure });
-    if (plans.state === "failed" || firms.state === "failed" || stades.state === "failed" || team?.state === "failed") return;
+    if (plans.state === "failed" || firms.state === "failed" || stades.state === "failed") return;
+    if (sales?.state === "failed" || team?.state === "failed") return;
     setRead({
       state: "ready",
       plans: plans.kept,
       sold: plans.sold,
       firms: firms.firms,
       stades: stades.kept,
+      quotes: sales ? inStage(sales.sales, "sent").filter((s) => s.due) : [],
       late:
         team && hours
           ? months
@@ -150,7 +158,7 @@ export function TodayView({
               }))
           : [],
     });
-  }, [records, withHours, lang]);
+  }, [records, withHours, mayQuote, lang]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -224,6 +232,14 @@ export function TodayView({
               go: () => ways.toStade(number),
             });
       }
+    for (const s of ready.quotes)
+      items.push({
+        key: `quote/${s.head.id}`,
+        what: f.quote,
+        about: [s.head.title, s.customer].filter(Boolean).join(" · "),
+        way: f.quoteWay,
+        go: ways.toQuotes,
+      });
     for (const l of ready.late)
       items.push({
         key: `hours/${l.key}`,

@@ -7,6 +7,7 @@ import type {
   Dec,
   Figure,
   PaymentPlanProblem,
+  QuoteProblem,
   RoundingStep,
   SubcontractProblem,
 } from "@omnie/finance";
@@ -16,6 +17,7 @@ import {
   HOURS_PROBLEMS,
   type HoursProblem,
   PAYMENT_PLAN_PROBLEMS,
+  QUOTE_PROBLEMS,
   ROUNDING_STEPS,
   SUBCONTRACT_PROBLEMS,
 } from "@omnie/finance";
@@ -102,6 +104,7 @@ import {
   useFileDrop,
 } from "./calculation-file-actions.tsx";
 import { OfferPanel, type SavedOffer } from "./offer-panel.tsx";
+import { QuoteStrip } from "./quote-card.tsx";
 
 // One sales calculation (module 1): its types and their lines, the price by a rule, the key figures and the cost and price
 // per budget line, worked out by @omnie/finance as the portal does on saving, so what the page shows is what is kept. Each
@@ -206,6 +209,7 @@ export function CalculationEditor({
   projects,
   opened,
   close,
+  backLabel,
   changed,
   openNew,
   sender,
@@ -218,6 +222,8 @@ export function CalculationEditor({
   projects: readonly { readonly number: string; readonly name: string }[];
   opened: Opened;
   close: () => void;
+  /** Where closing it goes, where that isn't the list of calculations. */
+  backLabel?: string | undefined;
   /** Saved: the record's id. A new one is, from then on, itself where the place next opens it. */
   changed: (id: string) => void;
   openNew: (working: Working, copied: boolean) => void;
@@ -501,7 +507,7 @@ export function CalculationEditor({
   const roleName = (r: string | null) => (r ? (t.portal.roles[r as keyof DesktopUi["portal"]["roles"]] ?? r) : "");
   const leave = (
     <button type="button" className={LINK} onClick={close}>
-      {c.back}
+      {backLabel ?? c.back}
     </button>
   );
 
@@ -540,12 +546,15 @@ export function CalculationEditor({
         className="mb-0"
         title={working.title.trim() || c.newTitle}
         beside={
-          <span
-            className={cn("calc-state inline-flex items-center gap-1.5 font-medium text-[13px]", approved ? "text-good" : "text-ink-2")}
-          >
-            {approved ? <Icon name="check" size={15} /> : null}
-            {approved ? c.state.approved : dirty ? c.unsaved : c.state.draft}
-          </span>
+          // A saved draft says nothing here: how far its quote has come is said right under it.
+          head && !approved && !dirty ? null : (
+            <span
+              className={cn("calc-state inline-flex items-center gap-1.5 font-medium text-[13px]", approved ? "text-good" : "text-ink-2")}
+            >
+              {approved ? <Icon name="check" size={15} /> : null}
+              {approved ? c.state.approved : c.unsaved}
+            </span>
+          )
         }
         summary={summary}
         actions={
@@ -612,6 +621,17 @@ export function CalculationEditor({
           </>
         }
       />
+      {head && viewing === null ? (
+        <QuoteStrip
+          t={t}
+          lang={lang}
+          records={records}
+          id={head.id}
+          version={head.version}
+          state={head.state}
+          writes={mayWrite(role, "quote")}
+        />
+      ) : null}
 
       {failure ? (
         <FailureBanner
@@ -1648,6 +1668,7 @@ export function FailureBanner({
 
 const isChangeOrderRule = (rule: string): rule is ChangeOrderProblem => (CHANGE_ORDER_PROBLEMS as readonly string[]).includes(rule);
 /** A rule of the hours kinds (module 7): a crew, a timesheet, the rates. */
+const isQuoteRule = (rule: string): rule is QuoteProblem => (QUOTE_PROBLEMS as readonly string[]).includes(rule);
 const isHoursRule = (rule: string): rule is HoursProblem => (HOURS_PROBLEMS as readonly string[]).includes(rule);
 /** A rule of the subcontractor kinds (module 8). */
 const isSubcontractRule = (rule: string): rule is SubcontractProblem => (SUBCONTRACT_PROBLEMS as readonly string[]).includes(rule);
@@ -1684,7 +1705,9 @@ export function failureText(t: DesktopUi, failure: RecordsFailure, kind: RecordK
                         ? t.subcontracts.failure["bad-invoice"]
                         : kind === "settings"
                           ? t.workflow.failure["bad-record"]
-                          : c.failure["bad-record"];
+                          : kind === "quote"
+                            ? t.quotes.failure["bad-record"]
+                            : c.failure["bad-record"];
     return fill(said, { fields });
   }
   if (failure.code === "bad-basis") {
@@ -1692,6 +1715,7 @@ export function failureText(t: DesktopUi, failure: RecordsFailure, kind: RecordK
     if (isChangeOrderRule(rule)) return t.changeOrderRecords.rules[rule];
     if (rule === "stade-exists") return t.stade.rules[rule];
     if (rule === "settings-exist") return t.workflow.rules[rule];
+    if (isQuoteRule(rule)) return t.quotes.rules[rule];
     if (isHoursRule(rule)) return t.timesheets.rules[rule];
     if (isSubcontractRule(rule)) return t.subcontracts.rules[rule];
     // A payment plan's rules in its own words: a budget's say "budget".

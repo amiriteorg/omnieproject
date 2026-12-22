@@ -3,6 +3,7 @@ import type {
   ChangeOrderProblem,
   HoursProblem,
   PaymentPlanProblem,
+  QuoteProblem,
   SettingsProblem,
   StadeProblem,
   SubcontractProblem,
@@ -67,6 +68,7 @@ export type RecordRule =
   | ChangeOrderProblem
   | HoursProblem
   | PaymentPlanProblem
+  | QuoteProblem
   | SettingsProblem
   | StadeProblem
   | SubcontractProblem;
@@ -142,6 +144,18 @@ export interface Customer {
   readonly byName: string | null;
 }
 
+/** A calculation as the sales list has it (ADR-0010 amendment 3): its price, where its quote stands and who it is to. */
+export interface QuoteRow {
+  readonly head: RecordHead;
+  /** As the store worked it out; null while it has none. */
+  readonly price: string | null;
+  readonly currency: string | null;
+  /** The quote's record, its body not read yet; null where nothing has happened to it. */
+  readonly quote: { readonly id: string; readonly version: number; readonly body: unknown } | null;
+  /** The first line of who it is to. */
+  readonly customer: string | null;
+}
+
 export interface Records {
   /** A kind's records, of one project and about one person (`subject`, module 7) where asked; a role that reaches only its
    * own records of the kind gets those, whatever was asked. */
@@ -163,6 +177,8 @@ export interface Records {
   fitters(): Promise<Result<readonly Fitter[]>>;
   /** A project's hours and what they cost (module 7). */
   hoursCost(project: string): Promise<Result<HoursCost>>;
+  /** Every calculation with its quote, newest first. `cut`: there are more than were read. */
+  quotes(): Promise<Result<{ readonly quotes: readonly QuoteRow[]; readonly cut: boolean; readonly names: Names }>>;
   /** Who a calculation's offer is to. */
   customer(calculation: string): Promise<Result<Customer>>;
   /** Keeps it, or blanks it for good (null), from the revision it was read at. Someone wrote in between: `kept` is false,
@@ -179,6 +195,12 @@ export interface Records {
 export const CALCULATION_ROLES = {
   write: ["management", "finance", "project-manager", "sales"],
   approve: ["management", "finance"],
+} as const satisfies Record<string, readonly string[]>;
+
+/** And where a calculation's quote stands: by who writes calculations, never approved. */
+export const QUOTE_ROLES = {
+  write: CALCULATION_ROLES.write,
+  approve: [],
 } as const satisfies Record<string, readonly string[]>;
 
 /** And a project's budgets (module 3): kept by who runs the project, approved by management or finance. */
@@ -258,6 +280,7 @@ export const SETTINGS_ROLES = {
 
 const ROLES = {
   calculation: CALCULATION_ROLES,
+  quote: QUOTE_ROLES,
   budget: BUDGET_ROLES,
   "change-order": CHANGE_ORDER_ROLES,
   "payment-plan": PAYMENT_PLAN_ROLES,

@@ -40,6 +40,7 @@ import {
   KeyFiguresView,
   PaymentPlansView,
   ProjectView,
+  QuotesView,
   SettingsView,
   SourcesView,
   StadeView,
@@ -86,7 +87,9 @@ const RECORDS = capabilities.demo || capabilities.browserStorage;
 const REMEMBERED: readonly Place[] = [
   ...PLACES,
   "keyFigures",
-  ...(RECORDS ? (["today", "workbooks", "calculations", "budgets", "paymentPlans", "stade", "hours", "subcontracts"] as const) : []),
+  ...(RECORDS
+    ? (["today", "workbooks", "quotes", "calculations", "budgets", "paymentPlans", "stade", "hours", "subcontracts"] as const)
+    : []),
   "settings",
 ];
 /** The kinds of view a history entry may hold (lib/view-history.ts). */
@@ -441,6 +444,7 @@ export function App() {
     place === "sources" ||
     place === "settings" ||
     place === "workbooks" ||
+    place === "quotes" ||
     place === "calculations" ||
     place === "budgets" ||
     place === "paymentPlans" ||
@@ -561,9 +565,15 @@ export function App() {
       .then((m) => m.showInSubcontracts(project, add))
       .catch(() => {})
       .finally(() => go("subcontracts"));
+  // And Kalkulationer's, from Tilbud: a quote's calculation, or a new one.
+  const toCalculation = (which: string | "new") =>
+    void import("./views/calculations.tsx")
+      .then((m) => m.showInCalculations(which, () => go("quotes")))
+      .catch(() => {})
+      .finally(() => go("calculations"));
   // How many things wait on I dag, once it has been read: beside it in the menu.
   const [waits, setWaits] = useState<number | null>(null);
-  const todayWays = { toPaymentPlans, toStade, toSubcontracts, toHours: hours ? () => go("hours") : null };
+  const todayWays = { toPaymentPlans, toStade, toSubcontracts, toHours: hours ? () => go("hours") : null, toQuotes: () => go("quotes") };
   // Afslut måned from Gå til: to Projekter, where its dialog opens (views/projects.tsx), offered where the button there is.
   const [closeWanted, setCloseWanted] = useState(false);
   const closeOffered =
@@ -822,6 +832,16 @@ export function App() {
                   lang={lang}
                   owner={portalSession ? `${portalSession.orgId}/${portalSession.userId}` : null}
                   waiting={!capabilities.demo && !portalAsked}
+                />
+              ) : place === "quotes" ? (
+                <QuotesView
+                  t={t}
+                  lang={lang}
+                  orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
+                  waiting={!capabilities.demo && !portalAsked}
+                  role={recordsRole}
+                  open={toCalculation}
+                  add={() => toCalculation("new")}
                 />
               ) : place === "calculations" ? (
                 <CalculationsView

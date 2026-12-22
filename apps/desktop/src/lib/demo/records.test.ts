@@ -35,12 +35,33 @@ async function draftOf(records: Records) {
 }
 
 describe("the demo's records", () => {
+  it("has quotes in every stage, one for each calculation, with who they are to", async () => {
+    const records = demoRecords(() => NOW);
+    const { quotes, cut } = value(await records.quotes());
+    expect(cut).toBe(false);
+    expect(quotes).toHaveLength(18);
+    const of = (title: string) => quotes.find((q) => q.head.title === title);
+    expect(of("Fjordgade 17")).toMatchObject({ customer: "Ejerforeningen Fjorden", currency: "DKK", quote: { version: 1 } });
+    expect(of("Eksempelvej 7, tilbud")).toMatchObject({ customer: null, quote: null });
+    // One for each calculation, as the portal has it.
+    const again = await records.create("quote", {
+      title: "x",
+      project: null,
+      body: { format: 1, calculation: of("Fjordgade 17")?.head.id, sent: null, followUp: null, decided: null, source: null },
+      note: null,
+    });
+    expect(again).toMatchObject({ ok: false, failure: { code: "bad-basis", problem: "quote-exists" } });
+    expect(await records.approve("quote", of("Fjordgade 17")?.quote?.id ?? "", 1, "x")).toMatchObject({ failure: { code: "forbidden" } });
+  });
+
   it("start with an approved and a draft calculation, both readable, with the figures worked out", async () => {
     const records = demoRecords(() => NOW);
     const { records: listed, names } = value(await records.list("calculation"));
-    expect(listed.map((h) => h.state)).toEqual(["draft", "approved"]);
+    // The two it is about, and a year of quotes behind Tilbud.
+    expect(listed).toHaveLength(18);
+    expect(listed[0]).toMatchObject({ title: "Eksempelvej 7, tilbud", state: "draft" });
     expect(names).toEqual({ demo: "Demo" });
-    const approved = listed[1];
+    const approved = listed.find((h) => h.project === "048");
     expect(approved).toMatchObject({ project: "048", approvedRole: "management", approvedBy: "demo" });
     expect(approved?.approvedNote).not.toBe("");
     for (const head of listed) {

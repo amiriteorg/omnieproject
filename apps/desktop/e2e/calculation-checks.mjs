@@ -144,13 +144,13 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   await toCalculations(pg);
   const rows = await listRows(pg);
   check(
-    "the list: the demo's two invented calculations, newest first, one approved",
-    rows.length === 2 &&
+    "the list: the demo's invented calculations, newest first, the sold one with its project",
+    rows.length === 18 &&
       /Eksempelvej 7, tilbud.*Kladde/s.test(rows[0] ?? "") &&
-      /Lyngby Hovedgade 22, solgt.*048.*Godkendt/s.test(rows[1] ?? ""),
+      rows.some((r) => /Lyngby Hovedgade 22, solgt.*048.*Godkendt/s.test(r)),
     rows.join(" | "),
   );
-  check("its summary counts them", /2 kalkulationer · 1 som kladde/.test(await pg.locator(".view-head").innerText()));
+  check("its summary counts them", /18 kalkulationer · 11 som kladde/.test(await pg.locator(".view-head").innerText()));
 
   // Opened from the keyboard, the calculation takes the focus on its heading: the row that had it is gone.
   await pg.getByRole("button", { name: "Eksempelvej 7, tilbud" }).focus();
