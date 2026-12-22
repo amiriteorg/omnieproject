@@ -149,7 +149,6 @@ export function ToFixView({
       <div className={PAGE_BODY}>
         <PageHead
           title={t.app.toFix}
-          summary={sheets.length > 0 ? summary : null}
           actions={
             sheets.length > 0 ? (
               <ExportButton below t={t} lang={lang} words={() => [t.export.fixes]} report={() => toFixReport(t, sheets, notes)} />
@@ -159,7 +158,15 @@ export function ToFixView({
         {!loaded.data ? null : sheets.length === 0 ? (
           <p className={EMPTY}>{anySheet ? t.toFix.nothing : t.toFix.noSheets}</p>
         ) : (
-          sheets.map((sheet) => <Sheet key={sheet.row.key} t={t} sheet={sheet} open={open} loaded={loaded} />)
+          <>
+            {/* The page's one answer, over the sheets, as the other pages' is. */}
+            <p className="to-fix-says m-0 mb-1 font-semibold text-figure text-ink leading-[1.3] tracking-[-0.018em] tabular-nums">
+              {summary}
+            </p>
+            {sheets.map((sheet) => (
+              <Sheet key={sheet.row.key} t={t} sheet={sheet} open={open} loaded={loaded} />
+            ))}
+          </>
         )}
         {loaded.data ? (
           <footer className={PANEL_FOOT}>

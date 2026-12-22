@@ -3696,6 +3696,9 @@ const EN = {
       none: "Nothing out with customers",
       due: "{count} to follow up",
       dueOne: "1 to follow up",
+      wonOf: "{won} of {all} quotes won in a year",
+      undecided: "No quotes decided yet",
+      lostOn: "biggest loss: {reason}, {amount}",
     },
     empty: { draft: "None in progress", sent: "Nothing out", won: "None won", lost: "None lost" },
     kpi: {

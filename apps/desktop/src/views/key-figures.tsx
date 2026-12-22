@@ -408,6 +408,26 @@ export function KeyFiguresView({
         })
       : null;
 
+  // The answer's own picture: which projects moved it. It stands right under the sentence, before the figures (the audit of
+  // 2026-12-22: eight figures came before the first chart); with nothing to draw, after them.
+  const marginPanel = (
+    <Panel aria-labelledby="kf-margins" className={cn("kf-margins", m.rows.length > 0 && "mb-7")}>
+      <PanelHead id="kf-margins" title={k.margins.title} info={k.margins.note} />
+      <div className="px-5 pt-3 pb-4">
+        {m.rows.length === 0 ? (
+          <p className="m-0 text-body text-ink-3">{k.margins.none}</p>
+        ) : (
+          <MarginChart t={t} lang={lang} m={m} open={ways.open} />
+        )}
+      </div>
+      {m.leftOut.length > 0 ? (
+        <footer className={PANEL_FOOT}>
+          <p className="m-0 text-ink-3">{leftOutText(k, lang, m)}</p>
+        </footer>
+      ) : null}
+    </Panel>
+  );
+
   return (
     <section className="view">
       <div ref={body} className={PAGE_BODY}>
@@ -497,14 +517,15 @@ export function KeyFiguresView({
           label={k.sections.label}
           page={body}
           sections={[
+            { ids: ["kf-margins"], name: k.margins.title },
             { ids: ["kf-order-book"], name: k.orderBook.title },
             { ids: ["kf-look"], name: k.lookAt.title },
-            { ids: ["kf-margins"], name: k.margins.title },
             { ids: ["kf-in-out"], name: k.sections.inOut },
             { ids: ["kf-money"], name: t.stade.money.title },
             { ids: ["kf-months"], name: k.sections.months },
           ]}
         />
+        {m.rows.length > 0 ? marginPanel : null}
         <KpiStrip label={k.figures} className={cn("key-figures", !fromRecords && "grid-cols-3")}>
           {figures.map((f) => (
             <Key key={f.label} label={f.label} value={f.shown} note={f.note} />
@@ -540,21 +561,7 @@ export function KeyFiguresView({
           ) : fromRecords && read.state === "loading" ? (
             <PanelLoading reading={k.reading} lines={6} />
           ) : null}
-          <Panel aria-labelledby="kf-margins" className="kf-margins">
-            <PanelHead id="kf-margins" title={k.margins.title} info={k.margins.note} />
-            <div className="px-5 pt-3 pb-4">
-              {m.rows.length === 0 ? (
-                <p className="m-0 text-body text-ink-3">{k.margins.none}</p>
-              ) : (
-                <MarginChart t={t} lang={lang} m={m} open={ways.open} />
-              )}
-            </div>
-            {m.leftOut.length > 0 ? (
-              <footer className={PANEL_FOOT}>
-                <p className="m-0 text-ink-3">{leftOutText(k, lang, m)}</p>
-              </footer>
-            ) : null}
-          </Panel>
+          {m.rows.length === 0 ? marginPanel : null}
           {fromRecords && inOutShown && inOutShown.months.length > 0 ? (
             <InOutPanel t={t} lang={lang} months={inOutShown.months} now={today.slice(0, 7)}>
               {inOutShown.months.every((m) => m.invoiced.isZero() && m.planned.isZero()) ? (

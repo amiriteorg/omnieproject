@@ -233,8 +233,9 @@ export function QuotesView({
             </>
           ) : (
             <>
+              <NumbersSay t={t} lang={lang} sales={sales} today={today} />
               <Figures t={t} lang={lang} sales={sales} today={today} />
-              <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] gap-3 @max-[980px]/work:grid-cols-2 @max-[620px]/work:grid-cols-1">
+              <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] gap-x-9 gap-y-7 @max-[980px]/work:grid-cols-2 @max-[620px]/work:grid-cols-1">
                 <WonLost t={t} lang={lang} months={monthsOf(sales, today)} />
                 <Bars
                   id="quotes-why"
@@ -322,6 +323,29 @@ function Says({ t, lang, sales, today }: { t: DesktopUi; lang: Lang; sales: read
     <p className="quotes-says m-0 mb-5 font-semibold text-figure tracking-[-0.015em]">
       {f.out.count === 0 ? w.none : fill(w.out, { amount: headlineMoney(lang, f.out.value) })}
       {f.due > 0 ? <span className="text-ink-2"> · {f.due === 1 ? w.dueOne : fill(w.due, { count: f.due })}</span> : null}
+    </p>
+  );
+}
+
+/** The figures' one sentence: how many of the year's quotes were won, and what most was lost on. */
+function NumbersSay({ t, lang, sales, today }: { t: DesktopUi; lang: Lang; sales: readonly Sale[]; today: string }) {
+  const w = t.quotes.says;
+  const f = figuresOf(sales, today);
+  const all = f.won.count + f.lost.count;
+  // The dearest of them all: where that is those with no reason said, no reason is named.
+  const worst = reasonsOf(sales, today).reduce<ReturnType<typeof reasonsOf>[number] | null>(
+    (most, r) => (most === null || r.value.gt(most.value) ? r : most),
+    null,
+  );
+  return (
+    <p className="quotes-numbers-say m-0 mb-5 font-semibold text-figure tracking-[-0.015em]">
+      {all === 0 ? w.undecided : fill(w.wonOf, { won: f.won.count, all })}
+      {worst?.reason && !worst.value.isZero() ? (
+        <span className="text-ink-2">
+          {" · "}
+          {fill(w.lostOn, { reason: t.quotes.reasons[worst.reason], amount: headlineMoney(lang, worst.value) })}
+        </span>
+      ) : null}
     </p>
   );
 }

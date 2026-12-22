@@ -3695,7 +3695,15 @@ export const desktopDa: DesktopUi = {
     views: { label: "Vis som", list: "Liste", board: "Tavle", figures: "Tal" },
     /** The groups of the list, a quote whose day has come apart from those still out. */
     groups: { due: "Følg op", sent: "Hos kunden", draft: "Under arbejde", won: "Vundet", lost: "Tabt" },
-    says: { out: "{amount} ude hos kunder", none: "Intet ude hos kunder", due: "{count} skal følges op", dueOne: "1 skal følges op" },
+    says: {
+      out: "{amount} ude hos kunder",
+      none: "Intet ude hos kunder",
+      due: "{count} skal følges op",
+      dueOne: "1 skal følges op",
+      wonOf: "{won} af {all} tilbud vundet på et år",
+      undecided: "Ingen tilbud afgjort endnu",
+      lostOn: "størst tab: {reason}, {amount}",
+    },
     empty: { draft: "Ingen under arbejde", sent: "Intet ude", won: "Ingen vundet", lost: "Ingen tabt" },
     kpi: {
       label: "Salget",

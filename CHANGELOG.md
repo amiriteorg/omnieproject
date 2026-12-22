@@ -11,7 +11,8 @@ repository on GitHub starts its own numbering.
   figures and where they are from, and staffed in Bemanding. A Budgetark of the same number takes over.
 - **A change order to sign:** _PDF til kunden_ gives what is agreed and its price, never the cost. It says UDKAST until it is saved. A
   new one's number goes on from those in the project's Budgetark.
-- **Gå til finds calculations** by name or project number, and _Ny kalkulation_ begins one from any page.
+- **Gå til finds what is written, too:** calculations, subcontractors, their invoices by number, and people. It opens each where it
+  is, and _Ny kalkulation_ begins one from any page.
 - **Regneark keeps to what was typed.** A number is shown as it was written, not in the format of the cell above. Cut cells stay
   until they are put in, and the formulas that read them follow, in one step. A formula Omnie can't work out stands as #NAME? with
   the reason, where it was blank and counted as nothing. A damaged file says so. Copied text with line breaks stays in its cell.
@@ -21,7 +22,8 @@ repository on GitHub starts its own numbering.
 - **⌘Z takes back the page's own last step** in calculations, budgets, payment plans and stade.
 - **Exports:** retention in Underentreprenører's is a percent and isn't added up. It was a plain number with a total. Projekter's
   workbook says beside the sum which cost the page leaves out.
-- **Pages say their answer first:** Tidslinje, Budgetter and Hvor ender vi? too. Ordrebogen's piles have their projects' names, and
+- **Pages say their answer first:** Tidslinje, Budgetter, Hvor ender vi?, Tilbud's Tal and Fejl i Budgetark too. On Nøgletal the
+  chart of which projects moved the margin stands right under it. Ordrebogen's piles have their projects' names, and
   Betalingsplaner's months their amounts. A firm's bar and the crew's hours are as long as they say.
 - **On a phone** a budget, a calculation and a project's costs show each line whole, and Gem stays in sight.
 - **Tidslinje shows how much of each project's budget is spent**, as a bar and a percent under its name, red over 100 %.
