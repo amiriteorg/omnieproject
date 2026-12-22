@@ -463,6 +463,7 @@ export function crewReport(t: DesktopUi, plan: CrewPlan, start: string, count: n
         rows: plans,
         notes: all.length > plans.length ? [fill(t.crew.cutPlans, { shown: plans.length, count: all.length })] : [],
         freezeColumns: 1,
+        reads: { lead: [0], quiet: [1, 2] },
       },
       {
         sheet: t.crew.sheetWeeks,
@@ -471,6 +472,7 @@ export function crewReport(t: DesktopUi, plan: CrewPlan, start: string, count: n
         rows: [...grid, { ...free, look: "strong" }],
         notes: [t.crew.freeNote, ...(doubles.length > 0 ? [t.crew.doubleTitle, ...doubles] : [])],
         freezeColumns: 2,
+        reads: { lead: [0], quiet: [1] },
       },
     ],
   };

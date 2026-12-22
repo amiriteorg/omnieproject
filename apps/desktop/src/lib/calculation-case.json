@@ -676,7 +676,10 @@
       ],
       "freezeRows": 9,
       "freezeColumns": 0,
-      "hiddenColumns": [0]
+      "hiddenColumns": [0],
+      "reads": {
+        "quiet": [3, 5]
+      }
     }
   ]
 }

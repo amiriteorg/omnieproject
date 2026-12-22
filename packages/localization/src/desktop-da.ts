@@ -449,6 +449,7 @@ export const desktopDa: DesktopUi = {
     readUnknown: "Tidspunkt ukendt",
     group: "Blok",
     note: "Note",
+    total: "I alt",
     change: "Ændring",
     budgetProject: "Budget PROJEKT",
     unsignedAmount: "Ikke underskrevet",
@@ -3646,6 +3647,7 @@ export const desktopDa: DesktopUi = {
     export: {
       fileWord: "underentreprenører",
       sheetFirms: "Underentreprenører",
+      total: "I alt",
       sheetInvoices: "Fakturaer",
       project: "Projekt",
       projectName: "Projektnavn",
@@ -3885,6 +3887,7 @@ export const desktopDa: DesktopUi = {
     },
     export: {
       sheetFigures: "Nøgletal",
+      total: "I alt",
       sheetMargins: "DG pr. projekt",
       sheetMoney: "Hvor er pengene",
       figure: "Nøgletal",

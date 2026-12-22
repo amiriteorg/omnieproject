@@ -452,6 +452,7 @@ const EN = {
     readUnknown: "Time not known",
     group: "Block",
     note: "Note",
+    total: "Total",
     change: "Change",
     budgetProject: "Budget PROJEKT",
     unsignedAmount: "Unsigned amount",
@@ -3645,6 +3646,7 @@ const EN = {
     export: {
       fileWord: "subcontractors",
       sheetFirms: "Subcontractors",
+      total: "Total",
       sheetInvoices: "Invoices",
       project: "Project",
       projectName: "Project name",
@@ -3884,6 +3886,7 @@ const EN = {
     },
     export: {
       sheetFigures: "Key figures",
+      total: "Total",
       sheetMargins: "DG per project",
       sheetMoney: "Where the money is",
       figure: "Figure",

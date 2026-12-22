@@ -63,6 +63,7 @@ function view(cell: BookCell | undefined): ViewCell {
   if (cell.kind === "amount") return { n: cell.amount };
   if (cell.kind === "number") return { n: cell.number };
   if (cell.kind === "count") return { n: String(cell.count) };
+  if (cell.kind !== "formula") throw new Error("a calculation has no such cell");
   return cell.amount === undefined ? null : { n: cell.amount };
 }
 function read(book: Book): ViewCell[][] {

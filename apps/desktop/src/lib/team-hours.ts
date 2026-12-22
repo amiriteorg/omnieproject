@@ -431,7 +431,7 @@ export function teamReport(
         d.lines.map((l) =>
           row([
             text(p.name),
-            text(d.date),
+            { kind: "date", date: d.date },
             text(l.project),
             names.get(l.project) ? text(names.get(l.project) ?? "") : null,
             hours(quarters(l.hours)),
@@ -464,6 +464,7 @@ export function teamReport(
         rows: [...grid, row([text(x.total), ...days.map((d) => dayTotal(d)), hours(sum), null], "strong")],
         notes: [],
         freezeColumns: 1,
+        reads: { lead: [0], quiet: [days.length + 2], exact: true },
       },
       {
         sheet: x.sheetLines,
@@ -472,6 +473,7 @@ export function teamReport(
         rows: lines,
         notes: [],
         freezeColumns: 1,
+        reads: { lead: [0], quiet: [2, 5], exact: true, total: { label: x.total, columns: [4] } },
       },
       {
         sheet: x.sheetProjects,
@@ -480,6 +482,7 @@ export function teamReport(
         rows: projects,
         notes: [],
         freezeColumns: 1,
+        reads: { lead: [1], quiet: [0], exact: true, total: { label: x.total, columns: [2] } },
       },
     ],
   };

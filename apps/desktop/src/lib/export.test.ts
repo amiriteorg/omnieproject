@@ -13,6 +13,7 @@ import {
   portfolioReport,
   reportBook,
   reportCsv,
+  stadesReport,
   stamp,
   styleFor,
   textCell,
@@ -397,7 +398,49 @@ describe("financesCsv", () => {
   });
 });
 
+const STADES = [
+  { number: "036", name: "Strandvejen 12", month: "2026-11", percent: "95", earned: "1789800", invoiced: "1700000", difference: "-89800" },
+  { number: "038", name: "Østerbro", month: "2026-11", percent: "52.5", earned: "1227668.4", invoiced: "1309000", difference: "81331.6" },
+];
+
 describe("reportBook", () => {
+  it("says what the sheet is, not only what is said of it, and leads the eye: names, shares and what they add up to", () => {
+    const t = desktopUi("da");
+    const [sheet] = reportBook(stadesReport(t, "da", STADES)).sheets;
+    const rows = sheet?.rows ?? [];
+    expect(rows.slice(0, 3).map((r) => r.look)).toEqual(["title", "note", "note"]);
+    expect(rows[0]?.cells).toEqual([{ kind: "text", text: "Stade" }]);
+    expect(sheet?.reads).toEqual({ lead: [1], quiet: [0, 2], bars: [3] });
+    const first = rows.findIndex((r) => r.look === "header") + 1;
+    expect(rows[first]?.cells[3]).toEqual({ kind: "percent", percent: "95" });
+    // The total is a formula that follows what a person changes, or filters, with the exact figure beside it.
+    expect(rows.at(-1)).toEqual({
+      cells: [
+        null,
+        { kind: "text", text: "I alt" },
+        null,
+        null,
+        { kind: "formula", formula: `SUBTOTAL(9,E${first + 1}:E${first + 2})`, amount: "3017468.4" },
+        { kind: "formula", formula: `SUBTOTAL(9,F${first + 1}:F${first + 2})`, amount: "3009000" },
+        { kind: "formula", formula: `SUBTOTAL(9,G${first + 1}:G${first + 2})`, amount: "-8468.4" },
+      ],
+      look: "strong",
+    });
+    // CSV has the rows alone, a share as the number it was.
+    const csv = reportCsv(stadesReport(t, "da", STADES), "da");
+    expect(csv).toContain('"Østerbro";"november 2026";52,5;');
+    expect(csv).not.toContain("I alt");
+  });
+
+  it("adds up no column a figure is missing from, and nothing where there is one row", () => {
+    const t = desktopUi("da");
+    const [one, other] = STADES;
+    if (!one || !other) throw new Error("two rows");
+    const missing = reportBook(stadesReport(t, "da", [one, { ...other, invoiced: null, difference: null }])).sheets[0]?.rows.at(-1);
+    expect(missing?.cells.map((c) => c?.kind ?? null)).toEqual([null, "text", null, null, "formula", null, null]);
+    expect(reportBook(stadesReport(t, "da", [one])).sheets[0]?.rows.some((r) => r.look === "strong")).toBe(false);
+  });
+
   const t = desktopUi("da");
   const cells = (book: ReturnType<typeof reportBook>, sheet: number, row: number) => book.sheets[sheet]?.rows[row]?.cells;
 
@@ -644,6 +687,7 @@ function caseBook() {
           "2026-12",
         ),
       ).sheets,
+      ...reportBook(stadesReport(t, "da", STADES)).sheets,
     ],
   };
 }
@@ -892,7 +936,7 @@ describe("the payment plan in a project's export", () => {
       { kind: "text", text: "Rate" },
       { kind: "amount", amount: "100000" },
       { kind: "amount", amount: "125000" },
-      { kind: "text", text: "2026-03-02" },
+      { kind: "date", date: "2026-03-02" },
       { kind: "text", text: "1043" },
       { kind: "amount", amount: "100000" },
       { kind: "text", text: "Faktureret" },
@@ -969,7 +1013,7 @@ describe("the payment plan in a project's export", () => {
       { kind: "text", text: "Rate" },
       { kind: "amount", amount: "100000" },
       { kind: "amount", amount: "125000" },
-      { kind: "text", text: "2026-03-02" },
+      { kind: "date", date: "2026-03-02" },
       { kind: "text", text: "1043" },
       null,
       { kind: "text", text: "Faktureret" },

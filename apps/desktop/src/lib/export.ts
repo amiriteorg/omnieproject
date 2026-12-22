@@ -4,6 +4,7 @@ import {
   milestoneTotals,
   type ProjectPaymentPlan,
   type ProjectStade,
+  parseDecimal,
   paymentPlanFigures,
   percentOf,
 } from "@omnie/finance";
@@ -139,11 +140,14 @@ export function exportName(words: readonly string[], now: Date, kind: ExportKind
   return `${slug || "omnie"}-${date}.${kind}`;
 }
 
-/** A cell of a report: text, an exact amount, a whole number of things, or nothing. */
+/** A cell of a report: text, an exact amount, a whole number of things, a share in percent ("62.5"), a day ("2026-12-22"),
+ * or nothing. `said`: how CSV has it, where that is in words. */
 export type ExportCell =
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "amount"; readonly amount: string }
   | { readonly kind: "count"; readonly count: number }
+  | { readonly kind: "percent"; readonly percent: string; readonly said?: string }
+  | { readonly kind: "date"; readonly date: string; readonly said?: string }
   | null;
 
 /** How a row looks in a workbook (CSV has no looks): bold for a total. */
@@ -166,16 +170,39 @@ export interface ExportTable {
   readonly notes: readonly string[];
   /** How many columns stay in view when a wide sheet scrolls. */
   readonly freezeColumns: number;
+  /** How it is read in a workbook. */
+  readonly reads?: TableReads;
+}
+
+/** How a table is read in a workbook, by its columns from 0: what leads the eye, what steps back, and what it adds up to.
+ * CSV has none of it. */
+export interface TableReads {
+  /** What a row is: its name, in bold. */
+  readonly lead?: readonly number[];
+  /** What goes with it: a number, a currency, where a figure is from, a note. In grey. */
+  readonly quiet?: readonly number[];
+  /** Shares of a whole, with a bar behind each. */
+  readonly bars?: readonly number[];
+  /** Every amount with its decimals, also in a column of whole ones: hours. */
+  readonly exact?: boolean;
+  /** A total under the rows, of these columns, where the table has none of its own. A column a figure is missing from has no
+   * total: it would be too low, and not say so. */
+  readonly total?: { readonly label: string; readonly columns: readonly number[] };
 }
 
 /** What an export holds: lines said first (a project's name and file), then its tables. */
 export interface Report {
+  /** What it is, as a workbook's title, where the first line of the heading isn't that. */
+  readonly name?: string;
   readonly heading: readonly string[];
   readonly tables: readonly ExportTable[];
 }
 
 const text = (s: string): ExportCell => ({ kind: "text", text: s });
 const amount = (s: string): ExportCell => ({ kind: "amount", amount: s });
+const percent = (s: string, said?: string): ExportCell => ({ kind: "percent", percent: s, ...(said === undefined ? {} : { said }) });
+/** A day, "" and what isn't one as text. */
+const day = (date: string, said?: string): ExportCell => ({ kind: "date", date, ...(said === undefined ? {} : { said }) });
 const count = (n: number): ExportCell => ({ kind: "count", count: n });
 const plain = (cells: readonly ExportCell[]): ExportRow => ({ cells, look: "plain" });
 
@@ -185,6 +212,8 @@ export function reportCsv(report: Report, lang: Lang): string {
   const cell = (c: ExportCell) => {
     if (c === null) return "";
     if (c.kind === "count") return String(c.count);
+    if (c.kind === "date") return textCell(c.said ?? c.date);
+    if (c.kind === "percent") return c.said === undefined ? amountCell(c.percent, style) : textCell(c.said);
     return c.kind === "text" ? textCell(c.text) : amountCell(c.amount, style);
   };
   const lines: string[][] = report.heading.map((line) => [textCell(line)]);
@@ -205,6 +234,8 @@ export type BookCell =
   | { readonly kind: "amount"; readonly amount: string; readonly input?: boolean }
   | { readonly kind: "count"; readonly count: number; readonly input?: boolean }
   | { readonly kind: "number"; readonly number: string; readonly input?: boolean }
+  | { readonly kind: "percent"; readonly percent: string }
+  | { readonly kind: "date"; readonly date: string }
   | { readonly kind: "formula"; readonly formula: string; readonly amount?: string }
   | null;
 export interface BookRow {
@@ -218,6 +249,7 @@ export interface BookSheet {
   readonly freezeColumns: number;
   /** Columns kept out of sight (0 is A). */
   readonly hiddenColumns?: readonly number[];
+  readonly reads?: Omit<TableReads, "total">;
 }
 /** What `save_workbook` takes (omnie_files::xlsx_write::Book). */
 export interface Book {
@@ -260,32 +292,89 @@ export interface PdfDocument {
 // An amount Rust writes as a number: what Omnie's exact decimals are. Anything else is written as text.
 const EXACT = /^-?\d{1,30}(\.\d{1,12})?$/;
 
-/** A report as a workbook: a sheet per table, each with the heading (the first line as its title), its own title,
- * its column heads kept in view, its rows and its notes. */
+/** A report as a workbook: a sheet per table, each with what it is as its title, the rest of the heading under it, its own
+ * title, its column heads kept in view, its rows and its notes. Totals are formulas, so they follow what a person changes. */
 export function reportBook(report: Report): Book {
   // Anything Rust wouldn't take as a number goes as text: an amount that isn't an exact decimal, a count that isn't a
   // whole number from 0 to 4 294 967 295.
   const cell = (c: ExportCell): BookCell => {
     if (c?.kind === "amount" && !EXACT.test(c.amount)) return text(c.amount);
     if (c?.kind === "count" && !(Number.isInteger(c.count) && c.count >= 0 && c.count <= 0xffffffff)) return text(String(c.count));
+    if (c?.kind === "percent") {
+      if (!DECIMAL.test(c.percent)) return text(c.said ?? c.percent);
+      return { kind: "percent", percent: decimalString(parseDecimal(c.percent).toDecimalPlaces(6)) };
+    }
+    if (c?.kind === "date") return isDay(c.date) ? { kind: "date", date: c.date } : text(c.said ?? c.date);
     return c;
   };
   return {
-    sheets: report.tables.map((table) => {
-      // A list has no heading of its own: its sheet says what it is, as the page it came from does.
-      const heading = report.heading.length > 0 || table.title !== null ? report.heading : [table.sheet];
+    sheets: report.tables.map((table, nth) => {
+      const said = report.name === undefined ? report.heading : [report.name, ...report.heading];
+      // A list has no heading of its own: its sheet says what it is, as the page it came from does. So does a sheet after
+      // the first with no title, over what the whole is called.
+      const own = table.title === null && (said.length === 0 || (nth > 0 && said[0] !== table.sheet));
+      const heading = own ? [table.sheet, ...said] : said;
       const rows: BookRow[] = heading.map((line, i) => ({ cells: [text(line)], look: i === 0 ? "title" : "note" }));
       if (rows.length > 0) rows.push({ cells: [], look: "plain" });
       if (table.title !== null) rows.push({ cells: [text(table.title)], look: "section" });
       rows.push({ cells: table.header.map(text), look: "header" });
       const freezeRows = rows.length;
-      for (const row of table.rows) rows.push({ cells: row.cells.map(cell), look: row.look });
+      const body = table.rows.findIndex((r) => r.look === "strong");
+      const lines = table.rows.slice(0, body < 0 ? undefined : body);
+      for (const [i, row] of table.rows.entries())
+        rows.push({
+          cells: row.cells.map((c, column) => (i === body ? (addedUp(c, lines, column, freezeRows) ?? cell(c)) : cell(c))),
+          look: row.look,
+        });
+      const total = body < 0 && table.rows.length > 1 ? table.reads?.total : undefined;
+      const sums = table.header.map((_, column) =>
+        total?.columns.includes(column) ? addedUp(sumOf(lines, column), lines, column, freezeRows) : null,
+      );
+      if (total && sums.some((c) => c !== null)) {
+        const label = table.reads?.lead?.[0] ?? 0;
+        rows.push({ cells: sums.map((c, column) => (column === label ? text(total.label) : c)), look: "strong" });
+      }
       if (table.notes.length > 0) rows.push({ cells: [], look: "plain" });
       for (const note of table.notes) rows.push({ cells: [text(note)], look: "note" });
-      return { name: table.sheet, rows, freezeRows, freezeColumns: table.freezeColumns };
+      const { total: _, ...reads } = table.reads ?? {};
+      return {
+        name: table.sheet,
+        rows,
+        freezeRows,
+        freezeColumns: table.freezeColumns,
+        ...(Object.keys(reads).length > 0 ? { reads } : {}),
+      };
     }),
   };
 }
+
+/** What a column of rows adds up to, exactly; null where one of them has no amount there. */
+function sumOf(rows: readonly ExportRow[], column: number): ExportCell {
+  const amounts = rows.map((r) => r.cells[column]);
+  if (!amounts.every((c) => c?.kind === "amount" && EXACT.test(c.amount))) return null;
+  const sum = amounts.reduce((all, c) => all.plus(c?.kind === "amount" ? c.amount : 0), parseDecimal("0"));
+  return amount(decimalString(sum));
+}
+/** A total as the formula that gives it, where it is what the rows above it add up to. SUBTOTAL adds as SUM does, and in a
+ * filtered list only what is shown. */
+function addedUp(total: ExportCell, rows: readonly ExportRow[], column: number, above: number): BookCell {
+  if (total?.kind !== "amount" || rows.length < 2 || !EXACT.test(total.amount)) return null;
+  // Someone with no hours that day has an empty cell, which adds nothing; words there may stand for a figure not known.
+  const known = rows.filter((r) => r.cells[column]?.kind === "amount");
+  if (rows.some((r) => r.cells[column]?.kind === "text") || known.length === 0) return null;
+  const sum = sumOf(known, column);
+  if (sum?.kind !== "amount" || !parseDecimal(sum.amount).equals(parseDecimal(total.amount))) return null;
+  const letter = columnLetters(column);
+  return { kind: "formula", formula: `SUBTOTAL(9,${letter}${above + 1}:${letter}${above + rows.length})`, amount: total.amount };
+}
+const columnLetters = (column: number): string =>
+  (column >= 26 ? String.fromCharCode(64 + Math.floor(column / 26)) : "") + String.fromCharCode(65 + (column % 26));
+/** Whether text is a day Excel can count: one there is, from March 1900 on. */
+const isDay = (day: string): boolean => {
+  if (!/^\d{4}-\d\d-\d\d$/.test(day) || day < "1900-03-01") return false;
+  const date = new Date(`${day}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(day);
+};
 
 // What waits on a signature: the amount (empty where not known, never 0; the count beside it says some are waiting)
 // and how many, for the projects the list's Til underskrift shows.
@@ -375,7 +464,18 @@ export function portfolioReport(
   );
   return {
     heading: [],
-    tables: [{ sheet: t.app.projects, title: null, header, rows: lines, notes: [...notes, ...others], freezeColumns: 2 }],
+    tables: [
+      {
+        sheet: t.app.projects,
+        title: null,
+        header,
+        rows: lines,
+        notes: [...notes, ...others],
+        freezeColumns: 2,
+        // Each figure's source, right after it, and when e-conomic was read.
+        reads: { lead: [1], quiet: [0, 4, 6, 8, 10, 12, 14, 15], total: { label: t.export.total, columns: [3, 5, 7, 9, 11, 13] } },
+      },
+    ],
   };
 }
 
@@ -421,6 +521,7 @@ function withNote(
   return [...cells.map(([figure]) => figure), cells.map(([, why]) => why).find((why) => why !== null) ?? null];
 }
 
+const monthReads: TableReads = { lead: [0], quiet: [5] };
 const monthHeader = (t: DesktopUi) => [
   t.finances.month,
   t.finances.cost,
@@ -526,6 +627,7 @@ export function financesReport(
           ...notes,
         ],
         freezeColumns: 0,
+        reads: { lead: [1], quiet: [0, 2, 6, 8] },
       },
       {
         sheet: t.finances.monthsTitle,
@@ -537,6 +639,7 @@ export function financesReport(
             ? [finances.moreMonths === 1 ? t.finances.moreMonthsOne : fill(t.finances.moreMonths, { count: finances.moreMonths })]
             : [],
         freezeColumns: 0,
+        reads: monthReads,
       },
       ...toSignTables(t, row),
       ...paymentPlanTables(t, lang, row, economic),
@@ -566,7 +669,13 @@ function paymentPlanTables(t: DesktopUi, lang: Lang, row: ProjectRow, economic: 
   ];
   const sheetName = plan.sheet || t.payments.heldBack;
   const from = fill(t.payments.from, { sheet: sheetName, file: row.plan?.file ?? "" });
-  const base = { sheet: t.payments.title, title: `${t.payments.title} (${t.payments.source})`, header, freezeColumns: 1 };
+  const base = {
+    sheet: t.payments.title,
+    title: `${t.payments.title} (${t.payments.source})`,
+    header,
+    freezeColumns: 1,
+    reads: { lead: [0], quiet: [1, 5, 8] },
+  };
   if (plan.problem) {
     const why = (t.payments.why as Readonly<Record<string, string>>)[plan.problem.code] ?? t.payments.why.unreadable;
     const problem = fill(t.payments.problem, { sheet: sheetName, why: fill(why, { columns: plan.problem.params.columns ?? "" }) });
@@ -587,7 +696,7 @@ function paymentPlanTables(t: DesktopUi, lang: Lang, row: ProjectRow, economic: 
       text(item.kind === "milestone" ? t.payments.kindMilestone : t.payments.kindChange),
       excl,
       incl,
-      item.invoice?.date ? text(item.invoice.date) : null,
+      item.invoice?.date ? day(item.invoice.date) : null,
       item.invoice?.number ? text(item.invoice.number) : null,
       invoiced,
       text(t.payments.status[paymentStatus(item)]),
@@ -701,6 +810,7 @@ function toSignTables(t: DesktopUi, row: ProjectRow): ExportTable[] {
       // Never fewer than none more, as on the page (the reading process counts what it names).
       notes: [moreText(t, changes.length, Math.max(0, unsigned.count - changes.length))].filter((n) => n !== null),
       freezeColumns: 0,
+      reads: { lead: [0], quiet: [2, 3], total: { label: t.export.total, columns: [1] } },
     },
   ];
 }
@@ -725,6 +835,7 @@ export function portfolioMonthsTable(
     rows: monthRows(t, lang, months.finances, now, true),
     notes: months.notes,
     freezeColumns: 0,
+    reads: monthReads,
   };
 }
 
@@ -774,6 +885,7 @@ export function timelineReport(
     rows: lines,
     notes,
     freezeColumns: 2,
+    reads: { lead: [1], quiet: [0, 9] },
   };
   return {
     heading: [],
@@ -802,6 +914,7 @@ export function toFixReport(t: DesktopUi, sheets: readonly SheetFixes[], notes: 
         rows,
         notes,
         freezeColumns: 2,
+        reads: { lead: [1], quiet: [0, 2] },
       },
     ],
   };
@@ -846,6 +959,7 @@ export function changeOrdersReport(t: DesktopUi, lang: Lang, entries: readonly E
         rows,
         notes,
         freezeColumns: 2,
+        reads: { lead: [2], quiet: [0, 3, 5, 9], total: { label: t.export.total, columns: [4, 8] } },
       },
     ],
   };
@@ -874,8 +988,8 @@ export function paymentPlanReport(
     return plain([
       text(m.name.trim()),
       m.phase === null ? null : text(isPhase(m.phase) ? phaseName(lang, m.phase) : m.phase),
-      m.due === null ? null : text(formatDate(lang, m.due)),
-      share === null ? null : text(formatPercent(lang, share, 2)),
+      m.due === null ? null : day(m.due, formatDate(lang, m.due)),
+      share === null ? null : percent(share, formatPercent(lang, share, 2)),
       amount(m.amount),
       amount(decimalString(vat)),
       amount(decimalString(total)),
@@ -915,6 +1029,7 @@ export function paymentPlanReport(
         rows: [...rows, totals],
         notes: [p.editor.invoiceNote],
         freezeColumns: 1,
+        reads: { lead: [0], quiet: [1, 7, 8], bars: [3] },
       },
     ],
   };
@@ -936,7 +1051,11 @@ export function paymentPlansReport(
   }[],
 ): Report {
   const p = t.paymentPlans;
+  const [first] = rows;
+  // Amounts in one currency add up; in two they don't.
+  const alike = rows.every((r) => r.currency === first?.currency);
   return {
+    name: t.app.paymentPlans,
     heading: [p.exclVat],
     tables: [
       {
@@ -966,6 +1085,11 @@ export function paymentPlansReport(
         ),
         notes: [],
         freezeColumns: 2,
+        reads: {
+          lead: [1],
+          quiet: [0, 2, 7],
+          ...(alike ? { total: { label: t.export.total, columns: [3, 4, 5, 6] } } : {}),
+        },
       },
     ],
   };
@@ -989,6 +1113,7 @@ export function stadesReport(
   const s = t.stade;
   const or = (v: string | null, cell: (x: string) => ExportCell) => (v === null ? text("") : cell(v));
   return {
+    name: t.app.stade,
     heading: [s.note, s.kpiNote],
     tables: [
       {
@@ -1008,7 +1133,7 @@ export function stadesReport(
             r.number === null ? null : text(r.number),
             text(r.name),
             r.month === null ? text(s.noMonths) : text(formatMonth(lang, r.month)),
-            or(r.percent, amount),
+            or(r.percent, percent),
             or(r.earned, amount),
             or(r.invoiced, amount),
             or(r.difference, amount),
@@ -1016,6 +1141,7 @@ export function stadesReport(
         ),
         notes: [],
         freezeColumns: 2,
+        reads: { lead: [1], quiet: [0, 2], bars: [3], total: { label: t.export.total, columns: [4, 5, 6] } },
       },
     ],
   };
@@ -1058,8 +1184,8 @@ export function stadeReport(
           const r = rows[i];
           return plain([
             text(formatMonth(lang, m.month)),
-            ...stade.parts.map((p) => amount(m.percents[p.id] ?? "0")),
-            r?.percent ? amount(fixed(r.percent)) : text(""),
+            ...stade.parts.map((p) => percent(m.percents[p.id] ?? "0")),
+            r?.percent ? percent(fixed(r.percent)) : text(""),
             r ? amount(fixed(r.earned)) : text(""),
             r?.invoiced ? amount(fixed(r.invoiced.amount)) : text(""),
             r?.billing ? amount(fixed(r.billing.difference)) : text(""),
@@ -1068,6 +1194,11 @@ export function stadeReport(
         }),
         notes: [e.months.note],
         freezeColumns: 1,
+        reads: {
+          lead: [0],
+          quiet: [stade.parts.length + 5],
+          bars: Array.from({ length: stade.parts.length + 1 }, (_, i) => i + 1),
+        },
       },
       {
         sheet: e.parts.title,
@@ -1076,6 +1207,7 @@ export function stadeReport(
         rows: stade.parts.map((p) => plain([text(p.name), amount(p.value)])),
         notes: [e.parts.note],
         freezeColumns: 1,
+        reads: { lead: [0], total: { label: t.export.total, columns: [1] } },
       },
     ],
   };

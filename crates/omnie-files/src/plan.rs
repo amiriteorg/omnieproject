@@ -3320,7 +3320,7 @@ mod tests {
                 .collect(),
             freeze_rows: 0,
             freeze_columns: 0,
-            hidden_columns: vec![],
+            ..Page::default()
         }
     }
 

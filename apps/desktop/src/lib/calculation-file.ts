@@ -256,7 +256,9 @@ export function calculationBook(c: Strings, title: string, calculation: Calculat
     }),
   );
 
-  return { sheets: [{ name: f.sheet, rows, freezeRows: HEAD_ROW, freezeColumns: 0, hiddenColumns: [KEY] }] };
+  return {
+    sheets: [{ name: f.sheet, rows, freezeRows: HEAD_ROW, freezeColumns: 0, hiddenColumns: [KEY], reads: { quiet: [UNIT, BUDGET_LINE] } }],
+  };
 }
 
 // ── Reading it back ─────────────────────────────────────────────────────────────────────────────────────────────────

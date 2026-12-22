@@ -186,7 +186,7 @@ describe("Timer", () => {
     expect(lines?.rows.length).toBe(6);
     expect(lines?.rows.find((r) => r.cells[5] !== null)?.cells).toEqual([
       { kind: "text", text: "Ida Testesen" },
-      { kind: "text", text: "2026-12-02" },
+      { kind: "date", date: "2026-12-02" },
       { kind: "text", text: "041" },
       { kind: "text", text: "Prøvegade 3" },
       { kind: "amount", amount: "3.5" },
@@ -326,7 +326,7 @@ describe("Timer by a period other than the month (2026-12-21)", () => {
     expect(grid?.sheet).toBe("Perioden");
     expect(grid?.header.slice(1, 4)).toEqual(["30/11", "1/12", "2/12"]);
     expect(
-      lines?.rows.filter((r) => (r.cells[0] as { text: string }).text === "Ida Testesen").map((r) => (r.cells[1] as { text: string }).text),
+      lines?.rows.filter((r) => (r.cells[0] as { text: string }).text === "Ida Testesen").map((r) => (r.cells[1] as { date: string }).date),
     ).toEqual(["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-02", "2026-12-04"]);
   });
 });

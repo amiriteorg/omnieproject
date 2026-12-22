@@ -206,7 +206,11 @@ export function budgetBook(t: DesktopUi, file: BudgetFile): Book {
   add("section", cells("reason", { [NUMBER]: text(budget.stage === "revision" ? e.reason : e.note) }));
   add("plain", cells("reason-text", { [NUMBER]: text(budget.reason) }));
 
-  return { sheets: [{ name: f.sheet, rows, freezeRows: HEAD_ROW, freezeColumns: 0, hiddenColumns: [KEY] }] };
+  return {
+    sheets: [
+      { name: f.sheet, rows, freezeRows: HEAD_ROW, freezeColumns: 0, hiddenColumns: [KEY], reads: { lead: [NAME], quiet: [NUMBER] } },
+    ],
+  };
 
   function dg(column: number): string {
     const revenue = at(column, REVENUE_ROW);
