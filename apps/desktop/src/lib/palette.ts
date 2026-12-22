@@ -66,6 +66,28 @@ function rank(row: Pick<ProjectRow, "number" | "name">, words: readonly string[]
   return words.every((w) => startsAWord(plain, plainWords(w)) || startsAWord(plain, bare(plainWords(w)))) ? 2 : 3;
 }
 
+/** What the organization has written that Gå til finds by name: a calculation by its title, a subcontractor, an invoice of
+ * theirs by its number or its firm, a person in Bemanding. `number` is its project's, or empty. */
+export interface PaletteRecord {
+  readonly kind: "calculation" | "firm" | "person" | "invoice";
+  readonly id: string;
+  readonly number: string;
+  readonly name: string;
+}
+
+/** Those that fit what was typed, one kind after another, the best of each first. A number is found with its hyphen or
+ * without ("KF-131", "kf131"). */
+export function findRecords(records: readonly PaletteRecord[], query: string): PaletteRecord[] {
+  return (["calculation", "firm", "person", "invoice"] as const).flatMap((kind) =>
+    findProjects(
+      records
+        .filter((r) => r.kind === kind)
+        .map((of) => ({ of, number: of.number, name: of.name.includes("-") ? `${of.name} ${of.name.replaceAll("-", "")}` : of.name })),
+      query,
+    ).map((x) => x.of),
+  );
+}
+
 /** The projects that fit what was typed, the best first, otherwise in the order given; every project for nothing
  * typed. */
 export function findProjects<T extends Pick<ProjectRow, "number" | "name">>(rows: readonly T[], query: string): T[] {

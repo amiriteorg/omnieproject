@@ -5,7 +5,7 @@ import { Kbd } from "../components/ui/kbd.tsx";
 import { STATUS_ICON, STATUS_TONE } from "../components.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { capabilities, type ProjectRow } from "../lib/ipc.ts";
-import { findPlaces, findProjects } from "../lib/palette.ts";
+import { findPlaces, findProjects, findRecords, type PaletteRecord } from "../lib/palette.ts";
 import { hint, SETTINGS_HINT } from "../lib/platform.ts";
 import { cn } from "../lib/utils.ts";
 
@@ -35,12 +35,10 @@ export type PalettePlace =
   | "sources"
   | "settings";
 
-/** A calculation as Gå til looks for it: by its title, and its project's number where it has one. */
-export interface PaletteCalculation {
-  readonly id: string;
-  readonly number: string;
-  readonly name: string;
-}
+const RECORD_ICON = { calculation: "calculation", firm: "subcontract", person: "crew", invoice: "quote" } as const satisfies Record<
+  PaletteRecord["kind"],
+  IconName
+>;
 
 /** The most projects listed at once: more than fit, few enough to stay quick. */
 const SHOWN = 50;
@@ -50,7 +48,7 @@ type Choice =
   | { readonly kind: "place"; readonly place: PalettePlace; readonly label: string; readonly icon: IconName; readonly key: string | null }
   | { readonly kind: "closeMonth"; readonly label: string }
   | { readonly kind: "newCalculation"; readonly label: string }
-  | { readonly kind: "calculation"; readonly of: PaletteCalculation }
+  | { readonly kind: "record"; readonly of: PaletteRecord }
   | { readonly kind: "project"; readonly row: ProjectRow };
 
 export function Palette({
@@ -62,8 +60,8 @@ export function Palette({
   onProject,
   onCloseMonth,
   onNewCalculation,
-  readCalculations,
-  onCalculation,
+  readRecords,
+  onRecord,
   calculations = false,
   hours = false,
 }: {
@@ -77,10 +75,10 @@ export function Palette({
   onCloseMonth?: (() => void) | undefined;
   /** Ny kalkulation, for who may make one. */
   onNewCalculation?: (() => void) | undefined;
-  /** The organization's calculations, found by name as the projects are (the audit of 2026-12-22, U6: a quote was found by
-   * nothing in Gå til). Read as it opens. */
-  readCalculations?: (() => Promise<readonly PaletteCalculation[]>) | undefined;
-  onCalculation?: (id: string) => void;
+  /** The organization's calculations, subcontractors, their invoices and its people, found by name as the projects are (the
+   * audit of 2026-12-22, U6: Gå til found none of them). Read as it opens. */
+  readRecords?: (() => Promise<readonly PaletteRecord[]>) | undefined;
+  onRecord?: (record: PaletteRecord) => void;
   /** Kalkulationer is offered, where the sidebar offers it. */
   calculations?: boolean;
   /** Timer is offered, where the sidebar offers it (module 7). */
@@ -116,16 +114,16 @@ export function Palette({
     }
   }, [open]);
 
-  const [estimates, setEstimates] = useState<readonly PaletteCalculation[]>([]);
-  const reading = useRef(readCalculations);
-  reading.current = readCalculations;
+  const [records, setRecords] = useState<readonly PaletteRecord[]>([]);
+  const reading = useRef(readRecords);
+  reading.current = readRecords;
   useEffect(() => {
     if (!open || !reading.current) return;
     let gone = false;
     // Not to be read this time: the places and the projects are found as before.
     void reading.current().then(
       (read) => {
-        if (!gone) setEstimates(read);
+        if (!gone) setRecords(read);
       },
       () => undefined,
     );
@@ -165,20 +163,20 @@ export function Palette({
   // The places that fit, the best first, then in the sidebar's order: by a word they are also known by too.
   const placesFound = findPlaces(
     places.flatMap((c) =>
-      c.kind === "project" || c.kind === "calculation"
+      c.kind === "project" || c.kind === "record"
         ? []
         : [{ c, label: c.label, also: c.kind === "place" ? t.palette.also[c.place] : t.palette.also[c.kind] }],
     ),
     query,
   );
-  // The calculations only once something is typed: opened, it is the places and the projects.
-  const drawn = query.trim() === "" ? [] : findProjects(estimates, query);
+  // The rest only once something is typed: opened, it is the places and the projects.
+  const written = useMemo(() => (query.trim() === "" ? [] : findRecords(records, query)), [records, query]);
   const choices: readonly Choice[] = [
     ...placesFound.map((x) => x.c),
     ...found.slice(0, SHOWN).map((row): Choice => ({ kind: "project", row })),
-    ...drawn.slice(0, SHOWN).map((of): Choice => ({ kind: "calculation", of })),
+    ...written.slice(0, SHOWN).map((of): Choice => ({ kind: "record", of })),
   ];
-  const rest = Math.max(0, found.length - SHOWN) + Math.max(0, drawn.length - SHOWN);
+  const rest = Math.max(0, found.length - SHOWN) + Math.max(0, written.length - SHOWN);
   const at = Math.min(active, choices.length - 1);
 
   // A press on the backdrop is a press on the dialog itself: pressed and let go there, it closes, as Escape does. A
@@ -223,7 +221,7 @@ export function Palette({
     if (choice.kind === "place") onPlace(choice.place);
     else if (choice.kind === "closeMonth") onCloseMonth?.();
     else if (choice.kind === "newCalculation") onNewCalculation?.();
-    else if (choice.kind === "calculation") onCalculation?.(choice.of.id);
+    else if (choice.kind === "record") onRecord?.(choice.of);
     else onProject(choice.row.key);
   };
   const keys = (e: KeyboardEvent) => {
@@ -269,8 +267,8 @@ export function Palette({
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={choices.length > 0 ? optionId(at) : undefined}
-          aria-label={readCalculations ? t.palette.placeholderAll : t.palette.placeholder}
-          placeholder={readCalculations ? t.palette.placeholderAll : t.palette.placeholder}
+          aria-label={readRecords ? t.palette.placeholderAll : t.palette.placeholder}
+          placeholder={readRecords ? t.palette.placeholderAll : t.palette.placeholder}
           autoComplete="off"
           spellCheck={false}
           value={query}
@@ -292,8 +290,8 @@ export function Palette({
                 ? choice.place
                 : choice.kind === "project"
                   ? choice.row.key
-                  : choice.kind === "calculation"
-                    ? `calculation:${choice.of.id}`
+                  : choice.kind === "record"
+                    ? `${choice.of.kind}:${choice.of.id}`
                     : choice.kind
             }
             id={optionId(i)}
@@ -324,11 +322,15 @@ export function Palette({
                 <Icon name={choice.kind === "closeMonth" ? "check" : "plus"} size={16} />
                 <span className="option-name min-w-0 truncate">{choice.label}</span>
               </>
-            ) : choice.kind === "calculation" ? (
+            ) : choice.kind === "record" ? (
               <>
-                <Icon name="calculation" size={16} />
+                <Icon name={RECORD_ICON[choice.of.kind]} size={16} />
                 <span className="option-name min-w-0 truncate">{choice.of.name}</span>
-                <span className={cn("option-side ml-auto flex-none text-note", QUIET_ON_CHOSEN)}>{t.palette.calculation}</span>
+                {/* A firm has a contract on each of its projects: the number tells them apart. */}
+                <span className={cn("option-side ml-auto flex-none text-note", QUIET_ON_CHOSEN)}>
+                  {t.palette.record[choice.of.kind]}
+                  {choice.of.kind === "firm" && choice.of.number ? ` · ${choice.of.number}` : ""}
+                </span>
               </>
             ) : (
               <>

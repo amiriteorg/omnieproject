@@ -18,6 +18,7 @@ import { api, capabilities, errorCode, isRecordFile, onExternalChange, type Port
 import { keyAction } from "./lib/keys.ts";
 import { createLangChooser, hasStoredLang, rememberLang, startedWithoutStoredLang, storedLang } from "./lib/lang.ts";
 import { type OwnBudget, withOwnProjects } from "./lib/own-projects.ts";
+import type { PaletteRecord } from "./lib/palette.ts";
 import { localToday } from "./lib/phases.ts";
 import { MAC } from "./lib/platform.ts";
 import { actInDemo, DEMO_FITTER, mayWrite, recordsHere, TIMESHEET_READERS } from "./lib/records.ts";
@@ -600,11 +601,46 @@ export function App() {
         go("calculations");
       });
   const [calculationsAsked, setCalculationsAsked] = useState(0);
-  // The calculations Gå til finds by name.
-  const readCalculations = async () => {
+  // The same for a subcontractor, an invoice of theirs, and a person.
+  const [recordAsked, setRecordAsked] = useState(0);
+  // What Gå til finds by name besides the projects: from the lists alone, no record is opened for it. A kind the person's
+  // role doesn't see is left out.
+  const readRecords = async (): Promise<PaletteRecord[]> => {
     const records = await recordsHere(recordsOf);
-    const got = await records?.list("calculation");
-    return got?.ok ? got.value.records.map((c) => ({ id: c.id, number: c.project ?? "", name: c.title })) : [];
+    if (!records) return [];
+    const [calculations, firms, invoices, crew] = await Promise.all([
+      records.list("calculation"),
+      records.list("subcontract"),
+      records.list("subcontract-invoice"),
+      import("./lib/crew-store.ts").then((m) => m.sharedCrew(records, recordsRole).read()).catch(() => null),
+    ]);
+    const of = (kind: PaletteRecord["kind"], got: typeof calculations): PaletteRecord[] =>
+      got.ok
+        ? got.value.records.map(({ id, project, title }) => {
+            const number = project ?? "";
+            // A subcontract is titled by its project and its firm: the firm is what it is called here.
+            return { kind, id, number, name: kind === "firm" && title.startsWith(`${number} `) ? title.slice(number.length + 1) : title };
+          })
+        : [];
+    return [
+      ...of("calculation", calculations),
+      ...of("firm", firms),
+      ...of("invoice", invoices),
+      ...(crew?.people ?? []).map(({ id, name }): PaletteRecord => ({ kind: "person", id, number: "", name })),
+    ];
+  };
+  const toRecord = ({ kind, id }: PaletteRecord) => {
+    if (kind === "calculation") return toCalculation(id, null);
+    const asked =
+      kind === "person"
+        ? import("./views/crew.tsx").then((m) => m.showInCrew(id))
+        : import("./views/subcontracts.tsx").then((m) => m.showFirmInSubcontracts(kind, id));
+    void asked
+      .catch(() => {})
+      .finally(() => {
+        setRecordAsked((n) => n + 1);
+        go(kind === "person" ? "crew" : "subcontracts");
+      });
   };
   // How many things wait on I dag, once it has been read: beside it in the menu.
   const [waits, setWaits] = useState<number | null>(null);
@@ -858,6 +894,7 @@ export function App() {
                 />
               ) : place === "crew" ? (
                 <CrewView
+                  key={recordAsked}
                   t={t}
                   lang={lang}
                   loaded={loaded}
@@ -930,6 +967,7 @@ export function App() {
                 />
               ) : place === "subcontracts" ? (
                 <SubcontractsView
+                  key={recordAsked}
                   t={t}
                   lang={lang}
                   orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
@@ -1056,10 +1094,10 @@ export function App() {
             setLanding((n) => n + 1);
             setView({ kind: "project", key, from: listPlace });
           }}
-          readCalculations={calculations && (capabilities.demo || portalAsked) ? readCalculations : undefined}
-          onCalculation={(id) => {
+          readRecords={calculations && (capabilities.demo || portalAsked) ? readRecords : undefined}
+          onRecord={(record) => {
             setLanding((n) => n + 1);
-            toCalculation(id, null);
+            toRecord(record);
           }}
           onNewCalculation={
             calculations && mayWrite(recordsRole)

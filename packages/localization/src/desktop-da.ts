@@ -533,8 +533,9 @@ export const desktopDa: DesktopUi = {
     open: "Søg eller gå til…",
     label: "Gå til et projekt eller et sted",
     placeholder: "Projekt eller sted",
-    placeholderAll: "Projekt, kalkulation eller sted",
-    calculation: "Kalkulation",
+    placeholderAll: "Projekt, person, firma, faktura…",
+    /** What a choice that isn't a place or a project is, quietly at its end. */
+    record: { calculation: "Kalkulation", firm: "Firma", person: "Bemanding", invoice: "Faktura" },
     choices: "Valg",
     none: "Intet passer.",
     // Words a place is also looked for by, comma-separated: Gå til finds it by any of them as well as by its name.

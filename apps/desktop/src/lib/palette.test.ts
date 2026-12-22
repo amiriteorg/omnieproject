@@ -1,7 +1,7 @@
 import { type DesktopUi, desktopDa, desktopEn } from "@omnie/localization";
 import { describe, expect, it } from "vitest";
 import type { ProjectRow } from "./ipc.ts";
-import { findPlaces, findProjects, fold } from "./palette.ts";
+import { findPlaces, findProjects, findRecords, fold, type PaletteRecord } from "./palette.ts";
 
 const project = (number: string, name: string) => ({ key: `plan:${number}`, number, name }) as ProjectRow;
 const rows = [
@@ -144,5 +144,26 @@ describe("findPlaces", () => {
     for (const ui of [desktopDa, desktopEn]) {
       for (const p of places(ui)) expect(p.also.split(",").every((w) => w.trim() !== "")).toBe(true);
     }
+  });
+});
+
+describe("what is written, found by name", () => {
+  const records: PaletteRecord[] = [
+    { kind: "invoice", id: "b1", number: "038", name: "Fugemester Nord ApS KF-131" },
+    { kind: "person", id: "p1", number: "", name: "Nora Bech" },
+    { kind: "firm", id: "f1", number: "038", name: "Fugemester Nord ApS" },
+    { kind: "calculation", id: "c1", number: "038", name: "Nordre Fasanvej 3" },
+  ];
+  const ids = (query: string) => findRecords(records, query).map((r) => r.id);
+  it("comes a kind at a time: calculations, firms, people, invoices", () => {
+    expect(ids("nor")).toEqual(["c1", "f1", "p1", "b1"]);
+  });
+  it("finds a number with its hyphen or without", () => {
+    expect(ids("KF-131")).toEqual(["b1"]);
+    expect(ids("kf131")).toEqual(["b1"]);
+  });
+  it("finds a project's own by its number, and nothing that doesn't fit", () => {
+    expect(ids("38")).toEqual(["c1", "f1", "b1"]);
+    expect(ids("sten")).toEqual([]);
   });
 });

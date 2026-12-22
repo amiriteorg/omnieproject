@@ -316,6 +316,12 @@ function useCrew({ orgId, waiting, role }: CrewOf, busy: boolean) {
 /** An assignment held: as it was, and as it is held now. */
 type Held = { readonly was: CrewAssignment; readonly now: CrewAssignment; readonly by: "pointer" | "keys"; readonly saving?: boolean };
 
+/** Whom Gå til asked for: their row marked and brought into sight the next time Bemanding opens. */
+let askedPerson: string | null = null;
+export function showInCrew(person: string): void {
+  askedPerson = person;
+}
+
 export function CrewView({
   t,
   lang,
@@ -336,6 +342,10 @@ export function CrewView({
   const [editing, setEditing] = useState<Editing | null>(null);
   const { store, plan: kept, setPlan, error, setError } = useCrew(of, held !== null || saving || editing !== null);
   const writes = store?.writes === true;
+  const [found] = useState(askedPerson);
+  useEffect(() => {
+    askedPerson = null;
+  }, []);
   const plan = useMemo(() => (kept && held ? withAssignment(kept, held.now) : kept), [kept, held]);
   const thisWeek = mondayOf(new Date());
   const [start, setStart] = useState(thisWeek);
@@ -902,6 +912,7 @@ export function CrewView({
                   {ordered.map((person) => (
                     <Row
                       key={person.id}
+                      found={found === person.id}
                       t={t}
                       lang={lang}
                       writes={writes}
@@ -1231,6 +1242,7 @@ function Row({
   lang,
   writes,
   person,
+  found,
   plan,
   colours,
   weeks,
@@ -1251,6 +1263,8 @@ function Row({
   /** Whether the person looking may change the plan: else its bars and names say what they are, and open nothing. */
   writes: boolean;
   person: CrewPerson;
+  /** Whether Gå til opened them: marked, and brought into sight as the plan is read. */
+  found: boolean;
   plan: CrewPlan;
   colours: ReadonlyMap<string, number>;
   weeks: readonly string[];
@@ -1267,6 +1281,10 @@ function Row({
   onWeek: (monday: string) => void;
   onAway: (a: CrewAway) => void;
 }) {
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (found) row.current?.scrollIntoView({ block: "nearest" });
+  }, [found]);
   const start = weeks[0] ?? thisWeek;
   const placed = placeRow(
     plan.assignments.filter((a) => a.person === person.id),
@@ -1288,7 +1306,7 @@ function Row({
   const seen = person.role ? `${person.name} ${person.role}` : person.name;
   const name = fill(t.crew.editPerson, { name: double.size > 0 ? `${seen}, ${t.crew.doubleMark}` : seen });
   return (
-    <li data-glide={person.id} className="crew-row border-border border-b">
+    <li ref={row} data-glide={person.id} aria-current={found ? "true" : undefined} className="crew-row border-border border-b">
       {/* The name (and trade) opens the person, pinned while the weeks scroll; its focus ring is drawn inside it. */}
       <button
         type="button"
@@ -1296,6 +1314,7 @@ function Row({
           "crew-who sticky left-0 z-[1] flex min-h-[42px] min-w-0 cursor-pointer flex-wrap disabled:cursor-default content-center items-baseline gap-x-2 gap-y-0 rounded-none border-0 bg-card py-[6px] pr-[14px] pl-0 text-left font-normal text-inherit",
           "enabled:hover:bg-[color-mix(in_srgb,var(--ink)_3.5%,var(--surface))] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none",
           "forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-[CanvasText] forced-colors:focus-visible:outline-solid forced-colors:focus-visible:-outline-offset-2",
+          found && "pl-[10px] font-semibold shadow-[inset_3px_0_0_var(--accent)]",
         )}
         disabled={!writes}
         onClick={onPerson}

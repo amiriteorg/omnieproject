@@ -143,6 +143,14 @@ export function showInSubcontracts(project: string | null, add = false): void {
   askedFor = { project, add };
 }
 
+/** What Gå til asked for: a firm's subcontract, or an invoice, by its record's ID. */
+let askedRecord: { readonly kind: "firm" | "invoice"; readonly id: string } | null = null;
+/** Shows the firm, or the invoice with its firm, when the place next opens. */
+export function showFirmInSubcontracts(kind: "firm" | "invoice", id: string): void {
+  askedRecord = { kind, id };
+  askedFor = { project: null, add: false };
+}
+
 export function SubcontractsView({
   t,
   lang,
@@ -185,6 +193,8 @@ export function SubcontractsView({
   };
   // One firm taken from the firms shown (place 6), by its record's ID; every firm while none is.
   const [chosen, setChosen] = useState<string | null>(null);
+  // The firm Gå til opened, and the invoice of it: its row is open in the list of firms, the invoice's marked.
+  const [found, setFound] = useState<{ readonly firm: string; readonly bill: string | null } | null>(null);
   const firmId = useId();
   const [approving, setApproving] = useState<Decision | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
@@ -241,6 +251,15 @@ export function SubcontractsView({
     askedFor = null;
     setOnly(asked.project);
     if (asked.add) openForm({ kind: "firm", edit: null, project: asked.project });
+    const { kind, id } = askedRecord ?? {};
+    askedRecord = null;
+    const row = id && ready.firms.find((r) => (kind === "firm" ? r.firm.head.id === id : r.bills.some((b) => b.head.id === id)));
+    if (!row) return;
+    setChosen(row.firm.head.id);
+    // An invoice still to decide is shown where it is decided; one that is decided, marked in its firm's list.
+    const toDecideIt = kind === "invoice" && decisions([row]).some((d) => d.bill.head.id === id);
+    setFound({ firm: row.firm.head.id, bill: kind === "invoice" && !toDecideIt ? id : null });
+    if (toDecideIt) setLand({ bill: id });
   }, [ready]);
   const all = ready?.firms ?? [];
   const rows = useMemo(() => (only === null ? all : all.filter((r) => r.firm.head.project === only)), [all, only]);
@@ -663,10 +682,12 @@ export function SubcontractsView({
               </Panel>
               <FirmsChart t={t} lang={lang} rows={rows} chosen={picked?.firm.head.id ?? null} choose={choose} />
               <FirmsTable
+                key={found?.firm}
                 t={t}
                 lang={lang}
                 rows={rows}
                 chosen={picked?.firm.head.id ?? null}
+                found={found}
                 today={today}
                 projectText={projectText}
                 writes={writes}
@@ -1289,6 +1310,7 @@ function FirmsTable({
   lang,
   rows,
   chosen,
+  found,
   today,
   projectText,
   writes,
@@ -1300,6 +1322,8 @@ function FirmsTable({
   rows: readonly FirmRow[];
   /** The firm chosen above: its row marked, as its bars are. */
   chosen: string | null;
+  /** What Gå til opened: the firm's row open from the start, the invoice's marked. */
+  found: { readonly firm: string; readonly bill: string | null } | null;
   today: string;
   projectText: (project: string | null) => string;
   writes: boolean;
@@ -1307,7 +1331,7 @@ function FirmsTable({
   invoice: (row: FirmRow, from?: FromInvoice) => void;
 }) {
   const u = t.subcontracts;
-  const [shown, setShown] = useState<string | null>(null);
+  const [shown, setShown] = useState<string | null>(found?.firm ?? null);
   return (
     <Panel as="div" className="ue-firms overflow-clip">
       {/* The open row spans all seven columns, so a column a narrow window hides is still there; the widths below give
@@ -1422,7 +1446,14 @@ function FirmsTable({
                         </div>
                       ))}
                     </dl>
-                    <FirmInvoices t={t} lang={lang} row={r} today={today} open={writes ? (from) => invoice(r, from) : null} />
+                    <FirmInvoices
+                      t={t}
+                      lang={lang}
+                      row={r}
+                      today={today}
+                      found={found?.bill ?? null}
+                      open={writes ? (from) => invoice(r, from) : null}
+                    />
                     {writes ? (
                       <div className="mt-3 flex flex-wrap gap-2">
                         <QuietButton onClick={() => invoice(r)}>
@@ -1456,16 +1487,23 @@ function FirmInvoices({
   lang,
   row,
   today,
+  found,
   open,
 }: {
   t: DesktopUi;
   lang: Lang;
   row: FirmRow;
   today: string;
+  /** The invoice Gå til opened, marked and brought into sight. */
+  found: string | null;
   /** Opens the form on an invoice; null for one who may only read. */
   open: ((from: FromInvoice) => void) | null;
 }) {
   const u = t.subcontracts;
+  const mark = useRef<HTMLTableRowElement>(null);
+  useEffect(() => {
+    if (found) mark.current?.scrollIntoView({ block: "center" });
+  }, [found]);
   if (row.figures.invoices.length === 0) return <p className="m-0 pt-2 text-body text-ink-3">{u.table.noInvoices}</p>;
   return (
     <table className="mt-1 w-full border-collapse text-body">
@@ -1503,7 +1541,12 @@ function FirmInvoices({
           const credited = row.bills.some((b) => b.body.number === creditNumber(bill.body.number));
           const as = f.state !== "approved" ? "edit" : parseDecimal(bill.body.approved ?? "0").gt(0) && !credited ? "credit" : null;
           return (
-            <tr key={f.id} className="border-border border-t">
+            <tr
+              key={f.id}
+              ref={found === f.id ? mark : undefined}
+              aria-current={found === f.id ? "true" : undefined}
+              className={cn("border-border border-t", found === f.id && "bg-highlight")}
+            >
               <td className="py-1.5 pr-3 tabular-nums">
                 {bill.body.number}
                 {/* Narrow, the date sits under the number, short, so the list fits a phone (money 7). */}
