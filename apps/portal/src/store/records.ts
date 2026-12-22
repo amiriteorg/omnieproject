@@ -100,6 +100,27 @@ export interface CustomerInput {
   readonly at: string;
 }
 
+/** The organization's crew plan as it stands (OMN10): `body` null and `revision` 0 where none was ever kept. */
+export interface KeptCrewPlan {
+  readonly body: Record<string, unknown> | null;
+  readonly revision: number;
+  readonly at: string | null;
+  readonly byName: string | null;
+}
+export type CrewPlanWritten =
+  | { readonly ok: true; readonly plan: KeptCrewPlan }
+  /** Saved from a revision that is no longer the newest: a colleague's is said, to put the change into. */
+  | { readonly ok: false; readonly error: "conflict"; readonly plan: KeptCrewPlan }
+  | { readonly ok: false; readonly error: "too-large" };
+export interface CrewPlanInput {
+  readonly expected: number;
+  readonly body: Record<string, unknown>;
+  readonly actor: Actor;
+  readonly at: string;
+}
+/** The crew plan's most bytes, as its table has it: a row may be 2 MB. */
+export const CREW_PLAN_BYTES = 1_500_000;
+
 /** What the Worker may ask of an organization's store: the Durable Object's RPC methods (store/object.ts), and in the tests the
  * store itself. */
 export interface OrgRecords {
@@ -120,6 +141,8 @@ export interface OrgRecords {
   /** The customer beside a record; null where there is no such record. */
   customer(kind: string, id: string): Promise<Customer | null>;
   keepCustomer(input: CustomerInput): Promise<CustomerWritten>;
+  crewPlan(): Promise<KeptCrewPlan>;
+  keepCrewPlan(input: CrewPlanInput): Promise<CrewPlanWritten>;
   /** Every calculation as the sales list shows it, newest first, in one call: its price, its quote and who it is to, and
    * none of its lines (ADR-0010 amendment 3). `cut`: there were more than READ_LIMIT.quotes. */
   quotes(): Promise<{ readonly quotes: QuoteRow[]; readonly cut: boolean }>;
@@ -468,6 +491,41 @@ export class RecordStore implements OrgRecords {
         ...kept,
       );
       return { ok: true, customer: this.#customer(kind, id) };
+    });
+  }
+
+  #crewPlan(): KeptCrewPlan {
+    const [r] = this.#sql.all("SELECT body, revision, at, by_name FROM crew_plan WHERE only_one = 1");
+    if (!r) return { body: null, revision: 0, at: null, byName: null };
+    return {
+      body: JSON.parse(String(r.body)) as Record<string, unknown>,
+      revision: Number(r.revision),
+      at: String(r.at),
+      byName: String(r.by_name),
+    };
+  }
+
+  async crewPlan(): Promise<KeptCrewPlan> {
+    return this.#crewPlan();
+  }
+
+  async keepCrewPlan({ expected, body, actor, at }: CrewPlanInput): Promise<CrewPlanWritten> {
+    const text = JSON.stringify(body);
+    if (new TextEncoder().encode(text).length > CREW_PLAN_BYTES) return { ok: false, error: "too-large" };
+    return this.#sql.transaction((): CrewPlanWritten => {
+      const now = this.#crewPlan();
+      if (now.revision !== expected) return { ok: false, error: "conflict", plan: now };
+      this.#sql.all(
+        now.revision === 0
+          ? "INSERT INTO crew_plan (body, revision, at, by, by_name, only_one) VALUES (?, ?, ?, ?, ?, 1)"
+          : "UPDATE crew_plan SET body = ?, revision = ?, at = ?, by = ?, by_name = ? WHERE only_one = 1",
+        text,
+        expected + 1,
+        at,
+        actor.id,
+        actor.name,
+      );
+      return { ok: true, plan: this.#crewPlan() };
     });
   }
 

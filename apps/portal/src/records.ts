@@ -8,6 +8,8 @@
 //   POST /api/records/<kind>/<id>/approve              { version, note }: freezes it at that version, saying why
 //   GET  /api/records-audit[?limit=<n>]                the organization's audit trail, newest first
 //   GET  /api/my-work                                  the projects whose crew names the signed-in person (module 7)
+//   GET  /api/crew-plan                                the organization's one crew plan, and its revision
+//   PUT  /api/crew-plan                                {revision, plan}; 409 with a colleague's where one saved since
 //   GET  /api/fitters                                  the organization's fitters, ID and name, for a crew (module 7)
 //   GET  /api/quotes                                   every calculation with its price, quote and customer, for Tilbud
 //   GET  /api/hours-cost?project=<number>              a project's hours, and their cost at each person's rate (module 7)
@@ -46,20 +48,25 @@ import {
   type ChangeOrderProblem,
   changeOrderProblem,
   changeOrdersProblem,
+  EMPTY_CREW_PLAN,
+  forgetAway,
   type HoursApproval,
   type HoursProblem,
   hoursByProject,
   newestApproved,
+  onCrew,
   oneOf,
   type PaymentPlanProblem,
   type ProjectCrew,
   paymentPlanProblem,
+  plannedOn,
   type QuoteProblem,
   quoteProblem,
   readBudget,
   readCalculation,
   readChangeOrder,
   readCrew,
+  readCrewPlan,
   readHoursApproval,
   readPaymentPlan,
   readQuote,
@@ -70,6 +77,7 @@ import {
   readSubcontractInvoice,
   readTimesheet,
   type SettingsProblem,
+  type SharedCrewPlan,
   type StadeProblem,
   type SubcontractProblem,
   settingsProblem,
@@ -83,12 +91,14 @@ import {
   subcontractInvoiceProblem,
   type Timesheet,
   timesheetProblem,
+  withUsers,
+  workOf,
 } from "@omnie/finance";
 import type { Role } from "./constants.ts";
 import { badRequest, type Ctx, forbidden, notFound, readJson } from "./ctx.ts";
 import type { Env } from "./env.ts";
 import type { Session } from "./session.ts";
-import type { Actor, OrgRecords, RecordHead, Written } from "./store/records.ts";
+import { type Actor, CREW_PLAN_BYTES, type KeptCrewPlan, type OrgRecords, type RecordHead, type Written } from "./store/records.ts";
 import { json } from "./util.ts";
 
 /** A record's body is bounded: a calculation with every type and line fits well inside. */
@@ -296,7 +306,7 @@ async function crewOf(store: OrgRecords, project: string): Promise<ProjectCrew |
   return read?.ok ? read.crew : null;
 }
 
-/** A timesheet beside the person's others, the projects' crews and the periods approved for them (`timesheetProblem` and
+/** A timesheet beside the person's others, the projects' crews, the crew plan and the periods approved for them (`timesheetProblem` and
  * `approvedDayProblem` in @omnie/finance, the demo's too). */
 async function checkTimesheet(
   store: OrgRecords,
@@ -312,13 +322,27 @@ async function checkTimesheet(
   const others = mine.filter((m) => m.sheet.month === sheet.month).map((m) => m.id);
   const projects = [...new Set(sheet.days.flatMap((d) => d.lines.map((l) => l.project)))];
   const crews = new Map(await Promise.all(projects.map(async (p) => [p, await crewOf(store, p)] as const)));
+  const plan = await planOf(store);
+  const onProject = (project: string, day: string) => {
+    const crew = crews.get(project);
+    return (crew ? onCrew(crew, sheet.person, day) : false) || plannedOn(plan, sheet.person, project, day);
+  };
+  const kept = mine.find((m) => m.id === at.id)?.sheet ?? null;
   return (
-    timesheetProblem(at.id, sheet, others, (p) => crews.get(p) ?? null, at.today) ??
+    timesheetProblem(at.id, sheet, others, onProject, at.today, kept) ??
     approvedDayProblem(
       sheet,
       (await personsApprovals(store, sheet.person)).map((a) => a.approval),
     )
   );
+}
+
+/** The crew plan as the store has it: empty where none was kept, or this version can't read it (then it puts no one on a
+ * project, and the plan's own page says so). */
+async function planOf(store: OrgRecords): Promise<SharedCrewPlan> {
+  const { body } = await store.crewPlan();
+  const read = body === null ? null : readCrewPlan(body);
+  return read?.ok ? read.plan : EMPTY_CREW_PLAN;
 }
 
 /** A person's timesheets as the store has them, each read (one this version can't read is left out). */
@@ -602,6 +626,10 @@ export const KINDS: Readonly<Record<string, Kind>> = {
 };
 
 const AUDIT_READERS: readonly Role[] = ["organization-admin", "management", "finance", "auditor"];
+/** Who sees the crew plan, days away included, and who plans: the office. Not an auditor or an administrator, whose work it
+ * is no part of, and never a fitter, who is told their own (`/api/my-work`). */
+const PLAN_READERS: readonly Role[] = ["management", "finance", "project-manager", "sales"];
+const PLAN_WRITERS: readonly Role[] = ["management", "finance", "project-manager"];
 /** Who sees what a project's hours cost (module 7): who runs projects and who keeps the books. The cost, never the rates:
  * a project manager doesn't read those. */
 const HOURS_COST_READERS: readonly Role[] = ["management", "finance", "project-manager", "auditor"];
@@ -628,6 +656,7 @@ export function isRecordsPath(path: string): boolean {
     path === "/api/fitters" ||
     path === "/api/hours-cost" ||
     path === "/api/quotes" ||
+    path === "/api/crew-plan" ||
     CUSTOMER_PATH.test(path) ||
     RECORD_PATH.test(path)
   );
@@ -651,6 +680,17 @@ export async function recordsRoute(ctx: Ctx): Promise<Response> {
   return response;
 }
 
+/** The organization's fitters who aren't suspended, by name. */
+async function fittersOf(ctx: Ctx, org: string): Promise<{ user: string; name: string }[]> {
+  const { results } = await ctx.env.DB.prepare(
+    `SELECT u.id AS user, u.display_name AS name FROM memberships m JOIN users u ON u.id = m.user_id
+      WHERE m.org_id = ?1 AND m.role = 'fitter' AND m.suspended_at IS NULL ORDER BY u.display_name, u.id`,
+  )
+    .bind(org)
+    .all<{ user: string; name: string }>();
+  return results;
+}
+
 async function answer(ctx: Ctx, session: Session): Promise<Response> {
   const named = ctx.request.headers.get("omnie-organization");
   if (named !== null && named !== session.orgId) return json({ error: "organization_changed" }, 409);
@@ -672,13 +712,7 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
   if (path === "/api/fitters") {
     if (method !== "GET") return notFound();
     if (!(KINDS.crew?.read ?? []).includes(session.role)) return forbidden();
-    const { results } = await ctx.env.DB.prepare(
-      `SELECT u.id AS user, u.display_name AS name FROM memberships m JOIN users u ON u.id = m.user_id
-        WHERE m.org_id = ?1 AND m.role = 'fitter' AND m.suspended_at IS NULL ORDER BY u.display_name, u.id`,
-    )
-      .bind(session.orgId)
-      .all<{ user: string; name: string }>();
-    return json({ fitters: results });
+    return json({ fitters: await fittersOf(ctx, session.orgId) });
   }
 
   // A project's hours from everyone's timesheets, and what they cost at each person's rate on each day: in all, by month,
@@ -721,19 +755,60 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
     return json({ project, currency: rates?.currency ?? null, ...sum(sheets), months, people });
   }
 
-  // The projects whose crew names the signed-in person, with their days on each: all of a project a fitter is shown.
+  // The projects the signed-in person is on, by their crews and by the crew plan, with their days on each: all of a project
+  // a fitter is shown. And the days they are away themselves, as the office has them: never a colleague's.
   if (path === "/api/my-work") {
     if (method !== "GET") return notFound();
-    const work: { project: string; projectName: string; from: string; to: string | null }[] = [];
+    const crews: { project: string; crew: ProjectCrew }[] = [];
     for (const head of await store.list("crew")) {
       if (head.project === null) continue;
       const kept = await store.get("crew", head.id);
       const read = kept ? readCrew(kept.body) : null;
-      const me = read?.ok ? read.crew.people.find((p) => p.user === session.userId) : undefined;
-      if (read?.ok && me) work.push({ project: head.project, projectName: read.crew.projectName, from: me.from, to: me.to });
+      if (read?.ok) crews.push({ project: head.project, crew: read.crew });
     }
-    work.sort((a, b) => a.project.localeCompare(b.project, "da", { numeric: true }));
-    return json({ work });
+    const plan = await planOf(store);
+    const me = plan.people.find((p) => p.user === session.userId);
+    const away = plan.away
+      .filter((a) => a.person === me?.id)
+      .map(({ kind, from, to }) => ({ kind, from, to }))
+      .sort((a, b) => a.from.localeCompare(b.from));
+    return json({ work: workOf(session.userId, crews, plan), away });
+  }
+
+  // The organization's one crew plan (ADR-0010 amendment 4), with every fitter among its people. Saved whole, from the
+  // revision it was read at: one a colleague has saved since is answered with theirs, for the page to put its change into.
+  if (path === "/api/crew-plan") {
+    if (!PLAN_READERS.includes(session.role)) return forbidden();
+    const today = danishDate(ctx.deps.now());
+    const users = await fittersOf(ctx, session.orgId);
+    const shown = (kept: KeptCrewPlan) => {
+      const read = kept.body === null ? null : readCrewPlan(kept.body);
+      if (read && !read.ok) return null;
+      return { plan: withUsers(read?.plan ?? EMPTY_CREW_PLAN, users), revision: kept.revision, at: kept.at, byName: kept.byName };
+    };
+    // One this version can't read is said, never answered as empty: the next save would be over it.
+    const unreadable = () => json({ error: "crew_plan_unreadable" }, 409);
+    if (method === "GET") {
+      const plan = shown(await store.crewPlan());
+      return plan ? json(plan) : unreadable();
+    }
+    if (method !== "PUT") return notFound();
+    if (!PLAN_WRITERS.includes(session.role)) return forbidden();
+    const body = await readJson(ctx.request, CREW_PLAN_BYTES + 100_000);
+    const revision = body?.revision;
+    if (!Number.isInteger(revision) || (revision as number) < 0) return badRequest("bad_revision");
+    const read = readCrewPlan(body?.plan);
+    if (!read.ok) return json({ error: "bad_record", problems: read.problems }, 400);
+    const got = await store.keepCrewPlan({
+      expected: revision as number,
+      body: { ...withUsers(forgetAway(read.plan, today), users) },
+      actor: { id: session.userId, name: session.displayName },
+      at: new Date(ctx.deps.now()).toISOString(),
+    });
+    if (!got.ok && got.error === "too-large") return json({ error: "record_too_large" }, 413);
+    const plan = shown(got.plan);
+    if (!plan) return unreadable();
+    return got.ok ? json(plan) : json({ error: "crew_plan_conflict", ...plan }, 409);
   }
 
   // Every calculation as the sales list shows it: its price, its quote and who it is to, none of its lines. For who reads

@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 import type { Loaded } from "../app.tsx";
+import { type MoreAction, MoreMenu } from "../components/more-menu.tsx";
 import { CHIP, DIALOG, EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT } from "../components/page.tsx";
 import {
   AboutButton,
@@ -27,17 +28,23 @@ import {
   useLate,
 } from "../components/panel.tsx";
 import { Roll } from "../components/roll.tsx";
+import { Segment, Segmented } from "../components/segmented.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Kbd } from "../components/ui/kbd.tsx";
 import { ExportButton, errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { type CashFlow, cashFlow } from "../lib/cashflow.ts";
 import {
+  addDays,
   addWeeks,
+  awayAlready,
+  awayDuring,
+  broughtIn,
   byName,
   carried,
   crewReport,
   crewSays,
+  daysText,
   doubleBookings,
   freeAcross,
   freePerWeek,
@@ -53,7 +60,9 @@ import {
   overlapsFor,
   overlapWeeksText,
   type Placed,
+  placeAway,
   placeRow,
+  plannedAway,
   planText,
   projectColours,
   sameAssignment,
@@ -62,28 +71,35 @@ import {
   weeksBetween,
   weeksFrom,
   withAssignment,
+  withAway,
   withoutAssignment,
+  withoutAway,
   withoutPerson,
   withPerson,
 } from "../lib/crew.ts";
+import { type CrewStore, localCrew, mergedCrew, sharedCrew } from "../lib/crew-store.ts";
 import { glide } from "../lib/glide.ts";
 import { hold } from "../lib/hold.ts";
 import {
   api,
   type CrewAssignment,
+  type CrewAway,
   type CrewPerson,
   type CrewPlan,
+  capabilities,
   errorCode,
   onExternalChange,
   type ProjectRow,
   RECORD_FILES,
 } from "../lib/ipc.ts";
 import { hint, MAC } from "../lib/platform.ts";
+import { recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 
 // Bemanding: who works on which project, week by week. A row per person over twelve weeks (fewer where they don't
-// fit), what they are on as bars, and the weeks where someone is on two projects named under it. Kept on this computer
-// only (crew.rs): the plan never goes to e-conomic, Omnie Connect or an AI.
+// fit), what they are on as bars, when they are away, and the weeks where someone is on two projects named under it. One
+// plan for the office on the portal, this computer's own in the desktop app (lib/crew-store.ts): it never goes to e-conomic
+// or an AI.
 
 /** Weeks shown at once where they fit, and how far Earlier and Later move (never past the weeks shown). Only the
  * weeks that fit are shown, and the weeks' line says which: a week scrolled out of sight with no sign of it would make
@@ -109,6 +125,7 @@ const CHOOSE_WEEKS = 104;
 
 type Editing =
   | { readonly kind: "person"; readonly person: CrewPerson | null }
+  | { readonly kind: "away"; readonly away: CrewAway | null; readonly person: string | null; readonly from: string }
   | {
       readonly kind: "assign";
       readonly assignment: CrewAssignment | null;
@@ -227,59 +244,125 @@ function useCrewChanged(): number {
   return reads;
 }
 
-/** An assignment held: as it was, and as it is held now. */
-type Held = { readonly was: CrewAssignment; readonly now: CrewAssignment; readonly by: "pointer" | "keys"; readonly saving?: boolean };
+/** Whose plan the page shows, from the portal's session: the organization, whether the portal has been asked, the role. */
+export interface CrewOf {
+  readonly orgId: string | null;
+  readonly waiting: boolean;
+  readonly role: string | null;
+}
 
-export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; loaded: Loaded; open: (key: string) => void }) {
-  const [kept, setPlan] = useState<CrewPlan | null>(null);
-  // While a bar is held, the page is worked out from the plan as it would be: who is free, the money of each week, who is
-  // on two projects at once and the bars themselves all follow it (the Try It Rule). Nothing is kept until it is let go.
-  const [held, setHeld] = useState<Held | null>(null);
-  const plan = useMemo(() => (kept && held ? withAssignment(kept, held.now) : kept), [kept, held]);
+/** Where the plan is kept, and the plan: read as the page opens, as another tab changes a browser's own one, and, shared,
+ * as the window is come back to, since a colleague may have changed it. `undefined` store: not known yet. */
+function useCrew({ orgId, waiting, role }: CrewOf, busy: boolean) {
+  const [store, setStore] = useState<CrewStore | undefined>(undefined);
+  const [plan, setPlan] = useState<CrewPlan | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const thisWeek = mondayOf(new Date());
-  const [start, setStart] = useState(thisWeek);
-  const [editing, setEditing] = useState<Editing | null>(null);
+  const [done, setDone] = useState(false);
   const changed = useCrewChanged();
-  // How Penge pr. uge is worked out, one press away rather than three lines always there (the QC of 2026-12-20).
-  const cashAbout = useAbout();
-
   useEffect(() => {
+    if (waiting) return;
+    let live = true;
+    void recordsHere(orgId).then((records) => {
+      if (live) setStore(records ? sharedCrew(records, role) : localCrew);
+    });
+    return () => {
+      live = false;
+    };
+  }, [orgId, waiting, role]);
+  // Not while something here is being saved or typed: that is put into the newest as it is saved.
+  const held = useRef(busy);
+  held.current = busy;
+  const [backs, setBacks] = useState(0);
+  const shared = store?.shared === true;
+  useEffect(() => {
+    if (!shared) return;
+    const back = () => {
+      if (document.visibilityState === "visible" && !held.current) setBacks((n) => n + 1);
+    };
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      window.removeEventListener("focus", back);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, [shared]);
+  useEffect(() => {
+    if (!store) return;
     let live = true;
     void changed;
-    api
-      .crew()
+    store
+      .read()
       .then((p) => {
-        if (live) {
-          setPlan(p);
-          setError(null);
-        }
+        if (!live || held.current) return;
+        // The same plan as before keeps the page as it is.
+        setPlan((was) => (was?.revision !== undefined && was.revision === p.revision && backs > 0 ? was : p));
+        setError(null);
       })
       .catch((e: unknown) => {
-        // A plan that can't be read stays as it is: nothing here can save over it.
+        // A plan that can't be read stays as it is: nothing here can save over it. One already shown stays shown.
         if (live) setError(errorCode(e));
+      })
+      .finally(() => {
+        if (live) setDone(true);
       });
     return () => {
       live = false;
     };
-  }, [changed]);
+  }, [store, changed, backs]);
+  return { store, plan, setPlan, error, setError, done };
+}
+
+/** An assignment held: as it was, and as it is held now. */
+type Held = { readonly was: CrewAssignment; readonly now: CrewAssignment; readonly by: "pointer" | "keys"; readonly saving?: boolean };
+
+export function CrewView({
+  t,
+  lang,
+  loaded,
+  open,
+  of,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  loaded: Loaded;
+  open: (key: string) => void;
+  of: CrewOf;
+}) {
+  // While a bar is held, the page is worked out from the plan as it would be: who is free, the money of each week, who is
+  // on two projects at once and the bars themselves all follow it (the Try It Rule). Nothing is kept until it is let go.
+  const [held, setHeld] = useState<Held | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const { store, plan: kept, setPlan, error, setError } = useCrew(of, held !== null || saving || editing !== null);
+  const writes = store?.writes === true;
+  const plan = useMemo(() => (kept && held ? withAssignment(kept, held.now) : kept), [kept, held]);
+  const thisWeek = mondayOf(new Date());
+  const [start, setStart] = useState(thisWeek);
+  // How Penge pr. uge is worked out, one press away rather than three lines always there (the QC of 2026-12-20).
+  const cashAbout = useAbout();
 
   // What the last change did, said under the page's head with Fortryd (or ⌘Z outside a field), which saves the plan as
   // it was before it. Nothing is asked first: a plan removed comes back in a press (the QC of 2026-12-20).
-  const [said, setSaid] = useState<{ readonly text: string; readonly before: CrewPlan | null } | null>(null);
+  const [said, setSaid] = useState<{
+    readonly text: string;
+    readonly undo: { readonly before: CrewPlan; readonly after: CrewPlan } | null;
+  } | null>(null);
 
-  const save = async (next: CrewPlan): Promise<boolean> => {
+  /** Keeps `next`, made from the plan as it was read, and answers it as kept: with what colleagues changed meanwhile. */
+  const save = async (next: CrewPlan): Promise<CrewPlan | null> => {
+    if (!store || !kept) return null;
     setSaving(true);
     try {
-      setPlan(await api.crewSave(next));
+      const now = await store.save(next, kept);
+      setPlan(now);
       setError(null);
-      return true;
+      return now;
     } catch (e) {
-      setError(errorCode(e));
-      // Saved over in another window (the web build): what is there now is read again, and what was typed is not saved.
-      if (errorCode(e) === "crew-changed") void api.crew().then(setPlan, () => undefined);
-      return false;
+      const why = errorCode(e);
+      setError(why);
+      // Changed by someone else: what is there now is read again, and what was typed is not saved.
+      if (why === "crew-changed" || why === "crew-changed-shared") void store.read().then(setPlan, () => undefined);
+      return null;
     } finally {
       setSaving(false);
     }
@@ -288,18 +371,21 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
   /** Saves `next` and says `text`, with the way back to the plan as it was. */
   const change = async (next: CrewPlan, text: string): Promise<boolean> => {
     const before = kept;
-    if (!before || !(await save(next))) return false;
-    setSaid({ text, before });
+    const after = before && writes ? await save(next) : null;
+    if (!before || !after) return false;
+    setSaid({ text, undo: { before, after } });
     return true;
   };
   const undo = async () => {
-    const before = said?.before;
-    if (!before || !kept || saving) return;
-    // The plan as it was, saved over the one there now (the web build sends the revision it was read from).
-    const { revision: _, ...was } = before;
-    if (await save(kept.revision === undefined ? was : { ...was, revision: kept.revision })) {
-      setSaid({ text: t.crew.said.undone, before: null });
-    }
+    const back = said?.undo;
+    if (!back || !kept || saving) return;
+    // That change alone taken back, in the plan as it is now: what others changed since stays. Where they changed the
+    // same thing, theirs stands, and it is said.
+    const was = mergedCrew(back.after, back.before, kept);
+    if (!was) {
+      setError(store?.shared ? "crew-changed-shared" : "crew-changed");
+      setSaid(null);
+    } else if (await save(was)) setSaid({ text: t.crew.said.undone, undo: null });
   };
   const keys = useRef({ undo, open: editing !== null });
   keys.current = { undo, open: editing !== null };
@@ -347,6 +433,7 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
   }, [trade, valid]);
   const shown = useMemo(() => (chosen === null ? people : people.filter((p) => sameTrade(p.role, chosen))), [people, chosen]);
   const doubles = useMemo(() => (plan ? doubleBookings({ ...plan, people: shown }, start, count) : []), [plan, shown, start, count]);
+  const clashes = useMemo(() => (plan ? plannedAway({ ...plan, people: shown }, start, count) : []), [plan, shown, start, count]);
   const free = useMemo(() => (plan ? freePerWeek({ ...plan, people: shown }, start, count) : []), [plan, shown, start, count]);
   // Penge pr. uge follows the whole plan, not the trade chosen: a project's money is spread over all its crew's weeks.
   const flow = useMemo(
@@ -465,7 +552,7 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
   };
   /** A bar pressed: carried to other weeks and, with a mouse or a pen, to another person; by its edge, made longer. */
   const take = (e: ReactPointerEvent<HTMLElement>, was: CrewAssignment, stretch: boolean) => {
-    if (e.button !== 0 || saving || heldNow.current) return;
+    if (e.button !== 0 || saving || heldNow.current || !writes) return;
     const track = scroller?.querySelector<HTMLElement>(".crew-weeks");
     if (!track) return;
     const week = track.getBoundingClientRect().width / weeks.length;
@@ -490,7 +577,7 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
   };
   const onBarKey = (e: ReactKeyboardEvent<HTMLElement>, a: CrewAssignment) => {
     const mine = held?.was.id === a.id ? held : null;
-    if (mine?.saving || saving) return;
+    if (mine?.saving || saving || !writes) return;
     const was = mine?.was ?? a;
     const now = mine?.now ?? a;
     const side = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
@@ -515,6 +602,7 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
   const heldBy = held ? weeksBetween(held.was.from, held.now.from) : 0;
   const heldLonger = held !== null && held.was.weeks !== held.now.weeks;
   const clash = held && kept ? overlapsFor(kept.assignments, held.now) : [];
+  const awayThen = held && kept ? awayDuring(kept, held.now.person, held.now.from, held.now.weeks) : [];
   const moves = !held
     ? ""
     : heldLonger
@@ -531,6 +619,21 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
             ? t.crew.hold.earlierOne
             : fill(t.crew.hold.earlier, { count: -heldBy });
 
+  /** What else can be put into the plan, beside putting someone on a project. */
+  const asides: readonly MoreAction[] = !writes
+    ? []
+    : [
+        { icon: "people", label: t.crew.addPerson, run: () => setEditing({ kind: "person", person: null }) },
+        ...(plan?.away && plan.people.length > 0
+          ? [
+              {
+                icon: "sun",
+                label: t.crew.away.add,
+                run: () => setEditing({ kind: "away", away: null, person: null, from: start > thisWeek ? start : localDay() }),
+              } as const,
+            ]
+          : []),
+      ];
   const range = fill(t.crew.weeks, { from: weekNumber(weeks[0] ?? start), to: weekNumber(weeks.at(-1) ?? start) });
 
   return (
@@ -540,8 +643,8 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
           title={t.app.crew}
           // Where the plan is kept, as a chip as every panel says it; the promise in full behind the ⓘ (the audit of
           // 2026-12-21: the subtitle was a privacy sentence).
-          beside={<Kept>{t.app.keptHere}</Kept>}
-          info={t.crew.localOnly}
+          beside={store ? <Kept shared={store.shared}>{store.shared ? t.app.keptShared : t.app.keptHere}</Kept> : undefined}
+          info={store?.shared ? (writes ? t.crew.shared : `${t.crew.shared} ${t.crew.readOnly}`) : t.crew.localOnly}
           summary={
             plan && plan.people.length > 0
               ? plan.people.length === 1
@@ -552,20 +655,27 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
           actions={
             plan ? (
               <>
-                <QuietButton size="default" onClick={() => setEditing({ kind: "person", person: null })}>
-                  {t.crew.addPerson}
-                </QuietButton>
+                {asides.map((a) => (
+                  <QuietButton key={a.label} size="default" className="@max-[600px]/work:hidden" onClick={a.run}>
+                    {a.label}
+                  </QuietButton>
+                ))}
+                {/* On a phone the bar keeps the export and the one strong button; these are behind ⋯. */}
+                <MoreMenu label={t.app.more} actions={asides} className="hidden @max-[600px]/work:inline-flex" />
                 {/* Every plan, and the weeks shown (as many as fit); it leaves the computer only as the person saves it. */}
                 {plan.people.length > 0 ? (
                   <ExportButton t={t} lang={lang} words={() => [t.export.crew]} report={() => crewReport(t, plan, start, count)} />
                 ) : null}
-                <Button
-                  type="button"
-                  disabled={plan.people.length === 0}
-                  onClick={() => setEditing({ kind: "assign", assignment: null, person: shown[0]?.id ?? null, from: start })}
-                >
-                  {t.crew.assign}
-                </Button>
+                {writes ? (
+                  <Button
+                    type="button"
+                    className="@max-[340px]/work:px-2.5"
+                    disabled={plan.people.length === 0}
+                    onClick={() => setEditing({ kind: "assign", assignment: null, person: shown[0]?.id ?? null, from: start })}
+                  >
+                    {t.crew.assign}
+                  </Button>
+                ) : null}
               </>
             ) : null
           }
@@ -575,6 +685,10 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
           <p className="banner critical" role="alert">
             {errorText(t, error)}
           </p>
+        ) : null}
+
+        {store?.shared && writes && kept ? (
+          <OwnPlan t={t} shared={kept} busy={saving} bring={(next) => change(next, t.crew.own.brought)} />
         ) : null}
 
         {/* The answer first (DESIGN.md, place 8): who is free in the weeks asked; at rest, the first week shown. */}
@@ -610,6 +724,15 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
                       {fill(t.crew.hold.also, { project: projectLabel(o.project, o.projectName), weeks: overlapWeeksText(t, o) })}
                     </span>
                   ))}
+                  {awayThen.map((a) => (
+                    <span
+                      key={a.id}
+                      className="crew-clash inline-flex items-center gap-1.5 font-medium text-body text-warn tracking-normal"
+                    >
+                      <Icon name="over" size={14} />
+                      {t.crew.away.kinds[a.kind]} {daysText(lang, a.from, a.to)}
+                    </span>
+                  ))}
                   {held.by === "keys" && !held.saving ? (
                     <span className="flex items-center gap-1.5 font-normal text-note text-ink-3 tracking-normal" aria-hidden="true">
                       <Kbd>↵</Kbd> {t.crew.hold.save} <Kbd>esc</Kbd> {t.crew.hold.putBack}
@@ -630,13 +753,13 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
           {said && !error ? (
             <>
               <span>{said.text}</span>
-              {said.before ? (
+              {said.undo ? (
                 <button type="button" className={LINK} disabled={saving} title={MAC ? "⌘Z" : "Ctrl Z"} onClick={() => void undo()}>
                   {t.crew.said.undo}
                 </button>
               ) : null}
             </>
-          ) : plan && plan.assignments.length > 0 ? (
+          ) : plan && writes && plan.assignments.length > 0 ? (
             // Where what was done is said, how: in its place, so nothing under it moves as it changes.
             <span className="text-note text-ink-3">
               ↔ <span className="@max-[600px]/work:hidden">{t.crew.hold.hint}</span>
@@ -779,6 +902,8 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
                     <Row
                       key={person.id}
                       t={t}
+                      lang={lang}
+                      writes={writes}
                       person={person}
                       plan={plan}
                       colours={colours}
@@ -799,6 +924,7 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
                         setEditing({ kind: "assign", assignment, person: assignment.person, from: assignment.from });
                       }}
                       onWeek={(from) => setEditing({ kind: "assign", assignment: null, person: person.id, from })}
+                      onAway={(away) => setEditing({ kind: "away", away, person: away.person, from: away.from })}
                     />
                   ))}
                 </ul>
@@ -844,6 +970,28 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
                   {doubles.map((d) => (
                     <li key={`${d.person.id}-${d.week}`}>
                       {fill(t.crew.double, { name: d.person.name, week: weekNumber(d.week), projects: d.projects.join(", ") })}
+                    </li>
+                  ))}
+                </ul>
+              </footer>
+            ) : null}
+            {clashes.length > 0 ? (
+              <footer className={cn(PANEL_FOOT, "crew-planned-away")}>
+                <h2 className="m-0 mb-[6px] flex items-center gap-[7px] font-semibold text-body">
+                  <Icon name="over" size={15} className="text-warn" />
+                  {chosen ? `${t.crew.away.planned}, ${chosen}` : t.crew.away.planned}
+                </h2>
+                <ul className="m-0 list-none pl-[22px] text-ink-2">
+                  {clashes.map((c) => (
+                    <li key={`${c.person.id}-${c.from}`}>
+                      {c.from === c.to
+                        ? fill(t.crew.double, { name: c.person.name, week: weekNumber(c.from), projects: c.projects.join(", ") })
+                        : fill(t.crew.away.plannedWeeks, {
+                            name: c.person.name,
+                            from: weekNumber(c.from),
+                            to: weekNumber(c.to),
+                            projects: c.projects.join(", "),
+                          })}
                     </li>
                   ))}
                 </ul>
@@ -934,7 +1082,7 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
           lang={lang}
           people={people}
           projects={projects}
-          assignments={plan.assignments}
+          plan={plan}
           error={error}
           listed={loaded.data !== null}
           editing={editing}
@@ -961,12 +1109,126 @@ export function CrewView({ t, lang, loaded, open }: { t: DesktopUi; lang: Lang; 
           onOpenProject={open}
         />
       ) : null}
+      {plan && editing?.kind === "away" ? (
+        <AwayDialog
+          t={t}
+          lang={lang}
+          plan={plan}
+          people={people}
+          editing={editing}
+          error={error}
+          saving={saving}
+          onClose={() => setEditing(null)}
+          onSave={async (away) => {
+            const text = fill(t.crew.away.saved, awaySaid(t, lang, plan, away));
+            if (await change(withAway(plan, away), text)) setEditing(null);
+          }}
+          onRemove={async (away) => {
+            const text = fill(t.crew.away.removed, awaySaid(t, lang, plan, away));
+            if (await change(withoutAway(plan, away.id), text)) setEditing(null);
+          }}
+        />
+      ) : null}
     </section>
   );
 }
 
+/** Today where the person is, as YYYY-MM-DD. */
+function localDay(): string {
+  const now = new Date();
+  return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())).toISOString().slice(0, 10);
+}
+
+/** What a sentence about days away is filled with. */
+function awaySaid(t: DesktopUi, lang: Lang, plan: CrewPlan, a: CrewAway) {
+  return {
+    name: plan.people.find((p) => p.id === a.person)?.name ?? "",
+    kind: t.crew.away.kinds[a.kind].toLocaleLowerCase(LOCALES[lang]),
+    days: daysText(lang, a.from, a.to),
+  };
+}
+
+/** The browser's own plan, from before the shared one, offered to the shared one once: what of it isn't there yet. Its file
+ * is left as it is. Said no to, or brought in, it isn't offered again until it changes. */
+const OWN_ANSWERED = "omnie.crew.own";
+function OwnPlan({
+  t,
+  shared,
+  busy,
+  bring,
+}: {
+  t: DesktopUi;
+  shared: CrewPlan;
+  busy: boolean;
+  bring: (next: CrewPlan) => Promise<boolean>;
+}) {
+  const [own, setOwn] = useState<CrewPlan | null>(null);
+  useEffect(() => {
+    // The demo's own plan is the shared one's start.
+    if (capabilities.demo) return;
+    let live = true;
+    api.crew().then(
+      (p) => {
+        if (live && p.people.length > 0 && remembered(OWN_ANSWERED) !== (p.revision ?? "")) setOwn(p);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  const next = useMemo(() => (own ? broughtIn(shared, own) : null), [own, shared]);
+  if (!own || !next || (next.people === 0 && next.plans === 0)) return null;
+  const answered = () => {
+    remember(OWN_ANSWERED, own.revision ?? "");
+    setOwn(null);
+  };
+  const o = t.crew.own;
+  return (
+    <div className="banner note crew-own flex flex-wrap items-center gap-x-3 gap-y-2" role="status">
+      <span className="min-w-0 flex-1 basis-[22em]">
+        {fill(o.offer, {
+          people: next.people === 1 ? o.person : fill(o.people, { count: next.people }),
+          plans: next.plans === 1 ? o.plan : fill(o.plans, { count: next.plans }),
+        })}
+      </span>
+      <QuietButton
+        disabled={busy}
+        onClick={() =>
+          void bring(next.plan).then((done) => {
+            if (done) answered();
+          })
+        }
+      >
+        {o.bring}
+      </QuietButton>
+      <button type="button" className={LINK} onClick={answered}>
+        {o.leave}
+      </button>
+    </div>
+  );
+}
+
+/** A choice this browser remembers; none where its storage is shut. */
+function remembered(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function remember(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Offered again next time.
+  }
+}
+
 function Row({
   t,
+  lang,
+  writes,
   person,
   plan,
   colours,
@@ -981,8 +1243,12 @@ function Row({
   onPerson,
   onBar,
   onWeek,
+  onAway,
 }: {
   t: DesktopUi;
+  lang: Lang;
+  /** Whether the person looking may change the plan: else its bars and names say what they are, and open nothing. */
+  writes: boolean;
   person: CrewPerson;
   plan: CrewPlan;
   colours: ReadonlyMap<string, number>;
@@ -998,6 +1264,7 @@ function Row({
   onPerson: () => void;
   onBar: (a: CrewAssignment) => void;
   onWeek: (monday: string) => void;
+  onAway: (a: CrewAway) => void;
 }) {
   const start = weeks[0] ?? thisWeek;
   const placed = placeRow(
@@ -1006,6 +1273,13 @@ function Row({
     weeks.length,
   );
   const lanes = Math.max(1, ...placed.map((p) => p.lane + 1));
+  // The days away, on a line of their own under what the person is on.
+  const away = (plan.away ?? [])
+    .filter((a) => a.person === person.id)
+    .flatMap((a) => {
+      const at = placeAway(a, start, weeks.length);
+      return at ? [{ a, at }] : [];
+    });
   // Where the bar held was, dashed, in the row it was taken from.
   const was =
     held && held.was.person === person.id && !sameAssignment(held.was, held.now) ? placeRow([held.was], start, weeks.length)[0] : undefined;
@@ -1018,12 +1292,13 @@ function Row({
       <button
         type="button"
         className={cn(
-          "crew-who sticky left-0 z-[1] flex min-h-[42px] min-w-0 cursor-pointer flex-wrap content-center items-baseline gap-x-2 gap-y-0 rounded-none border-0 bg-card py-[6px] pr-[14px] pl-0 text-left font-normal text-inherit",
-          "hover:bg-[color-mix(in_srgb,var(--ink)_3.5%,var(--surface))] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none",
+          "crew-who sticky left-0 z-[1] flex min-h-[42px] min-w-0 cursor-pointer flex-wrap disabled:cursor-default content-center items-baseline gap-x-2 gap-y-0 rounded-none border-0 bg-card py-[6px] pr-[14px] pl-0 text-left font-normal text-inherit",
+          "enabled:hover:bg-[color-mix(in_srgb,var(--ink)_3.5%,var(--surface))] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none",
           "forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-[CanvasText] forced-colors:focus-visible:outline-solid forced-colors:focus-visible:-outline-offset-2",
         )}
+        disabled={!writes}
         onClick={onPerson}
-        aria-label={name}
+        aria-label={writes ? name : undefined}
       >
         <span className="crew-person max-w-full truncate">{person.name}</span>
         {person.role ? (
@@ -1038,7 +1313,7 @@ function Row({
           </span>
         ) : null}
       </button>
-      <div className="crew-track gap-y-[4px] py-[7px]" style={{ "--lanes": lanes } as CSSProperties}>
+      <div className={cn("crew-track gap-y-[4px] py-[7px]", away.length > 0 && "with-away")} style={{ "--lanes": lanes } as CSSProperties}>
         {weeks.map((w, i) => (
           // A week's empty space opens the plan for that person and week with the pointer; the keyboard has
           // "Sæt på projekt" above, which asks the same, so these aren't tab stops.
@@ -1047,7 +1322,8 @@ function Row({
             aria-hidden="true"
             // This week a 4% ink column, a week on two projects Warning Soft; the pointer's tint on the rest.
             className={cn(
-              "crew-cell cursor-pointer border-border border-l",
+              "crew-cell border-border border-l",
+              writes && "cursor-pointer",
               w === thisWeek && "current",
               double.has(w) && "double",
               double.has(w)
@@ -1056,11 +1332,11 @@ function Row({
                   ? "bg-[color-mix(in_srgb,var(--accent)_9%,transparent)]"
                   : w === thisWeek
                     ? "bg-[color-mix(in_srgb,var(--ink)_4%,transparent)]"
-                    : "hover:bg-hover",
+                    : writes && "hover:bg-hover",
             )}
-            style={{ gridColumn: i + 1, gridRow: `1 / span ${lanes}` }}
-            title={fill(t.crew.cellAdd, { name: person.name, week: weekNumber(w) })}
-            onClick={() => onWeek(w)}
+            style={{ gridColumn: i + 1, gridRow: `1 / span ${lanes + (away.length > 0 ? 1 : 0)}` }}
+            title={writes ? fill(t.crew.cellAdd, { name: person.name, week: weekNumber(w) }) : undefined}
+            onClick={writes ? () => onWeek(w) : undefined}
           />
         ))}
         {was ? (
@@ -1099,9 +1375,10 @@ function Row({
               data-colour={colour ?? "none"}
               data-bar={p.assignment.id}
               aria-label={label}
-              aria-description={t.crew.hold.keys}
+              aria-description={writes ? t.crew.hold.keys : undefined}
+              aria-disabled={writes ? undefined : true}
               title={held ? undefined : label}
-              onClick={() => onBar(p.assignment)}
+              onClick={writes ? () => onBar(p.assignment) : undefined}
               onPointerDown={(e) => take(e, p.assignment, false)}
               onKeyDown={(e) => onBarKey(e, p.assignment)}
               onBlur={() => onBarLeft(p.assignment)}
@@ -1114,7 +1391,7 @@ function Row({
                   <span className="truncate @max-[96px]/bar:hidden">{p.assignment.projectName}</span>
                 </>
               ) : null}
-              {p.after ? null : (
+              {p.after || !writes ? null : (
                 <span
                   aria-hidden="true"
                   className="crew-edge absolute inset-y-0 right-0 w-[10px] cursor-ew-resize touch-none after:absolute after:inset-y-[7px] after:right-[3px] after:w-[3px] after:rounded-full after:bg-[var(--bar)] after:opacity-45 hover:after:opacity-100"
@@ -1127,6 +1404,39 @@ function Row({
             </button>
           );
         })}
+        {away.length > 0 ? (
+          <div className="crew-away pointer-events-none relative" style={{ gridColumn: "1 / -1", gridRow: lanes + 1 }}>
+            {away.map(({ a, at }) => {
+              const said = fill(t.crew.away.bar, {
+                name: person.name,
+                kind: t.crew.away.kinds[a.kind].toLocaleLowerCase(LOCALES[lang]),
+                days: daysText(lang, a.from, a.to),
+              });
+              return (
+                <button
+                  key={a.id}
+                  type="button"
+                  disabled={!writes}
+                  data-away={a.kind}
+                  // Hatched and in no project's colour: not work, and seen as that before it is read.
+                  className={cn(
+                    "crew-away-bar @container/away pointer-events-auto absolute inset-y-0 flex min-w-[6px] cursor-pointer items-center overflow-hidden rounded-[5px] border border-line-strong px-1.5 text-ink-2 text-note disabled:cursor-default",
+                    "bg-[repeating-linear-gradient(135deg,color-mix(in_srgb,var(--ink)_9%,var(--surface))_0_4px,var(--surface)_4px_8px)] enabled:hover:text-ink",
+                    "focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-1 focus-visible:outline-solid",
+                    at.before && "rounded-l-none border-l-0",
+                    at.after && "rounded-r-none border-r-0",
+                  )}
+                  style={{ left: `calc(${at.from * 100}% + 2px)`, width: `calc(${(at.to - at.from) * 100}% - 4px)` }}
+                  aria-label={said}
+                  title={said}
+                  onClick={() => onAway(a)}
+                >
+                  <span className="truncate rounded-[3px] bg-card px-1 @max-[40px]/away:hidden">{t.crew.away.kinds[a.kind]}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
         {placed.length === 0 ? <span className="sr-only">{t.crew.nothingPlanned}</span> : null}
       </div>
     </li>
@@ -1215,7 +1525,9 @@ function PersonDialog({
   const [role, setRole] = useState(person?.role ?? "");
   const title = person ? t.crew.personEdit : t.crew.personNew;
   const kept = planText(name, 80);
-  const twin = kept ? namesake(people, { id: person?.id ?? "", name: kept, role: planText(role, 60) }) : undefined;
+  // Someone with a user in Omnie: their name is that user's, and they are on the list as long as they have one.
+  const user = person?.user ?? null;
+  const twin = kept && user === null ? namesake(people, { id: person?.id ?? "", name: kept, role: planText(role, 60) }) : undefined;
   return (
     <Dialog label={title} busy={saving} onClose={onClose}>
       <form
@@ -1223,7 +1535,7 @@ function PersonDialog({
         onSubmit={(e) => {
           e.preventDefault();
           if (!kept) return;
-          onSave({ id: person?.id ?? newId(), name: kept, role: planText(role, 60) });
+          onSave({ ...person, id: person?.id ?? newId(), name: kept, role: planText(role, 60) });
         }}
       >
         <h2 className={DIALOG_TITLE}>{title}</h2>
@@ -1233,17 +1545,25 @@ function PersonDialog({
             className={FIELD}
             value={name}
             maxLength={80}
-            autoFocus
+            autoFocus={user === null}
+            readOnly={user !== null}
+            aria-describedby={user === null ? undefined : "crew-from-user"}
             autoComplete="off"
             disabled={saving}
             onChange={(e) => setName(e.target.value)}
           />
         </label>
+        {user === null ? null : (
+          <p id="crew-from-user" className="m-0 text-ink-3 text-note">
+            {fill(t.crew.fromUser, { name })}
+          </p>
+        )}
         <label className={LABEL}>
           <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.role}</span>
           <input
             className={FIELD}
             value={role}
+            autoFocus={user !== null}
             maxLength={60}
             placeholder={t.crew.rolePlaceholder}
             autoComplete="off"
@@ -1266,7 +1586,7 @@ function PersonDialog({
           <QuietButton size="default" disabled={saving} onClick={onClose}>
             {t.crew.cancel}
           </QuietButton>
-          {person ? (
+          {person && user === null ? (
             <QuietButton size="default" className="crew-remove ml-auto" onClick={() => onRemove(person.id)} disabled={saving}>
               {t.crew.remove}
             </QuietButton>
@@ -1282,7 +1602,7 @@ function AssignDialog({
   lang,
   people,
   projects,
-  assignments,
+  plan,
   listed,
   editing,
   saving,
@@ -1296,7 +1616,8 @@ function AssignDialog({
   lang: Lang;
   people: readonly CrewPerson[];
   projects: readonly ProjectRow[];
-  assignments: readonly CrewAssignment[];
+  /** The plan it goes into: what else the person is on, and when they are away. */
+  plan: CrewPlan;
   /** Whether the list has been read: until it has, no project is said to be gone from it. */
   listed: boolean;
   editing: Extract<Editing, { kind: "assign" }>;
@@ -1333,10 +1654,12 @@ function AssignDialog({
   // Tell the person before saving when this would put someone on two projects at once (even outside the twelve weeks
   // shown). Saving stays open: a double booking can be real and resolved on the plan.
   const overlaps = useMemo(
-    () => (fine ? overlapsFor(assignments, { id: before?.id ?? null, person, project: planText(project, 40), from, weeks: count }) : []),
-    [fine, assignments, before?.id, person, project, from, count],
+    () =>
+      fine ? overlapsFor(plan.assignments, { id: before?.id ?? null, person, project: planText(project, 40), from, weeks: count }) : [],
+    [fine, plan.assignments, before?.id, person, project, from, count],
   );
   const who = people.find((p) => p.id === person);
+  const awayThen = fine ? awayDuring(plan, person, from, count) : [];
   // A plan of 52 weeks or more can cross the same ISO week number twice, so every overlap names its year.
   const withYear = count >= 52;
   const shownOverlaps = overlaps.length > 6 ? overlaps.slice(0, 5) : overlaps;
@@ -1472,6 +1795,11 @@ function AssignDialog({
                 </div>
               </div>
             ) : null}
+            {awayThen.length > 0 && who ? (
+              <p className="banner warning crew-away-then m-0 mb-2 text-body">
+                {fill(t.crew.away.during, { name: who.name, days: awayThen.map((a) => daysText(lang, a.from, a.to)).join(", ") })}
+              </p>
+            ) : null}
           </div>
           {/* Removed at once: Fortryd under the page's head brings it back. */}
           <div className={BUTTONS}>
@@ -1493,7 +1821,143 @@ function AssignDialog({
   );
 }
 
-/** Bemanding on a project's page: who is on it and when, from the plan on this computer, in the order they start.
+/** Days away: who, holiday or absent, and from which day to which. No field for why, and none is asked for. */
+function AwayDialog({
+  t,
+  lang,
+  plan,
+  people,
+  editing,
+  error,
+  saving,
+  onClose,
+  onSave,
+  onRemove,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  plan: CrewPlan;
+  people: readonly CrewPerson[];
+  editing: Extract<Editing, { kind: "away" }>;
+  error: string | null;
+  saving: boolean;
+  onClose: () => void;
+  onSave: (a: CrewAway) => void;
+  onRemove: (a: CrewAway) => void;
+}) {
+  const w = t.crew.away;
+  const before = editing.away;
+  const personField = useRef<HTMLSelectElement>(null);
+  const [person, setPerson] = useState(editing.person ?? people[0]?.id ?? "");
+  const [kind, setKind] = useState<CrewAway["kind"]>(before?.kind ?? "holiday");
+  const [from, setFrom] = useState(before?.from ?? editing.from);
+  const [to, setTo] = useState(before?.to ?? editing.from);
+  const days = { id: before?.id ?? "", person, from, to };
+  const whole = from !== "" && to !== "";
+  const already = whole ? awayAlready(plan, days) : undefined;
+  const problem = !whole
+    ? null
+    : to < from
+      ? w.order
+      : addDays(from, 365) < to
+        ? w.long
+        : already
+          ? fill(w.already, {
+              name: people.find((p) => p.id === person)?.name ?? "",
+              days: daysText(lang, already.from, already.to),
+            }).replace(/\.\.$/, ".")
+          : null;
+  const title = before ? w.title : w.add;
+  return (
+    <Dialog label={title} busy={saving} initialFocus={personField} onClose={onClose}>
+      <form
+        className={FORM}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (whole && problem === null && person !== "") onSave({ id: before?.id ?? newId(), person, kind, from, to });
+        }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <h2 className={DIALOG_TITLE}>{title}</h2>
+          <Segmented label={w.kind}>
+            {(["holiday", "absent"] as const).map((k) => (
+              <Segment key={k} pressed={kind === k} disabled={saving} onClick={() => setKind(k)}>
+                {w.kinds[k]}
+              </Segment>
+            ))}
+          </Segmented>
+        </div>
+        <label className={LABEL}>
+          <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.person}</span>
+          <select className={SELECT} ref={personField} value={person} disabled={saving} onChange={(e) => setPerson(e.target.value)}>
+            {people.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.role ? `${p.name} · ${p.role}` : p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="grid grid-cols-2 gap-[12px]">
+          <label className={LABEL}>
+            <span className={cn("crew-label", FIELD_LABEL)}>{w.from}</span>
+            <input
+              className={FIELD}
+              type="date"
+              required
+              value={from}
+              disabled={saving}
+              onChange={(e) => {
+                const day = e.target.value;
+                // The last day follows the first one past it, so a single day is one choice.
+                if (day !== "" && (to === "" || to < day || to === from)) setTo(day);
+                setFrom(day);
+              }}
+            />
+          </label>
+          <label className={LABEL}>
+            <span className={cn("crew-label", FIELD_LABEL)}>{w.to}</span>
+            <input
+              className={FIELD}
+              type="date"
+              required
+              min={from}
+              value={to}
+              disabled={saving}
+              onChange={(e) => setTo(e.target.value)}
+              aria-invalid={problem !== null}
+              aria-describedby="crew-away-note"
+            />
+          </label>
+        </div>
+        <p id="crew-away-note" className={cn("m-0 text-note", problem ? "text-bad" : "text-ink-3")} role="status">
+          {problem ?? w.noReason}
+        </p>
+        <div className="min-w-0">
+          {error ? (
+            <p className="banner critical" role="alert">
+              {errorText(t, error)}
+            </p>
+          ) : null}
+          <div className={BUTTONS}>
+            <Button type="submit" disabled={!whole || problem !== null || person === "" || saving}>
+              {saving ? t.crew.saving : t.crew.save}
+            </Button>
+            <QuietButton size="default" disabled={saving} onClick={onClose}>
+              {t.crew.cancel}
+            </QuietButton>
+            {before ? (
+              <QuietButton size="default" className="crew-remove ml-auto" disabled={saving} onClick={() => onRemove(before)}>
+                {w.remove}
+              </QuietButton>
+            ) : null}
+          </div>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** Bemanding on a project's page: who is on it and when, from the plan, in the order they start.
  * Not shown while no one is on the crew, nor where the plan can't be read: Bemanding says why. */
 export function ProjectCrew({
   t,
@@ -1502,9 +1966,11 @@ export function ProjectCrew({
   projectKey,
   projects,
   open,
+  of,
 }: {
   t: DesktopUi;
   lang: Lang;
+  of: CrewOf;
   project: string;
   /** This page's row, so a plan made here is saved under its name even where two rows share a number. */
   projectKey: string;
@@ -1512,46 +1978,30 @@ export function ProjectCrew({
   projects: readonly ProjectRow[];
   open: () => void;
 }) {
-  const [plan, setPlan] = useState<CrewPlan | null>(null);
-  // Whether the plan has been read (or couldn't be): until then, after a moment, the panel's place says it is reading.
-  const [done, setDone] = useState(false);
   const late = useLate(150);
   // Someone put on this project from its own page: the plan dialog, with the project chosen.
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Until the plan has been read (or couldn't be), after a moment, the panel's place says it is reading.
+  const { store, plan, setPlan, done, error: unread } = useCrew(of, adding || saving);
   const [error, setError] = useState<string | null>(null);
   const people = useMemo(() => byName(plan?.people ?? []), [plan]);
   const listedProjects = useMemo(() => [...projects].sort((x, y) => x.number.localeCompare(y.number, "da", { numeric: true })), [projects]);
-  const changed = useCrewChanged();
-  useEffect(() => {
-    let live = true;
-    void changed;
-    api
-      .crew()
-      .then((p) => {
-        if (live) setPlan(p);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (live) setDone(true);
-      });
-    return () => {
-      live = false;
-    };
-  }, [changed]);
   if (!done) return late ? <PanelLoading reading={t.app.reading} className="mt-4" /> : null;
-  if (!plan || plan.people.length === 0) return null;
+  // Not read: Bemanding says why.
+  if (!store || !plan || plan.people.length === 0 || (unread && !error)) return null;
   const on = onProject(plan, project);
   const thisWeek = mondayOf(new Date());
   const add = async (assignment: CrewAssignment) => {
     setSaving(true);
     try {
-      setPlan(await api.crewSave(withAssignment(plan, assignment)));
+      setPlan(await store.save(withAssignment(plan, assignment), plan));
       setError(null);
       setAdding(false);
     } catch (e) {
-      setError(errorCode(e));
-      if (errorCode(e) === "crew-changed") void api.crew().then(setPlan, () => undefined);
+      const why = errorCode(e);
+      setError(why);
+      if (why === "crew-changed" || why === "crew-changed-shared") void store.read().then(setPlan, () => undefined);
     } finally {
       setSaving(false);
     }
@@ -1562,10 +2012,11 @@ export function ProjectCrew({
         id="crew-on"
         title={t.crew.onProject}
         info={fill(t.crew.onProjectIs, { key: hint(4) })}
-        kept={t.app.keptHere}
+        kept={store.shared ? t.app.keptShared : t.app.keptHere}
+        shared={store.shared}
         actions={
           <>
-            <QuietButton onClick={() => setAdding(true)}>{t.crew.planOnProject}</QuietButton>
+            {store.writes ? <QuietButton onClick={() => setAdding(true)}>{t.crew.planOnProject}</QuietButton> : null}
             <QuietButton onClick={open}>
               {t.crew.openCrew}
               <Icon name="forward" size={15} />
@@ -1584,7 +2035,7 @@ export function ProjectCrew({
           lang={lang}
           people={people}
           projects={listedProjects}
-          assignments={plan.assignments}
+          plan={plan}
           error={error}
           listed
           editing={{ kind: "assign", assignment: null, person: null, from: thisWeek, project, projectKey }}

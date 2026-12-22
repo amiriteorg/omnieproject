@@ -90,13 +90,15 @@ export function SourceFile({ file, sheet, said }: { file: string; sheet: string;
   );
 }
 
-/** Where a panel's records are kept, or that they aren't: a padlock and a few words beside its title. A promise, so it
- * stays in sight while the explanation around it is behind the ⓘ. */
-export function Kept({ children }: { children: ReactNode }) {
+/** Where a panel's records are kept, or that they aren't: a padlock and a few words beside its title; where the office has
+ * them together (`shared`), people rather than a lock. A promise, so it stays in sight while the explanation around it is
+ * behind the ⓘ. */
+export function Kept({ children, shared = false }: { children: ReactNode; shared?: boolean }) {
   return (
     <span className="kept inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-2 py-px font-normal text-note text-ink-3 leading-[18px]">
-      <Icon name="closed" size={12} />
-      {children}
+      <Icon name={shared ? "crew" : "closed"} size={12} />
+      {/* On a phone the icon says it, and a screen reader is told in full: a page's buttons need the line. */}
+      <span className="max-[600px]:sr-only">{children}</span>
     </span>
   );
 }
@@ -110,6 +112,7 @@ export function PanelHead({
   description,
   info,
   kept,
+  shared = false,
   actions,
   className,
   children,
@@ -122,6 +125,8 @@ export function PanelHead({
   info?: ReactNode;
   /** Where its records are kept (a padlock chip beside the title). */
   kept?: ReactNode;
+  /** Kept by the office together, not on this computer. */
+  shared?: boolean;
   actions?: ReactNode;
   className?: string;
   children?: ReactNode;
@@ -138,7 +143,7 @@ export function PanelHead({
             {title}
           </h2>
           {info ? <AboutButton about={about} of={id} /> : null}
-          {kept ? <Kept>{kept}</Kept> : null}
+          {kept ? <Kept shared={shared}>{kept}</Kept> : null}
         </div>
         {description ? <p className="m-0 max-w-[68ch] text-body text-ink-3">{description}</p> : null}
         {info ? (

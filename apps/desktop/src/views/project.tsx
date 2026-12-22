@@ -503,7 +503,15 @@ export function ProjectView({
             who is planned on the project, and when. */}
           <div className={PAIR}>
             {capabilities.editing ? <PhasePanel t={t} lang={lang} row={row} phasing={phasing} /> : null}
-            <ProjectCrew t={t} lang={lang} project={row.number} projectKey={row.key} projects={data.projects} open={toCrew} />
+            <ProjectCrew
+              t={t}
+              lang={lang}
+              project={row.number}
+              projectKey={row.key}
+              projects={data.projects}
+              open={toCrew}
+              of={budgets ?? { orgId: null, waiting: false, role: null }}
+            />
           </div>
 
           {/* Who registers hours on the project, and what they cost (module 7), where the organization's records are; beside

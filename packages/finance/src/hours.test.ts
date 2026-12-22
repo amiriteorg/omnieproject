@@ -211,7 +211,6 @@ describe("checked against the organization's other records", () => {
   if (!crewRead.ok || !sheetRead.ok) throw new Error("not read");
   const crew: ProjectCrew = crewRead.crew;
   const sheet: Timesheet = sheetRead.timesheet;
-  const crews = (map: Record<string, ProjectCrew>) => (project: string) => map[project] ?? null;
 
   it("keeps one crew per project, and one list of rates", () => {
     expect(oneOf(null, [], "crew-exists")).toBeNull();
@@ -221,15 +220,23 @@ describe("checked against the organization's other records", () => {
   });
 
   it("keeps a person's month once, its days up to today, and every line on a project they are on that day", () => {
-    const both = crews({ "036": crew, "038": crew });
+    const by = (named: Record<string, ProjectCrew>) => (project: string, day: string) => {
+      const c = named[project];
+      return c !== undefined && onCrew(c, sheet.person, day);
+    };
+    const both = by({ "036": crew, "038": crew });
     expect(timesheetProblem(null, sheet, [], both, "2026-12-15")).toBeNull();
     expect(timesheetProblem("t1", sheet, ["t1"], both, "2026-12-15")).toBeNull();
     expect(timesheetProblem(null, sheet, ["t1"], both, "2026-12-15")).toBe("timesheet-exists");
     expect(timesheetProblem(null, sheet, [], both, "2026-12-01")).toBe("future-day");
     // 038 has no crew; Ada off the crew from the 19th.
-    expect(timesheetProblem(null, sheet, [], crews({ "036": crew }), "2026-12-15")).toBe("not-on-crew");
+    expect(timesheetProblem(null, sheet, [], by({ "036": crew }), "2026-12-15")).toBe("not-on-crew");
     const late: Timesheet = { ...sheet, days: [{ date: "2026-12-19", lines: [{ project: "036", hours: "1", note: "" }] }] };
     expect(timesheetProblem(null, late, [], both, "2026-12-20")).toBe("not-on-crew");
+    // One already kept stands, whatever the crew or the plan says since; a new one beside it is still refused.
+    expect(timesheetProblem("t1", late, ["t1"], both, "2026-12-20", late)).toBeNull();
+    const more: Timesheet = { ...late, days: [...late.days, { date: "2026-12-20", lines: [{ project: "036", hours: "1", note: "" }] }] };
+    expect(timesheetProblem("t1", more, ["t1"], both, "2026-12-20", late)).toBe("not-on-crew");
     // A day with no lines says nothing about a project, today or not.
     const empty: Timesheet = { ...sheet, days: [{ date: "2026-12-31", lines: [] }] };
     expect(timesheetProblem(null, empty, [], both, "2026-12-15")).toBeNull();

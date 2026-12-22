@@ -6,6 +6,11 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **One crew plan for the whole office** (Bemanding). Everyone in the office sees the same plan, and two who change different
+  things at once both keep theirs. Every fitter with a user is on it. _Ferie og fravær_ takes a person and the days, never why:
+  the days are hatched in the plan, count out of who is free, and Omnie says so when someone is planned while they are away. A
+  fitter sees their own days in Mine timer, and may register hours where they are planned. A plan kept in one browser is
+  offered to be put into the shared one (ADR-0010 amendment 4).
 - **A calmer Omnie** (the owner: "my eyes don't know where to go", and "look at Linear"). Every page opens with one line that
   says what matters, its figures quiet under it, and no boxes round anything. One typeface, Inter, in six sizes. Every page has
   the same bar, with its one filled button last and what is done seldom behind ⋯. Red and amber are in the small icon, not in

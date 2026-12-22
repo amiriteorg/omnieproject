@@ -51,7 +51,7 @@ import {
 } from "../lib/my-hours.ts";
 import { periodSpan } from "../lib/org-settings.ts";
 import { MAC } from "../lib/platform.ts";
-import { type Names, type RecordHead, type Records, type RecordsFailure, recordsHere, type Work } from "../lib/records.ts";
+import { type AwayDays, type Names, type RecordHead, type Records, type RecordsFailure, recordsHere, type Work } from "../lib/records.ts";
 import type { KeptApproval } from "../lib/team-hours.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
@@ -75,12 +75,20 @@ interface Kept {
   readonly sheet: Sheet;
 }
 
+/** What the office has read of the person already, in Timer: the projects they are on, and the days they are away. */
+interface OfficeRead {
+  readonly work: readonly Work[];
+  readonly away: readonly AwayDays[];
+}
+
 type Loaded =
   | { readonly state: "loading" }
   | { readonly state: "failed"; readonly failure: RecordsFailure }
   | {
       readonly state: "ready";
       readonly work: readonly Work[];
+      /** The days they are away, as the office has them in Bemanding. */
+      readonly away: readonly AwayDays[];
       readonly kept: ReadonlyMap<string, Kept>;
       /** The person's hours approved by a period: those days are frozen, as an approved month's are. */
       readonly approvals: readonly KeptApproval[];
@@ -186,7 +194,7 @@ function said(t: DesktopUi, failure: RecordsFailure): string {
  * timesheets, each month's whole, and their hours approved by a period. A timesheet or an approval that can't be had fails
  * it all, so a month is never shown empty or open that isn't; one gone meanwhile is left out, and a portal without
  * approvals has none. */
-async function readMine(records: Records, person: string, given?: readonly Work[]): Promise<Loaded> {
+async function readMine(records: Records, person: string, given?: OfficeRead): Promise<Loaded> {
   const [mine, list, approvalList] = await Promise.all([
     given ? null : records.myWork(),
     records.list("timesheet", undefined, person),
@@ -195,7 +203,8 @@ async function readMine(records: Records, person: string, given?: readonly Work[
   if (mine && !mine.ok) return { state: "failed", failure: mine.failure };
   if (!list.ok) return { state: "failed", failure: list.failure };
   if (!approvalList.ok && approvalList.failure.code !== "not-found") return { state: "failed", failure: approvalList.failure };
-  const work = given ?? (mine?.ok ? mine.value : []);
+  const work = given?.work ?? (mine?.ok ? mine.value.work : []);
+  const away = given?.away ?? (mine?.ok ? mine.value.away : []);
   const heads = list.value.records.filter((h) => h.subject === person);
   const approvalHeads = approvalList.ok ? approvalList.value.records.filter((h) => h.subject === person) : [];
   const [got, gotApprovals] = await Promise.all([
@@ -218,7 +227,7 @@ async function readMine(records: Records, person: string, given?: readonly Work[
     if (read.ok && read.approval.person === person) approvals.push({ head: g.value.head, approval: read.approval });
   }
   const names = { ...list.value.names, ...(approvalList.ok ? approvalList.value.names : {}) };
-  return { state: "ready", work, kept, approvals, names };
+  return { state: "ready", work, away, kept, approvals, names };
 }
 
 export function MyHoursView({
@@ -238,7 +247,7 @@ export function MyHoursView({
   person: { readonly id: string; readonly name: string };
   /** From Timer (module 7c): the person's projects from the crews, the day to open on, whether the office may only look
    * (`locked`), and the way back. */
-  office?: { readonly work: readonly Work[]; readonly date: string; readonly locked: boolean; readonly back: () => void } | undefined;
+  office?: (OfficeRead & { readonly date: string; readonly locked: boolean; readonly back: () => void }) | undefined;
 }) {
   const m = t.myHours;
   const w = t.teamHours;
@@ -258,7 +267,7 @@ export function MyHoursView({
   // biome-ignore lint/correctness/useExhaustiveDependencies: office.work, as said.
   const read = useCallback(async (): Promise<Loaded | null> => {
     if (!records) return null;
-    const got = await readMine(records, person.id, office?.work);
+    const got = await readMine(records, person.id, office);
     setLoaded(got);
     return got;
   }, [records, person.id]);
@@ -300,6 +309,7 @@ export function MyHoursView({
 
   const ready = loaded.state === "ready" ? loaded : null;
   const work = ready?.work ?? [];
+  const awayOn = (day: string) => ready?.away.find((a) => a.from <= day && day <= a.to)?.kind;
   const stored = ready?.kept.get(month) ?? null;
   const sheetOf = (mo: string) => edits[mo]?.sheet ?? ready?.kept.get(mo)?.sheet ?? null;
   const sheet = sheetOf(month);
@@ -482,7 +492,17 @@ export function MyHoursView({
               {m.noWork}
             </p>
           ) : null}
-          <WeekStrip t={t} lang={lang} date={date} today={today} first={firstMonth} sheets={sheetOf} colour={colour} pick={pick} />
+          <WeekStrip
+            t={t}
+            lang={lang}
+            date={date}
+            today={today}
+            first={firstMonth}
+            sheets={sheetOf}
+            awayOn={awayOn}
+            colour={colour}
+            pick={pick}
+          />
           <DayCard
             t={t}
             lang={lang}
@@ -501,6 +521,7 @@ export function MyHoursView({
             change={(next) => change(next)}
             base={base}
             office={office !== undefined}
+            away={awayOn(date)}
           />
           {found.length > 0 ? (
             <Flaws
@@ -552,6 +573,7 @@ function WeekStrip({
   today,
   first,
   sheets,
+  awayOn,
   colour,
   pick,
 }: {
@@ -561,6 +583,7 @@ function WeekStrip({
   today: string;
   first: string;
   sheets: (month: string) => Sheet | null;
+  awayOn: (date: string) => AwayDays["kind"] | undefined;
   colour: (project: string) => string;
   pick: (date: string) => void;
 }) {
@@ -601,6 +624,7 @@ function WeekStrip({
           const q = dayQuarters(day);
           const ahead = d > today;
           const weekend = weekday(d) > 4;
+          const away = awayOn(d);
           return (
             <li key={d} className="min-w-0">
               <button
@@ -643,8 +667,13 @@ function WeekStrip({
                   </span>
                 ) : (
                   <span className="text-note">
-                    <span aria-hidden="true">–</span>
-                    <span className="sr-only">{m.none}</span>
+                    {away && !weekend ? (
+                      // The whole word where there is room for it, else its first letters: the day's card says it in full.
+                      <span className="day-away block max-w-full truncate">{t.crew.away.kinds[away]}</span>
+                    ) : (
+                      <span aria-hidden="true">–</span>
+                    )}
+                    <span className="sr-only">{away && !weekend ? "" : m.none}</span>
                   </span>
                 )}
               </button>
@@ -676,6 +705,7 @@ function DayCard({
   change,
   base,
   office = false,
+  away,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -684,6 +714,8 @@ function DayCard({
   first: string;
   /** Opened by the office (Timer): what an approval says is said to the office. */
   office?: boolean;
+  /** Away that day, by the office's plan: said, and hours can still be kept on it. */
+  away: AwayDays["kind"] | undefined;
   work: readonly Work[];
   sheet: Sheet | null;
   before: Sheet | null;
@@ -726,6 +758,7 @@ function DayCard({
           <p className="m-0 text-body text-ink-3 tabular-nums">
             {when ? <span className="font-medium text-ring">{when} · </span> : null}
             {fill(m.dayTotal, { hours: hoursText(t, lang, total) })}
+            {away ? <span className="day-away font-medium text-ink-2"> · {t.crew.away.kinds[away]}</span> : null}
           </p>
         </div>
         <div className="flex shrink-0 gap-1.5">

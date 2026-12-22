@@ -109,7 +109,8 @@ for (const theme of ["dark"]) {
   {
     const pg = await page({ place: "crew", theme });
     await pg.locator(".crew-nav").waitFor();
-    heights.crew = await pg.locator(".view-actions button").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+    // Its ⋯ is there on a phone only.
+    heights.crew = await pg.locator(".view-actions button:visible").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
     heights.crewNav = await pg.locator(".crew-nav button").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
     await pg.close();
   }

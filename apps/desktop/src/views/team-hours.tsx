@@ -175,7 +175,7 @@ export function TeamHoursView({
   const ready = read.state === "ready" && read.period.from === period.from && read.period.to === period.to ? read : null;
   const people = useMemo(() => (ready ? periodPeople(ready.period, ready.kept, ready.crews, ready.approvals) : []), [ready]);
   const found = useMemo(
-    () => (ready ? periodFlaws(ready.period, people, ready.crews, today, hours.dueDays) : []),
+    () => (ready ? periodFlaws(ready.period, people, ready.crews, today, hours.dueDays, ready.away) : []),
     [ready, people, today, hours.dueDays],
   );
   // The weekdays Omnie says have no hours ("Glemt, eller fridag?"), marked in the grid too: "person:date".
@@ -229,6 +229,7 @@ export function TeamHoursView({
         person={{ id: opened.person, name: opened.name }}
         office={{
           work: workOf(ready.crews, opened.person),
+          away: ready.away.filter((a) => a.person === opened.person),
           date: opened.date,
           locked: !writes,
           back: () => {

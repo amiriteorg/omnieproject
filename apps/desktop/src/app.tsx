@@ -822,7 +822,17 @@ export function App() {
                   toHours={hours ? () => go("hours") : null}
                 />
               ) : place === "crew" ? (
-                <CrewView t={t} lang={lang} loaded={loaded} open={(key) => setView({ kind: "project", key, from: "crew" })} />
+                <CrewView
+                  t={t}
+                  lang={lang}
+                  loaded={loaded}
+                  open={(key) => setView({ kind: "project", key, from: "crew" })}
+                  of={{
+                    orgId: capabilities.demo ? null : (portalSession?.orgId ?? null),
+                    waiting: !capabilities.demo && !portalAsked,
+                    role: recordsRole,
+                  }}
+                />
               ) : place === "workbooks" ? (
                 <WorkbooksView
                   t={t}

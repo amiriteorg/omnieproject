@@ -105,6 +105,9 @@ Only the portal's Worker reaches the stores (ADR-0010).
 
   The fitter's access by invitation and passkey, already chosen, fits this.
 - **What module 7 never does:** collect location, or score or rank fitters' performance.
+- **The crew plan** (ADR-0010 amendment 4) says where people work in which weeks and when they are away, as holiday or
+  absent. It has no field for why, so no health data is asked for. It is kept as it stands, not as versions, and days away
+  are dropped a year after they ended. It belongs in the client's record of processing and privacy notice for employees.
 - **Verify** whether a project hours tool can serve as the client's registration system, or only as a source for it.
 
 ### 4. The EU Data Act (switching, since 12 September 2025)

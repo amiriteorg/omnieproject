@@ -396,15 +396,15 @@ export function SubcontractsView({
   );
   const filter =
     withFirms.length > 1 || only !== null || rows.length > 1 ? (
-      <div className="ue-filter flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="ue-filter flex flex-wrap items-center gap-x-4 gap-y-2 @max-[480px]/work:grid @max-[480px]/work:grid-cols-[auto_minmax(0,1fr)]">
         {withFirms.length > 1 || only !== null ? (
-          <span className="flex flex-wrap items-center gap-2">
+          <span className="flex flex-wrap items-center gap-2 @max-[480px]/work:contents [&>button]:col-start-2 [&>button]:justify-self-start">
             <label htmlFor="ue-project" className={FIELD_LABEL}>
               {u.filter}
             </label>
             <select
               id="ue-project"
-              className={cn(SELECT, "w-auto min-w-[16rem]")}
+              className={cn(SELECT, "w-auto min-w-[16rem] @max-[480px]/work:w-full @max-[480px]/work:min-w-0")}
               value={only ?? ""}
               onChange={(e) => {
                 const project = e.target.value === "" ? null : e.target.value;
@@ -423,13 +423,13 @@ export function SubcontractsView({
           </span>
         ) : null}
         {rows.length > 1 ? (
-          <span className="flex flex-wrap items-center gap-2">
+          <span className="flex flex-wrap items-center gap-2 @max-[480px]/work:contents [&>button]:col-start-2 [&>button]:justify-self-start">
             <label htmlFor={firmId} className={FIELD_LABEL}>
               {u.firm}
             </label>
             <select
               id={firmId}
-              className={cn(SELECT, "ue-show w-auto min-w-[14rem]")}
+              className={cn(SELECT, "ue-show w-auto min-w-[14rem] @max-[480px]/work:w-full @max-[480px]/work:min-w-0")}
               value={picked?.firm.head.id ?? ""}
               onChange={(e) => choose(e.target.value === "" ? null : e.target.value)}
               onKeyDown={(e) => {

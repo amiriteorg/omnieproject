@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu.tsx";
 import { Icon, type IconName } from "@/icons.tsx";
+import { cn } from "@/lib/utils.ts";
 
 // Everything else that can be done on a page, behind one press (the owner's references, 2026-12-22: Raycast's actions and
 // Linear's ⋯): the page's bar keeps the one thing it is for, and the rest is here, each with its icon and its shortcut.
@@ -38,7 +39,7 @@ export function MoreMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <QuietButton size="icon-sm" aria-label={label} title={label} className={className}>
+        <QuietButton size="icon-sm" aria-label={label} title={label} className={cn("pointer-coarse:size-[36px]", className)}>
           <Icon name="more" />
         </QuietButton>
       </DropdownMenuTrigger>
