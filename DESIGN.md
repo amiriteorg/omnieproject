@@ -782,6 +782,18 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
   Excel's button at their right, a chevron in Ink 3, a funnel in the chosen-cell blue where the column hides rows. At the foot, right:
   the funnel, "5 af 10 rækker", Σ of the column one stands in, and a cross that shows them all. A phone has the line over its list,
   and the column to choose by as a select in the same panel.
+- **Charts:** the same card on every size (`ChartCard`, views/workbook-chart.tsx): Surface, a hairline, 8px corners, its title (590,
+  13px), one 18px line that is the key and, with something pointed at, its answer, and the drawing. Where each number can stand at
+  its own bar it does, and then there is neither axis nor that line. Series colours are six, in a fixed order, never round again
+  (`COLORS`, lib/workbooks/chart.ts): #3b68d4, #f47230, #00b894, #f2a600, #ee7fac, #008a17 by day, #6489e6, #e76624, #00a888, #d28e05,
+  #e24d8b, #0aac23 by night. They were checked as neighbours with the data-visualisation validator on both surfaces: colour
+  blindness ΔE 11.8 and 10.1 at worst; four by day are under 3:1, which the key, the names and the cells themselves make up for.
+  Only here: what a person draws of their own numbers needs hues Omnie's own charts never do. A file's own colours are kept.
+- **A chart's rules:** zero is always on the axis (but across a scatter). Two axes are two plots under each other, not one. A circle
+  has six parts at most, the smallest as "3 andre", each named with its share beside it. Chosen, it has the selection's 2px blue and its
+  kinds as pressed or unpressed buttons in its head; dragged it moves, by its corner it grows, and with the keys: arrows read it, Alt and
+  an arrow moves it, with Shift it grows, F2 names it, Delete takes it off, Escape goes back to the cells. A chart another program made
+  is moved and deleted here but not remade, as that would lose what was done to it.
 - **Sheets:** tabs at the foot, the open one bold on the paper with an ink line under it, then +, then ⋯. A name is written
   over in place (press twice, or F2); its tab is as wide as the field meanwhile. Slet stands apart, last.
 - **What changed elsewhere** is one line above the sheet naming the first three cells, not a dialog. A refusal is one line too.

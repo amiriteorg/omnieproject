@@ -6,6 +6,12 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Charts in Regneark.** One press on _Diagram_ makes one of the list one stands in: its names along it, the column one is in, as
+  columns, bars or a line by what fits. It stands beside the list, or under it where the window is narrow, and is turned into
+  another kind, stacked, renamed, moved, made larger or deleted from the chart itself, each step undone with Fortryd. The charts a
+  file comes with are drawn where they stand, from what the cells say now and only the rows in sight. In the saved file a new one is
+  Excel's own chart, and the others are as they came. On a phone they stand over the list. A kind Omnie doesn't draw says so, and
+  stays in the file.
 - **Kalkulationer says what is being worked on**, in kroner, and each estimate its price. One that is sent, won or lost says so
   and isn't counted as a draft any more. A new record says once that it isn't saved yet, not twice.
 - **Tilbud said "kr. kr."** when what was out with customers came to under a million; the currency is said once.

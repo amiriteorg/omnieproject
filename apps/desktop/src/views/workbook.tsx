@@ -34,6 +34,7 @@ import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
 import { MAC } from "../lib/platform.ts";
 import { cn } from "../lib/utils.ts";
+import { chartFrom } from "../lib/workbooks/chart.ts";
 import { type Block, blockName, type Clip, type Desk, type Edit, type Place, sheetInFormula } from "../lib/workbooks/desk.ts";
 import { byColumn, filterable, filterBy, filterOn, headsOf, inSight, likeliest, showAll, textAt } from "../lib/workbooks/filter.ts";
 import {
@@ -51,9 +52,21 @@ import { type Line, linesOf } from "../lib/workbooks/lines.ts";
 import { isWholeColumn } from "../lib/workbooks/list.ts";
 import { type Sortable, sort, sortable } from "../lib/workbooks/sort.ts";
 import { tidied } from "../lib/workbooks/tidy.ts";
+import { useWidth } from "./stade-chart.tsx";
+import { addedTo, boxOf, ChartCard, SheetCharts } from "./workbook-chart.tsx";
 import { type FilterOpen, FilterPanel } from "./workbook-filter.tsx";
 import { cellId, type Frame, SheetGrid, type Sight } from "./workbook-grid.tsx";
-import { type Chosen, type LineAct, LineButton, PressMenu, type Reshape, SheetTabs, SortButton, type Sorting } from "./workbook-shape.tsx";
+import {
+  ChartButton,
+  type Chosen,
+  type LineAct,
+  LineButton,
+  PressMenu,
+  type Reshape,
+  SheetTabs,
+  SortButton,
+  type Sorting,
+} from "./workbook-shape.tsx";
 import { LookTools } from "./workbook-tools.tsx";
 
 // One workbook, open (ADR-0012): on a computer or a tablet the sheet as Excel draws it, on a phone the same sheet as a list.
@@ -114,6 +127,8 @@ function measure(text: string, bold: boolean): number {
   widths.set(key, width);
   return width;
 }
+
+const plain = (text: string) => measure(text, false);
 
 /** Whether a media query holds, followed as it changes. */
 function useMedia(query: string): boolean {
@@ -330,9 +345,11 @@ export function WorkbookPage({
           <SheetList
             key={desk.ids[sheet]}
             t={t}
+            lang={lang}
             desk={desk}
             sheet={sheet}
             after={after}
+            say={setSaid}
             reshape={reshape}
             order={order}
             lookAll={lookAll}
@@ -754,6 +771,32 @@ function SheetDesk({
       };
     },
   };
+  const [picked, setPicked] = useState<number | null>(null);
+  const [charted, setCharted] = useState<number | null>(null);
+  /** The list one stands in as a chart, right of it. */
+  const chart = () => {
+    if (!end(true)) return;
+    const made = chartFrom(desk, sheet, at, wholeBlock);
+    if (!made) return say(w.chart.none);
+    const nth = desk.sheets[sheet]?.charts.length ?? 0;
+    void reshape(addedTo(desk, sheet, g, made, scroll.width)).then((did) => {
+      if (did) setCharted(nth);
+    });
+  };
+  // A new chart is chosen, and in sight with what it shows where there is room for both.
+  useLayoutEffect(() => {
+    const made = charted === null ? null : desk.sheets[sheet]?.charts[charted];
+    const e = grid.current;
+    if (charted === null || !made || !e) return;
+    setCharted(null);
+    const b = boxOf(made, g);
+    // Only as far as it takes: the list beside or over it is what it is read with.
+    const [stillX, stillY] = [g.x[g.frozenColumns] ?? 0, g.y[g.frozenRows] ?? 0];
+    const [right, foot] = [HEAD_WIDTH + b.left + b.width + 16 - e.clientWidth, HEAD_HEIGHT + b.top + b.height + 16 - e.clientHeight];
+    e.scrollLeft = Math.min(Math.max(e.scrollLeft, right), Math.max(0, b.left - stillX - 12));
+    e.scrollTop = Math.min(Math.max(e.scrollTop, foot), Math.max(0, b.top - stillY - 12));
+    e.querySelector<HTMLElement>(`[data-chart="${charted}"]`)?.focus({ preventScroll: true });
+  }, [charted, desk, sheet, g]);
   const toGrid = (e: Event) => {
     e.preventDefault();
     grid.current?.focus({ preventScroll: true });
@@ -834,6 +877,7 @@ function SheetDesk({
       if (filtered) lookAll();
       else filterHere();
     } else if (e.altKey && e.key === "ArrowDown" && filterHere()) done = true;
+    else if (e.altKey && e.key === "F1") chart();
     else if (e.altKey && e.code === "Equal") begin(desk.sum({ sheet, ...at }));
     else if (e.key === "Escape") goBack();
     else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) begin(e.key);
@@ -861,6 +905,7 @@ function SheetDesk({
     // On the scrollbars: theirs.
     if (e.clientX > box.left + grid.current.clientWidth || e.clientY > box.top + grid.current.clientHeight) return;
     const target = e.target as HTMLElement;
+    setPicked(null);
     const handle = target.hasAttribute("data-fill-handle");
     // A finger scrolls; where it only taps, the cell is chosen, and a second tap types in it.
     if (e.pointerType === "touch" && !handle && target.dataset.width === undefined) {
@@ -1113,6 +1158,7 @@ function SheetDesk({
           </QuietButton>
           <LineButton t={t} chosen={chosenNow} act={lines} done={toGrid} />
           <SortButton t={t} sorting={sorting} done={toGrid} />
+          <ChartButton t={t} make={chart} />
           <input
             ref={bar}
             aria-label={w.content}
@@ -1188,6 +1234,23 @@ function SheetDesk({
             handle={!typing}
             measure={measure}
           >
+            <SheetCharts
+              t={t}
+              lang={lang}
+              desk={desk}
+              sheet={sheet}
+              g={g}
+              scroll={scroll}
+              picked={picked}
+              pick={setPicked}
+              reshape={reshape}
+              leave={() => {
+                setPicked(null);
+                grid.current?.focus({ preventScroll: true });
+              }}
+              measure={plain}
+              coarse={coarse}
+            />
             {typingHere && box ? (
               <input
                 ref={over}
@@ -1264,6 +1327,7 @@ function SheetDesk({
             clear: () => act(() => desk.clear(sheet, wholeBlock)),
           }}
           sorting={sorting}
+          chart={chart}
           close={() => setPressed(null)}
           done={toGrid}
         />
@@ -1447,17 +1511,21 @@ function Beside({
 
 function SheetList({
   t,
+  lang,
   desk,
   sheet,
   after,
+  say,
   reshape,
   order,
   lookAll,
 }: {
   t: DesktopUi;
+  lang: Lang;
   desk: Desk;
   sheet: number;
   after: () => void;
+  say: (words: string | null) => void;
   reshape: Reshape;
   order: Order;
   lookAll: () => void;
@@ -1507,8 +1575,43 @@ function SheetList({
       order(what, falling);
     },
   };
+  const charts = desk.sheets[sheet]?.charts ?? [];
+  const [picked, setPicked] = useState<number | null>(null);
+  const [box, width] = useWidth();
+  /** The shown column as a chart, on top of the list. */
+  const chart = async () => {
+    const all = { fromRow: 0, toRow: desk.file.book.sheet(sheet).used.row, fromColumn: column ?? 0, toColumn: column ?? 0 };
+    const made = column === null ? null : chartFrom(desk, sheet, { row: 0, column }, all);
+    if (!made) return say(w.chart.none);
+    if (await reshape(addedTo(desk, sheet, geometryOf(desk, sheet, 38, measure), made, Number.POSITIVE_INFINITY))) setPicked(charts.length);
+  };
   return (
-    <div id="workbook-sheet" role="tabpanel" aria-label={desk.sheets[sheet]?.name}>
+    <div ref={box} id="workbook-sheet" role="tabpanel" aria-label={desk.sheets[sheet]?.name}>
+      {charts.length > 0 ? (
+        <div className="mb-3 grid gap-3">
+          {charts.map((c, nth) => (
+            <ChartCard
+              // biome-ignore lint/suspicious/noArrayIndexKey: a chart is its place in the file.
+              key={nth}
+              t={t}
+              lang={lang}
+              desk={desk}
+              sheet={sheet}
+              nth={nth}
+              chart={c}
+              width={width}
+              // Bars need a line each; the rest is as wide as the phone, and no taller than it needs to be.
+              height={c.series[0]?.kind === "bar" ? Math.min(560, Math.max(220, c.size?.height ?? 300)) : 250}
+              picked={picked === nth}
+              pick={() => setPicked(nth)}
+              reshape={reshape}
+              leave={() => setPicked(null)}
+              measure={plain}
+              coarse
+            />
+          ))}
+        </div>
+      ) : null}
       {columns.length > 1 ? (
         <div ref={bar} className="mb-2 flex gap-1">
           <fieldset className="m-0 flex min-w-0 flex-1 gap-1 overflow-x-auto border-0 p-0 [scrollbar-width:none]" aria-label={w.column}>
@@ -1528,6 +1631,7 @@ function SheetList({
             ))}
           </fieldset>
           <SortButton t={t} sorting={sorting} className="size-11 flex-none" />
+          <ChartButton t={t} make={() => void chart()} className="size-11 flex-none" />
         </div>
       ) : null}
       {filtered ? (
