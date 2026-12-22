@@ -9,6 +9,9 @@ import {
   type ApproveInput,
   type AuditEvent,
   type CreateInput,
+  type Customer,
+  type CustomerInput,
+  type CustomerWritten,
   type Newest,
   type NewestOf,
   type OrgRecords,
@@ -63,5 +66,11 @@ export class OrgStore extends DurableObject<Env> implements OrgRecords {
   }
   audit(limit: number): Promise<AuditEvent[]> {
     return this.#store.audit(limit);
+  }
+  customer(kind: string, id: string): Promise<Customer | null> {
+    return this.#store.customer(kind, id);
+  }
+  keepCustomer(input: CustomerInput): Promise<CustomerWritten> {
+    return this.#store.keepCustomer(input);
   }
 }

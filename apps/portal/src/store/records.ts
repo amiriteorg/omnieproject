@@ -75,6 +75,31 @@ export interface AuditEvent {
   readonly note: string | null;
 }
 
+/** A customer's name and address beside a record (OMN09): `text` null where there is none, or where it was blanked, and
+ * `revision` 0 where there never was any. */
+export interface Customer {
+  readonly text: string | null;
+  readonly revision: number;
+  readonly at: string | null;
+  readonly by: string | null;
+  readonly byName: string | null;
+}
+export type CustomerWritten =
+  | { readonly ok: true; readonly customer: Customer }
+  | { readonly ok: false; readonly error: "not-found" }
+  /** Written from a revision that is no longer the newest: someone wrote in between, and theirs is said. */
+  | { readonly ok: false; readonly error: "conflict"; readonly customer: Customer };
+export interface CustomerInput {
+  readonly kind: string;
+  readonly id: string;
+  /** The revision it was made from, or it is refused as a conflict. */
+  readonly expected: number;
+  /** Null blanks it, for good. */
+  readonly text: string | null;
+  readonly actor: Actor;
+  readonly at: string;
+}
+
 /** What the Worker may ask of an organization's store: the Durable Object's RPC methods (store/object.ts), and in the tests the
  * store itself. */
 export interface OrgRecords {
@@ -92,6 +117,9 @@ export interface OrgRecords {
   save(input: SaveInput): Promise<Written>;
   approve(input: ApproveInput): Promise<Written>;
   audit(limit: number): Promise<AuditEvent[]>;
+  /** The customer beside a record; null where there is no such record. */
+  customer(kind: string, id: string): Promise<Customer | null>;
+  keepCustomer(input: CustomerInput): Promise<CustomerWritten>;
 }
 
 /** What `newest` may be asked for: the records of some projects, of one person (the subject), or of one month (a kind
@@ -391,6 +419,39 @@ export class RecordStore implements OrgRecords {
         role: r.role === null ? null : String(r.role),
         note: r.note === null ? null : String(r.note),
       }));
+  }
+
+  #customer(kind: string, id: string): Customer {
+    const [r] = this.#sql.all("SELECT text, revision, at, by, by_name FROM customer WHERE kind = ? AND id = ?", kind, id);
+    if (!r) return { text: null, revision: 0, at: null, by: null, byName: null };
+    return {
+      text: r.text === null || r.text === undefined ? null : String(r.text),
+      revision: Number(r.revision),
+      at: String(r.at),
+      by: String(r.by),
+      byName: String(r.by_name),
+    };
+  }
+
+  async customer(kind: string, id: string): Promise<Customer | null> {
+    return this.#head(kind, id) ? this.#customer(kind, id) : null;
+  }
+
+  async keepCustomer(input: CustomerInput): Promise<CustomerWritten> {
+    return this.#sql.transaction((): CustomerWritten => {
+      const { kind, id, expected, text, actor, at } = input;
+      if (!this.#head(kind, id)) return { ok: false, error: "not-found" };
+      const now = this.#customer(kind, id);
+      if (now.revision !== expected) return { ok: false, error: "conflict", customer: now };
+      const kept = [text, expected + 1, at, actor.id, actor.name, kind, id] as const;
+      this.#sql.all(
+        now.revision === 0
+          ? "INSERT INTO customer (text, revision, at, by, by_name, kind, id) VALUES (?, ?, ?, ?, ?, ?, ?)"
+          : "UPDATE customer SET text = ?, revision = ?, at = ?, by = ?, by_name = ? WHERE kind = ? AND id = ?",
+        ...kept,
+      );
+      return { ok: true, customer: this.#customer(kind, id) };
+    });
   }
 
   #version(kind: string, id: string, n: number, body: string, sum: string, actor: Actor, at: string, note: string | null): void {

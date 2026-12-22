@@ -40,6 +40,7 @@ import {
 } from "@omnie/finance";
 import { copenhagenDay } from "../my-hours.ts";
 import type {
+  Customer,
   Draft,
   HoursCost,
   Names,
@@ -589,6 +590,8 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
   let changed = false;
   holdsUnsaved(() => changed);
   const key = (kind: string, id: string) => `${kind}/${id}`;
+  /** Who the calculations' offers are to, beside them as the portal has it. */
+  const customers = new Map<string, Customer>();
   const stamp = () => now().toISOString();
   /** Who is asking, and in what role: the office as finance, or the fitter. */
   const who = () => (actor() === "fitter" ? { ...DEMO_FITTER, role: "fitter" } : { ...DEMO_PERSON, role: DEMO_ROLE });
@@ -1084,6 +1087,23 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
         }
       }
       return ok(work.sort((a, b) => a.project.localeCompare(b.project, "da", { numeric: true })));
+    },
+    async customer(calculation) {
+      await ready;
+      if (fitter()) return { ok: false, failure: { code: "forbidden" } };
+      if (!kept.has(key("calculation", calculation))) return { ok: false, failure: { code: "not-found" } };
+      return ok(customers.get(calculation) ?? { text: null, revision: 0, at: null, byName: null });
+    },
+    async keepCustomer(calculation, revision, text) {
+      await ready;
+      if (fitter()) return { ok: false, failure: { code: "forbidden" } };
+      if (!kept.has(key("calculation", calculation))) return { ok: false, failure: { code: "not-found" } };
+      const now = customers.get(calculation) ?? { text: null, revision: 0, at: null, byName: null };
+      if (now.revision !== revision) return ok({ kept: false, customer: now });
+      const customer = { text, revision: revision + 1, at: stamp(), byName: who().name };
+      customers.set(calculation, customer);
+      changed = true;
+      return ok({ kept: true, customer });
     },
     async fitters() {
       await ready;

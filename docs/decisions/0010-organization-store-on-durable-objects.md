@@ -25,6 +25,15 @@
     they are: their list is theirs whatever they ask, another's record is not found, and they can't make one about
     anyone else. This is how the owner's decision of 2026-12-19, that fitters see only their projects and their own
     hours, is kept by the server rather than by the page.
+- **Amendment 2, decided by the product owner 2026-12-22:** who an offer is to is kept with its calculation, for the whole
+  office, and an administrator can erase it for good.
+  - A record is never deleted, so a customer's name and address can't be in one. They are beside it, in a table of their
+    own (`customer`, store migration 3), under `/api/customers/<calculation>`.
+  - Written over, the text before is gone. Blanked, all of it is. A trail of its own says who kept or blanked it and
+    when, never what it was (OMN09). A stale write is refused with the newest (FIN-013).
+  - Who writes calculations writes it, on an approved one too, as it is no part of what was approved. An administrator
+    may blank it. A fitter never reads it.
+  - Cloudflare's own point-in-time copies keep it for up to 30 days more.
 - **Keeps:**
   - ADR-0005 decision 6's rules, enforced by the database: OMN01, OMN03, OMN04, OMN05, OMN06 and OMN07. OMN02 arrives
     with change orders (module 4).
@@ -104,6 +113,7 @@ refused:
 | OMN06 | Every write names its actor. An approval also names its role and its rationale. |
 | OMN07 | A new record starts as a draft at version 1, with no approval. |
 | OMN08 | A record keeps its subject, the person it is about (amendment 1, below). |
+| OMN09 | A customer's details are never in a version or the audit trail: they are blanked for good (amendment 2). |
 
 - **The audit trail is written by triggers**, in the same transaction, from what the change itself records: who, when,
   which version, and for an approval the role and the rationale. No write path can leave it out.

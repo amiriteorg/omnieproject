@@ -11,6 +11,7 @@
 // | OMN06 | Every write names its actor; an approval also its role and its rationale (FIN-002). |
 // | OMN07 | A new record starts as a draft at version 1, with no approval. |
 // | OMN08 | A record keeps its subject, the person it is about (migration 2). |
+// | OMN09 | A customer's details are never in a version or the audit trail: they are blanked for good (migration 3). |
 //
 // The audit trail is the database's job, as in ADR-0005: triggers write it, in the same transaction as the change, from what
 // the change itself says (who, when, which version), so no write is left out of it.
@@ -127,5 +128,53 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     `CREATE INDEX record_by_subject ON record (kind, subject)`,
     `CREATE TRIGGER record_keeps_subject BEFORE UPDATE ON record WHEN NEW.subject IS NOT OLD.subject
      BEGIN SELECT RAISE(ABORT, 'OMN08: a record keeps its subject'); END`,
+  ],
+  // 3. A customer's name and address, beside the record they are for (ADR-0010 amendment 2): a record is never deleted, so
+  // they can't be in one. Written over, the text before is gone; blanked, all of it is, for good. What stays, in a trail of
+  // its own, is that they were kept or blanked, by whom and when: never what they were.
+  [
+    `CREATE TABLE customer (
+      kind TEXT NOT NULL,
+      id TEXT NOT NULL,
+      text TEXT CHECK (text IS NULL OR length(text) BETWEEN 1 AND 800),
+      revision INTEGER NOT NULL CHECK (revision >= 1),
+      at TEXT NOT NULL CHECK (length(at) > 0),
+      by TEXT NOT NULL CHECK (length(by) > 0),
+      by_name TEXT NOT NULL CHECK (length(by_name) > 0),
+      PRIMARY KEY (kind, id),
+      FOREIGN KEY (kind, id) REFERENCES record (kind, id)
+    ) WITHOUT ROWID`,
+    `CREATE TABLE customer_event (
+      seq INTEGER PRIMARY KEY,
+      at TEXT NOT NULL,
+      actor TEXT NOT NULL,
+      actor_name TEXT NOT NULL,
+      action TEXT NOT NULL CHECK (action IN ('kept', 'blanked')),
+      kind TEXT NOT NULL,
+      id TEXT NOT NULL
+    )`,
+    `CREATE TRIGGER customer_starts BEFORE INSERT ON customer
+     BEGIN SELECT RAISE(ABORT, 'OMN03: every save raises the revision by exactly one') WHERE NEW.revision IS NOT 1; END`,
+    `CREATE TRIGGER customer_changes BEFORE UPDATE ON customer
+     BEGIN
+       SELECT RAISE(ABORT, 'OMN03: every save raises the revision by exactly one') WHERE NEW.revision IS NOT OLD.revision + 1;
+       SELECT RAISE(ABORT, 'OMN01: a customer stays with their record') WHERE NEW.kind IS NOT OLD.kind OR NEW.id IS NOT OLD.id;
+     END`,
+    `CREATE TRIGGER customer_never_deleted BEFORE DELETE ON customer
+     BEGIN SELECT RAISE(ABORT, 'OMN09: a customer is blanked, so who did it and when is kept'); END`,
+    `CREATE TRIGGER customer_kept AFTER INSERT ON customer
+     BEGIN
+       INSERT INTO customer_event (at, actor, actor_name, action, kind, id)
+       VALUES (NEW.at, NEW.by, NEW.by_name, CASE WHEN NEW.text IS NULL THEN 'blanked' ELSE 'kept' END, NEW.kind, NEW.id);
+     END`,
+    `CREATE TRIGGER customer_kept_again AFTER UPDATE ON customer
+     BEGIN
+       INSERT INTO customer_event (at, actor, actor_name, action, kind, id)
+       VALUES (NEW.at, NEW.by, NEW.by_name, CASE WHEN NEW.text IS NULL THEN 'blanked' ELSE 'kept' END, NEW.kind, NEW.id);
+     END`,
+    `CREATE TRIGGER customer_event_never_changed BEFORE UPDATE ON customer_event
+     BEGIN SELECT RAISE(ABORT, 'OMN04: the audit trail is append-only'); END`,
+    `CREATE TRIGGER customer_event_never_deleted BEFORE DELETE ON customer_event
+     BEGIN SELECT RAISE(ABORT, 'OMN04: the audit trail is append-only'); END`,
   ],
 ];
