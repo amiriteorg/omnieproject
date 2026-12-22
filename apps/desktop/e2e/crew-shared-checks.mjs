@@ -71,8 +71,20 @@ const DAY = (n) => `2026-12-${n}`;
       (await dialog.innerText()).includes("Skriv aldrig, hvorfor"),
   );
   check("axe, the dialog", (await audit(pg)).length === 0, (await audit(pg)).join(" | "));
+  // Someone the plan has at work those days: said as the days are chosen.
+  const emil = await dialog.locator("select option", { hasText: "Emil Brandt" }).getAttribute("value");
+  await dialog.locator("select").selectOption(emil);
+  await dialog.locator('input[type="date"]').nth(0).fill(DAY(14));
+  await dialog.locator('input[type="date"]').nth(1).fill(DAY(18));
+  const planned = flat(await dialog.locator(".crew-planned-then").innerText());
+  check(
+    "someone planned on a project then: it says which, and can still be put in",
+    planned === "Emil Brandt er sat på 038 i den periode." && !(await dialog.locator('button[type="submit"]').isDisabled()),
+    planned,
+  );
   await dialog.locator("select").selectOption({ label: "Ahmed Rahimi" });
   await dialog.locator('input[type="date"]').nth(0).fill(DAY(14));
+  check("…and no one planned then: nothing", (await dialog.locator(".crew-planned-then").count()) === 0);
   await dialog.locator('input[type="date"]').nth(1).fill(DAY(18));
   await pg.keyboard.press("Enter");
   await bars(pg, "Ahmed Rahimi").waitFor();

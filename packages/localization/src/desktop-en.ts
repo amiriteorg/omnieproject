@@ -1128,6 +1128,7 @@ const EN = {
       remove: "Remove",
       sheet: "Holiday and absence",
       planned: "On a project while away",
+      plannedThen: "{name} is on {projects} in that time.",
       plannedWeeks: "{name}, weeks {from}–{to}: {projects}",
     },
     fromUser: "The name is from {name}'s user in Omnie.",

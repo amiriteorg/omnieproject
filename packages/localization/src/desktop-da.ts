@@ -1127,6 +1127,7 @@ export const desktopDa: DesktopUi = {
       remove: "Fjern",
       sheet: "Ferie og fravær",
       planned: "Sat på, mens de er væk",
+      plannedThen: "{name} er sat på {projects} i den periode.",
       plannedWeeks: "{name}, uge {from}–{to}: {projects}",
     },
     fromUser: "Navnet er fra {name}s bruger i Omnie.",

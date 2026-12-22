@@ -227,6 +227,15 @@ export function awayDuring(plan: CrewPlan, person: string, from: string, weeks: 
   return (plan.away ?? []).filter((a) => a.person === person && a.from <= to && a.to >= from).sort((x, y) => x.from.localeCompare(y.from));
 }
 
+/** The projects the person is planned on in the weeks these days lie in: what putting them away there says. */
+export function plannedDuring(plan: CrewPlan, person: string, from: string, to: string): string[] {
+  if (from === "" || to < from || addDays(from, 366) < to) return [];
+  const first = mondayOf(new Date(`${from}T12:00:00`));
+  const weeks = weeksFrom(first, weeksBetween(first, mondayOf(new Date(`${to}T12:00:00`))) + 1);
+  const theirs = plan.assignments.filter((a) => a.person === person && weeks.some((w) => holds(a, w)));
+  return [...new Set(theirs.map((a) => a.project))].sort((x, y) => x.localeCompare(y, "da", { numeric: true }));
+}
+
 /** Days away the person already has that `days` would lie over; the one being changed (`id`) aside. */
 export function awayAlready(plan: CrewPlan, days: Pick<CrewAway, "id" | "person" | "from" | "to">): CrewAway | undefined {
   return (plan.away ?? []).find((a) => a.id !== days.id && a.person === days.person && a.from <= days.to && a.to >= days.from);
