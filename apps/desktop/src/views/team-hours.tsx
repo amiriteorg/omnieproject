@@ -344,10 +344,13 @@ export function TeamHoursView({
       ) : (
         overdue.map((l) => (
           <p key={l.period.from} className="banner warning mt-0 mb-4" role="note">
-            {fill(w.late, { month: capital(spanOf(l.period)), names: l.names.join(", ") })}{" "}
-            <button type="button" className={LINK} onClick={() => setPeriod(l.period)}>
-              {fill(w.lateGo, { month: spanOf(l.period) })}
-            </button>
+            {/* One text, so the way there follows the words rather than standing in a narrow column on a phone. */}
+            <span>
+              {fill(w.late, { month: capital(spanOf(l.period)), names: l.names.join(", ") })}{" "}
+              <button type="button" className={LINK} onClick={() => setPeriod(l.period)}>
+                {fill(w.lateGo, { month: spanOf(l.period) })}
+              </button>
+            </span>
           </p>
         ))
       )}

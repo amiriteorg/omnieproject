@@ -4073,7 +4073,11 @@ export const desktopDa: DesktopUi = {
     /** The bar of the page's sections, under its head; the sections whose titles are long are named short in it. */
     sections: { label: "Afsnit", inOut: "Ind og ud", months: "Alle projekter" },
     /** The page's one sentence: where the margin ends, against what was sold. */
-    says: { moved: "DG ender på {dg}, {points} siden salget", same: "DG ender på {dg}, som solgt" },
+    says: {
+      under: "DG ender på {dg}, {points} under salget",
+      over: "DG ender på {dg}, {points} over salget",
+      same: "DG ender på {dg}, som solgt",
+    },
     summary: "{count} projekter, fra deres Budgetark og e-conomic",
     summaryOne: "1 projekt, fra dets Budgetark og e-conomic",
     figures: "Nøgletal nu",

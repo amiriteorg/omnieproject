@@ -4,7 +4,7 @@ import type { Loaded } from "../app.tsx";
 import { FilterTabs } from "../components/filter-tabs.tsx";
 import { LoadBoundary } from "../components/load-boundary.tsx";
 import { EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
-import { KpiStrip, PANEL_FOOT, Panel, QuietButton, Reading } from "../components/panel.tsx";
+import { KpiStrip, PANEL_FOOT, Panel, QuietButton, Reading, useLate } from "../components/panel.tsx";
 import { Mark, Ring } from "../components/shell/mark.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Skeleton } from "../components/ui/skeleton.tsx";
@@ -401,6 +401,7 @@ export function ProjectsView({
   const [query, setShownQuery] = useState(() => kept.query);
   // While the search has the keyboard and a query, the row Enter opens is marked (the QC of 2026-12-20).
   const [searching, setSearching] = useState(false);
+  const late = useLate(1000);
   const setQuery = (q: string) => {
     kept.query = q;
     setShownQuery(q);
@@ -751,14 +752,14 @@ export function ProjectsView({
               {/* The line under the tabs, so the tabs keep the whole row (five fit a 900px window): the phase filter, once the
                   phases are read, and Afslut måned at its right, once the closes are read. A month is closed here, beside the
                   projects it closes; in the page's head its actions would no longer fit beside the title at 1280px. */}
-              {phasesShown || closeOffered ? (
+              {phasing.problem === null || closeOffered ? (
                 // It wraps where the filter and Afslut måned don't both fit (at 320px the button was cut at the panel's edge).
                 <div className="toolbar-under flex basis-full flex-wrap items-center gap-2 @min-[1080px]/work:basis-auto">
                   {phasesShown ? (
                     <LoadBoundary t={t} resetKey="phase-filter" compact>
                       {/* As large as the filter, so nothing moves when it comes: a row of its own, it put Afslut måned on a
                           second line and the list jumped 40px under the pointer. */}
-                      <Suspense fallback={<div className="phase-filter h-[33px] w-[180px]" />}>
+                      <Suspense fallback={<div className="phase-filter h-[33px] w-[180px] @min-[1080px]/work:w-[146px]" />}>
                         <PhaseFilterSelect
                           t={t}
                           lang={lang}
@@ -768,6 +769,9 @@ export function ProjectsView({
                         />
                       </Suspense>
                     </LoadBoundary>
+                  ) : phasing.problem === null ? (
+                    // The phases are still being read: their filter's place, so the list doesn't move when they come.
+                    <div aria-hidden="true" className="h-[33px] w-[180px] @min-[1080px]/work:w-[146px]" />
                   ) : null}
                   {closeOffered ? (
                     <QuietButton
@@ -968,8 +972,12 @@ export function ProjectsView({
                             </span>
                           ) : null}
                           {/* A project whose forecast can't be worked out because the commitments aren't known says so, rather
-                              than look like one heading for no loss (the second review of #47). */}
-                          {p.plan && p.commitments && "unknown" in p.commitments ? (
+                              than look like one heading for no loss (the second review of #47). Still being read, only once
+                              that has taken a second: said for a moment on every row, it made the list jump. */}
+                          {p.plan &&
+                          p.commitments &&
+                          "unknown" in p.commitments &&
+                          (late || p.commitments.unknown !== "commitments-not-read") ? (
                             <span className="status-forecast-unknown mt-[5px] block text-note text-warn leading-[1.3] hyphens-auto [overflow-wrap:anywhere]">
                               <span className="sr-only">{":\u00a0"}</span>
                               {t.commitments.listUnknown[p.commitments.unknown]}
@@ -1015,7 +1023,12 @@ export function ProjectsView({
                               <span className="sr-only">{`${t.phases.column}:\u00a0`}</span>
                               <PhaseText t={t} lang={lang} phasing={phasing} number={p.number} />
                             </span>
-                          ) : null}
+                          ) : (
+                            // Still being read: the line's place.
+                            <span aria-hidden="true" className={cn("mt-[5px] text-note", PHASE_UNDER)}>
+                              {"\u00a0"}
+                            </span>
+                          )}
                         </td>
                       </tr>
                     ))}

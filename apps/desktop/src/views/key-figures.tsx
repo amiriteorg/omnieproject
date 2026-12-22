@@ -13,7 +13,7 @@ import {
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Loaded } from "../app.tsx";
 import { LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
-import { ChartKey, KpiStrip, PANEL_FOOT, Panel, PanelHead, QuietButton } from "../components/panel.tsx";
+import { ChartKey, KpiStrip, PANEL_FOOT, Panel, PanelHead, PanelLoading, QuietButton } from "../components/panel.tsx";
 import { SectionsBar } from "../components/section-bar.tsx";
 import { ExportButton } from "../components.tsx";
 import { Icon } from "../icons.tsx";
@@ -254,7 +254,8 @@ export function KeyFiguresView({
   }
 
   const fell = now.moved?.lt(-FELL_POINTS) ?? false;
-  const fromRecords = hasRecords === true;
+  // Until it is known, as where records can be had: their figures' places are held, so nothing moves when they come.
+  const fromRecords = hasRecords ?? offered;
   // One span for the three month charts (the audit of 2026-12-20, Charts 8): each is laid on it, so a month sits in the
   // same place in each. Only the charts shown count. Up to this month for the sheets: their months to come with nothing in
   // them yet would only push the bars together.
@@ -399,9 +400,9 @@ export function KeyFiguresView({
   const things = look ? lookLines(t, lang, look, ready?.late ?? null, wholeKr) : null;
   const says =
     now.expectedRatio && now.moved
-      ? fill(now.moved.toDecimalPlaces(1).isZero() ? k.says.same : k.says.moved, {
+      ? fill(now.moved.toDecimalPlaces(1).isZero() ? k.says.same : now.moved.isNegative() ? k.says.under : k.says.over, {
           dg: pct(lang, now.expectedRatio),
-          points: formatPoints(lang, now.moved.toFixed(1)),
+          points: formatPoints(lang, now.moved.abs().toFixed(1)).replace(/^\+/, ""),
         })
       : null;
 
@@ -528,7 +529,11 @@ export function KeyFiguresView({
               }
             />
           ) : null}
-          {fromRecords && things ? <LookAtPanel t={t} groups={things} ways={ways} /> : null}
+          {fromRecords && things ? (
+            <LookAtPanel t={t} groups={things} ways={ways} />
+          ) : fromRecords && read.state === "loading" ? (
+            <PanelLoading reading={k.reading} lines={6} />
+          ) : null}
           <Panel aria-labelledby="kf-margins" className="kf-margins">
             <PanelHead id="kf-margins" title={k.margins.title} info={k.margins.note} />
             <div className="px-5 pt-3 pb-4">

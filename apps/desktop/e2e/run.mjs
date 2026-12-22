@@ -43,6 +43,8 @@ const WEB_BUILD_ONLY = [
   "narrow-checks.mjs",
   // Afslut måned and Sammenlign med e-conomic, with the demo's e-conomic that takes its time.
   "close-focus-checks.mjs",
+  // What moves while a place loads: the demo's records.
+  "still-checks.mjs",
   // A refused file with unsaved work held: the demo's records, and its payment plans.
   "unsaved-reload-checks.mjs",
 ];

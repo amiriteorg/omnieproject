@@ -155,7 +155,11 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       (await fallen.locator(".bg-bad").count()) >= 2 &&
       (await pg.locator(".kf-margins li button").nth(2).locator(".bg-bad").count()) === 0,
   );
-  check("its name for a screen reader says the whole line", (await fallen.getAttribute("title"))?.endsWith("-6,0 procentpoint.") ?? false);
+  check(
+    "the page's one sentence: where DG ends, and how far under the sale",
+    flat(await pg.locator(".kf-says").innerText()) === "DG ender på 17,1 %, 1,2 procentpoint under salget",
+  );
+  check("its name for a screen reader says the whole line", (await fallen.getAttribute("title"))?.endsWith("−6,0 procentpoint.") ?? false);
   // Under DG pr. projekt, once; the Ordrebogen above says it under its own figures (order-book-checks.mjs).
   check("the project left out is said, and why", (await pg.locator(".kf-margins").getByText("Ikke med: 1 uden Budgetark.").count()) === 1);
   check(

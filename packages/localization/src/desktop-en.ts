@@ -4070,7 +4070,11 @@ const EN = {
     title: "Key figures",
     /** The bar of the page's sections, under its head; the sections whose titles are long are named short in it. */
     sections: { label: "Sections", inOut: "In and out", months: "All projects" },
-    says: { moved: "DG is heading for {dg}, {points} since it was sold", same: "DG is heading for {dg}, as it was sold" },
+    says: {
+      under: "DG is heading for {dg}, {points} below the sale",
+      over: "DG is heading for {dg}, {points} above the sale",
+      same: "DG is heading for {dg}, as it was sold",
+    },
     summary: "{count} projects, from their Budgetarks and e-conomic",
     summaryOne: "1 project, from its Budgetark and e-conomic",
     figures: "Key figures now",

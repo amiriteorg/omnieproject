@@ -38,6 +38,9 @@ type Said = { readonly text: string; readonly bad?: boolean; readonly undo?: Org
 type Preset = "week" | "twoWeeks" | "month";
 const PRESETS: readonly Preset[] = ["week", "twoWeeks", "month"];
 
+/** While it is read: about as tall as what comes, so the sections under it stay where they are. */
+export const WORKFLOW_PLACE = "min-h-[251px] items-start";
+
 /** Which of the common choices a period is, or null where it is the organization's own. */
 function presetOf(p: HoursPeriod): Preset | null {
   if (p.unit === "week" && p.every <= 2) return p.every === 1 ? "week" : "twoWeeks";
@@ -126,7 +129,7 @@ export function Workflow({ t, lang, records, role }: { t: DesktopUi; lang: Lang;
     return () => window.removeEventListener("keydown", press);
   }, []);
 
-  if (read.state === "loading") return <Reading>{w.reading}</Reading>;
+  if (read.state === "loading") return <Reading className={WORKFLOW_PLACE}>{w.reading}</Reading>;
   if (read.state === "failed") {
     return (
       <p className="banner critical m-0" role="alert">

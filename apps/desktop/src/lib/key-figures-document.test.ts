@@ -26,7 +26,7 @@ const margin = (number: string, name: string, sold: string, expected: string): M
 const source = (change: Partial<KeyFiguresPaper> = {}): KeyFiguresPaper => ({
   sender: "Eksempel Altaner A/S",
   today: "2026-12-15",
-  says: "DG ender på 17,1 %, -1,2 procentpoint siden salget",
+  says: "DG ender på 17,1 %, 1,2 procentpoint under salget",
   figures: [
     { label: "Solgt", text: "2.000.000 kr.", note: "2 projekter", bad: false },
     { label: "Forfalden fakturering", text: "591.500 kr.", note: "1 rate fra 3. december 2026", bad: true },
@@ -68,7 +68,7 @@ describe("Nøgletal as a PDF", () => {
     expect(document.sender.name).toBe("Eksempel Altaner A/S");
     expect(document.blocks.slice(0, 2)).toEqual([
       { kind: "title", text: "Nøgletal pr. 15. december 2026" },
-      { kind: "text", text: "DG ender på 17,1 %, -1,2 procentpoint siden salget." },
+      { kind: "text", text: "DG ender på 17,1 %, 1,2 procentpoint under salget." },
     ]);
     expect(only(document.blocks, "figures")[0]?.items.map((f) => [f.value, f.bad ?? false])).toEqual([
       ["2.000.000 kr.", false],
