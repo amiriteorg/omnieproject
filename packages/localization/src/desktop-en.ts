@@ -3940,7 +3940,8 @@ const EN = {
       "dated-ahead": "The invoice is dated {date}, after today. Is the date right?",
     },
     approve: "Approve {amount}",
-    approveLabel: "Approve {amount} of invoice {number} from {firm}",
+    // Begins as the button reads: "Approve 60,000" (WCAG 2.5.3).
+    approveLabel: "Approve {plain} DKK of invoice {number} from {firm}",
     approveOther: "Another amount or a note, invoice {number} from {firm}",
     approvedNow: "Approved {amount}",
     approvedUndo: "Undo approving invoice {number} from {firm}",

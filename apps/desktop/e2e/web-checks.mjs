@@ -1966,6 +1966,8 @@ async function child(url, fixtures) {
         json: { user: { id: person, displayName: "Test" }, organization: { id: org, name: "Testorg" }, role: "finance", organizations: [] },
       }),
     );
+    // No job budgeted in Omnie, which the list asks for.
+    await context.route(`${url}api/records/budget`, (route) => route.fulfill({ json: { records: [], names: {} } }));
     await context.route(`${url}connect/v1/**`, (route) => {
       const path = new URL(route.request().url()).pathname;
       asked.push(path);
@@ -2221,6 +2223,7 @@ async function child(url, fixtures) {
       JSON.stringify(await sharedFiles()) === JSON.stringify(sharedBefore),
     );
     await context.unroute(`${url}api/session`);
+    await context.unroute(`${url}api/records/budget`);
     await context.unroute(`${url}connect/v1/**`);
     await settle();
     await page.reload();
@@ -2445,6 +2448,8 @@ async function child(url, fixtures) {
       }
       // Arbejdsgang reads the organization's settings: none saved yet, so the defaults.
       if (path === "/api/records/settings" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
+      // No job budgeted in Omnie.
+      if (path === "/api/records/budget" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
       return route.fulfill({ status: 404, json: { error: "not_found" } });
     });
     await context.route(`${url}connect/v1/**`, (route) => {
@@ -3126,6 +3131,8 @@ async function child(url, fixtures) {
       if (path === "/api/agents") return route.fulfill({ json: { consent: null, administrator: true, agents: [] } });
       // Arbejdsgang reads the organization's settings: none saved yet, so the defaults.
       if (path === "/api/records/settings" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
+      // The list asks which jobs were budgeted in Omnie, as each of those is a project (the audit of 2026-12-22, U1): none.
+      if (path === "/api/records/budget" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
       unanswered.push(`${request.method()} ${path}`);
       return route.fulfill({ status: 404, json: { error: "not_found" } });
     });

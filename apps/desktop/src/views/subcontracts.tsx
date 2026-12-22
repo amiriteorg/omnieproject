@@ -962,7 +962,7 @@ function DecisionLine({
                     variant="row"
                     className="rounded-r-none focus-visible:z-[1]"
                     disabled={busy}
-                    aria-label={fill(u.approveLabel, { ...labels, amount: kr(lang, figures.may) })}
+                    aria-label={fill(u.approveLabel, { ...labels, amount: kr(lang, figures.may), plain: amount(lang, figures.may) })}
                     // A press of Enter or the space bar is a click with no pointer behind it.
                     onKeyDown={onceAPress}
                     onClick={(e) => approve(e.detail === 0)}

@@ -1240,6 +1240,9 @@ const nextAfter = async (pg, number) => {
   const fits = await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   const table = await pg.locator(".ue-firms").evaluate((e) => e.scrollWidth <= e.clientWidth + 1);
   check("a narrow window: nothing wider than it, the firms' table within its panel", fits && table, `${fits} ${table}`);
+  // A button's spoken name begins as it reads, in English too: "Approve DKK 169,490 …" didn't hold "Approve 169,490".
+  const found = await audit(pg);
+  check("axe, in English", found.length === 0, found.join(" | "));
   await pg.close();
 }
 
