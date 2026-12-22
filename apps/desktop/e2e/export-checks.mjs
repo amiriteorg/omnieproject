@@ -119,17 +119,19 @@ async function exportAs(pg, kind, scope = pg, name = "Eksportér") {
   const [list] = await saved();
   const sheet = list.book?.sheets?.[0];
   check(
-    "Excel: the list is one sheet, its heads and the number and name kept in view",
+    "Excel: the list is one sheet, its name first, its heads and the number and name kept in view",
     list.kind === "xlsx" &&
       list.book.sheets.length === 1 &&
       sheet.name === "Projekter" &&
-      sheet.freezeRows === 1 &&
+      sheet.rows[0].look === "title" &&
+      sheet.rows[0].cells[0].text === "Projekter" &&
+      sheet.freezeRows === 3 &&
       sheet.freezeColumns === 2,
     `${list.name} ${sheet?.name} ${sheet?.freezeRows}/${sheet?.freezeColumns}`,
   );
   check(
     "Excel: every project shown, amounts as amounts",
-    sheet.rows.length === 1 + p.projects.length && JSON.stringify(sheet.rows).includes('{"kind":"amount","amount":"1610450.5"}'),
+    sheet.rows.length === 3 + p.projects.length && JSON.stringify(sheet.rows).includes('{"kind":"amount","amount":"1610450.5"}'),
     `${sheet.rows.length} rows`,
   );
   await pg.getByRole("button", { name: "Strandvejen 12" }).click();
@@ -219,10 +221,10 @@ async function exportAs(pg, kind, scope = pg, name = "Eksportér") {
   );
   check(
     "timeline: a row per project shown, counts as numbers",
-    lane.length >= 1 + 5 && lane[1].cells[5]?.kind === "count" && lane[1].cells[6]?.kind === "count",
-    `${lane.length} rows; ${JSON.stringify(lane[1].cells.slice(3, 9))}`,
+    lane.length >= 3 + 5 && lane[3].cells[5]?.kind === "count" && lane[3].cells[6]?.kind === "count",
+    `${lane.length} rows; ${JSON.stringify(lane[3].cells.slice(3, 9))}`,
   );
-  const said = JSON.stringify(all.book.sheets[0].rows.slice(6)) + JSON.stringify(all.book.sheets[1].rows.slice(-3));
+  const said = JSON.stringify(all.book.sheets[0].rows.slice(8)) + JSON.stringify(all.book.sheets[1].rows.slice(-3));
   check(
     "timeline: what isn't on it is said, and what the sum is",
     said.includes("1 Budgetark har måneder uden årstal") && said.includes("Budgetarkene for 5 projekter på tidslinjen"),

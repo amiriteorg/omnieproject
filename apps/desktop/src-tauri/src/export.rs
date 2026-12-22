@@ -366,15 +366,15 @@ mod tests {
             ]
         );
         let list = read.read(0).unwrap();
-        assert_eq!(list.cell(0, 0), Some(&Cell::text("Nr.")));
-        assert_eq!(list.cell(1, 3), Some(&Cell::number("1840000")));
+        assert_eq!(list.cell(2, 0), Some(&Cell::text("Nr.")));
+        assert_eq!(list.cell(3, 3), Some(&Cell::number("1840000")));
         // Not an exact decimal: sent, and written, as text.
-        assert_eq!(list.cell(1, 9), Some(&Cell::text("1e5")));
+        assert_eq!(list.cell(3, 9), Some(&Cell::text("1e5")));
         // What waits on a signature, last: the amount a number, how many a whole number.
-        assert_eq!(list.cell(0, 16), Some(&Cell::text("Ikke underskrevet")));
-        assert_eq!(list.cell(1, 16), Some(&Cell::number("34000")));
-        assert_eq!(list.cell(1, 17), Some(&Cell::number("2")));
-        assert_eq!(list.cell(2, 16), None, "nothing waiting is an empty cell, never 0");
+        assert_eq!(list.cell(2, 16), Some(&Cell::text("Ikke underskrevet")));
+        assert_eq!(list.cell(3, 16), Some(&Cell::number("34000")));
+        assert_eq!(list.cell(3, 17), Some(&Cell::number("2")));
+        assert_eq!(list.cell(4, 16), None, "nothing waiting is an empty cell, never 0");
         let costs = read.read(1).unwrap();
         assert_eq!(costs.cell(0, 0), Some(&Cell::text("036 Strandvejen 12")));
         assert_eq!(costs.cell(5, 3), Some(&Cell::number("100")));
@@ -390,8 +390,8 @@ mod tests {
         assert_eq!(to_sign.cell(6, 1), None, "an unreadable figure is an empty cell");
         // The timeline's counts are whole numbers.
         let timeline = read.read(4).unwrap();
-        assert_eq!(timeline.cell(1, 5), Some(&Cell::number("12")));
-        assert_eq!(timeline.cell(1, 6), Some(&Cell::number("9")));
+        assert_eq!(timeline.cell(3, 5), Some(&Cell::number("12")));
+        assert_eq!(timeline.cell(3, 6), Some(&Cell::number("9")));
     }
 
     #[test]

@@ -405,15 +405,17 @@ describe("reportBook", () => {
     const book = reportBook(portfolioReport(t, [row({ invoiced: known("1e5", "economic") })], "2026-12-07T06:21:18Z"));
     expect(book.sheets).toHaveLength(1);
     const [sheet] = book.sheets;
-    expect([sheet?.name, sheet?.freezeRows, sheet?.freezeColumns]).toEqual(["Projekter", 1, 2]);
-    expect(sheet?.rows[0]?.look).toBe("header");
-    expect(cells(book, 0, 0)?.slice(0, 4)).toEqual([
+    expect([sheet?.name, sheet?.freezeRows, sheet?.freezeColumns]).toEqual(["Projekter", 3, 2]);
+    // A list has no heading of its own: its sheet starts with what it is.
+    expect(sheet?.rows.slice(0, 3).map((r) => r.look)).toEqual(["title", "plain", "header"]);
+    expect(cells(book, 0, 0)).toEqual([{ kind: "text", text: "Projekter" }]);
+    expect(cells(book, 0, 2)?.slice(0, 4)).toEqual([
       { kind: "text", text: "Nr." },
       { kind: "text", text: "Projekt" },
       { kind: "text", text: "Status" },
       { kind: "text", text: "Solgt" },
     ]);
-    const line = cells(book, 0, 1);
+    const line = cells(book, 0, 3);
     expect(line?.slice(0, 5)).toEqual([
       { kind: "text", text: "036" },
       { kind: "text", text: "Strandvejen 12" },
@@ -443,11 +445,11 @@ describe("reportBook", () => {
         null,
       ),
     );
-    expect(cells(book, 0, 0)?.slice(-2)).toEqual([
+    expect(cells(book, 0, 2)?.slice(-2)).toEqual([
       { kind: "text", text: "Ikke underskrevet" },
       { kind: "text", text: "Ikke underskrevne ændringer" },
     ]);
-    expect([1, 2, 3, 4, 5].map((r) => cells(book, 0, r)?.slice(-2))).toEqual([
+    expect([3, 4, 5, 6, 7].map((r) => cells(book, 0, r)?.slice(-2))).toEqual([
       [
         { kind: "amount", amount: "34000.5" },
         { kind: "count", count: 2 },
@@ -461,7 +463,7 @@ describe("reportBook", () => {
 
   it("leaves a missing figure empty, never 0, with why beside it", () => {
     const book = reportBook(portfolioReport(t, [row({ costToDate: missing })], null));
-    expect(cells(book, 0, 1)?.slice(7, 9)).toEqual([null, { kind: "text", text: t.missing["not-read"] }]);
+    expect(cells(book, 0, 3)?.slice(7, 9)).toEqual([null, { kind: "text", text: t.missing["not-read"] }]);
   });
 
   it("puts a project's costs and months on a sheet each, under its name and file, the total bold", () => {
@@ -750,7 +752,7 @@ describe("timelineReport", () => {
 
   it("sends a count Rust wouldn't take as a number as text", () => {
     const odd = reportBook(timelineReport(t, [lane({ columns: 1.5 }), lane({ columns: -1 })], [], null, "da", "2026-12"));
-    expect(odd.sheets[0]?.rows.slice(1).map((r) => r.cells[5])).toEqual([
+    expect(odd.sheets[0]?.rows.slice(3).map((r) => r.cells[5])).toEqual([
       { kind: "text", text: "1.5" },
       { kind: "text", text: "-1" },
     ]);
@@ -759,10 +761,10 @@ describe("timelineReport", () => {
   it("is two sheets in a workbook, the first with its number and name kept in view; one without a sum", () => {
     const book = reportBook(report);
     expect(book.sheets.map((s) => [s.name, s.freezeRows, s.freezeColumns])).toEqual([
-      ["Tidslinje", 1, 2],
+      ["Tidslinje", 3, 2],
       ["Alle projekter, måned for måned", 2, 0],
     ]);
-    expect(book.sheets[0]?.rows[1]?.cells.slice(5, 7)).toEqual([
+    expect(book.sheets[0]?.rows[3]?.cells.slice(5, 7)).toEqual([
       { kind: "count", count: 12 },
       { kind: "count", count: 9 },
     ]);
@@ -805,7 +807,7 @@ describe("toFixReport", () => {
 
   it("is one sheet in a workbook, its number and name kept in view", () => {
     const book = reportBook(toFixReport(t, [sheet], []));
-    expect(book.sheets.map((s) => [s.name, s.freezeRows, s.freezeColumns])).toEqual([["Fejl i Budgetark", 1, 2]]);
+    expect(book.sheets.map((s) => [s.name, s.freezeRows, s.freezeColumns])).toEqual([["Fejl i Budgetark", 3, 2]]);
   });
 });
 

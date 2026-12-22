@@ -236,8 +236,8 @@ const active = (pg) =>
     const n = document.querySelector('.palette [aria-selected="true"] .option-number');
     return [getComputedStyle(n).color, getComputedStyle(document.documentElement).getPropertyValue("--ink-2").trim()];
   });
-  // Secondary Ink, #435060 in the light glass theme, the default since the glass redesign (DESK-070).
-  check("the chosen row's number in Secondary Ink", color[0] === "rgb(67, 80, 96)" && color[1] === "#435060", color.join(" / "));
+  // Secondary Ink, #3f3f3c in light, the default.
+  check("the chosen row's number in Secondary Ink", color[0] === "rgb(63, 63, 60)" && color[1] === "#3f3f3c", color.join(" / "));
   await pg.keyboard.press("Escape");
   // On a Mac, Ctrl K is a field's own key (delete to the end of the line): it doesn't open it. Held, ⌘K acts once.
   await pg.keyboard.press("Control+k");
