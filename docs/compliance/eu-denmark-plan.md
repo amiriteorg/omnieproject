@@ -199,7 +199,8 @@ for use:
 **With the modules:**
 
 - **Module 1 (calculation and offer):**
-  - a customer's personal details in their own part of a record, which can be blanked (amend ADR-0010 first);
+  - a customer's personal details in their own part of a record, which can be blanked: built 2026-12-22 for the offer's
+    recipient (ADR-0010 amendment 2); a calculation's title is still free text, so it may hold a name;
   - xlsx export.
 - **Module 2 (proposal export):** no personal data in file names or links; a shared link expires.
 - **Modules 4 and 5 (change orders, payment plan):** the invoice basis goes to e-conomic; Omnie never issues an

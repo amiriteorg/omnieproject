@@ -6,6 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Who an offer is to is kept** with its calculation, for the whole office, as it is typed (the owner's decision of
+  2026-12-22). It was gone when the page closed. A colleague's change is never written over unseen. _Slet for altid_ erases it
+  for good: it is in no version and no log, which only say who erased it and when (ADR-0010 amendment 2).
 - **Regneark**, a new place in the menu: open any Excel workbook as it is, however many sheets draw on one another, and work
   in it with Excel's own keys. Every formula is held against the answer in the file, and the page says how many agree; one
   Omnie can't work out keeps the file's. Beside the sheet stands what a number comes from and what it moves, each a press

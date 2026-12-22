@@ -8,6 +8,7 @@ import {
   SUBCONTRACT_PROBLEMS,
 } from "@omnie/finance";
 import type {
+  Customer,
   Draft,
   Fitter,
   HoursCost,
@@ -146,6 +147,15 @@ function hoursCost(b: Record<string, unknown>): HoursCost | null {
   };
 }
 
+/** A customer as the portal answers one; null where the answer isn't one. */
+function customer(value: unknown): Customer | null {
+  const c = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+  const words = (v: unknown): v is string | null => v === null || typeof v === "string";
+  return words(c.text) && Number.isInteger(c.revision) && words(c.at) && words(c.byName)
+    ? { text: c.text, revision: c.revision as number, at: c.at, byName: c.byName }
+    : null;
+}
+
 const names = (body: Record<string, unknown>): Names => (typeof body.names === "object" && body.names ? (body.names as Names) : {});
 const written = (body: Record<string, unknown>): Written => ({ record: body.record as RecordHead, names: names(body) });
 
@@ -212,6 +222,28 @@ export function webRecords(orgId: string, fetcher: Fetch = (url, init) => fetch(
       const got = await call(fetcher, orgId, `/api/hours-cost?${new URLSearchParams({ project })}`, {}, hoursCost);
       if (!got.ok) return got;
       return got.value ? { ok: true, value: got.value } : { ok: false, failure: { code: "unexpected" } };
+    },
+    async customer(calculation) {
+      if (!ID.test(calculation)) return refused();
+      const got = await call(fetcher, orgId, `/api/customers/${calculation}`, {}, (b) => customer(b.customer));
+      if (!got.ok) return got;
+      return got.value ? { ok: true, value: got.value } : { ok: false, failure: { code: "unexpected" } };
+    },
+    async keepCustomer(calculation, revision, text) {
+      if (!ID.test(calculation)) return refused();
+      let theirs: Customer | null = null;
+      // A colleague's in between is an answer, not a failure: said with what they wrote.
+      const listening: Fetch = async (url, init) => {
+        const response = await fetcher(url, init);
+        if (response.status === 409) theirs = customer(((await response.clone().json()) as Record<string, unknown>).customer);
+        return response;
+      };
+      const got = await call(listening, orgId, `/api/customers/${calculation}`, json("PUT", { revision, text }), (b) =>
+        customer(b.customer),
+      );
+      if (got.ok)
+        return got.value ? { ok: true, value: { kept: true, customer: got.value } } : { ok: false, failure: { code: "unexpected" } };
+      return theirs && got.failure.code !== "organization-changed" ? { ok: true, value: { kept: false, customer: theirs } } : got;
     },
   };
 }

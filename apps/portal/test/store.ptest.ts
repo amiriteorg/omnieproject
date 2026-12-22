@@ -30,7 +30,7 @@ describe("the schema", () => {
   it("migrates once, and again changes nothing", async () => {
     const { store, sql } = await memoryStore();
     await store.migrate(LATER);
-    expect(sql.all("SELECT n FROM schema_migration")).toEqual([{ n: 1 }, { n: 2 }]);
+    expect(sql.all("SELECT n FROM schema_migration")).toEqual([{ n: 1 }, { n: 2 }, { n: 3 }]);
   });
 
   it("refuses a store whose applied migration has another form, changing nothing", async () => {
@@ -50,6 +50,58 @@ describe("the schema", () => {
     sql.db.exec("CREATE TABLE record (x INTEGER)"); // in the way of the first statement's table
     await expect(new RecordStore(sql).migrate(AT)).rejects.toThrow();
     expect(sql.all("SELECT name FROM sqlite_master WHERE name = 'schema_migration'")).toEqual([]);
+  });
+});
+
+describe("a customer beside a record (OMN09)", () => {
+  const WHO = "Eksempel Boligforening\nPrøvevej 12";
+  const keep = (store: RecordStore, id: string, expected: number, text: string | null, at = AT) =>
+    store.keepCustomer({ kind: "calculation", id, expected, text, actor: anna, at });
+
+  it("is kept, written over from the newest only, and is in no version and no trail", async () => {
+    const { store, sql, id } = await withCalculation();
+    expect(await store.customer("calculation", id)).toEqual({ text: null, revision: 0, at: null, by: null, byName: null });
+    expect(await keep(store, id, 0, WHO)).toMatchObject({ ok: true, customer: { text: WHO, revision: 1, byName: anna.name } });
+    expect(await keep(store, id, 0, "En anden")).toMatchObject({ ok: false, error: "conflict", customer: { text: WHO } });
+    expect(await keep(store, id, 1, "En anden")).toMatchObject({ ok: true, customer: { revision: 2 } });
+    expect(await store.customer("calculation", "00000000-0000-4000-8000-000000000000")).toBeNull();
+    expect(await keep(store, "00000000-0000-4000-8000-000000000000", 0, WHO)).toEqual({ ok: false, error: "not-found" });
+    const all = JSON.stringify([
+      sql.all("SELECT * FROM record_version"),
+      sql.all("SELECT * FROM audit_event"),
+      sql.all("SELECT * FROM customer_event"),
+      sql.all("SELECT * FROM customer"),
+    ]);
+    expect(all).not.toContain("Boligforening");
+  });
+
+  it("is blanked for good: nothing of it is left, only who did it and when", async () => {
+    const { store, sql, id } = await withCalculation();
+    await keep(store, id, 0, WHO);
+    expect(await keep(store, id, 1, null, LATER)).toMatchObject({ ok: true, customer: { text: null, revision: 2 } });
+    const tables = sql.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'");
+    const all = JSON.stringify(tables.map((t) => sql.all(`SELECT * FROM ${t.name}`)));
+    expect(all).not.toContain("Boligforening");
+    expect(sql.all("SELECT action, at, actor, id FROM customer_event ORDER BY seq")).toEqual([
+      { action: "kept", at: AT, actor: anna.id, id },
+      { action: "blanked", at: LATER, actor: anna.id, id },
+    ]);
+  });
+
+  it("holds its rules against SQL that goes around the code", async () => {
+    const { store, sql, id } = await withCalculation();
+    await keep(store, id, 0, WHO);
+    expect(() => sql.db.exec("DELETE FROM customer")).toThrow(/OMN09/);
+    expect(() => sql.db.exec("UPDATE customer SET text = 'x'")).toThrow(/OMN03/);
+    expect(() => sql.db.exec("DELETE FROM customer_event")).toThrow(/OMN04/);
+    expect(() => sql.db.exec("UPDATE customer_event SET actor = 'x'")).toThrow(/OMN04/);
+  });
+
+  it("may be written on a calculation that is approved, which stays as it was", async () => {
+    const { store, id } = await withCalculation();
+    await store.approve({ kind: "calculation", id, expected: 1, ...APPROVAL });
+    expect(await keep(store, id, 0, WHO)).toMatchObject({ ok: true });
+    expect((await store.get("calculation", id))?.head).toMatchObject({ version: 1, state: "approved", updatedAt: AT });
   });
 });
 

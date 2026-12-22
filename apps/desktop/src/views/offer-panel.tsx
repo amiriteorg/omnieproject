@@ -1,12 +1,14 @@
 import { type Calculation, type CalculationFigures, OFFER_LIMITS, type OfferText } from "@omnie/finance";
 import { type DesktopUi, fill, formatAmount, formatPercent, type Lang } from "@omnie/localization";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useReducer, useRef, useState } from "react";
+import { Confirm } from "../components/confirm.tsx";
 import { FIELD_LABEL, LINK } from "../components/page.tsx";
-import { Panel, PanelHead } from "../components/panel.tsx";
+import { Panel, PanelHead, QuietButton } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { CALCULATION_TEXT, calculate, updateGroup } from "../lib/calculation.ts";
+import { CustomerField } from "../lib/customer.ts";
 import { api, errorCode } from "../lib/ipc.ts";
 import {
   freeName,
@@ -20,6 +22,7 @@ import {
   recipientText,
   today,
 } from "../lib/offer-document.ts";
+import type { Records } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 import { NumberField, TextArea, TextField } from "./calculation-fields.tsx";
 
@@ -27,10 +30,8 @@ import { NumberField, TextArea, TextField } from "./calculation-fields.tsx";
 // press for the PDF (lib/offer-document.ts, written by Rust). Saved changes make a numbered offer: with changes not
 // saved, the press saves first, so what is sent is what is kept; a draft without a number is there for a look first.
 //
-// Who it is to is a customer's name and address, which the store doesn't take yet (the compliance plan, ADR-0010): kept
-// in this page's memory only, as changes not saved are, by calculation, and gone when the page is closed.
-
-const recipients = new Map<string, string>();
+// Who it is to is a customer's name and address: kept beside the calculation, never in it, so it can be blanked for good
+// (ADR-0010 amendment 2). It keeps itself as it is typed (lib/customer.ts).
 
 /** A calculation as saved: what an offer made after saving is made from. */
 export interface SavedOffer {
@@ -54,7 +55,7 @@ export function OfferPanel({
   change,
   shown,
   sender,
-  places,
+  customer,
   saveFirst,
 }: {
   t: DesktopUi;
@@ -69,8 +70,14 @@ export function OfferPanel({
   shown: { readonly id: string; readonly version: number } | null;
   /** The organization's name: who the offer is from. */
   sender: string;
-  /** Where the recipient is kept in the page's memory: the calculation as opened, and its record once it has one. */
-  places: readonly string[];
+  /** Where the recipient is kept: the calculation as opened, its record once it has one, and what this person may do. */
+  customer: {
+    readonly records: Records;
+    readonly place: string;
+    readonly id: string | null;
+    readonly writes: boolean;
+    readonly erases: boolean;
+  };
   /** Saves the changes, answering with what was saved, or why it wasn't; null where there is nothing to save, or it
    * can't be. */
   saveFirst: (() => Promise<SavedOffer | { readonly failed: string }>) | null;
@@ -78,18 +85,21 @@ export function OfferPanel({
   const o = t.calculation.offer;
   const p = o.panel;
   const offer = offerOf(o, calc);
-  const [to, setToNow] = useState(() => places.map((k) => recipients.get(k)).find((v) => v !== undefined) ?? "");
-  const setTo = (typed: string) => {
-    const kept = recipientText(typed);
-    setToNow(kept);
-    for (const k of places) recipients.set(k, kept);
-  };
-  // A new calculation saved has its record: the recipient is kept under it too.
-  const placesKey = places.join(" ");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: kept again when there is a new place to keep it.
+  const [, draw] = useReducer((n: number) => n + 1, 0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: one for the calculation as it was opened.
+  const kept = useMemo(() => new CustomerField(customer.records, customer.writes, customer.place, draw), []);
+  const { text: to, status: keeping, theirs, byName } = kept.state;
   useEffect(() => {
-    for (const k of places) if (to !== "") recipients.set(k, to);
-  }, [placesKey]);
+    if (customer.id !== null) void kept.on(customer.id);
+  }, [kept, customer.id]);
+  useEffect(() => {
+    const now = () => void kept.keep();
+    window.addEventListener("pagehide", now);
+    return () => {
+      window.removeEventListener("pagehide", now);
+      now();
+    };
+  }, [kept]);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>(null);
   const toField = useRef<HTMLTextAreaElement>(null);
@@ -325,11 +335,49 @@ export function OfferPanel({
               maxLength={RECIPIENT_LIMITS.lines * (RECIPIENT_LIMITS.chars + 1)}
               className="calc-offer-to h-auto w-full min-w-0 resize-y rounded-md border border-input bg-field px-3 py-1.5 text-[13.5px] text-ink leading-snug placeholder:text-ink-3 focus-visible:border-ring focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring [field-sizing:content]"
               value={to}
-              onChange={(e) => setTo(e.target.value)}
+              onChange={(e) => kept.type(recipientText(e.target.value))}
+              onBlur={() => void kept.keep()}
             />
-            <span id={toNote} className="text-[12px] text-ink-3 leading-snug">
-              {p.toNote}
-            </span>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <span id={toNote} className="text-[12px] text-ink-3 leading-snug">
+                {p.toNote}
+              </span>
+              {to !== "" && customer.id !== null && (customer.writes || customer.erases) && keeping !== "theirs" ? (
+                <Confirm
+                  trigger={
+                    <button type="button" className={cn(LINK, "text-[12px]")}>
+                      {p.erase}
+                    </button>
+                  }
+                  title={p.eraseTitle}
+                  body={p.eraseBody}
+                  action={p.erase}
+                  cancel={t.calculation.cancel}
+                  onConfirm={() => void kept.erase()}
+                />
+              ) : null}
+            </div>
+            {theirs ? (
+              <div role="alert" className="grid gap-2 border-warn border-l-2 pl-3 text-[13px] text-ink-2">
+                <p className="m-0">
+                  {fill(theirs.text === null ? p.theyErased : p.theyWrote, { name: theirs.byName ?? t.calculation.someone })}
+                </p>
+                {theirs.text === null ? null : <p className="m-0 whitespace-pre-wrap text-ink">{theirs.text}</p>}
+                <div className="flex flex-wrap gap-2">
+                  <QuietButton onClick={() => void kept.choose(true)}>{p.useTheirs}</QuietButton>
+                  <QuietButton onClick={() => void kept.choose(false)}>{p.keepMine}</QuietButton>
+                </div>
+              </div>
+            ) : (
+              <p
+                role={keeping === "failed" ? "alert" : undefined}
+                className={cn("calc-offer-kept m-0 min-h-[1.35em] text-[12px]", keeping === "failed" ? "text-bad" : "text-ink-3")}
+              >
+                {keeping === "theirs" || (to === "" && keeping !== "failed")
+                  ? ""
+                  : fill(p.keeping[keeping], { name: byName ?? t.calculation.someone })}
+              </p>
+            )}
           </div>
 
           <section aria-labelledby={`${toNote}-checks`} className="calc-offer-checks grid gap-2">

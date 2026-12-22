@@ -734,7 +734,7 @@ export function CalculationEditor({
         change={change}
         shown={shown}
         sender={sender}
-        places={head ? [draftKey(opened), head.id] : [draftKey(opened)]}
+        customer={{ records, place: draftKey(opened), id: head?.id ?? null, writes: mayWrite(role), erases: role === "organization-admin" }}
         saveFirst={editable && dirty ? () => save() : null}
       />
       {editable ? (

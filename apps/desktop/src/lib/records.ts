@@ -133,6 +133,15 @@ export interface HoursCost {
   readonly people: readonly { readonly user: string; readonly name: string; readonly hours: string }[];
 }
 
+/** Who a calculation's offer is to (ADR-0010 amendment 2): beside the record, never in it, so it can be blanked for good.
+ * `revision` 0 where there never was any. */
+export interface Customer {
+  readonly text: string | null;
+  readonly revision: number;
+  readonly at: string | null;
+  readonly byName: string | null;
+}
+
 export interface Records {
   /** A kind's records, of one project and about one person (`subject`, module 7) where asked; a role that reaches only its
    * own records of the kind gets those, whatever was asked. */
@@ -154,6 +163,15 @@ export interface Records {
   fitters(): Promise<Result<readonly Fitter[]>>;
   /** A project's hours and what they cost (module 7). */
   hoursCost(project: string): Promise<Result<HoursCost>>;
+  /** Who a calculation's offer is to. */
+  customer(calculation: string): Promise<Result<Customer>>;
+  /** Keeps it, or blanks it for good (null), from the revision it was read at. Someone wrote in between: `kept` is false,
+   * and `customer` is theirs. */
+  keepCustomer(
+    calculation: string,
+    revision: number,
+    text: string | null,
+  ): Promise<Result<{ readonly kept: boolean; readonly customer: Customer }>>;
 }
 
 /** The roles that may change and approve calculations, as the portal has them (apps/portal/src/records.ts). The page

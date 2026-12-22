@@ -98,6 +98,72 @@ describe("a calculation", () => {
   });
 });
 
+describe("who a calculation's offer is to", () => {
+  const WHO = "Eksempel Boligforening\nPrøvevej 12";
+  const put = (person: Person, id: string, json: unknown) => person.client.request(`/api/customers/${id}`, { method: "PUT", json });
+
+  it("is written by who writes calculations, read by the office, and blanked by an administrator too", async () => {
+    const { orgId, admin, sales, finance } = await team();
+    const auditor = await world.join(admin, orgId, "auditor@alpha.test", "auditor", "Rie Revisor");
+    const { id } = await created(sales);
+    expect(await finance.client.get(`/api/customers/${id}`)).toMatchObject({
+      status: 200,
+      json: { customer: { text: null, revision: 0 } },
+    });
+    expect(await put(sales, id, { text: ` ${WHO} `, revision: 0 })).toMatchObject({
+      status: 200,
+      json: { customer: { text: WHO, revision: 1 } },
+    });
+    expect((await auditor.client.get(`/api/customers/${id}`)).json.customer).toMatchObject({ text: WHO, byName: "Sara Sales" });
+    expect((await put(auditor, id, { text: null, revision: 1 })).status).toBe(403);
+    expect((await put(admin, id, { text: "En anden", revision: 1 })).status).toBe(403);
+    expect(await put(finance, id, { text: "Fra en ældre", revision: 0 })).toMatchObject({
+      status: 409,
+      json: { error: "customer_conflict", customer: { text: WHO } },
+    });
+    expect(await put(admin, id, { text: null, revision: 1 })).toMatchObject({
+      status: 200,
+      json: { customer: { text: null, revision: 2 } },
+    });
+  });
+
+  it("isn't in the calculation, its history or the audit trail", async () => {
+    const { sales, finance } = await team();
+    const { id } = await created(sales);
+    await put(sales, id, { text: WHO, revision: 0 });
+    for (const path of [
+      `/api/records/calculation/${id}`,
+      `/api/records/calculation/${id}/history`,
+      "/api/records/calculation",
+      "/api/records-audit",
+    ])
+      expect(JSON.stringify((await finance.client.get(path)).json)).not.toContain("Boligforening");
+  });
+
+  it("is the organization's own, and never a fitter's", async () => {
+    const { orgId, admin, sales } = await team();
+    const { id } = await created(sales);
+    await put(sales, id, { text: WHO, revision: 0 });
+    const other = await world.organization("Beta", "admin@beta.test");
+    expect((await other.admin.client.get(`/api/customers/${id}`)).status).toBe(404);
+    const fitter = await world.join(admin, orgId, "fitter@alpha.test", "fitter", "Mads Montør");
+    expect((await fitter.client.get(`/api/customers/${id}`)).status).toBe(403);
+  });
+
+  it("refuses what isn't a name and an address", async () => {
+    const { sales } = await team();
+    const { id } = await created(sales);
+    for (const bad of [
+      { text: "x".repeat(726), revision: 0 },
+      { text: "a\tb", revision: 0 },
+      { text: 5, revision: 0 },
+      { text: WHO },
+      { text: WHO, revision: -1 },
+    ])
+      expect((await put(sales, id, bad)).status).toBe(400);
+  });
+});
+
 describe("a calculation's body", () => {
   it("is checked field by field, and refused with where it can't be read", async () => {
     const { sales } = await team();

@@ -579,6 +579,11 @@ export function storeOf(env: Env, orgId: string): OrgRecords | null {
   return eu.get(eu.idFromName(orgId)) as unknown as OrgRecords;
 }
 
+/** The customer beside a calculation (ADR-0010 amendment 2): their name and address, as an offer is addressed. */
+const CUSTOMER_PATH = /^\/api\/customers\/([0-9a-f-]{36})$/;
+/** As long as an offer's recipient may be: six lines of 120. */
+const CUSTOMER_CHARS = 6 * 120 + 5;
+
 const RECORD_PATH = /^\/api\/records\/([a-z-]{1,40})(?:\/([0-9a-f-]{36})(?:\/(history|approve))?)?$/;
 
 export function isRecordsPath(path: string): boolean {
@@ -587,6 +592,7 @@ export function isRecordsPath(path: string): boolean {
     path === "/api/my-work" ||
     path === "/api/fitters" ||
     path === "/api/hours-cost" ||
+    CUSTOMER_PATH.test(path) ||
     RECORD_PATH.test(path)
   );
 }
@@ -692,6 +698,36 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
     }
     work.sort((a, b) => a.project.localeCompare(b.project, "da", { numeric: true }));
     return json({ work });
+  }
+
+  // Who a calculation's offer is to. Who writes calculations writes it, on one approved too: it is no part of what was
+  // approved. An administrator, who writes none, may still blank it.
+  const customerOf = CUSTOMER_PATH.exec(path)?.[1];
+  if (customerOf) {
+    const calculation = KINDS.calculation;
+    if (!calculation?.read.includes(session.role)) return forbidden();
+    if (method === "GET") {
+      const customer = await store.customer("calculation", customerOf);
+      return customer ? json({ customer }) : notFound();
+    }
+    if (method !== "PUT") return notFound();
+    const body = await readJson(ctx.request);
+    const revision = body?.revision;
+    const typed = body?.text;
+    if (!Number.isInteger(revision) || (revision as number) < 0) return badRequest("bad_revision");
+    if (typed !== null && (typeof typed !== "string" || !plainText(typed, CUSTOMER_CHARS))) return badRequest("bad_customer");
+    const text = typeof typed === "string" && typed.trim() !== "" ? typed.trim() : null;
+    if (!calculation.write.includes(session.role) && !(text === null && session.role === "organization-admin")) return forbidden();
+    const got = await store.keepCustomer({
+      kind: "calculation",
+      id: customerOf,
+      expected: revision as number,
+      text,
+      actor: { id: session.userId, name: session.displayName },
+      at: new Date(ctx.deps.now()).toISOString(),
+    });
+    if (got.ok) return json({ customer: got.customer });
+    return got.error === "not-found" ? notFound() : json({ error: "customer_conflict", customer: got.customer }, 409);
   }
 
   const match = RECORD_PATH.exec(path);

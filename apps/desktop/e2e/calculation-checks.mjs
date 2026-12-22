@@ -565,7 +565,7 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
 // Tilbud (module 2): the offer's panel on a saved calculation. What to look at first (nobody to send it to) with the way to
 // it; the PDF, numbered by the record's version, with its prices and never its cost; a type's unit and its text for the
 // offer; a draft without saving, then saved and made in one press; a typed number outside its range said; two types of
-// one name told apart in one step, which Undo takes back; the recipient kept in the page's memory across the list; and
+// one name told apart in one step, which Undo takes back; the recipient, which keeps itself and is blanked for good; and
 // a new calculation starting from the newest one's words. Written by the WebAssembly, as in the web build.
 {
   const pg = await page();
@@ -735,12 +735,21 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
     JSON.stringify(unnamed),
   );
 
-  // The recipient is kept in the page's memory, by calculation: there again after the list.
+  // The recipient keeps itself, beside the calculation (ADR-0010 amendment 2): there again after the list.
+  await pg.locator(".calc-offer-kept", { hasText: "Gemt på tilbuddet." }).waitFor({ timeout: 5_000 });
   await pg.getByRole("button", { name: "Alle kalkulationer" }).click();
   await openDraft(pg);
   check(
-    "the recipient is there again after the list, in the page's memory only",
+    "the recipient keeps itself, and is there again after the list",
     (await pg.locator(".calc-offer-to").inputValue()) === "Andelsboligforeningen Eksempelgården\nEksempelvej 7\n8000 Aarhus C",
+  );
+  await pg.getByRole("button", { name: "Slet for altid" }).click();
+  await pg.getByRole("alertdialog").getByRole("button", { name: "Slet for altid" }).click();
+  await pg.getByRole("alertdialog").waitFor({ state: "detached" });
+  await pg.waitForFunction(() => document.querySelector(".calc-offer-to")?.value === "", null, { timeout: 5_000 }).catch(() => {});
+  check(
+    "blanked for good, after being asked",
+    (await pg.locator(".calc-offer-to").inputValue()) === "" && (await pg.getByRole("button", { name: "Slet for altid" }).count()) === 0,
   );
   await pg
     .getByRole("button", { name: "Kassér ændringer" })
