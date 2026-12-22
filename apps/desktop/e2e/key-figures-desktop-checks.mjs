@@ -39,7 +39,7 @@ const READS = new Set(["portfolio", "settings", "ai_settings", "phases", "closes
 {
   const pg = await page(p);
   const names = (await pg.locator(".places button").allInnerTexts()).map((s) => s.trim().split("\n")[0]);
-  check("the sidebar has Nøgletal after Tidslinje", names.indexOf("Nøgletal") === names.indexOf("Tidslinje") + 1, names.join(" | "));
+  check("the sidebar has Nøgletal first under Økonomi", names.indexOf("Nøgletal") === names.indexOf("Fejl i Budgetark") - 1, names.join(" | "));
   await pg.locator(".places").getByRole("button", { name: "Nøgletal", exact: true }).click();
   await pg.getByRole("heading", { name: "Nøgletal", level: 1 }).waitFor();
   await pg.locator(".kf-margins").waitFor();
