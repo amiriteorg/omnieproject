@@ -7,7 +7,7 @@ import { bringTo, SectionsBar } from "../components/section-bar.tsx";
 import { Kpi, TAG } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { contribution, contributionRatio, originalBudget } from "../lib/contribution.ts";
-import { type Bridge, type BridgeStep, bridge, costRowId, type Forecast, forecast, overruns } from "../lib/forecast.ts";
+import { type Bridge, type BridgeStep, bridge, costRowId, type Forecast, forecast, overruns, wholeKroner } from "../lib/forecast.ts";
 import type { ProjectRow } from "../lib/ipc.ts";
 import { FELL_POINTS } from "../lib/key-figures.ts";
 import { pace } from "../lib/pace.ts";
@@ -29,8 +29,10 @@ const ratioText = (lang: Lang, ratio: string) => formatPercent(lang, ratio, 1).r
 /** A money amount with the minus sign amounts have (U+2212), not a hyphen. */
 const moneyText = (lang: Lang, amount: string) => formatMoney(lang, amount, "DKK").replace(/^-/, "−");
 
-/** An amount in whole kroner where it has no øre ("−70.440 kr."), for the sentence: the bridge below says it to the øre. */
-const kroner = (lang: Lang, amount: string) => moneyText(lang, amount).replace(/[,.]00(?=\D*$)/, "");
+/** An amount in whole kroner ("−70.440 kr."), as the answer, the bridge and the verdict say it: a forecast isn't known to
+ * the øre, and the figures under them have it. */
+const kroner = (lang: Lang, amount: string) =>
+  moneyText(lang, parseDecimal(amount).toDecimalPlaces(0).toFixed()).replace(/[,.]00(?=\D*$)/, "");
 
 type TypeStep = Extract<BridgeStep, { kind: "type" }>;
 const typeSteps = (b: Bridge | null): TypeStep[] => (b?.steps ?? []).filter((s): s is TypeStep => s.kind === "type");
@@ -72,28 +74,34 @@ function endSays(t: DesktopUi, lang: Lang, row: ProjectRow, f: Forecast, b: Brid
   return { head, most: most ? fill(s.most, { type: name(most.group), amount: kroner(lang, most.amount) }) : null };
 }
 
-/** Units (10⁻¹² kr., lib/sort.ts) rounded to whole øre, half away from zero: what is shown is what is judged, so a
- * difference under half an øre is "as the original", never "0,00 kr. under". */
-const ORE = 10n ** 10n;
-function toOre(units: bigint): bigint {
-  const q = units / ORE;
-  const r = units % ORE;
-  const away = 2n * (r < 0n ? -r : r) >= ORE ? (units < 0n ? -1n : 1n) : 0n;
-  return (q + away) * ORE;
+/** Units (10⁻¹² kr., lib/sort.ts) rounded to whole kroner, half away from zero: what is shown is what is judged, so a
+ * difference under half a krone is "as the original", never "0 kr. under". */
+const KRONE = 10n ** 12n;
+function toKrone(units: bigint): bigint {
+  const q = units / KRONE;
+  const r = units % KRONE;
+  const away = 2n * (r < 0n ? -r : r) >= KRONE ? (units < 0n ? -1n : 1n) : 0n;
+  return (q + away) * KRONE;
 }
 
-/** Against the original budget: how much better or worse the expected contribution is, said as a status (icon, word,
- * colour), then the original DB and DG it is measured from (Budget PROJEKT, lib/contribution.ts). Where the original
- * isn't known, nothing is said; where the expected isn't, only the original. Worse is red only where the DG fell more
- * than FELL_POINTS since it was sold, the rule Nøgletal flags a project by; a smaller fall is said in ink (the QC of
- * 2026-12-20: "706,00 kr. under" in red beside a green "På sporet"). Where no DG can be worked out, worse is red. */
-function Verdict({ t, lang, row, expected }: { t: DesktopUi; lang: Lang; row: ProjectRow; expected: ProjectRow["revenue"] }) {
+/** Whether the expected DG is more than FELL_POINTS under the one it was sold at, the rule Nøgletal flags a project by;
+ * where no DG can be worked out, that it is worse is enough. */
+function fellFar(row: ProjectRow, expected: ProjectRow["revenue"]): boolean {
+  const revenue = originalBudget(row.plan).revenue;
+  const now = contributionRatio(expected, revenue);
+  const was = contributionRatio(contribution(row.plan), revenue);
+  const [a, b, fell] = [now === null ? null : scaled(now), was === null ? null : scaled(was), scaled(String(FELL_POINTS))];
+  return a === null || b === null || fell === null || a - b < -fell;
+}
+
+/** The original DB and DG the forecast is measured from (Budget PROJEKT), in a sentence; null where it isn't known. */
+function originalSays(t: DesktopUi, lang: Lang, row: ProjectRow): string | null {
   const db = contribution(row.plan);
   if (db.state !== "known") return null;
   const dg = contributionRatio(db, originalBudget(row.plan).revenue);
   // A loss is said as one, as the key figure above says "Forventet tab": its amount without a sign.
   const loss = db.amount.startsWith("-");
-  const original = fill(
+  return fill(
     dg === null
       ? loss
         ? t.project.verdictOriginalLossNoRatio
@@ -101,22 +109,40 @@ function Verdict({ t, lang, row, expected }: { t: DesktopUi; lang: Lang; row: Pr
       : loss
         ? t.project.verdictOriginalLoss
         : t.project.verdictOriginal,
-    { db: moneyText(lang, db.amount.replace(/^-/, "")), ratio: dg === null ? "" : ratioText(lang, dg) },
+    { db: kroner(lang, db.amount.replace(/^-/, "")), ratio: dg === null ? "" : ratioText(lang, dg) },
   );
+}
+
+/** Against the original budget: how much better or worse the expected contribution is, said as a status (icon, word,
+ * colour), then the original DB and DG it is measured from (Budget PROJEKT, lib/contribution.ts). Where the original
+ * isn't known, nothing is said; where the expected isn't, only the original. Worse is red only where the DG fell more
+ * than FELL_POINTS since it was sold, the rule Nøgletal flags a project by; a smaller fall is said in ink (the QC of
+ * 2026-12-20: "706,00 kr. under" in red beside a green "På sporet"). Where no DG can be worked out, worse is red. */
+function Verdict({
+  t,
+  lang,
+  row,
+  expected,
+  drawn,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  row: ProjectRow;
+  expected: ProjectRow["revenue"];
+  /** The bridge draws the original DB already: what it is measured from waits with how the forecast is made. */
+  drawn: boolean;
+}) {
+  const db = contribution(row.plan);
+  if (db.state !== "known") return null;
   const now = expected.state === "known" ? scaled(expected.amount) : null;
   const was = scaled(db.amount);
-  const diff = now === null || was === null ? null : toOre(now - was);
-  const amount = diff === null ? "" : moneyText(lang, decimalOf(diff < 0n ? -diff : diff));
-  const ratioNow = contributionRatio(expected, originalBudget(row.plan).revenue);
-  const dgNow = ratioNow === null ? null : scaled(ratioNow);
-  const dgWas = dg === null ? null : scaled(dg);
-  const fell = scaled(String(FELL_POINTS));
-  const fellFar = dgNow === null || dgWas === null || fell === null || dgNow - dgWas < -fell;
+  const diff = now === null || was === null ? null : toKrone(now - was);
+  const amount = diff === null ? "" : kroner(lang, decimalOf(diff < 0n ? -diff : diff));
   return (
     // A status line, 14px/500: the words carry it, the colour (with its icon) only repeats them; under it, in Ink 3,
     // what it is measured from.
-    <div className="ending-verdict px-5 pt-[2px] pb-[14px]">
-      {diff === null ? null : diff < 0n && fellFar ? (
+    <div className="ending-verdict px-5 pt-[2px] pb-[10px]">
+      {diff === null ? null : diff < 0n && fellFar(row, expected) ? (
         <p className={cn(VERDICT, "worse text-bad")}>
           <Icon name="over" size={15} />
           {fill(t.project.verdictWorse, { amount })}
@@ -131,7 +157,7 @@ function Verdict({ t, lang, row, expected }: { t: DesktopUi; lang: Lang; row: Pr
       ) : (
         <p className={VERDICT}>{t.project.verdictSame}</p>
       )}
-      <p className="verdict-original m-0 text-note text-ink-3 tabular-nums">{original}</p>
+      {drawn ? null : <p className="verdict-original m-0 text-note text-ink-3 tabular-nums">{originalSays(t, lang, row)}</p>}
     </div>
   );
 }
@@ -160,6 +186,14 @@ function Pace({
   const p = pace(row.revenue, row.invoiced, row.costToDate, expectedCost);
   if (!p && (stade === null || typeof stade === "string")) return null;
   const kroner = (amount: string) => formatMoney(lang, amount, "DKK").replace(/[,.]00(?=\D*$)/, "");
+  const measured = stade !== null && typeof stade !== "string";
+  const byCost = p
+    ? fill(p.state === "under" ? t.project.paceUnder : p.state === "ahead" ? t.project.paceAhead : t.project.paceEven, {
+        invoiced: formatPercent(lang, p.invoicedPercent, 0),
+        progress: formatPercent(lang, p.progressPercent, 0),
+        amount: kroner(p.amount),
+      })
+    : null;
   return (
     <div className="ending-pace px-5 pb-[14px]">
       {/* The line is there from the first: what it says came after the page was drawn, and moved all under it. */}
@@ -177,17 +211,14 @@ function Pace({
           })}
         </p>
       ) : null}
+      {/* Where the stade has said it, the estimate by cost waits with how it is worked out: two answers to one question side
+          by side were one too many (the look of 2026-12-22). */}
       {p ? (
         <>
-          <p className={cn("pace-line m-0 mb-[4px] text-body tabular-nums", stade && typeof stade !== "string" && "text-ink-2")}>
-            {fill(p.state === "under" ? t.project.paceUnder : p.state === "ahead" ? t.project.paceAhead : t.project.paceEven, {
-              invoiced: formatPercent(lang, p.invoicedPercent, 0),
-              progress: formatPercent(lang, p.progressPercent, 0),
-              amount: kroner(p.amount),
-            })}
-          </p>
+          {measured ? null : <p className="pace-line m-0 mb-[4px] text-body tabular-nums">{byCost}</p>}
           <details className={METHOD}>
             <summary>{t.project.howWorked}</summary>
+            {measured ? <p className={cn(METHOD_TEXT, "pace-line tabular-nums")}>{byCost}</p> : null}
             <p className={METHOD_TEXT}>{t.project.paceHow}</p>
           </details>
         </>
@@ -205,6 +236,8 @@ function BridgeRow({
   from,
   to,
   at,
+  bad = false,
+  was,
   go,
   press,
   out,
@@ -215,6 +248,10 @@ function BridgeRow({
   from: number;
   to: number;
   at: (v: number) => number;
+  /** The DG fell far (`fellFar`): what lowered it is drawn in red. */
+  bad?: boolean;
+  /** Where the original DB ended: on the expected one's row, the part gone is outlined. */
+  was?: number;
   /** A line's way to its row among the costs, and what it says to a screen reader. */
   go?: { readonly to: () => void; readonly said: string } | undefined;
   /** A cost type, taken hold of by pressing it: its lines open under it, drawn out of its bar. */
@@ -269,19 +306,25 @@ function BridgeRow({
         </span>
       )}
       {/* The track, the bar on it; under 520px on a row of its own, under the words. */}
-      <span aria-hidden="true" className="bridge-track relative h-[14px] @max-[520px]/work:order-last @max-[520px]/work:col-span-2">
+      <span aria-hidden="true" className="bridge-track relative h-[20px] @max-[520px]/work:order-last @max-[520px]/work:col-span-2">
+        {was !== undefined && was > to ? (
+          <span
+            className="bridge-gone absolute inset-y-0 rounded-[4px] border border-line-strong border-dashed"
+            style={{ left: `${at(Math.max(to, 0))}%`, width: `${at(was) - at(Math.max(to, 0))}%` }}
+          />
+        ) : null}
         <span
           className={cn(
-            "bridge-bar absolute inset-y-0 min-w-[2px] rounded-[3px]",
+            "bridge-bar absolute inset-y-0 min-w-[2px] rounded-[4px]",
             total
               ? "bg-[var(--fill)] forced-colors:bg-[CanvasText]"
               : up
                 ? "border border-series-cost bg-transparent forced-colors:border-[CanvasText]"
-                : "bg-series-cost forced-colors:bg-[GrayText]",
+                : cn(bad ? "bg-bad" : "bg-series-cost", "forced-colors:bg-[GrayText]"),
             // A type's line: lighter than its type, and drawn out of the type's bar into its own share of it (the Same
             // Marks Rule): from the type's left and width to its own, on the draw-in's curve.
             out &&
-              "inset-y-[3px] opacity-70 transition-[left,width] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] starting:[left:var(--from-left)] starting:[width:var(--from-width)] motion-reduce:transition-none",
+              "inset-y-[4px] opacity-70 transition-[left,width] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] starting:[left:var(--from-left)] starting:[width:var(--from-width)] motion-reduce:transition-none",
           )}
           style={
             {
@@ -303,8 +346,9 @@ function BridgeRow({
 function DbBridge({
   t,
   lang,
-  b,
+  b: exact,
   row,
+  bad,
   open,
   setOpen,
 }: {
@@ -312,12 +356,16 @@ function DbBridge({
   lang: Lang;
   b: Bridge;
   row: ProjectRow;
+  /** The DG fell far: what lowered it is red. */
+  bad: boolean;
   /** The cost type taken hold of, by its group's index, or none. */
   open: number | null;
   setOpen: (group: number | null) => void;
 }) {
   const x = t.project.bridge;
   const about = useAbout();
+  // Shown in whole kroner that still add up; the figures under it have the øre.
+  const b = wholeKroner(exact);
   const start = Number(b.start);
   // Running totals for the drawing only; every amount is said exactly, from the strings.
   let now = start;
@@ -339,7 +387,7 @@ function DbBridge({
   return (
     // Escape puts a type's lines back, and the focus on the type (the Same Marks Rule).
     <figure
-      className="ending-bridge m-0 border-border border-t px-5 pt-[14px] pb-[10px]"
+      className="ending-bridge m-0 px-5 pt-2 pb-[10px]"
       aria-labelledby="ending-bridge-title"
       onKeyDown={(e) => {
         if (e.key !== "Escape" || open === null) return;
@@ -360,21 +408,33 @@ function DbBridge({
       </AboutText>
       {/* One grid for every row (each a subgrid of it), so every track is as wide and the bars line up. */}
       <ol className="m-0 grid list-none grid-cols-[minmax(0,15rem)_minmax(0,1fr)_auto] gap-x-3 p-0 text-body tabular-nums @max-[520px]/work:grid-cols-[minmax(0,1fr)_auto] @max-[520px]/work:gap-y-1">
-        <BridgeRow label={x.start} amount={moneyText(lang, b.start)} kind="total" from={0} to={start} at={at} />
+        <BridgeRow label={x.start} amount={kroner(lang, b.start)} kind="total" from={0} to={start} at={at} />
         {steps.map(({ s, from, to }) => {
           if (s.kind !== "type") {
-            return <BridgeRow key={s.kind} label={label(s)} amount={moneyText(lang, s.amount)} kind={s.kind} from={from} to={to} at={at} />;
+            return (
+              <BridgeRow
+                key={s.kind}
+                label={label(s)}
+                amount={kroner(lang, s.amount)}
+                kind={s.kind}
+                from={from}
+                to={to}
+                at={at}
+                bad={bad}
+              />
+            );
           }
           const held = open === s.group;
           const controls = `ending-type-lines-${s.group}`;
           const typeRow = (
             <BridgeRow
               label={label(s)}
-              amount={moneyText(lang, s.amount)}
+              amount={kroner(lang, s.amount)}
               kind="type"
               from={from}
               to={to}
               at={at}
+              bad={bad}
               press={{ id: `ending-type-${s.group}`, open: held, controls, toggle: () => setOpen(held ? null : s.group) }}
             />
           );
@@ -410,7 +470,8 @@ function DbBridge({
                             ? x.linesOne
                             : fill(x.lines, { count: s.more?.count ?? 0 })
                       }
-                      amount={moneyText(lang, p.amount)}
+                      amount={kroner(lang, p.amount)}
+                      bad={bad}
                       kind={p.l ? "line" : "lines"}
                       from={p.from}
                       to={p.to}
@@ -434,7 +495,7 @@ function DbBridge({
             </Fragment>
           );
         })}
-        <BridgeRow label={x.end} amount={moneyText(lang, b.end)} kind="total" from={0} to={Number(b.end)} at={at} />
+        <BridgeRow label={x.end} amount={kroner(lang, b.end)} kind="total" from={0} to={Number(b.end)} at={at} was={start} />
       </ol>
     </figure>
   );
@@ -465,7 +526,7 @@ export function WhereWeEnd({
   if (!row.plan) return null;
   const f = forecast(row.plan, row.costToDate, row.commitments);
   const b = bridge(row.plan, row.costToDate, row.commitments);
-  const says = endSays(t, lang, row, f, b, open);
+  const says = endSays(t, lang, row, f, b === null ? null : wholeKroner(b), open);
   const { top, count, unknown, complete } = overruns(row.plan);
   const more = count - top.length;
   const regulated = f.regulated === null ? null : f.regulated.startsWith("-") ? f.regulated.slice(1) : f.regulated;
@@ -479,6 +540,7 @@ export function WhereWeEnd({
   // and the open commitments, with their amounts; Hvorfor then says only what it doesn't (the QC of 2026-12-20: Hvorfor
   // said the chart again in sentences). Without a bridge, Hvorfor says them all, as before.
   const drawn = b !== null;
+  const original = drawn ? originalSays(t, lang, row) : null;
   const none =
     count === 0 && unknown === 0 && complete && regulated === null && f.adjusted === null && f.committed === null && unsigned === null;
   const why =
@@ -506,9 +568,10 @@ export function WhereWeEnd({
           )}
         </Answer>
       )}
-      <Verdict t={t} lang={lang} row={row} expected={f.result} />
-      {/* The picture right under the answer: what moved it, before any other figure (the audit of 2026-12-22). */}
-      {b === null ? null : <DbBridge t={t} lang={lang} b={b} row={row} open={open} setOpen={setOpen} />}
+      {/* The picture right under the answer: what moved it, before any other figure (the audit of 2026-12-22), and what it
+          comes to under it. */}
+      {b === null ? null : <DbBridge t={t} lang={lang} b={b} row={row} bad={fellFar(row, f.result)} open={open} setOpen={setOpen} />}
+      <Verdict t={t} lang={lang} row={row} expected={f.result} drawn={drawn} />
       {/* The two amounts behind it, on the same four columns as the key figures under them, and no louder: the sentence
           above is the answer (the owner, 2026-12-22: "my eyes dont know where to go"). */}
       <dl className="ending-figures m-0 mb-4 grid grid-cols-4 gap-x-8 gap-y-5 px-5 pt-3 @max-[900px]/work:grid-cols-2 @max-[480px]/work:gap-x-4">
@@ -624,14 +687,15 @@ export function WhereWeEnd({
         </div>
       ) : null}
       <div className="ending-rule px-5 pt-3 pb-4 text-note text-ink-3">
-        {/* A fact about these figures stays in view; how the forecast is made waits behind its own disclosure. */}
-        {differs ? (
-          <p className="m-0 mb-[4px] max-w-[68ch]">
-            {fill(t.finances.sheetVsEconomic, { sheet: formatMoney(lang, sheet, "DKK"), economic: formatMoney(lang, economic, "DKK") })}
-          </p>
-        ) : null}
+        {/* How the forecast is made, and the two costs to date it had to choose between (the cost table says them too). */}
         <details className={METHOD}>
           <summary>{t.project.howForecast}</summary>
+          {original === null ? null : <p className={cn(METHOD_TEXT, "verdict-original tabular-nums")}>{original}</p>}
+          {differs ? (
+            <p className={METHOD_TEXT}>
+              {fill(t.finances.sheetVsEconomic, { sheet: formatMoney(lang, sheet, "DKK"), economic: formatMoney(lang, economic, "DKK") })}
+            </p>
+          ) : null}
           <p className={METHOD_TEXT}>{t.project.endRule}</p>
         </details>
       </div>

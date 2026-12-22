@@ -1,3 +1,4 @@
+import { type Dec, parseDecimal } from "@omnie/finance";
 import { contributionRatio } from "./contribution.ts";
 import { isOver, isUnknown } from "./finances.ts";
 import type { Commitment, CommitmentsUnknown, Figure, Plan, SheetValue } from "./ipc.ts";
@@ -317,6 +318,41 @@ export function bridge(
   const reached = steps.reduce((n, s) => n + (scaled(s.amount) ?? 0n), start);
   if (steps.length === 0 || reached !== end) return null;
   return { start: decimal(start), steps, end: decimal(end) };
+}
+
+/** A bridge in whole kroner, for the eye: each step is the difference between the whole kroner before it and after it, and
+ * each type's lines the same inside it, so what is shown still adds up to the krone. A step can be a krone from its own
+ * rounding; the exact amounts are the bridge given, and the figures under it. */
+export function wholeKroner(b: Bridge): Bridge {
+  const round = (amount: string) => parseDecimal(amount).toDecimalPlaces(0);
+  const run = (from: Dec, amounts: readonly string[]) => {
+    let exact = from;
+    return amounts.map((a) => {
+      const before = exact.toDecimalPlaces(0);
+      exact = exact.plus(parseDecimal(a));
+      return exact.toDecimalPlaces(0).minus(before).toFixed();
+    });
+  };
+  const start = parseDecimal(b.start);
+  const shown = run(
+    start,
+    b.steps.map((s) => s.amount),
+  );
+  let at = start;
+  const steps = b.steps.map((s, i): BridgeStep => {
+    const amount = shown[i] ?? s.amount;
+    const from = at;
+    at = at.plus(parseDecimal(s.amount));
+    if (s.kind !== "type") return { ...s, amount };
+    const parts = run(from, [...s.lines.map((l) => l.amount), ...(s.more ? [s.more.amount] : [])]);
+    return {
+      ...s,
+      amount,
+      lines: s.lines.map((l, j) => ({ ...l, amount: parts[j] ?? l.amount })),
+      more: s.more ? { ...s.more, amount: parts[s.lines.length] ?? s.more.amount } : null,
+    };
+  });
+  return { start: round(b.start).toFixed(), steps, end: round(b.end).toFixed() };
 }
 
 /** Half an øre in 10⁻¹² units: an amount shown to the øre reads 0,00 below it. */
