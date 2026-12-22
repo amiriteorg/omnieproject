@@ -34,6 +34,18 @@
   - Who writes calculations writes it, on an approved one too, as it is no part of what was approved. An administrator
     may blank it. A fitter never reads it.
   - Cloudflare's own point-in-time copies keep it for up to 30 days more.
+- **Amendment 3, 2026-12-22, for the owner's review** (the owner asked for a "way nicer sales experience"): where a quote
+  stands is a record of its own kind, `quote`, one beside each calculation.
+  - It holds when the quote was sent and which version the customer got, the day to follow it up, whether it was won or
+    lost and why, and where the job came from. A calculation can't hold it: approval freezes it, and a quote is followed
+    after that.
+  - It keeps every version, so nothing in it may say who the customer is. It has no free text: why a quote was lost and
+    where it came from are chosen from a list. Who it is to stays in amendment 2's table, which can be blanked.
+  - Who writes calculations writes it, on an approved one too. It is never approved: approving the calculation is what
+    sells the job. A customer's yes can be noted by sales before that, and the page says it waits for approval.
+  - `GET /api/quotes` gives every calculation with its price, its quote and the first line of who it is to, in one read,
+    for who may already read each of those. No calculation's lines are in it, and the MCP server doesn't offer it.
+  - No store migration: it is one more kind. Code from before it answers the kind as not found, and loses nothing.
 - **Keeps:**
   - ADR-0005 decision 6's rules, enforced by the database: OMN01, OMN03, OMN04, OMN05, OMN06 and OMN07. OMN02 arrives
     with change orders (module 4).

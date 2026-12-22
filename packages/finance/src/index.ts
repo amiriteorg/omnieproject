@@ -220,6 +220,28 @@ export {
 export { type PortfolioMargin, type ProjectMargin, portfolioMargin } from "./portfolio.ts";
 export { costProgress, type Uninvoiced, uninvoicedContract } from "./progress.ts";
 export {
+  followUpAfter,
+  LOST_REASONS,
+  type LostReason,
+  newQuote,
+  QUOTE_FORMAT,
+  QUOTE_PROBLEMS,
+  QUOTE_SOURCES,
+  QUOTE_STAGES,
+  type Quote,
+  type QuoteDecision,
+  type QuoteFacts,
+  type QuoteProblem,
+  type QuoteSource,
+  type QuoteStage,
+  quoteProblem,
+  quoteStage,
+  type ReadQuote,
+  readQuote,
+  type SalesFigures,
+  salesFigures,
+} from "./quote.ts";
+export {
   addDays,
   DEFAULT_SETTINGS,
   DUE_DAYS_MAX,

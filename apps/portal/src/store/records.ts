@@ -120,6 +120,22 @@ export interface OrgRecords {
   /** The customer beside a record; null where there is no such record. */
   customer(kind: string, id: string): Promise<Customer | null>;
   keepCustomer(input: CustomerInput): Promise<CustomerWritten>;
+  /** Every calculation as the sales list shows it, newest first, in one call: its price, its quote and who it is to, and
+   * none of its lines (ADR-0010 amendment 3). `cut`: there were more than READ_LIMIT.quotes. */
+  quotes(): Promise<{ readonly quotes: QuoteRow[]; readonly cut: boolean }>;
+  /** The IDs of the quotes that name this calculation: one, or none. */
+  quotesOf(calculation: string): Promise<string[]>;
+}
+
+/** A calculation with its quote, as `quotes` gives them. */
+export interface QuoteRow {
+  readonly head: RecordHead;
+  /** As the store worked it out; null where it has none yet. */
+  readonly price: string | null;
+  readonly currency: string | null;
+  readonly quote: { readonly id: string; readonly version: number; readonly body: Record<string, unknown> } | null;
+  /** The first line of who it is to. */
+  readonly customer: string | null;
 }
 
 /** What `newest` may be asked for: the records of some projects, of one person (the subject), or of one month (a kind
@@ -137,8 +153,9 @@ export interface Newest {
 }
 
 /** The most one read gives (ADR-0011 §5): 500 records with bodies of 3 MiB together, so a reader never has an
- * organization's every record in memory at once; and 5000 project numbers. */
-export const READ_LIMIT = { records: 500, bytes: 3 * 1024 * 1024, projects: 5000 } as const;
+ * organization's every record in memory at once; 5000 project numbers; and 2000 calculations in the sales list, which has
+ * no body of theirs. */
+export const READ_LIMIT = { records: 500, bytes: 3 * 1024 * 1024, projects: 5000, quotes: 2000 } as const;
 
 export interface CreateInput {
   readonly kind: string;
@@ -452,6 +469,52 @@ export class RecordStore implements OrgRecords {
       );
       return { ok: true, customer: this.#customer(kind, id) };
     });
+  }
+
+  async quotes(): Promise<{ readonly quotes: QuoteRow[]; readonly cut: boolean }> {
+    const rows = this.#sql.all(
+      `SELECT r.kind, r.id, r.project, r.subject, r.title, r.version, r.state, r.created_at, r.created_by, r.updated_at,
+              r.updated_by, r.approved_at, r.approved_by, r.approved_role, r.approved_note, c.text AS customer,
+              json_extract(v.body, '$.figures.price') AS price, json_extract(v.body, '$.currency') AS currency
+         FROM record r
+         JOIN record_version v ON v.kind = r.kind AND v.id = r.id AND v.version = r.version
+         LEFT JOIN customer c ON c.kind = r.kind AND c.id = r.id
+        WHERE r.kind = 'calculation'
+        ORDER BY r.updated_at DESC, r.id LIMIT ?`,
+      READ_LIMIT.quotes + 1,
+    );
+    const quotes = new Map<string, NonNullable<QuoteRow["quote"]>>();
+    // Newest last, so where two name one calculation (made in the same moment) the first made is the one that counts.
+    for (const q of this.#sql.all(
+      `SELECT r.id, r.version, v.body FROM record r
+         JOIN record_version v ON v.kind = r.kind AND v.id = r.id AND v.version = r.version
+        WHERE r.kind = 'quote' ORDER BY r.created_at DESC, r.id DESC`,
+    )) {
+      const body = JSON.parse(String(q.body)) as Record<string, unknown>;
+      quotes.set(String(body.calculation), { id: String(q.id), version: Number(q.version), body });
+    }
+    const text = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
+    return {
+      quotes: rows.slice(0, READ_LIMIT.quotes).map((row) => ({
+        head: head(row),
+        price: text(row.price),
+        currency: text(row.currency),
+        quote: quotes.get(String(row.id)) ?? null,
+        customer: text(row.customer)?.split("\n")[0]?.trim() || null,
+      })),
+      cut: rows.length > READ_LIMIT.quotes,
+    };
+  }
+
+  async quotesOf(calculation: string): Promise<string[]> {
+    return this.#sql
+      .all(
+        `SELECT r.id FROM record r
+           JOIN record_version v ON v.kind = r.kind AND v.id = r.id AND v.version = r.version
+          WHERE r.kind = 'quote' AND json_extract(v.body, '$.calculation') = ?`,
+        calculation,
+      )
+      .map((row) => String(row.id));
   }
 
   #version(kind: string, id: string, n: number, body: string, sum: string, actor: Actor, at: string, note: string | null): void {

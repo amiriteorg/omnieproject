@@ -9,6 +9,7 @@
 //   GET  /api/records-audit[?limit=<n>]                the organization's audit trail, newest first
 //   GET  /api/my-work                                  the projects whose crew names the signed-in person (module 7)
 //   GET  /api/fitters                                  the organization's fitters, ID and name, for a crew (module 7)
+//   GET  /api/quotes                                   every calculation with its price, quote and customer, for Tilbud
 //   GET  /api/hours-cost?project=<number>              a project's hours, and their cost at each person's rate (module 7)
 //
 // The store is the session's organization's and no other: its name comes from the session, never from the request, so no path,
@@ -53,12 +54,15 @@ import {
   type PaymentPlanProblem,
   type ProjectCrew,
   paymentPlanProblem,
+  type QuoteProblem,
+  quoteProblem,
   readBudget,
   readCalculation,
   readChangeOrder,
   readCrew,
   readHoursApproval,
   readPaymentPlan,
+  readQuote,
   readRates,
   readSettings,
   readStade,
@@ -437,6 +441,27 @@ async function checkSettings(
   );
 }
 
+/** Where a quote stands (ADR-0010 amendment 3): read in full. */
+function prepareQuote(body: Record<string, unknown>): Prepared {
+  const read = readQuote(body);
+  return read.ok ? { ok: true, body: { ...read.quote } } : read;
+}
+
+/** A quote beside its calculation: there is one, it has the version said to be sent, and no other quote is of it. */
+async function checkQuote(
+  store: OrgRecords,
+  body: Record<string, unknown>,
+  _project: string | null,
+  at: CheckedAt,
+): Promise<QuoteProblem | null> {
+  const read = readQuote(body);
+  if (!read.ok) return null;
+  const of = read.quote.calculation;
+  const [calculation, named] = await Promise.all([store.get("calculation", of), store.quotesOf(of)]);
+  const others = named.filter((id) => id !== at.id).map(() => of);
+  return quoteProblem(read.quote, calculation?.head.version ?? null, others, at.today);
+}
+
 const EVERYONE_BUT_INTEGRATION: readonly Role[] = ["organization-admin", "management", "finance", "project-manager", "sales", "auditor"];
 
 export const KINDS: Readonly<Record<string, Kind>> = {
@@ -446,6 +471,16 @@ export const KINDS: Readonly<Record<string, Kind>> = {
     write: ["management", "finance", "project-manager", "sales"],
     approve: ["management", "finance"],
     prepare: prepareCalculation,
+  },
+  // Where a calculation's quote stands: sent, to follow up, won or lost, and why. Kept by who writes calculations, on an
+  // approved one too, each change a version. Never approved: approving the calculation is what sells it.
+  quote: {
+    read: EVERYONE_BUT_INTEGRATION,
+    write: ["management", "finance", "project-manager", "sales"],
+    approve: [],
+    prepare: prepareQuote,
+    project: "none",
+    check: checkQuote,
   },
   // A project's budget and its revisions (module 3): kept by who runs the project, approved by management or finance.
   budget: {
@@ -592,6 +627,7 @@ export function isRecordsPath(path: string): boolean {
     path === "/api/my-work" ||
     path === "/api/fitters" ||
     path === "/api/hours-cost" ||
+    path === "/api/quotes" ||
     CUSTOMER_PATH.test(path) ||
     RECORD_PATH.test(path)
   );
@@ -698,6 +734,22 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
     }
     work.sort((a, b) => a.project.localeCompare(b.project, "da", { numeric: true }));
     return json({ work });
+  }
+
+  // Every calculation as the sales list shows it: its price, its quote and who it is to, none of its lines. For who reads
+  // calculations, who may read each of those one by one.
+  if (path === "/api/quotes") {
+    if (method !== "GET") return notFound();
+    if (!(KINDS.calculation?.read ?? []).includes(session.role)) return forbidden();
+    const { quotes, cut } = await store.quotes();
+    return json({
+      quotes,
+      cut,
+      names: await names(
+        ctx,
+        quotes.map((q) => q.head),
+      ),
+    });
   }
 
   // Who a calculation's offer is to. Who writes calculations writes it, on one approved too: it is no part of what was
