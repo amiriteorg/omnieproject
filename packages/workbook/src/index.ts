@@ -12,6 +12,8 @@ export {
   columnName,
   copied,
   type FormulaToken,
+  MAX_COLUMNS,
+  MAX_ROWS,
   type Node,
   parse,
   pattern,

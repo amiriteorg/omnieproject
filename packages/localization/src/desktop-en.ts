@@ -452,6 +452,9 @@ const EN = {
   sheetBack: {
     note: "From Omnie {when}. Change the yellow cells and the formulas follow. Import the file into Omnie to keep the changes.",
     changed: "Changed from the spreadsheet. Save to keep it.",
+    over: "Omnie works out {cells} itself, so what you wrote there isn't taken. Change the yellow fields instead.",
+    since: "Something was changed here after the spreadsheet was made. Those changes go if you use it.",
+    use: "Use the spreadsheet",
     same: "The spreadsheet is as it is here. Nothing is changed.",
     reading: "Reading {name}…",
     "not-ours": "{name} wasn't made here in Omnie. Open as a spreadsheet from here, change it, and import it again.",
@@ -2204,6 +2207,14 @@ const EN = {
         fixed: "{what} has a note or a link that can't move along. The rows aren't sorted.",
         unreadable: "Omnie can't work {what} out, so the rows aren't sorted. Do it in Excel.",
       },
+    },
+    move: {
+      merged: "{what} is merged cells and can't be split. Nothing is moved.",
+      array: "{what} is one formula over several cells and can't be moved.",
+      unreadable: "Omnie can't work {what} out, and it goes along. Move it in Excel instead.",
+      chart: "A chart reads {what}. Copy the cells instead, or delete the chart first.",
+      name: "The cells are called “{what}” in the file. Copy them instead, or move them in Excel.",
+      room: "There is no room on the sheet.",
     },
     filter: {
       open: "Filter…",

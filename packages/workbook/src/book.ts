@@ -182,6 +182,10 @@ export class Book {
   defineName(name: string, formula: string): void {
     this.names.set(name.toLowerCase(), formula);
   }
+  /** The names it gives to cells, in small letters, and what each stands for. */
+  named(): Iterable<readonly [string, string]> {
+    return this.names;
+  }
   hideRows(sheet: number, rows: Iterable<number>, byFilter: boolean): void {
     const held = this.at(sheet);
     for (const row of rows) held.hidden.add(row);

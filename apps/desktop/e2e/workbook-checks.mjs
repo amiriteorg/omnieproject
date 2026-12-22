@@ -164,6 +164,39 @@ const audit = async (pg) => {
   check("a formula pasted follows along", (await bar(pg).inputValue()) === "=B12*Satser!$B$4+C12*Satser!$B$5", await bar(pg).inputValue());
   const words = await pg.evaluate(() => navigator.clipboard.readText());
   check("…and another program gets the number", words === "15760", words);
+
+  // Cut and put in elsewhere: what read the cell reads it where it is now, in every sheet (the audit of 2026-12-22, where the
+  // price fell from 893.900 to 559.600 and nothing said so).
+  await sheet(pg, "Forside");
+  const price = await says(pg, "B13");
+  await sheet(pg, "Satser");
+  const rate = await says(pg, "B4");
+  await go(pg, "B4");
+  await pg.keyboard.press("Meta+x");
+  check(
+    "a cell cut stays until it is put in, with a frame round it",
+    (await says(pg, "B4")) === rate && (await pg.locator('[data-frame="cut"]').count()) === 1,
+  );
+  await go(pg, "E4");
+  await pg.keyboard.press("Meta+v");
+  await pg.waitForTimeout(200);
+  check(
+    "…and is moved",
+    (await says(pg, "E4")) === rate && (await says(pg, "B4")) === "",
+    `${await says(pg, "B4")} ${await says(pg, "E4")}`,
+  );
+  await sheet(pg, "Forside");
+  check("…with every price as it was", (await says(pg, "B13")) === price && price !== "", `${price} ${await says(pg, "B13")}`);
+  await sheet(pg, "Satser");
+  await go(pg, "A1");
+  await pg.keyboard.press("Meta+z");
+  await pg.waitForTimeout(200);
+  check(
+    "…and one ⌘Z takes it back",
+    (await says(pg, "B4")) === rate && (await says(pg, "E4")) === "",
+    `${await says(pg, "B4")} ${await says(pg, "E4")}`,
+  );
+  await sheet(pg, "Timer");
   await go(pg, "E11");
   const box = await cell(pg, "E11").boundingBox();
   await pg.mouse.move(box.x + box.width, box.y + box.height);

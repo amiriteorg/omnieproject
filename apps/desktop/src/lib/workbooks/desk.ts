@@ -126,6 +126,8 @@ export interface Clip {
   readonly rows: readonly number[];
   readonly column: number;
   readonly cells: readonly (readonly { readonly content: Content; readonly style: number }[])[];
+  /** Cut, not copied: the block to move once it is put in, while the workbook still stands as it did then. */
+  readonly cut?: Block & { readonly version: number };
 }
 
 /** Functions that give back the kind of number they are given. */

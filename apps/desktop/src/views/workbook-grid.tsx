@@ -18,7 +18,7 @@ export interface Sight {
 }
 /** A frame round a block of cells: the one chosen, those chosen with it, or what a formula reads. */
 export interface Frame extends Block {
-  readonly kind: "chosen" | "range" | "source";
+  readonly kind: "chosen" | "range" | "source" | "cut";
 }
 export const cellId = (row: number, column: number) => `wb-${row}-${column}`;
 
@@ -304,6 +304,7 @@ function Frames({ g, sight, frames, handle }: { g: Geometry; sight: Sight; frame
               f.kind === "chosen" && "z-[2] border-2 border-selected",
               f.kind === "range" && "border border-selected bg-selected/10",
               f.kind === "source" && "border-[1.5px] border-selected border-dashed",
+              f.kind === "cut" && "border-2 border-ink border-dashed",
             )}
             style={box}
           />

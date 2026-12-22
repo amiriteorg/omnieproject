@@ -450,6 +450,9 @@ export const desktopDa: DesktopUi = {
   sheetBack: {
     note: "Fra Omnie {when}. Ret de gule felter, så regner formlerne med. Indlæs filen i Omnie for at gemme ændringerne.",
     changed: "Ændret efter regnearket. Gem for at beholde det.",
+    over: "{cells} regner Omnie selv ud, så det du skrev der, er ikke taget med. Ret de gule felter i stedet.",
+    since: "Der er ændret her, efter regnearket blev lavet. Bruger du det, forsvinder de ændringer.",
+    use: "Brug regnearket",
     same: "Regnearket er som her. Intet er ændret.",
     reading: "Læser {name}…",
     "not-ours": "{name} er ikke lavet her i Omnie. Åbn som regneark herfra, ret det, og indlæs det igen.",
@@ -2199,6 +2202,14 @@ export const desktopDa: DesktopUi = {
         fixed: "{what} har en note eller et link, som ikke kan flytte med. Rækkerne er ikke sorteret.",
         unreadable: "Omnie kan ikke regne {what} og sorterer derfor ikke rækkerne. Gør det i Excel.",
       },
+    },
+    move: {
+      merged: "{what} er flettede celler og kan ikke deles. Intet er flyttet.",
+      array: "{what} er én formel over flere celler og kan ikke flyttes.",
+      unreadable: "Omnie kan ikke regne {what}, som følger med. Flyt i Excel i stedet.",
+      chart: "Et diagram læser {what}. Kopiér cellerne i stedet, eller slet diagrammet først.",
+      name: "Cellerne hedder »{what}« i filen. Kopiér dem i stedet, eller flyt dem i Excel.",
+      room: "Der er ikke plads på arket.",
     },
     filter: {
       open: "Filtrér…",

@@ -50,6 +50,7 @@ import {
 } from "../lib/workbooks/geometry.ts";
 import { type Line, linesOf } from "../lib/workbooks/lines.ts";
 import { isWholeColumn } from "../lib/workbooks/list.ts";
+import { move as moveCells } from "../lib/workbooks/move.ts";
 import { type Sortable, sort, sortable } from "../lib/workbooks/sort.ts";
 import { tidied } from "../lib/workbooks/tidy.ts";
 import { useWidth } from "./stade-chart.tsx";
@@ -366,6 +367,7 @@ export function WorkbookPage({
           tabs={tabs}
           save={saveAsUsual}
           say={setSaid}
+          named={named}
           reshape={reshape}
           order={order}
           lookAll={lookAll}
@@ -407,6 +409,7 @@ function SheetDesk({
   tabs,
   save,
   say,
+  named,
   reshape,
   order,
   lookAll,
@@ -420,6 +423,8 @@ function SheetDesk({
   tabs: ReactNode;
   save: () => void;
   say: (words: string | null) => void;
+  /** The first of these cells by name, and how many more there are. */
+  named: (cells: readonly Cell[]) => string;
   reshape: Reshape;
   order: Order;
   lookAll: () => void;
@@ -470,6 +475,8 @@ function SheetDesk({
   const [widening, setWidening] = useState<{ readonly column: number; readonly pixels: number } | null>(null);
   const tapped = useRef<Spot | null>(null);
   const clip = useRef<Clip | null>(null);
+  /** Cells are cut and not put in yet. */
+  const [lifted, setLifted] = useState(false);
   const over = useRef<HTMLInputElement>(null);
   const bar = useRef<HTMLInputElement>(null);
   const caret = useRef<number | null>(null);
@@ -879,7 +886,10 @@ function SheetDesk({
     } else if (e.altKey && e.key === "ArrowDown" && filterHere()) done = true;
     else if (e.altKey && e.key === "F1") chart();
     else if (e.altKey && e.code === "Equal") begin(desk.sum({ sheet, ...at }));
-    else if (e.key === "Escape") goBack();
+    else if (e.key === "Escape" && lifted) {
+      clip.current = null;
+      setLifted(false);
+    } else if (e.key === "Escape") goBack();
     else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) begin(e.key);
     else done = false;
     if (done) {
@@ -1009,12 +1019,18 @@ function SheetDesk({
       grid.current?.focus({ preventScroll: true });
     }
   };
+  /** Remembers the block. Cut cells stay, with a frame round them, until they are put in: only then is it known where what
+   * reads them is to read. */
+  const taken = (cut: boolean) => {
+    const copied = desk.copy(sheet, wholeBlock);
+    clip.current = cut ? { ...copied, cut: { ...wholeBlock, version: desk.version } } : copied;
+    setLifted(cut);
+    return copied.text;
+  };
   const copy = (e: ClipboardEvent<HTMLDivElement>, cut: boolean) => {
     if (e.target !== grid.current) return;
     e.preventDefault();
-    clip.current = desk.copy(sheet, wholeBlock);
-    e.clipboardData.setData("text/plain", clip.current.text);
-    if (cut) act(() => desk.clear(sheet, wholeBlock));
+    e.clipboardData.setData("text/plain", taken(cut));
   };
   const paste = (e: ClipboardEvent<HTMLDivElement>) => {
     if (e.target !== grid.current) return;
@@ -1023,16 +1039,24 @@ function SheetDesk({
   };
   const pasted = (text: string) => {
     if (text === "") return;
-    const put = desk.paste(sheet, block, text, clip.current);
+    const had = clip.current;
+    let put: Block;
+    if (had?.cut?.version === desk.version && had.text === text.replaceAll("\r", "").replace(/\n$/, "")) {
+      const moved = moveCells(desk, had.sheet, had.cut, { sheet, row: block.fromRow, column: block.fromColumn });
+      if (!moved.ok) return say(moved.problem === "hidden" ? w.filter.hidden : fill(w.move[moved.problem], { what: moved.what }));
+      say(moved.other.length === 0 ? null : fill(w.lines.moved, { cells: named(moved.other) }));
+      put = moved.block;
+      // Put in once more it is a copy of where it is now.
+      clip.current = { ...desk.copy(sheet, put), text: had.text };
+      setLifted(false);
+    } else put = desk.paste(sheet, block, text, had);
     after();
     setAt({ row: put.fromRow, column: put.fromColumn });
     setTo({ row: put.toRow, column: put.toColumn });
   };
   /** The same from the menu, where there is no key's own clipboard to use. */
   const copied = (cut: boolean) => {
-    clip.current = desk.copy(sheet, wholeBlock);
-    void navigator.clipboard?.writeText(clip.current.text).catch(() => undefined);
-    if (cut) act(() => desk.clear(sheet, wholeBlock));
+    void navigator.clipboard?.writeText(taken(cut)).catch(() => undefined);
   };
   const press = (e: MouseEvent<HTMLDivElement>) => {
     if (e.target === over.current) return;
@@ -1082,10 +1106,12 @@ function SheetDesk({
       return s === null ? [] : [{ sheet: s, ...between(from, until) }];
     });
   }, [desk, chosen, typing, version]);
+  const { cut } = clip.current ?? {};
   const frames: Frame[] = [
     ...(filling ? [{ kind: "range" as const, ...filling }] : isOne(block) ? [] : [{ kind: "range" as const, ...block }]),
     { kind: "chosen", ...(merge ?? one(at)) },
     ...sources.filter((s) => s.sheet === sheet).map((s) => ({ kind: "source" as const, ...s })),
+    ...(lifted && cut && clip.current?.sheet === sheet && cut.version === desk.version ? [{ kind: "cut" as const, ...cut }] : []),
   ];
 
   // ── Drawing ─────────────────────────────────────────────────────────────────────────────────────────────────────────
