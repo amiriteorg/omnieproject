@@ -119,8 +119,9 @@ export function CalculationsView({
   }, [read, opened]);
 
   const open = (at: Opened) => setOpened({ at, n: (opened?.n ?? 0) + 1 });
-  // Back in the browser closes an open one too, to the list (lib/record-history.ts).
-  const close = useRecordHistory(opened !== null, () => {
+  // Back in the browser closes an open one too, to the list (lib/record-history.ts). One come to from elsewhere has no step
+  // of its own: Back is there already.
+  const close = useRecordHistory(opened !== null && wayBack === null, () => {
     const back = wayBack;
     wayBack = null;
     setOpened(null);

@@ -290,7 +290,7 @@ export function ChangeOrderRecordsPage({
             {t.app.tryAgain}
           </button>
         </p>
-      ) : (
+      ) : rows.length === 0 && list.unreadable === 0 ? null : (
         <div className="change-order-records grid gap-4">
           {list.unreadable > 0 ? (
             <p className="banner warning m-0" role="status">

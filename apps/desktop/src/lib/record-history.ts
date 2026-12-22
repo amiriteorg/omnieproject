@@ -29,8 +29,8 @@ export function useRecordHistory(open: boolean, close: () => void): () => void {
     return () => window.removeEventListener("popstate", onPop);
   }, [open]);
   return useCallback(() => {
-    const own = marked(history.state);
     shut.current();
-    if (own) history.back();
+    // Asked after: closing may have gone to another place, whose entry is then the one shown.
+    if (marked(history.state)) history.back();
   }, []);
 }

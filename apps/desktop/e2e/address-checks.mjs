@@ -126,6 +126,21 @@ for (const [word, place, opener] of [
   check(`${place}: …and closed by its own link, Back is the place before`, await heading(pg, "Tidslinje"), await hash(pg));
 }
 
+// A calculation begun from Tilbud goes back to Tilbud, by its link and by Back.
+for (const [how, back] of [
+  ["its link", (pg) => pg.locator("main .crumb").first().click()],
+  ["Back", (pg) => pg.goBack()],
+]) {
+  const pg = await page("#/tilbud");
+  await heading(pg, "Tilbud");
+  await pg.getByRole("button", { name: "Nyt tilbud" }).click();
+  await pg.locator(".calculation-editor").waitFor();
+  await back(pg);
+  const there = await heading(pg, "Tilbud");
+  await pg.waitForTimeout(300);
+  check(`a calculation begun from Tilbud goes back there by ${how}`, there && (await hash(pg)) === "#/tilbud", await hash(pg));
+}
+
 check("no errors in the page", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log(results.join("\n"));

@@ -37,7 +37,7 @@ const toPlace = async (pg, name) => {
 };
 const toChangeOrders = async (pg) => {
   await toPlace(pg, /^Tillæg|^Change orders/);
-  await pg.locator(".change-order-records, .change-order-editor").first().waitFor({ timeout: 15_000 });
+  await pg.locator(".change-order-records, .change-order-none, .change-order-editor").first().waitFor({ timeout: 15_000 });
 };
 const kpis = (pg) =>
   pg
@@ -457,7 +457,7 @@ async function approvedBudget(pg) {
   await pg.getByRole("button", { name: "EN", exact: true }).click();
   await toChangeOrders(pg);
   await pg.getByRole("heading", { name: "Change orders", level: 1 }).waitFor();
-  const list = await pg.locator(".change-order-records").innerText();
+  const list = await pg.locator(".change-order-none").innerText();
   await pg.getByRole("button", { name: "New change order" }).click();
   await pg.locator(".change-order-editor").waitFor();
   await pg.getByLabel("Project", { exact: true }).selectOption({ label: "048 Lyngby Hovedgade 22" });

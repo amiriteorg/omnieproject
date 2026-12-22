@@ -26,6 +26,7 @@ repository on GitHub starts its own numbering.
 - **On a phone** a budget, a calculation and a project's costs show each line whole, and Gem stays in sight.
 - **Tidslinje shows how much of each project's budget is spent**, as a bar and a percent under its name, red over 100 %.
 - **Back in the browser closes an open record** to its list. It went past the list, to the page before.
+- **The demo opened during a deploy** no longer stays broken: a file missing in those seconds was remembered as missing for a year.
 - **Days away over booked weeks** name the projects while the days are chosen.
 - **A budget revised without a reason** asks for it, and a win can't be taken back once its calculation is approved.
 - **Charts in Regneark.** One press on _Diagram_ makes one of the list one stands in: its names along it, the column one is in, as
