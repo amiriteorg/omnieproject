@@ -594,6 +594,56 @@ const audit = async (pg) => {
   await pg.close();
 }
 
+// ── Rows put in order ───────────────────────────────────────────────────────────────────────────────────────────────
+{
+  const pg = await page();
+  await example(pg);
+  const down = async (letter, from, to) => {
+    const said = [];
+    for (let r = from; r <= to; r += 1) said.push(await says(pg, `${letter}${r}`));
+    return said;
+  };
+  const number = (s) => Number(s.replaceAll(".", "").replace(",", ".").replace("−", "-"));
+  await sheet(pg, "Materialer");
+  await go(pg, "F6");
+  const [was, sum] = [await down("A", 4, 13), await says(pg, "F14")];
+  await pg.getByRole("button", { name: "Sortér" }).click();
+  await pg.getByRole("menuitem", { name: "Største først" }).click();
+  const amounts = (await down("F", 4, 13)).map(number);
+  check(
+    "a list sorted by the column one stands in, the total where it was",
+    amounts.every((n, i) => i === 0 || n <= amounts[i - 1]) && (await says(pg, "F14")) === sum && (await says(pg, "A14")) === "I alt",
+    amounts.join(" "),
+  );
+  await go(pg, "F4");
+  check("…each row with its own formula", (await bar(pg).inputValue()) === "=B4*E4", await bar(pg).inputValue());
+  check("…and nothing to tell of", (await pg.locator('.banner[role="status"]').count()) === 0);
+  await pg.getByRole("button", { name: "Fortryd" }).click();
+  check("Fortryd puts them back", (await down("A", 4, 13)).join() === was.join(), (await down("A", 4, 13)).join());
+
+  // With the other button, on words.
+  await cell(pg, "A7").click({ button: "right" });
+  await pg.getByRole("menuitem", { name: "A til Å" }).click();
+  const names = await down("A", 4, 13);
+  check("words from A to Å", names.join() === [...names].sort(new Intl.Collator("da").compare).join(), names.join());
+
+  // Where other sheets read the place, they say something else now: told.
+  await sheet(pg, "Timer");
+  await go(pg, "B5");
+  await pg.getByRole("button", { name: "Sortér" }).click();
+  await pg.getByRole("menuitem", { name: "Mindste først" }).click();
+  const said = await pg.locator('.banner[role="status"]').innerText();
+  check("what gives something else for it is told", /^\S+![A-Z]\d+, .* mere giver noget andet nu\.$/.test(said), said);
+  await go(pg, "H40");
+  await pg.getByRole("button", { name: "Sortér" }).click();
+  check(
+    "with no list there, the menu says what to do",
+    (await pg.getByRole("menuitem", { name: "Vælg en celle i en liste" }).count()) === 1,
+  );
+  await pg.keyboard.press("Escape");
+  await pg.close();
+}
+
 // ── A new one, from nothing ─────────────────────────────────────────────────────────────────────────────────────────
 {
   const pg = await page();
@@ -661,6 +711,13 @@ const audit = async (pg) => {
     (await line("I alt ekskl").innerText()) !== hours,
     `${hours} → ${await line("I alt ekskl").innerText()}`,
   );
+  await sheet(pg, "Materialer");
+  await list.getByRole("button", { name: "I alt", exact: true }).click();
+  await pg.getByRole("button", { name: "Sortér" }).click();
+  await pg.getByRole("menuitem", { name: "Største først" }).click();
+  const rows = (await list.locator("button[aria-expanded]:not([aria-haspopup])").allInnerTexts()).map((x) => x.replace(/\s+/g, " "));
+  const [first, second] = rows.map((x) => Number(/([\d.]+)$/.exec(x)?.[1]?.replaceAll(".", "")));
+  check("a phone's list is sorted by the column it shows", first >= second && rows.at(-1).startsWith("I alt"), rows.join(" | "));
   const found = await audit(pg);
   check("axe, the phone's list", found.length === 0, found.join(", "));
   await pg.close();

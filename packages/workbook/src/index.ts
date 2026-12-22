@@ -1,4 +1,4 @@
-export { Area, Book, type Cell, type Changed, type Content, type Sheet, type TableArea } from "./book.ts";
+export { Area, Book, type Cell, type Changed, type Content, type Put, type Sheet, type TableArea } from "./book.ts";
 export type { Bar, Given } from "./conditions.ts";
 export { fromDanish, toDanish } from "./danish.ts";
 export { type Follow, type Proof, type Shaped, type SheetLayout, WorkbookFile } from "./file.ts";
@@ -15,6 +15,7 @@ export {
   pattern,
   type Reference,
   readReference,
+  rewritten,
   sheetInFormula,
   tokens,
   UnreadableError,

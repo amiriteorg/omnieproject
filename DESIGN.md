@@ -774,6 +774,9 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
 - **Rows and columns:** one icon button beside Σ opens a menu; the same items, after Klip, Kopiér and Sæt ind, are in the menu
   under the pointer. With whole rows chosen the menu speaks of rows only, with columns of columns only, and counts them
   ("3 rækker over"). Keys as in Excel, shown in the menu, and only while whole rows or columns are chosen.
+- **Sorting:** the icon after Rækker og kolonner, two items in the column's own words (Mindste først, Ældste først, A til Å), and the
+  same two in the menu under the pointer. On a phone the icon ends the row of columns. No arrow stays on the head: a sheet is in
+  the order it is in, it isn't a view of it.
 - **Sheets:** tabs at the foot, the open one bold on the paper with an ink line under it, then +, then ⋯. A name is written
   over in place (press twice, or F2); its tab is as wide as the field meanwhile. Slet stands apart, last.
 - **What changed elsewhere** is one line above the sheet naming the first three cells, not a dialog. A refusal is one line too.

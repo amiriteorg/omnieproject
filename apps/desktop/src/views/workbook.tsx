@@ -36,9 +36,10 @@ import {
   mergeAt,
 } from "../lib/workbooks/geometry.ts";
 import { type Line, linesOf } from "../lib/workbooks/lines.ts";
+import { type Sortable, sort, sortable } from "../lib/workbooks/sort.ts";
 import { tidied } from "../lib/workbooks/tidy.ts";
 import { cellId, type Frame, SheetGrid, type Sight } from "./workbook-grid.tsx";
-import { type Chosen, type LineAct, LineButton, PressMenu, type Reshape, SheetTabs } from "./workbook-shape.tsx";
+import { type Chosen, type LineAct, LineButton, PressMenu, type Reshape, SheetTabs, SortButton, type Sorting } from "./workbook-shape.tsx";
 import { LookTools } from "./workbook-tools.tsx";
 
 // One workbook, open (ADR-0012): on a computer or a tablet the sheet as Excel draws it, on a phone the same sheet as a list.
@@ -57,6 +58,8 @@ interface Spot {
   readonly row: number;
   readonly column: number;
 }
+/** Puts rows in order, and says what came of it. */
+type Order = (what: Sortable, falling: boolean) => void;
 type Drag =
   | { readonly kind: "choose" }
   | { readonly kind: "fill"; readonly from: Block }
@@ -161,16 +164,26 @@ export function WorkbookPage({
   }, [changed]);
   const { doubts } = desk.proof;
   const shaping = useRef(false);
+  /** The first cells of these, and how many more there are. */
+  const named = (cells: readonly Cell[]) =>
+    cells
+      .slice(0, 3)
+      .map((c) => `${sheetInFormula(desk.sheets[c.sheet]?.name ?? "")}${cellName(c.row, c.column)}`)
+      .join(", ") + (cells.length > 3 ? ` ${fill(w.more, { count: cells.length - 3 })}` : "");
+  const order = (what: Sortable, falling: boolean) => {
+    const done = sort(desk, what, falling);
+    if (!done.ok) setSaid(fill(w.sort.refused[done.problem], { what: done.what }));
+    else setSaid(done.other.length === 0 ? null : fill(w.lines.moved, { cells: named(done.other) }));
+    if (done.ok) after();
+  };
   /** Rows, columns or sheets put in, taken out or moved. What gives something else for it is told; so is why it can't be done. */
   const reshape: Reshape = async (op) => {
     if (shaping.current) return false;
     shaping.current = true;
     try {
       const moved = await desk.shape(op);
-      const cells = moved.slice(0, 3).map((c) => `${sheetInFormula(desk.sheets[c.sheet]?.name ?? "")}${cellName(c.row, c.column)}`);
-      const more = moved.length > 3 ? ` ${fill(w.more, { count: moved.length - 3 })}` : "";
       const lost = op.kind === "remove" || op.kind === "remove-sheet";
-      setSaid(moved.length === 0 ? null : fill(lost ? w.lines.lost : w.lines.moved, { cells: cells.join(", ") + more }));
+      setSaid(moved.length === 0 ? null : fill(lost ? w.lines.lost : w.lines.moved, { cells: named(moved) }));
       after();
       return true;
     } catch (e) {
@@ -286,7 +299,7 @@ export function WorkbookPage({
       {phone ? (
         <>
           <div className="mb-3 flex">{tabs}</div>
-          <SheetList key={desk.ids[sheet]} t={t} desk={desk} sheet={sheet} after={after} reshape={reshape} />
+          <SheetList key={desk.ids[sheet]} t={t} desk={desk} sheet={sheet} after={after} reshape={reshape} order={order} />
         </>
       ) : (
         <SheetDesk
@@ -300,6 +313,7 @@ export function WorkbookPage({
           save={saveAsUsual}
           say={setSaid}
           reshape={reshape}
+          order={order}
         />
       )}
     </div>
@@ -339,6 +353,7 @@ function SheetDesk({
   save,
   say,
   reshape,
+  order,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -350,6 +365,7 @@ function SheetDesk({
   save: () => void;
   say: (words: string | null) => void;
   reshape: Reshape;
+  order: Order;
 }) {
   const w = t.workbooks;
   const coarse = useMedia("(pointer: coarse)");
@@ -662,6 +678,10 @@ function SheetDesk({
     rows: wholeBlock.toRow - wholeBlock.fromRow + 1,
     columns: wholeBlock.toColumn - wholeBlock.fromColumn + 1,
     whole,
+  };
+  const sorting: Sorting = {
+    find: () => (end(true) ? sortable(desk, sheet, at, wholeBlock) : null),
+    sort: order,
   };
   const toGrid = (e: Event) => {
     e.preventDefault();
@@ -1000,6 +1020,7 @@ function SheetDesk({
             Σ
           </QuietButton>
           <LineButton t={t} chosen={chosenNow} act={lines} done={toGrid} />
+          <SortButton t={t} sorting={sorting} done={toGrid} />
           <input
             ref={bar}
             aria-label={w.content}
@@ -1133,6 +1154,7 @@ function SheetDesk({
                 .then(pasted),
             clear: () => act(() => desk.clear(sheet, wholeBlock)),
           }}
+          sorting={sorting}
           close={() => setPressed(null)}
           done={toGrid}
         />
@@ -1282,7 +1304,21 @@ function Beside({
 
 // ── On a phone ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-function SheetList({ t, desk, sheet, after, reshape }: { t: DesktopUi; desk: Desk; sheet: number; after: () => void; reshape: Reshape }) {
+function SheetList({
+  t,
+  desk,
+  sheet,
+  after,
+  reshape,
+  order,
+}: {
+  t: DesktopUi;
+  desk: Desk;
+  sheet: number;
+  after: () => void;
+  reshape: Reshape;
+  order: Order;
+}) {
   const w = t.workbooks;
   const { lines, columns, first, nameOf } = linesOf(desk, sheet);
   /** A line just put in: it has nothing in it yet, so the list alone wouldn't show it. */
@@ -1303,25 +1339,41 @@ function SheetList({ t, desk, sheet, after, reshape }: { t: DesktopUi; desk: Des
   };
   const [column, setColumn] = useState(first);
   const [open, setOpen] = useState<number | null>(null);
+  /** By the column the lines show. */
+  const sorting: Sorting = {
+    find: () => {
+      if (column === null) return null;
+      const all = { fromRow: 0, toRow: desk.file.book.sheet(sheet).used.row, fromColumn: column, toColumn: column };
+      return sortable(desk, sheet, { row: 0, column }, all);
+    },
+    sort: (what, falling) => {
+      setOpen(null);
+      setFresh(null);
+      order(what, falling);
+    },
+  };
   return (
     <div id="workbook-sheet" role="tabpanel" aria-label={desk.sheets[sheet]?.name}>
       {columns.length > 1 ? (
-        <fieldset className="m-0 mb-2 flex min-w-0 gap-1 overflow-x-auto border-0 p-0 [scrollbar-width:none]" aria-label={w.column}>
-          {columns.map((c) => (
-            <button
-              key={c.column}
-              type="button"
-              aria-pressed={c.column === column}
-              className={cn(
-                "h-10 flex-none cursor-pointer whitespace-nowrap rounded-md border border-border bg-surface px-3 text-body text-ink-2",
-                c.column === column && "border-primary bg-primary font-semibold text-primary-foreground",
-              )}
-              onClick={() => setColumn(c.column)}
-            >
-              {c.name}
-            </button>
-          ))}
-        </fieldset>
+        <div className="mb-2 flex gap-1">
+          <fieldset className="m-0 flex min-w-0 flex-1 gap-1 overflow-x-auto border-0 p-0 [scrollbar-width:none]" aria-label={w.column}>
+            {columns.map((c) => (
+              <button
+                key={c.column}
+                type="button"
+                aria-pressed={c.column === column}
+                className={cn(
+                  "h-10 flex-none cursor-pointer whitespace-nowrap rounded-md border border-border bg-surface px-3 text-body text-ink-2",
+                  c.column === column && "border-primary bg-primary font-semibold text-primary-foreground",
+                )}
+                onClick={() => setColumn(c.column)}
+              >
+                {c.name}
+              </button>
+            ))}
+          </fieldset>
+          <SortButton t={t} sorting={sorting} className="size-11 flex-none" />
+        </div>
       ) : null}
       {lines.length === 0 ? <p className="m-0 px-1 py-8 text-center text-ink-3">{w.emptySheet}</p> : null}
       <div className="overflow-hidden rounded-xl border border-border bg-surface">

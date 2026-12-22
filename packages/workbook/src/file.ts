@@ -28,6 +28,9 @@ export interface SheetLayout {
   readonly gridlines: boolean;
   /** Comments, by cell name. */
   readonly notes: ReadonlyMap<string, string>;
+  /** Where one formula answers for several cells, and where a cell is a link: they are the file's own and stay in their place. */
+  readonly arrays: readonly Block[];
+  readonly links: readonly Block[];
 }
 
 interface SheetPart extends SheetLayout {
@@ -651,6 +654,12 @@ function layoutIn(
     rowHeight: numberAttribute(format, "defaultRowHeight") ?? 15,
     frozen: { rows: frozen ? (numberAttribute(pane, "ySplit") ?? 0) : 0, columns: frozen ? (numberAttribute(pane, "xSplit") ?? 0) : 0 },
     gridlines: !/showGridLines="(?:0|false)"/.test(xml),
+    arrays: xml.includes('t="array"')
+      ? [...xml.matchAll(/<(?:\w+:)?f(\s[^>]*\bt="array"[^>]*)>/g)].flatMap((m) => blockOf(attribute(m[1] ?? "", "ref") ?? "") ?? [])
+      : [],
+    links: [...elements(element(xml, "hyperlinks")?.inside ?? "", "hyperlink")].flatMap(
+      (l) => blockOf(attribute(l.attributes, "ref") ?? "") ?? [],
+    ),
   };
 }
 

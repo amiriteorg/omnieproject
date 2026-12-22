@@ -2186,6 +2186,19 @@ export const desktopDa: DesktopUi = {
       under: "Linje under",
       remove: "Slet linjen",
     },
+    sort: {
+      title: "Sortér",
+      none: "Vælg en celle i en liste for at sortere den.",
+      text: ["A til Å", "Å til A"],
+      number: ["Mindste først", "Største først"],
+      date: ["Ældste først", "Nyeste først"],
+      refused: {
+        merged: "{what} er flettede celler og kan ikke sorteres.",
+        array: "{what} er én formel over flere celler og kan ikke sorteres.",
+        fixed: "{what} har en note eller et link, som ikke kan flytte med. Rækkerne er ikke sorteret.",
+        unreadable: "Omnie kan ikke regne {what} og sorterer derfor ikke rækkerne. Gør det i Excel.",
+      },
+    },
     tabs: {
       add: "Nyt ark",
       menu: "Om arket",

@@ -6,6 +6,11 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **A list in Regneark sorted in two presses**, by the column one stands in: _Sortér_ above the sheet or a right-click, and on a
+  phone by the column shown. The heads and the totals stay, a table in groups is sorted group by group, and every row keeps its
+  formulas' answers, also where Excel mixes them up (a price read from another sheet). A running total goes on running. What gives
+  something else for it elsewhere in the workbook is told, and Fortryd puts it all back in one step. A list with merged cells, a
+  note or a link in the rows that move is left as it is, and Omnie says which cell.
 - **Betalingsplaner and Tillæg say their answer first**, in one sentence: what is left to invoice and how much of it is overdue,
   what waits for a signature. A budget, a change order and a payment plan show the figure they are opened for large, with
   what explains it beside it, as an estimate does. On a tablet the three figures stand side by side.

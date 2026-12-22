@@ -16,6 +16,7 @@ import { Icon, type IconName } from "../icons.tsx";
 import { MAC } from "../lib/platform.ts";
 import { cn } from "../lib/utils.ts";
 import { type Desk, nameOfCopy } from "../lib/workbooks/desk.ts";
+import type { Sortable } from "../lib/workbooks/sort.ts";
 
 // What gives a workbook another shape (ADR-0012): rows and columns put in and taken out, from the button above the sheet, a
 // press with the other button, or Excel's keys; and the sheets themselves, at the foot.
@@ -70,6 +71,48 @@ function LineItems({ t, chosen, act }: { t: DesktopUi; chosen: Chosen; act: Line
   );
 }
 
+/** The rows put in order by the column one stands in; `find` says what there is to sort, asked as the menu opens. */
+export interface Sorting {
+  readonly find: () => Sortable | null;
+  readonly sort: (what: Sortable, falling: boolean) => void;
+}
+function SortItems({ t, sorting }: { t: DesktopUi; sorting: Sorting }) {
+  const w = t.workbooks.sort;
+  const [what] = useState(sorting.find);
+  if (what === null) return <DropdownMenuItem disabled>{w.none}</DropdownMenuItem>;
+  return ([false, true] as const).map((falling) => (
+    <DropdownMenuItem key={String(falling)} onSelect={() => sorting.sort(what, falling)}>
+      <Icon name={falling ? "sortFalling" : "sortRising"} />
+      {w[what.kind][falling ? 1 : 0]}
+    </DropdownMenuItem>
+  ));
+}
+export function SortButton({
+  t,
+  sorting,
+  done,
+  className,
+}: {
+  t: DesktopUi;
+  sorting: Sorting;
+  done?: (e: Event) => void;
+  className?: string;
+}) {
+  const { title } = t.workbooks.sort;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <QuietButton aria-label={title} title={title} className={cn("px-2", className)}>
+          <Icon name="sortRising" />
+        </QuietButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align={done ? "start" : "end"} className="w-60" {...(done ? { onCloseAutoFocus: done } : {})}>
+        <SortItems t={t} sorting={sorting} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 /** Above the sheet, beside Σ. */
 export function LineButton({ t, chosen, act, done }: { t: DesktopUi; chosen: Chosen; act: LineAct; done: (e: Event) => void }) {
   const { title } = t.workbooks.lines;
@@ -94,6 +137,7 @@ export function PressMenu({
   chosen,
   act,
   cells,
+  sorting,
   close,
   done,
 }: {
@@ -102,6 +146,7 @@ export function PressMenu({
   chosen: Chosen;
   act: LineAct;
   cells: { readonly cut: () => void; readonly copy: () => void; readonly paste: () => void; readonly clear: () => void };
+  sorting: Sorting;
   close: () => void;
   done: (e: Event) => void;
 }) {
@@ -121,6 +166,12 @@ export function PressMenu({
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
+        {chosen.whole === "row" ? null : (
+          <>
+            <SortItems t={t} sorting={sorting} />
+            <DropdownMenuSeparator />
+          </>
+        )}
         <LineItems t={t} chosen={chosen} act={act} />
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={cells.clear}>

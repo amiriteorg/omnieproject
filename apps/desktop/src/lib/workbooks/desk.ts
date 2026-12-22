@@ -14,6 +14,7 @@ import {
   isDateFormat,
   type Look,
   numberIn,
+  type Put,
   parse,
   placed,
   platformCompression,
@@ -319,6 +320,9 @@ export class Desk {
   }
   private put(edits: readonly Edit[]): Edit[] {
     const back: Edit[] = [];
+    // All at once where each says how it is to look: what a new one takes after its neighbours hangs on those before it.
+    const whole = edits.length > 1 && edits.every((e) => e.style !== undefined);
+    const puts: Put[] = [];
     for (const e of edits) {
       const was = this.cell(e);
       const at = { sheet: e.sheet, row: e.row, column: e.column };
@@ -328,8 +332,10 @@ export class Desk {
         continue;
       }
       back.unshift({ ...at, content: contentOf(was), style: was?.style ?? 0 });
-      this.file.book.set(e.sheet, e.row, e.column, e.content, e.style ?? was?.style ?? this.asRead(e.content, e) ?? this.near(e));
+      if (whole) puts.push({ ...at, content: e.content, style: e.style ?? 0 });
+      else this.file.book.set(e.sheet, e.row, e.column, e.content, e.style ?? was?.style ?? this.asRead(e.content, e) ?? this.near(e));
     }
+    if (puts.length > 0) this.file.book.setAll(puts);
     this.version += 1;
     this.file.moved();
     return back;
@@ -458,7 +464,7 @@ export class Desk {
   }
 
   /** The number of the look that is `style` with this changed; a new one is remembered, to be kept. */
-  private looking(style: number, change: Restyle): number {
+  looking(style: number, change: Restyle): number {
     const had = this.file.looks.length;
     const number = this.file.restyled(style, change);
     if (this.file.looks.length > had) this.looksMade.push({ from: style, change });

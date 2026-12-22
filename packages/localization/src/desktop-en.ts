@@ -2191,6 +2191,19 @@ const EN = {
       under: "Line below",
       remove: "Delete line",
     },
+    sort: {
+      title: "Sort",
+      none: "Choose a cell in a list to sort it.",
+      text: ["A to Z", "Z to A"],
+      number: ["Smallest first", "Largest first"],
+      date: ["Oldest first", "Newest first"],
+      refused: {
+        merged: "{what} is merged cells and can't be sorted.",
+        array: "{what} is one formula over several cells and can't be sorted.",
+        fixed: "{what} has a note or a link that can't move along. The rows aren't sorted.",
+        unreadable: "Omnie can't work {what} out, so the rows aren't sorted. Do it in Excel.",
+      },
+    },
     tabs: {
       add: "New sheet",
       menu: "This sheet",
