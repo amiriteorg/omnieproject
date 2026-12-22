@@ -28,7 +28,7 @@ cpSync(dist, out, { recursive: true });
 mkdirSync(join(out, "_portal"), { recursive: true });
 for (const file of ["signin.html", "invite.html", "authorize.html", "signin.css"])
   cpSync(join(portal, "web", file), join(out, "_portal", file));
-cpSync(join(root, "apps", "desktop", "public", "omnie.webp"), join(out, "_portal", "omnie.webp"));
+for (const mark of ["omnie.svg", "omnie-180.png"]) cpSync(join(root, "apps", "desktop", "public", mark), join(out, "_portal", mark));
 const bundled = await Bun.build({
   entrypoints: [join(portal, "web", "signin.ts")],
   outdir: join(out, "_portal"),

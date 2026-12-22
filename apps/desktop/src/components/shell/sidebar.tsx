@@ -99,7 +99,7 @@ function NavItem({
         "forced-colors:aria-[current=page]:not-focus-visible:-outline-offset-1 forced-colors:aria-[current=page]:not-focus-visible:outline-1 forced-colors:aria-[current=page]:not-focus-visible:outline-[CanvasText] forced-colors:aria-[current=page]:not-focus-visible:outline-solid",
       )}
     >
-      <Icon name={icon} size={folded ? 19 : 16} className={folded ? "size-[19px]" : undefined} />
+      <Icon name={icon} {...(folded ? { size: 19, className: "size-[19px]" } : {})} />
       <span className={folded ? "sr-only" : "min-w-0 flex-1 truncate text-left"}>{label}</span>
       {folded && count !== undefined && !plain ? (
         <span className="absolute top-0.5 right-0.5 min-w-[15px] rounded-full bg-primary px-1 text-center font-semibold text-[10px] text-primary-foreground tabular-nums leading-[15px]">

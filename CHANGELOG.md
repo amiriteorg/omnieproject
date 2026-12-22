@@ -6,6 +6,14 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **The octopus is flat** (the owner: "a sleek monochrome version of the logo/icon instead of glass"): the same outline in
+  one colour, black on light and white on dark, in the menu, on the sign-in page, in the browser's tab, on an iPad's or
+  iPhone's home screen, and as the app's icon.
+- **A menu that folds** to its icons on a tablet or a computer, remembered, and folded from the start on a tablet. The places are
+  grouped by what the work is for: Salg, Udførelse, Økonomi. On an iPad held sideways the last ones were out of reach; the
+  places now scroll by themselves.
+- **Sized for a finger** on an iPad or a phone: nothing in the pages under 36px, no field that makes iOS zoom in. A big screen's
+  width is used, the page in its middle.
 - **Who an offer is to is kept** with its calculation, for the whole office, as it is typed (the owner's decision of
   2026-12-22). It was gone when the page closed. A colleague's change is never written over unseen. _Slet for altid_ erases it
   for good: it is in no version and no log, which only say who erased it and when (ADR-0010 amendment 2).

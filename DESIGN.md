@@ -427,14 +427,10 @@ thumbs. Bars are 6px tall with 3px corners in lists and 8px with 4px corners on 
 ## Components
 
 ### The Mark and the hook
-- **Mark** (`components/shell/mark.tsx`, `public/omnie.webp`): the glass octopus standing alone, on no tile, no
-  background and no ring (the owner, 2026-12-10: "The octopus should be standalone not on a app background"). The
-  owner's render cut from its white ground with an alpha matte, 384px, transparent outside the octopus, by the pipeline
-  in `src-tauri/icons/source/README.md`; nothing is generated. 40px in the sidebar's header beside the wordmark and the
-  organization. In light a 1px cool-dark contour and a soft lift under it (`drop-shadow(0 0 1px rgba(40, 58, 80,
-  0.9)) drop-shadow(0 1px 1.5px rgba(23, 32, 43, 0.3))`) hold its silhouette, arms apart, on the sidebar; dark has
-  neither. The Dock and taskbar icon keeps its white rounded tile.
-  Decoration beside words (`alt=""`).
+- **Mark** (`components/shell/mark.tsx`, `public/omnie.svg`): the octopus in one flat colour, the text's own: near black on
+  light, near white on dark, on no tile, with no contour, shadow or gradient (the owner, 2026-12-22: "a sleek monochrome
+  version of the logo/icon instead of glass"). Its outline is the owner's render's, traced. The app's icon and the home
+  screen's are white on a near-black tile.
 - **Hook:** one 24-unit stroke, the end of an arm. It turns while something is read or awaited, and marks nothing else.
 
 ### Buttons
@@ -807,8 +803,7 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
 - **Do** keep axe's WCAG 2.2 A/AA audit clean on every place and open state in both themes.
 - **Do** give every fill, ring and bar a forced-colours fallback (CanvasText, Highlight, an outline).
 - **Do** look at every change in both themes before keeping it.
-- **Do** show the mark as the standalone glass octopus, with its contour and soft lift in light only; the Dock icon keeps
-  its white tile.
+- **Do** show the mark in the text's own colour, flat, on no tile; only the app's icon and the home screen's have one.
 
 ### Don't:
 - **Don't** blur, glow or shine anything; no gradients, halos or lit rims.
