@@ -365,7 +365,7 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   const kept = await listRows(pg);
   check(
     "back to the list unsaved: the copy is kept, at the top, said not saved",
-    kept.length === 3 && /\(kopi\).*Ny, ikke gemt/s.test(kept[0] ?? ""),
+    kept.length === 19 && /\(kopi\).*Ny, ikke gemt/s.test(kept[0] ?? ""),
     kept.join(" | "),
   );
   await pg.getByRole("button", { name: "Eksempelvej 7, tilbud (kopi)" }).click();
@@ -377,7 +377,7 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   const saved = await listRows(pg);
   check(
     "saved, the copy is on the list as a draft",
-    saved.length === 3 && saved.filter((r) => /Ikke gemt/.test(r)).length === 0,
+    saved.length === 19 && saved.filter((r) => /Ikke gemt/.test(r)).length === 0,
     saved.join(" | "),
   );
 
