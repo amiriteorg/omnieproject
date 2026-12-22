@@ -206,6 +206,22 @@ describe("saving", () => {
     expect(again.book.value(2, 0, 1)).toBeNull();
   });
 
+  it("puts in thousands of rows as quickly as they are pasted, between the ones there and after them", async () => {
+    const file = await open(bytes);
+    // Row 6 is the last there: some go before it in rows it has, one in a gap, the rest after.
+    for (const row of [9, 7, 5]) type(file, T, `H${row}`, { value: row });
+    for (let row = 20; row < 6020; row += 1) type(file, T, `A${row}`, { value: `Linje ${row}` });
+    const from = Date.now();
+    const saved = await file.save();
+    // Once through the sheet: it was once for every row, 8 seconds for 4,000.
+    expect(Date.now() - from).toBeLessThan(2000);
+    const sheet = (await partsOf(saved)).get("xl/worksheets/sheet1.xml") ?? "";
+    const rows = [...sheet.matchAll(/<row [^>]*?r="(\d+)"/g)].map((m) => Number(m[1]));
+    expect(rows).toEqual([1, 2, 3, 4, 5, 6, 7, 9, ...Array.from({ length: 6000 }, (_, i) => 20 + i)]);
+    const again = await open(saved);
+    expect(["H5", "H7", "H9", "A20", "A6019"].map((n) => cellOf(again, T, n).value)).toEqual([5, 7, 9, "Linje 20", "Linje 6019"]);
+  });
+
   it("writes out each formula that was shared with a changed one", async () => {
     const file = await open(bytes);
     type(file, T, "C2", { value: 500 });
