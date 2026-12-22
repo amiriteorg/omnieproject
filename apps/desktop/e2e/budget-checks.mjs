@@ -333,7 +333,14 @@ function unzip(file) {
   );
   await pg.locator(".project-budget").getByRole("button", { name: "Lav budget" }).click();
   await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: Oprindeligt budget", level: 1 }).waitFor();
-  check("Lav budget there makes it in Budgetter, not saved yet", (await pg.locator(".budget-state").innerText()) === "Ikke gemt");
+  const madeHead = await pg.locator(".view-head").innerText();
+  check(
+    "Lav budget there makes it in Budgetter, a draft, said once not to be saved yet",
+    (await pg.locator(".budget-state").innerText()) === "Kladde" &&
+      madeHead.split("Ikke gemt").length === 2 &&
+      /Ikke gemt endnu/.test(madeHead),
+    madeHead,
+  );
 
   // Exported before it is saved: the budget as the page shows it.
   const original = await exported(1);

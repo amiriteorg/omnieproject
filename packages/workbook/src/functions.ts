@@ -717,11 +717,21 @@ export const ONE_BY_ONE: ReadonlySet<string> = new Set(
   (
     "ROUND ROUNDUP ROUNDDOWN TRUNC MROUND CEILING CEILING.MATH FLOOR FLOOR.MATH EVEN INT ABS SIGN SQRT EXP LN LOG LOG10 POWER MOD " +
     "LEFT RIGHT MID LEN TRIM CLEAN UPPER LOWER PROPER SUBSTITUTE REPLACE FIND SEARCH TEXT VALUE NUMBERVALUE REPT EXACT CHAR UNICHAR " +
-    "CODE FIXED CONCATENATE DATE YEAR MONTH DAY HOUR MINUTE SECOND TIME DATEVALUE WEEKDAY ISOWEEKNUM DAYS DATEDIF"
+    "CODE FIXED CONCATENATE DATE YEAR MONTH DAY HOUR MINUTE SECOND TIME DATEVALUE WEEKDAY ISOWEEKNUM DAYS DATEDIF " +
+    "EDATE EOMONTH WEEKNUM"
   )
     .split(" ")
     .filter((name) => FUNCTIONS.has(name)),
 );
+/** The ones that never pick one cell of an area, and answer #VALUE! for it as Excel does: how many of their arguments that
+ * goes for. Worked out from an area's first cell, they would be wrong with nothing to see it by. */
+export const NO_AREA: ReadonlyMap<string, number> = new Map([
+  ["EDATE", 2],
+  ["EOMONTH", 2],
+  ["WEEKNUM", 2],
+  ["NETWORKDAYS", 2],
+  ["WORKDAY", 2],
+]);
 /** `f` for each of the values it is given; a grid of one row, one column or one value is used again beside a larger one. */
 export function oneByOne(f: WorkbookFunction, given: readonly Argument[]): Value | Grid {
   const grids = given.map((g) => (isGrid(g) ? g.used() : g));

@@ -1,16 +1,19 @@
-import type { OfferText } from "@omnie/finance";
+import { type OfferText, parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatDateTime, type Lang } from "@omnie/localization";
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { DropHint, useFileDrop } from "../components/file-pick.tsx";
 import { EMPTY, LINK, PAGE_BODY, PageHead, ROW_LINK } from "../components/page.tsx";
 import { Panel, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
 import { calculationOf, newCalculation, newId } from "../lib/calculation.ts";
+import { headlineMoney } from "../lib/finances.ts";
 import { carriedOffer } from "../lib/offer-document.ts";
+import { localToday } from "../lib/phases.ts";
+import { readSales, type Sale, underWay } from "../lib/quotes.ts";
 import { mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
-import { CalculationEditor, failureText, KIND, keptDrafts, type Opened, type Working } from "./calculation-editor.tsx";
+import { amount, CalculationEditor, failureText, KIND, keptDrafts, type Opened, type Working } from "./calculation-editor.tsx";
 import { ImportButton, readCalculationFile } from "./calculation-file-actions.tsx";
 
 // Kalkulationer (module 1): the organization's sales calculations, newest first, and one opened to work on. Kept in the
@@ -37,7 +40,15 @@ export function showInCalculations(which: string | "new", back: () => void): voi
 type List =
   | { readonly state: "loading" }
   | { readonly state: "failed"; readonly failure: RecordsFailure }
-  | { readonly state: "ready"; readonly records: readonly RecordHead[]; readonly names: Names };
+  | {
+      readonly state: "ready";
+      readonly records: readonly RecordHead[];
+      readonly names: Names;
+      /** Each one's price, by its record; empty where they couldn't be read: the list is whole without them. */
+      readonly sales: ReadonlyMap<string, Sale>;
+      /** There are more than were priced: they aren't added up. */
+      readonly cut: boolean;
+    };
 
 export function CalculationsView({
   t,
@@ -88,8 +99,18 @@ export function CalculationsView({
   const read = useCallback(async () => {
     if (!records) return;
     setList({ state: "loading" });
-    const got = await records.list(KIND);
-    setList(got.ok ? { state: "ready", records: got.value.records, names: got.value.names } : { state: "failed", failure: got.failure });
+    const [got, priced] = await Promise.all([records.list(KIND), readSales(records, localToday())]);
+    setList(
+      got.ok
+        ? {
+            state: "ready",
+            records: got.value.records,
+            names: got.value.names,
+            sales: new Map(priced.state === "ready" ? priced.sales.map((s) => [s.head.id, s]) : []),
+            cut: priced.state === "ready" && priced.cut,
+          }
+        : { state: "failed", failure: got.failure },
+    );
   }, [records]);
   useEffect(() => {
     if (!opened) void read();
@@ -186,7 +207,23 @@ export function CalculationsView({
   // Changes not saved yet, kept in this page: new calculations first, and the records they were made to marked.
   const kept = keptDrafts();
   const fresh = [...kept.values()].filter((d) => d.opened.kind === "new");
-  const drafts = ready ? ready.records.filter((r) => r.state === "draft").length : 0;
+  // A calculation sent, won or lost isn't a draft any more, though it isn't approved: it says where its quote stands.
+  const stateOf = (r: RecordHead): string => {
+    const stage = ready?.sales.get(r.id)?.stage ?? "draft";
+    return r.state === "approved" || stage === "draft" ? c.state[r.state] : t.quotes.stages[stage];
+  };
+  const drafts = ready ? ready.records.filter((r) => stateOf(r) === c.state.draft).length : 0;
+  const progress = ready && !ready.cut ? underWay([...ready.sales.values()]) : null;
+  const price = (id: string): ReactNode => {
+    const at = ready?.sales.get(id)?.price;
+    if (!at) return <span className="text-ink-3">–</span>;
+    return (
+      <>
+        {amount(lang, parseDecimal(at.amount))}
+        {at.currency === "DKK" ? null : <span className="text-ink-3 text-note"> {at.currency}</span>}
+      </>
+    );
+  };
   const projectName = (number: string | null) => {
     if (number === null) return c.noProject;
     const p = projects.find((x) => x.number === number);
@@ -236,56 +273,66 @@ export function CalculationsView({
           <p className={EMPTY}>{mayWrite(role) ? c.noneWrite : c.none}</p>
         </Panel>
       ) : (
-        <Panel className="overflow-x-auto">
-          <table className="calculations w-full border-collapse text-body">
-            <thead>
-              <tr>
-                <th className={HEAD}>{c.columns.title}</th>
-                <th className={cn(HEAD, "@max-[480px]/work:hidden")}>{c.columns.project}</th>
-                <th className={HEAD}>{c.columns.state}</th>
-                <th className={cn(HEAD, "hidden @min-[700px]/work:table-cell")}>{c.columns.saved}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {fresh.map((d) => (
-                <tr key={d.opened.kind === "new" ? d.opened.key : ""} className="border-border border-t first:border-t-0">
-                  <td className={CELL}>
-                    <button type="button" className={ROW_LINK} onClick={() => open(d.opened)}>
-                      {d.working.title.trim() || c.newTitle}
-                    </button>
-                  </td>
-                  <td className={cn(CELL, "text-ink-2 @max-[480px]/work:hidden")}>{projectName(d.working.project)}</td>
-                  <td className={cn(CELL, "whitespace-nowrap font-medium text-ink")}>{c.newDraft}</td>
-                  <td className={cn(CELL, "hidden @min-[700px]/work:table-cell")} />
+        <>
+          {progress?.value.gt(0) ? (
+            <p className="calculations-says m-0 mb-5 font-semibold text-figure tracking-[-0.015em]">
+              {fill(c.says, { amount: headlineMoney(lang, progress.value) })}
+            </p>
+          ) : null}
+          <Panel className="overflow-x-auto">
+            <table className="calculations w-full border-collapse text-body">
+              <thead>
+                <tr>
+                  <th className={HEAD}>{c.columns.title}</th>
+                  <th className={cn(HEAD, "@max-[480px]/work:hidden")}>{c.columns.project}</th>
+                  <th className={cn(HEAD, "text-right")}>{c.columns.price}</th>
+                  <th className={HEAD}>{c.columns.state}</th>
+                  <th className={cn(HEAD, "hidden @min-[700px]/work:table-cell")}>{c.columns.saved}</th>
                 </tr>
-              ))}
-              {list.records.map((r) => (
-                <tr key={r.id} className="border-border border-t first:border-t-0">
-                  <td className={CELL}>
-                    <button type="button" className={ROW_LINK} onClick={() => open({ kind: "stored", id: r.id })}>
-                      {r.title}
-                    </button>
-                    {/* On a phone the project has no column: under the name, where there is one. */}
-                    {r.project ? (
-                      <span className="block text-ink-3 text-note @min-[480px]/work:hidden">{projectName(r.project)}</span>
-                    ) : null}
-                  </td>
-                  <td className={cn(CELL, "text-ink-2 @max-[480px]/work:hidden")}>{projectName(r.project)}</td>
-                  <td className={cn(CELL, "whitespace-nowrap", r.state === "approved" ? "text-good" : "text-ink-2")}>
-                    <span className="inline-flex items-center gap-1.5">
-                      {r.state === "approved" ? <Icon name="check" size={15} /> : null}
-                      {c.state[r.state]}
-                    </span>
-                    {kept.has(r.id) ? <span className="ml-2 font-medium text-ink">· {c.unsaved}</span> : null}
-                  </td>
-                  <td className={cn(CELL, "hidden text-ink-3 tabular-nums @min-[700px]/work:table-cell")}>
-                    {fill(c.savedBy, { when: formatDateTime(lang, r.updatedAt), name: list.names[r.updatedBy] ?? c.someone })}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Panel>
+              </thead>
+              <tbody>
+                {fresh.map((d) => (
+                  <tr key={d.opened.kind === "new" ? d.opened.key : ""} className="border-border border-t first:border-t-0">
+                    <td className={CELL}>
+                      <button type="button" className={ROW_LINK} onClick={() => open(d.opened)}>
+                        {d.working.title.trim() || c.newTitle}
+                      </button>
+                    </td>
+                    <td className={cn(CELL, "text-ink-2 @max-[480px]/work:hidden")}>{projectName(d.working.project)}</td>
+                    <td className={cn(CELL, "text-right text-ink-3")}>–</td>
+                    <td className={cn(CELL, "whitespace-nowrap font-medium text-ink")}>{c.newDraft}</td>
+                    <td className={cn(CELL, "hidden @min-[700px]/work:table-cell")} />
+                  </tr>
+                ))}
+                {list.records.map((r) => (
+                  <tr key={r.id} className="border-border border-t first:border-t-0">
+                    <td className={CELL}>
+                      <button type="button" className={ROW_LINK} onClick={() => open({ kind: "stored", id: r.id })}>
+                        {r.title}
+                      </button>
+                      {/* On a phone the project has no column: under the name, where there is one. */}
+                      {r.project ? (
+                        <span className="block text-ink-3 text-note @min-[480px]/work:hidden">{projectName(r.project)}</span>
+                      ) : null}
+                    </td>
+                    <td className={cn(CELL, "text-ink-2 @max-[480px]/work:hidden")}>{projectName(r.project)}</td>
+                    <td className={cn(CELL, "whitespace-nowrap text-right font-medium text-ink tabular-nums")}>{price(r.id)}</td>
+                    <td className={cn(CELL, "whitespace-nowrap", r.state === "approved" ? "text-good" : "text-ink-2")}>
+                      <span className="inline-flex items-center gap-1.5">
+                        {r.state === "approved" ? <Icon name="check" size={15} /> : null}
+                        {stateOf(r)}
+                      </span>
+                      {kept.has(r.id) ? <span className="ml-2 font-medium text-ink">· {c.unsaved}</span> : null}
+                    </td>
+                    <td className={cn(CELL, "hidden text-ink-3 tabular-nums @min-[700px]/work:table-cell")}>
+                      {fill(c.savedBy, { when: formatDateTime(lang, r.updatedAt), name: list.names[r.updatedBy] ?? c.someone })}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Panel>
+        </>
       )}
     </div>
   );

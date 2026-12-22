@@ -128,6 +128,15 @@ export function yearFrom(today: string): string {
 
 export const figuresOf = (sales: readonly Sale[], today: string): SalesFigures => salesFigures(sales.map(factsOf), yearFrom(today), today);
 
+/** What is worked on and not sent yet: how many, and what they come to in kroner. */
+export function underWay(sales: readonly Sale[]): { readonly count: number; readonly value: Dec } {
+  const drafts = sales.filter((s) => s.stage === "draft");
+  return {
+    count: drafts.length,
+    value: drafts.reduce((a, s) => (s.value === null ? a : a.plus(parseDecimal(s.value))), parseDecimal("0")),
+  };
+}
+
 export interface SalesMonth {
   readonly month: string;
   readonly won: Dec;

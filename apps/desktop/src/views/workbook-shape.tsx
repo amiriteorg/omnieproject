@@ -3,7 +3,7 @@ import type { Axis, Shape } from "@omnie/workbook";
 import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { MoreMenu } from "../components/more-menu.tsx";
 import { FIELD } from "../components/page.tsx";
-import { QuietButton } from "../components/panel.tsx";
+import { ON, QuietButton } from "../components/panel.tsx";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -307,7 +307,7 @@ export function SheetTabs({
               data-sheet={i}
               className={cn(
                 "h-8 flex-none cursor-pointer whitespace-nowrap rounded-md border-0 bg-transparent px-3 text-body text-ink-2 hover:bg-hover pointer-coarse:h-11 pointer-coarse:text-title",
-                i === sheet && "bg-surface font-semibold text-ink shadow-[inset_0_-2px_0_var(--accent)]",
+                i === sheet && ["bg-surface font-semibold text-ink shadow-[inset_0_-2px_0_var(--accent)]", ON],
               )}
               // As wide as the field over it, so the next sheet's name isn't half under it.
               style={naming && i === sheet ? { minWidth: naming.width } : undefined}

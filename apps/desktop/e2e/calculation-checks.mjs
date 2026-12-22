@@ -147,11 +147,18 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   check(
     "the list: the demo's invented calculations, newest first, the sold one with its project",
     rows.length === 18 &&
-      /Eksempelvej 7, tilbud.*Kladde/s.test(rows[0] ?? "") &&
+      /Eksempelvej 7, tilbud.*394\.800.*Kladde/s.test(rows[0] ?? "") &&
       rows.some((r) => /Lyngby Hovedgade 22, solgt.*048.*Godkendt/s.test(r)),
     rows.join(" | "),
   );
-  check("its summary counts them", /18 kalkulationer · 11 som kladde/.test(await pg.locator(".view-head").innerText()));
+  const says = (await pg.locator(".calculations-says").allInnerTexts()).join("|");
+  check("the page says first what is being worked on, in kroner", /^\d+(,\d)?\s(mio\.|t)\skr\. under arbejde$/.test(says), says);
+  check(
+    "one sent or lost says so, and isn't counted as a draft",
+    rows.some((r) => /Sendt/.test(r)) && rows.some((r) => /Tabt/.test(r)) && rows.filter((r) => /Kladde/.test(r)).length === 1,
+    rows.join(" | "),
+  );
+  check("its summary counts them", /18 kalkulationer · 1 som kladde/.test(await pg.locator(".view-head").innerText()));
 
   // Opened from the keyboard, the calculation takes the focus on its heading: the row that had it is gone.
   await pg.getByRole("button", { name: "Eksempelvej 7, tilbud" }).focus();
@@ -557,7 +564,8 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
     "Ny fra Excel: a new calculation from the file, not saved yet",
     (await message(pg)) === "Indlæst fra fra-excel.xlsx: en ny kalkulation, ikke gemt endnu." &&
       (await kpis(pg)) === after &&
-      (await pg.locator(".calc-state").innerText()) === "Ikke gemt",
+      (await pg.locator(".view-head").innerText()).split("Ikke gemt").length === 2 &&
+      /Ikke gemt endnu/.test(await pg.locator(".view-head").innerText()),
     await message(pg),
   );
   await pg.close();

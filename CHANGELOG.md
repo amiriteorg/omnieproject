@@ -12,6 +12,12 @@ repository on GitHub starts its own numbering.
   file comes with are drawn where they stand, from what the cells say now and only the rows in sight. In the saved file a new one is
   Excel's own chart, and the others are as they came. On a phone they stand over the list. A kind Omnie doesn't draw says so, and
   stays in the file.
+- **Kalkulationer says what is being worked on**, in kroner, and each estimate its price. One that is sent, won or lost says so
+  and isn't counted as a draft any more. A new record says once that it isn't saved yet, not twice.
+- **Tilbud said "kr. kr."** when what was out with customers came to under a million; the currency is said once.
+- **EDATE, EOMONTH, WEEKNUM, WORKDAY and NETWORKDAYS over several cells** answer #VALUE! in Regneark, as in Excel, where they
+  quietly worked from the first cell.
+- **Windows' high contrast:** the sheet you are on and the tools that are on in Regneark are outlined.
 - **Only the rows one wants to see, in Regneark.** Right-click and _Vis kun »Tagflade«_, or _Filtrér…_ under _Sortér og filtrér_: what
   the column says, ticked or not, with a count of each, and a word and Enter is enough. The heads get Excel's buttons, the foot says
   "5 af 10 rækker" and what those come to, and a subtotal counts only them. The totals and the groups' names stay. What isn't seen isn't

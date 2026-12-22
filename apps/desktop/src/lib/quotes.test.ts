@@ -1,7 +1,7 @@
 import { newQuote, type Quote } from "@omnie/finance";
 import { desktopUi } from "@omnie/localization";
 import { describe, expect, it } from "vitest";
-import { figuresOf, inStage, monthsOf, movedTo, quotesReport, reasonsOf, saleOf, sourcesOf, yearFrom } from "./quotes.ts";
+import { figuresOf, inStage, monthsOf, movedTo, quotesReport, reasonsOf, saleOf, sourcesOf, underWay, yearFrom } from "./quotes.ts";
 import type { QuoteRow, RecordHead } from "./records.ts";
 
 const TODAY = "2026-12-22";
@@ -89,6 +89,20 @@ describe("moving a quote", () => {
     const s = sale("a", { ...sent("2026-12-01"), followUp: "2026-12-30" });
     expect(movedTo(s, "won", TODAY)).toMatchObject({ followUp: null, decided: { outcome: "won", on: TODAY } });
     expect(movedTo(s, "lost", TODAY)).toMatchObject({ followUp: null, decided: { outcome: "lost", on: TODAY, reason: null } });
+  });
+});
+
+describe("what is under way", () => {
+  it("counts the drafts and adds up those priced in kroner, never one that is out, won or lost", () => {
+    const got = underWay([
+      sale("a", null, { price: "100000.50" }),
+      sale("b", null, { price: null }),
+      sale("c", null, { price: "900", currency: "EUR" }),
+      sale("d", sent("2026-12-01")),
+      sale("e", { decided: { outcome: "lost", on: "2026-12-10", reason: null } }),
+      sale("f", null, { state: "approved", approvedAt: "2026-12-12T09:00:00.000Z" }),
+    ]);
+    expect([got.count, got.value.toFixed()]).toEqual([3, "100000.5"]);
   });
 });
 

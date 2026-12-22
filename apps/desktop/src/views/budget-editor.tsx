@@ -507,7 +507,7 @@ export function BudgetEditor({
             className={cn("budget-state inline-flex items-center gap-1.5 font-medium text-body", approved ? "text-good" : "text-ink-2")}
           >
             {approved ? <Icon name="check" size={15} /> : null}
-            {approved ? (isCurrent ? e.current : c.state.approved) : dirty ? c.unsaved : c.state.draft}
+            {approved ? (isCurrent ? e.current : c.state.approved) : dirty && head ? c.unsaved : c.state.draft}
           </span>
         }
         summary={

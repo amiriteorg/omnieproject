@@ -29,7 +29,7 @@ import {
 } from "react";
 import { type MoreAction, MoreMenu } from "../components/more-menu.tsx";
 import { FIELD, LINK } from "../components/page.tsx";
-import { QuietButton } from "../components/panel.tsx";
+import { ON, QuietButton } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
 import { MAC } from "../lib/platform.ts";
@@ -1622,7 +1622,7 @@ function SheetList({
                 aria-pressed={c.column === column}
                 className={cn(
                   "h-10 flex-none cursor-pointer whitespace-nowrap rounded-md border border-border bg-surface px-3 text-body text-ink-2",
-                  c.column === column && "border-primary bg-primary font-semibold text-primary-foreground",
+                  c.column === column && ["border-primary bg-primary font-semibold text-primary-foreground", ON],
                 )}
                 onClick={() => setColumn(c.column)}
               >

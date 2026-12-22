@@ -2,6 +2,7 @@ import type { DesktopUi } from "@omnie/localization";
 import type { Look, Restyle } from "@omnie/workbook";
 import type { ReactNode } from "react";
 import { FIELD } from "../components/page.tsx";
+import { ON } from "../components/panel.tsx";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -74,7 +75,7 @@ function Tool({
       // The sheet keeps the focus, so typing goes on where it was.
       onPointerDown={(e) => e.preventDefault()}
       onClick={onClick}
-      className={cn(TOOL, pressed && "bg-line text-ink", className)}
+      className={cn(TOOL, pressed && ["bg-line text-ink", ON], className)}
     >
       {children}
     </button>

@@ -944,7 +944,7 @@ function StadeEditor({
         parent={{ label: e.back, go: close }}
         className="mb-0"
         title={heading}
-        beside={dirty ? <span className="stade-state font-medium text-body text-ink-2">{c.unsaved}</span> : null}
+        beside={dirty && head ? <span className="stade-state font-medium text-body text-ink-2">{c.unsaved}</span> : null}
         summary={
           head
             ? fill(c.version, { version: head.version, when: formatDateTime(lang, head.updatedAt), name: nameOf(head.updatedBy) })
