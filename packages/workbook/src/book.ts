@@ -450,6 +450,10 @@ export class Book {
     for (const cell of touched) this.answer(cell);
     return before.filter((c) => !same(c.before, c.cell.value));
   }
+  /** What today's date and its kin say now, and all that rests on them. */
+  refresh(): Changed[] {
+    return this.follow([]);
+  }
   /** Work everything out afresh. */
   recalculate(): void {
     const all = [...this.formulas()] as Worked[];
