@@ -192,6 +192,9 @@ async function signIn(button: HTMLButtonElement): Promise<void> {
     const response = await startAuthentication({ optionsJSON: start.data.options as never });
     const done = await post("/api/auth/verify", { response });
     if (!done.ok) return say(explain(done.data, "error.signin_failed"));
+    // A link to a place in the app (its part after "#", lib/address.ts there) was opened signed out: the page is already at
+    // the app's address, so it is read again, and the app opens on that place.
+    if (back === "/" && location.hash.startsWith("#/")) return location.reload();
     location.replace(back);
   } catch (error) {
     say(cancelled(error) ? t("error.cancelled") : t("error.generic"));
