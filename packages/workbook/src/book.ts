@@ -23,6 +23,14 @@ export interface Cell {
   /** Its answer is still Excel's, from before something under it changed. */
   outdated: boolean;
 }
+/** What a cell is to hold, and the look it takes; its own where none is given. */
+export interface Put {
+  readonly sheet: number;
+  readonly row: number;
+  readonly column: number;
+  readonly content: Content;
+  readonly style?: number;
+}
 interface Worked extends Cell {
   tree: Node | null;
   reads: Area[];
@@ -178,6 +186,24 @@ export class Book {
     const held = this.at(sheet);
     for (const row of rows) held.hidden.add(row);
     held.filtered ||= byFilter;
+  }
+  /** The rows out of sight are these now; gives back what a subtotal comes to for it. */
+  setHidden(sheet: number, rows: Iterable<number>, byFilter: boolean): Changed[] {
+    const held = this.at(sheet);
+    held.hidden.clear();
+    held.filtered = false;
+    this.hideRows(sheet, rows, byFilter);
+    const totals = ([...this.formulas()] as Worked[]).filter(
+      (c) => /SUBTOTAL\(/i.test(c.formula ?? "") && c.reads.some((a) => a.sheet === sheet),
+    );
+    if (totals.length === 0) return [];
+    const before = totals.map((cell) => ({ cell, before: cell.value }));
+    for (const c of totals) c.state = "changed";
+    const follows = this.follow(totals).filter((c) => !totals.includes(c.cell as Worked));
+    for (const c of totals) this.answer(c);
+    const changed = [...before.filter((c) => !same(c.before, c.cell.value)), ...follows];
+    this.mark(changed);
+    return changed;
   }
   defineTable(name: string, area: TableArea): void {
     this.tables.set(name.toLowerCase(), area);
@@ -450,26 +476,34 @@ export class Book {
 
   /** Put something in a cell and work out what follows. Gives back every cell whose answer is another now, with the old one. */
   set(sheet: number, row: number, column: number, content: Content, style?: number): Changed[] {
-    const held = this.at(sheet);
-    const cell = held.cells.get(key(row, column)) ?? (this.load(sheet, row, column, { value: null, style: style ?? 0 }) as Worked);
-    const before = cell.value;
-    this.leave(cell);
-    cell.array = false;
-    cell.outdated = false;
-    cell.state = "known";
-    if (style !== undefined) cell.style = style;
-    if ("formula" in content) {
-      cell.formula = content.formula;
-      this.join(cell);
-      cell.state = "changed";
-    } else {
-      cell.formula = null;
-      cell.value = content.value;
+    return this.setAll([{ sheet, row, column, content, ...(style === undefined ? {} : { style }) }]);
+  }
+  /** The same for many cells, and what follows is worked out once, not after each: a thousand rows sorted under a sum. */
+  setAll(puts: Iterable<Put>): Changed[] {
+    const before = new Map<Worked, Value>();
+    for (const { sheet, row, column, content, style } of puts) {
+      const held = this.at(sheet);
+      const cell = held.cells.get(key(row, column)) ?? (this.load(sheet, row, column, { value: null, style: style ?? 0 }) as Worked);
+      if (!before.has(cell)) before.set(cell, cell.value);
+      this.leave(cell);
+      cell.array = false;
+      cell.outdated = false;
+      cell.state = "known";
+      if (style !== undefined) cell.style = style;
+      if ("formula" in content) {
+        cell.formula = content.formula;
+        this.join(cell);
+        cell.state = "changed";
+      } else {
+        cell.formula = null;
+        cell.value = content.value;
+      }
+      this.uses(held, row, column);
     }
-    this.uses(held, row, column);
-    const follows = this.follow([cell]);
-    if (cell.formula !== null) this.answer(cell);
-    const changed = same(before, cell.value) ? follows : [{ cell, before }, ...follows];
+    const follows = this.follow([...before.keys()]).filter((c) => !before.has(c.cell as Worked));
+    for (const cell of before.keys()) if (cell.formula !== null) this.answer(cell);
+    const changed = [...before].flatMap(([cell, was]) => (same(was, cell.value) ? [] : [{ cell, before: was }]));
+    changed.push(...(follows as typeof changed));
     this.mark(changed);
     return changed;
   }

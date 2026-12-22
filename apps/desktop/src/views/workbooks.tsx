@@ -277,23 +277,26 @@ export function WorkbooksView({
       keepNow();
     };
   }, [keepNow]);
-  const changed = useCallback(() => {
-    if (!shelf || !open) return;
-    // One they only read is changed for themselves, while it is open.
-    if (open.shared && !writes) return;
-    if (waitingToKeep.current) clearTimeout(waitingToKeep.current.timer);
-    const first = passing.current;
-    passing.current = null;
-    const book = open.shared ? { ...open.book, of: { version: open.shared.version } } : open.book;
-    const keep = () =>
-      void (first ? shelf.add(book, first) : Promise.resolve())
-        .then(() => shelf.keep(book.id, open.desk.kept(), today()))
-        .catch(() => setProblem(w.notKeptNow));
-    waitingToKeep.current = { keep, timer: setTimeout(keepNow, 250) };
-    if (open.shared && (!open.shared.unsaved || open.shared.old !== null))
-      setOpen({ ...open, shared: { ...open.shared, unsaved: true, old: null } });
-    setSaid((s) => (s?.way || s?.alert ? s : null));
-  }, [shelf, open, writes, keepNow, w.notKeptNow]);
+  const changed = useCallback(
+    (looked = false) => {
+      if (!shelf || !open) return;
+      // One they only read is changed for themselves, while it is open; so is which rows are in sight in one others have too.
+      if (open.shared && (!writes || (looked && !open.shared.unsaved))) return;
+      if (waitingToKeep.current) clearTimeout(waitingToKeep.current.timer);
+      const first = passing.current;
+      passing.current = null;
+      const book = open.shared ? { ...open.book, of: { version: open.shared.version } } : open.book;
+      const keep = () =>
+        void (first ? shelf.add(book, first) : Promise.resolve())
+          .then(() => shelf.keep(book.id, open.desk.kept(), today()))
+          .catch(() => setProblem(w.notKeptNow));
+      waitingToKeep.current = { keep, timer: setTimeout(keepNow, 250) };
+      if (open.shared && (!open.shared.unsaved || open.shared.old !== null))
+        setOpen({ ...open, shared: { ...open.shared, unsaved: true, old: null } });
+      setSaid((s) => (s?.way || s?.alert ? s : null));
+    },
+    [shelf, open, writes, keepNow, w.notKeptNow],
+  );
 
   // ── The office's ──────────────────────────────────────────────────────────────────────────────────────────────────
 

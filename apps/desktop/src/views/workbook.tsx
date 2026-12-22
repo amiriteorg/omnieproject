@@ -1,5 +1,16 @@
 import { type DesktopUi, fill, formatAmount, type Lang } from "@omnie/localization";
-import { type Cell, cellName, isDateFormat, isError, type Look, type Restyle, readReference, ShapeError, tokens } from "@omnie/workbook";
+import {
+  type Cell,
+  cellName,
+  type Filter,
+  isDateFormat,
+  isError,
+  type Look,
+  type Restyle,
+  readReference,
+  ShapeError,
+  tokens,
+} from "@omnie/workbook";
 import {
   type ClipboardEvent,
   Fragment,
@@ -24,6 +35,7 @@ import { Icon } from "../icons.tsx";
 import { MAC } from "../lib/platform.ts";
 import { cn } from "../lib/utils.ts";
 import { type Block, blockName, type Clip, type Desk, type Edit, type Place, sheetInFormula } from "../lib/workbooks/desk.ts";
+import { byColumn, filterable, filterBy, filterOn, headsOf, inSight, likeliest, showAll, textAt } from "../lib/workbooks/filter.ts";
 import {
   charactersOf,
   edgeFrom,
@@ -36,9 +48,12 @@ import {
   mergeAt,
 } from "../lib/workbooks/geometry.ts";
 import { type Line, linesOf } from "../lib/workbooks/lines.ts";
+import { isWholeColumn } from "../lib/workbooks/list.ts";
+import { type Sortable, sort, sortable } from "../lib/workbooks/sort.ts";
 import { tidied } from "../lib/workbooks/tidy.ts";
+import { type FilterOpen, FilterPanel } from "./workbook-filter.tsx";
 import { cellId, type Frame, SheetGrid, type Sight } from "./workbook-grid.tsx";
-import { type Chosen, type LineAct, LineButton, PressMenu, type Reshape, SheetTabs } from "./workbook-shape.tsx";
+import { type Chosen, type LineAct, LineButton, PressMenu, type Reshape, SheetTabs, SortButton, type Sorting } from "./workbook-shape.tsx";
 import { LookTools } from "./workbook-tools.tsx";
 
 // One workbook, open (ADR-0012): on a computer or a tablet the sheet as Excel draws it, on a phone the same sheet as a list.
@@ -57,6 +72,8 @@ interface Spot {
   readonly row: number;
   readonly column: number;
 }
+/** Puts rows in order, and says what came of it. */
+type Order = (what: Sortable, falling: boolean) => void;
 type Drag =
   | { readonly kind: "choose" }
   | { readonly kind: "fill"; readonly from: Block }
@@ -134,8 +151,8 @@ export function WorkbookPage({
   /** The view it is of: its name, the way back, and the way to give what was changed back, where the view takes it. */
   from: { readonly title: string; readonly back: () => void; readonly give: (() => void) | null } | null;
   close: () => void;
-  /** After every change, for it to be kept. */
-  changed: () => void;
+  /** After every change, for it to be kept; `looked` where only which rows are in sight is another. */
+  changed: (looked?: boolean) => void;
   /** The workbook saved as an Excel file; answers what to say. */
   save: () => Promise<string | null>;
   /** Shares it with the office, where the person may. */
@@ -155,22 +172,46 @@ export function WorkbookPage({
   const [sheet, setSheet] = useState(desk.file.active);
   const [said, setSaid] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const written = useRef(desk.written);
   const after = useCallback(() => {
     again();
-    changed();
-  }, [changed]);
+    changed(desk.written === written.current);
+    written.current = desk.written;
+  }, [changed, desk]);
   const { doubts } = desk.proof;
   const shaping = useRef(false);
+  /** The first cells of these, and how many more there are. */
+  const named = (cells: readonly Cell[]) =>
+    cells
+      .slice(0, 3)
+      .map((c) => `${sheetInFormula(desk.sheets[c.sheet]?.name ?? "")}${cellName(c.row, c.column)}`)
+      .join(", ") + (cells.length > 3 ? ` ${fill(w.more, { count: cells.length - 3 })}` : "");
+  const order = (what: Sortable, falling: boolean) => {
+    const done = sort(desk, what, falling);
+    if (!done.ok) setSaid(fill(w.sort.refused[done.problem], { what: done.what }));
+    else setSaid(done.other.length === 0 ? null : fill(w.lines.moved, { cells: named(done.other) }));
+    if (done.ok) after();
+  };
+  const lookAll = () => {
+    const f = filterOn(desk, sheet);
+    if (f) showAll(desk, sheet, f);
+    after();
+  };
   /** Rows, columns or sheets put in, taken out or moved. What gives something else for it is told; so is why it can't be done. */
   const reshape: Reshape = async (op) => {
     if (shaping.current) return false;
+    if (op.kind === "remove" && op.axis === "row") {
+      const out = desk.filteredOut(op.sheet);
+      if (Array.from({ length: op.count }, (_, i) => op.at + i).some((r) => out.has(r))) {
+        setSaid(w.filter.hidden);
+        return false;
+      }
+    }
     shaping.current = true;
     try {
       const moved = await desk.shape(op);
-      const cells = moved.slice(0, 3).map((c) => `${sheetInFormula(desk.sheets[c.sheet]?.name ?? "")}${cellName(c.row, c.column)}`);
-      const more = moved.length > 3 ? ` ${fill(w.more, { count: moved.length - 3 })}` : "";
       const lost = op.kind === "remove" || op.kind === "remove-sheet";
-      setSaid(moved.length === 0 ? null : fill(lost ? w.lines.lost : w.lines.moved, { cells: cells.join(", ") + more }));
+      setSaid(moved.length === 0 ? null : fill(lost ? w.lines.lost : w.lines.moved, { cells: named(moved) }));
       after();
       return true;
     } catch (e) {
@@ -286,7 +327,16 @@ export function WorkbookPage({
       {phone ? (
         <>
           <div className="mb-3 flex">{tabs}</div>
-          <SheetList key={desk.ids[sheet]} t={t} desk={desk} sheet={sheet} after={after} reshape={reshape} />
+          <SheetList
+            key={desk.ids[sheet]}
+            t={t}
+            desk={desk}
+            sheet={sheet}
+            after={after}
+            reshape={reshape}
+            order={order}
+            lookAll={lookAll}
+          />
         </>
       ) : (
         <SheetDesk
@@ -300,6 +350,8 @@ export function WorkbookPage({
           save={saveAsUsual}
           say={setSaid}
           reshape={reshape}
+          order={order}
+          lookAll={lookAll}
         />
       )}
     </div>
@@ -339,6 +391,8 @@ function SheetDesk({
   save,
   say,
   reshape,
+  order,
+  lookAll,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -350,6 +404,8 @@ function SheetDesk({
   save: () => void;
   say: (words: string | null) => void;
   reshape: Reshape;
+  order: Order;
+  lookAll: () => void;
 }) {
   const w = t.workbooks;
   const coarse = useMedia("(pointer: coarse)");
@@ -663,6 +719,41 @@ function SheetDesk({
     columns: wholeBlock.toColumn - wholeBlock.fromColumn + 1,
     whole,
   };
+  const [filtering, setFiltering] = useState<FilterOpen | null>(null);
+  const filtered = filterOn(desk, sheet, at);
+  const openFilter = (column: number, row: number, x: number, y: number) => {
+    const what = filterable(desk, sheet, { row, column }, isWholeColumn(desk, sheet, wholeBlock));
+    // A menu closing takes the focus with it: opened once it is gone.
+    if (what) setTimeout(() => setFiltering({ x, y, what }), 0);
+    return what !== null;
+  };
+  /** Under the sheet's own cell, where it is in sight: that is where one looks. */
+  const filterHere = () => {
+    const box = grid.current?.getBoundingClientRect();
+    if (!box) return false;
+    const x = box.left + HEAD_WIDTH + (g.x[at.column] ?? 0) - (at.column < g.frozenColumns ? 0 : scroll.side);
+    return openFilter(at.column, at.row, Math.max(box.left, x), box.top + HEAD_HEIGHT);
+  };
+  const sorting: Sorting = {
+    find: () => (end(true) ? sortable(desk, sheet, at, wholeBlock) : null),
+    sort: order,
+    get filter() {
+      const what = filterable(desk, sheet, at, isWholeColumn(desk, sheet, wholeBlock));
+      const text = textAt(desk, { sheet, ...at });
+      const row = what !== null && at.row > what.filter.area.fromRow && at.row <= what.filter.area.toRow;
+      return {
+        open: what ? () => void filterHere() : null,
+        only:
+          what && row
+            ? {
+                text,
+                run: () => act(() => filterBy(desk, what, new Set([text]))),
+              }
+            : null,
+        all: filtered ? lookAll : null,
+      };
+    },
+  };
   const toGrid = (e: Event) => {
     e.preventDefault();
     grid.current?.focus({ preventScroll: true });
@@ -671,7 +762,9 @@ function SheetDesk({
     // ⌘D and ⌘R: the block's first row or column over the rest; one cell alone takes the one above or beside it.
     const single = down ? block.fromRow === block.toRow : block.fromColumn === block.toColumn;
     if (single && (down ? block.fromRow : block.fromColumn) === 0) return;
-    const first = down ? block.fromRow - (single ? 1 : 0) : block.fromColumn - (single ? 1 : 0);
+    let above = block.fromRow - 1;
+    while (above > 0 && g.y[above] === g.y[above + 1]) above -= 1;
+    const first = down ? (single ? above : block.fromRow) : block.fromColumn - (single ? 1 : 0);
     const from: Block = down ? { ...block, fromRow: first, toRow: first } : { ...block, fromColumn: first, toColumn: first };
     act(() => desk.fill(sheet, from, block, down));
   };
@@ -688,7 +781,7 @@ function SheetDesk({
     const by = arrows[e.key];
     const page = Math.max(1, Math.floor(scroll.height / (coarse ? 38 : 24)) - 3);
     let done = true;
-    if (by) {
+    if (by && !(e.altKey && e.key === "ArrowDown")) {
       const from = e.shiftKey ? to : at;
       if (held)
         choose(edgeFrom(filled, from, by, { row: Math.max(used.row, from.row), column: Math.max(used.column, from.column) }), e.shiftKey);
@@ -736,6 +829,11 @@ function SheetDesk({
       setAt({ row: 0, column: at.column });
       setTo({ row: Math.max(1, used.row), column: to.column });
     } else if (held && whole && (e.key === "+" || e.key === "-")) lines(e.key === "+" ? "insert" : "remove", whole);
+    else if (held && e.shiftKey && letter === "l") {
+      // Excel's own key: the choice opens, or what is filtered is all seen again.
+      if (filtered) lookAll();
+      else filterHere();
+    } else if (e.altKey && e.key === "ArrowDown" && filterHere()) done = true;
     else if (e.altKey && e.code === "Equal") begin(desk.sum({ sheet, ...at }));
     else if (e.key === "Escape") goBack();
     else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) begin(e.key);
@@ -782,8 +880,15 @@ function SheetDesk({
         return;
       }
     }
-    const { column, row, width } = target.dataset;
+    const { column, row, width, filter: head } = target.dataset;
     e.preventDefault();
+    if (head !== undefined && spot) {
+      const box = target.getBoundingClientRect();
+      setAt(spot);
+      setTo(spot);
+      openFilter(spot.column, spot.row, box.left - 6, box.bottom);
+      return;
+    }
     if (width !== undefined) {
       const c = Number(width);
       // Pressed twice, the column fits what is in it, as in Excel. A pointer's press doesn't count its presses itself.
@@ -848,7 +953,12 @@ function SheetDesk({
       if (mayPoint()) return point(spot, spot);
       if (!end(true)) return;
     }
-    if (spot.row === at.row && spot.column === at.column) begin(null);
+    const head = document.elementFromPoint(e.clientX, e.clientY);
+    if (head instanceof HTMLElement && head.dataset.filter !== undefined) {
+      const box = head.getBoundingClientRect();
+      choose(spot);
+      openFilter(spot.column, spot.row, box.left - 6, box.bottom);
+    } else if (spot.row === at.row && spot.column === at.column) begin(null);
     else {
       choose(spot);
       grid.current?.focus({ preventScroll: true });
@@ -939,8 +1049,10 @@ function SheetDesk({
   const numbers = useMemo(() => {
     if (isOne(block)) return null;
     const found: number[] = [];
+    const out = desk.filteredOut(sheet);
     for (const c of desk.file.book.cells(sheet))
       if (
+        !out.has(c.row) &&
         typeof c.value === "number" &&
         c.row >= block.fromRow &&
         c.row <= block.toRow &&
@@ -1000,6 +1112,7 @@ function SheetDesk({
             Σ
           </QuietButton>
           <LineButton t={t} chosen={chosenNow} act={lines} done={toGrid} />
+          <SortButton t={t} sorting={sorting} done={toGrid} />
           <input
             ref={bar}
             aria-label={w.content}
@@ -1054,7 +1167,11 @@ function SheetDesk({
             setFilling(null);
             setWidening(null);
           }}
-          onDoubleClick={(e) => (e.target !== over.current && under(e) && !typing ? begin(null) : undefined)}
+          onDoubleClick={(e) =>
+            e.target !== over.current && (e.target as HTMLElement).dataset.filter === undefined && under(e) && !typing
+              ? begin(null)
+              : undefined
+          }
           onCopy={(e) => copy(e, false)}
           onCut={(e) => copy(e, true)}
           onPaste={paste}
@@ -1100,6 +1217,7 @@ function SheetDesk({
         </div>
         <div className="flex flex-none items-center gap-3 border-line border-t bg-surface-2 px-1.5 py-1">
           {tabs}
+          {filtered ? <Seen t={t} desk={desk} sheet={sheet} filter={filtered} column={at.column} all={lookAll} /> : null}
           <p className="workbook-sum m-0 flex flex-none gap-3 pr-1.5 text-note text-ink-3 tabular-nums" role="status">
             {numbers ? (
               <>
@@ -1117,6 +1235,18 @@ function SheetDesk({
           </p>
         </div>
       </div>
+      {filtering ? (
+        <FilterPanel
+          t={t}
+          desk={desk}
+          open={filtering}
+          close={() => setFiltering(null)}
+          done={() => {
+            after();
+            grid.current?.scrollTo({ top: 0 });
+          }}
+        />
+      ) : null}
       {pressed ? (
         <PressMenu
           t={t}
@@ -1133,12 +1263,45 @@ function SheetDesk({
                 .then(pasted),
             clear: () => act(() => desk.clear(sheet, wholeBlock)),
           }}
+          sorting={sorting}
           close={() => setPressed(null)}
           done={toGrid}
         />
       ) : null}
       <Beside t={t} desk={desk} sheet={sheet} at={at} cell={chosen} jump={jump} back={trail.length > 0 ? goBack : null} />
     </div>
+  );
+}
+
+/** How many of a filtered list's rows are in sight, and the way to all of them. */
+function Seen({
+  t,
+  desk,
+  sheet,
+  filter,
+  column,
+  all,
+}: {
+  t: DesktopUi;
+  desk: Desk;
+  sheet: number;
+  filter: Filter;
+  column: number | null;
+  all: () => void;
+}) {
+  const w = t.workbooks.filter;
+  const { version } = desk;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a change may put a row in the list.
+  const { shown, all: count, sum } = useMemo(() => inSight(desk, sheet, filter, column), [desk, sheet, filter, column, version]);
+  return (
+    <p className="workbook-seen m-0 flex flex-none items-center gap-1 text-ink-2 text-note tabular-nums" role="status">
+      <Icon name="filter" size={13} className="text-selected" />
+      {fill(w.stands, { shown, all: count })}
+      {sum === null ? null : <b className="ml-1.5 font-semibold text-ink">Σ {sum}</b>}
+      <QuietButton size="icon-sm" aria-label={w.all} title={w.all} className="pointer-coarse:size-11" onClick={all}>
+        <Icon name="close" />
+      </QuietButton>
+    </p>
   );
 }
 
@@ -1282,7 +1445,23 @@ function Beside({
 
 // ── On a phone ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-function SheetList({ t, desk, sheet, after, reshape }: { t: DesktopUi; desk: Desk; sheet: number; after: () => void; reshape: Reshape }) {
+function SheetList({
+  t,
+  desk,
+  sheet,
+  after,
+  reshape,
+  order,
+  lookAll,
+}: {
+  t: DesktopUi;
+  desk: Desk;
+  sheet: number;
+  after: () => void;
+  reshape: Reshape;
+  order: Order;
+  lookAll: () => void;
+}) {
   const w = t.workbooks;
   const { lines, columns, first, nameOf } = linesOf(desk, sheet);
   /** A line just put in: it has nothing in it yet, so the list alone wouldn't show it. */
@@ -1303,25 +1482,69 @@ function SheetList({ t, desk, sheet, after, reshape }: { t: DesktopUi; desk: Des
   };
   const [column, setColumn] = useState(first);
   const [open, setOpen] = useState<number | null>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const [filtering, setFiltering] = useState<FilterOpen | null>(null);
+  const filtered = filterOn(desk, sheet);
+  /** By the column the lines show. */
+  const sorting: Sorting = {
+    find: () => {
+      if (column === null) return null;
+      const all = { fromRow: 0, toRow: desk.file.book.sheet(sheet).used.row, fromColumn: column, toColumn: column };
+      return sortable(desk, sheet, { row: 0, column }, all);
+    },
+    get filter() {
+      const what = column === null ? null : filterable(desk, sheet, { row: 0, column }, true);
+      const y = () => bar.current?.getBoundingClientRect().bottom ?? 0;
+      return {
+        open: what ? () => setTimeout(() => setFiltering({ x: 12, y: y(), what: likeliest(desk, what) }), 0) : null,
+        only: null,
+        all: filtered ? lookAll : null,
+      };
+    },
+    sort: (what, falling) => {
+      setOpen(null);
+      setFresh(null);
+      order(what, falling);
+    },
+  };
   return (
     <div id="workbook-sheet" role="tabpanel" aria-label={desk.sheets[sheet]?.name}>
       {columns.length > 1 ? (
-        <fieldset className="m-0 mb-2 flex min-w-0 gap-1 overflow-x-auto border-0 p-0 [scrollbar-width:none]" aria-label={w.column}>
-          {columns.map((c) => (
-            <button
-              key={c.column}
-              type="button"
-              aria-pressed={c.column === column}
-              className={cn(
-                "h-10 flex-none cursor-pointer whitespace-nowrap rounded-md border border-border bg-surface px-3 text-body text-ink-2",
-                c.column === column && ["border-primary bg-primary font-semibold text-primary-foreground", ON],
-              )}
-              onClick={() => setColumn(c.column)}
-            >
-              {c.name}
-            </button>
-          ))}
-        </fieldset>
+        <div ref={bar} className="mb-2 flex gap-1">
+          <fieldset className="m-0 flex min-w-0 flex-1 gap-1 overflow-x-auto border-0 p-0 [scrollbar-width:none]" aria-label={w.column}>
+            {columns.map((c) => (
+              <button
+                key={c.column}
+                type="button"
+                aria-pressed={c.column === column}
+                className={cn(
+                  "h-10 flex-none cursor-pointer whitespace-nowrap rounded-md border border-border bg-surface px-3 text-body text-ink-2",
+                  c.column === column && ["border-primary bg-primary font-semibold text-primary-foreground", ON],
+                )}
+                onClick={() => setColumn(c.column)}
+              >
+                {c.name}
+              </button>
+            ))}
+          </fieldset>
+          <SortButton t={t} sorting={sorting} className="size-11 flex-none" />
+        </div>
+      ) : null}
+      {filtered ? (
+        <div className="mb-2 flex justify-end">
+          <Seen t={t} desk={desk} sheet={sheet} filter={filtered} column={column} all={lookAll} />
+        </div>
+      ) : null}
+      {filtering ? (
+        <FilterPanel
+          t={t}
+          desk={desk}
+          open={filtering}
+          columns={headsOf(desk, filtering.what)}
+          turn={(c) => setFiltering({ ...filtering, what: byColumn(desk, filtering.what, c) })}
+          close={() => setFiltering(null)}
+          done={after}
+        />
       ) : null}
       {lines.length === 0 ? <p className="m-0 px-1 py-8 text-center text-ink-3">{w.emptySheet}</p> : null}
       <div className="overflow-hidden rounded-xl border border-border bg-surface">

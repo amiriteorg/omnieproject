@@ -78,6 +78,11 @@ const PATHS = {
   columnLeft: "M12.500 4h7v16h-7ZM3.500 12h5M6 9.500v5",
   columnRight: "M4.500 4h7v16h-7ZM15.500 12h5M18 9.500v5",
   rows: "M4 4.500h16v6H4Zm0 6v6h7M17 14.500v6M14 17.500h6",
+  // Rows put in order: the arrow the way they are read, the lines growing or shrinking along it.
+  sortRising: "M7 5v14m-3-3 3 3 3-3M13.500 6h2.500M13.500 12H18M13.500 18h7",
+  sortFalling: "M7 5v14m-3-3 3 3 3-3M13.500 6h7M13.500 12H18M13.500 18h2.500",
+  // A funnel: only some of a list's rows let through.
+  filter: "M4 5.500h16l-6 7v6l-4-2v-4Z",
   rename: "m5 19 1-4L16 5l3 3L9 18ZM13.500 7.500l3 3",
   cut: "M6.500 9a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Zm0 11a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM8.500 8 20 18M8.500 16 20 6",
   paste: "M8 5.500H5.500v15h13v-15H16M8.500 3.500h7v4h-7Z",

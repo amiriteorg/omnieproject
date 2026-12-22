@@ -594,6 +594,118 @@ const audit = async (pg) => {
   await pg.close();
 }
 
+// ── Rows put in order ───────────────────────────────────────────────────────────────────────────────────────────────
+{
+  const pg = await page();
+  await example(pg);
+  const down = async (letter, from, to) => {
+    const said = [];
+    for (let r = from; r <= to; r += 1) said.push(await says(pg, `${letter}${r}`));
+    return said;
+  };
+  const number = (s) => Number(s.replaceAll(".", "").replace(",", ".").replace("−", "-"));
+  await sheet(pg, "Materialer");
+  await go(pg, "F6");
+  const [was, sum] = [await down("A", 4, 13), await says(pg, "F14")];
+  await pg.getByRole("button", { name: "Sortér og filtrér" }).click();
+  await pg.getByRole("menuitem", { name: "Største først" }).click();
+  const amounts = (await down("F", 4, 13)).map(number);
+  check(
+    "a list sorted by the column one stands in, the total where it was",
+    amounts.every((n, i) => i === 0 || n <= amounts[i - 1]) && (await says(pg, "F14")) === sum && (await says(pg, "A14")) === "I alt",
+    amounts.join(" "),
+  );
+  await go(pg, "F4");
+  check("…each row with its own formula", (await bar(pg).inputValue()) === "=B4*E4", await bar(pg).inputValue());
+  check("…and nothing to tell of", (await pg.locator('.banner[role="status"]').count()) === 0);
+  await pg.getByRole("button", { name: "Fortryd" }).click();
+  check("Fortryd puts them back", (await down("A", 4, 13)).join() === was.join(), (await down("A", 4, 13)).join());
+
+  // With the other button, on words.
+  await cell(pg, "A7").click({ button: "right" });
+  await pg.getByRole("menuitem", { name: "A til Å" }).click();
+  const names = await down("A", 4, 13);
+  check("words from A to Å", names.join() === [...names].sort(new Intl.Collator("da").compare).join(), names.join());
+
+  // Where other sheets read the place, they say something else now: told.
+  await sheet(pg, "Timer");
+  await go(pg, "B5");
+  await pg.getByRole("button", { name: "Sortér og filtrér" }).click();
+  await pg.getByRole("menuitem", { name: "Mindste først" }).click();
+  const said = await pg.locator('.banner[role="status"]').innerText();
+  check("what gives something else for it is told", /^\S+![A-Z]\d+, .* mere giver noget andet nu\.$/.test(said), said);
+  await go(pg, "H40");
+  await pg.getByRole("button", { name: "Sortér og filtrér" }).click();
+  check(
+    "with no list there, the menu says what to do",
+    (await pg.getByRole("menuitem", { name: "Vælg en celle i en liste" }).count()) === 1,
+  );
+  await pg.keyboard.press("Escape");
+  await pg.close();
+}
+
+// ── Only some of the rows in sight ──────────────────────────────────────────────────────────────────────────────────
+{
+  const pg = await page();
+  await example(pg);
+  await sheet(pg, "Materialer");
+  const shown = () => pg.locator("[data-row]").evaluateAll((l) => l.map((e) => Number(e.textContent)).filter((n) => n > 3 && n < 15));
+  const seen = pg.locator(".workbook-seen");
+  await cell(pg, "G9").click({ button: "right" });
+  await pg.getByRole("menuitem", { name: "Vis kun »Inddækning«" }).click();
+  check(
+    "one press shows only what is like the cell",
+    (await shown()).join() === "9,10,14" && (await seen.innerText()).includes("2 af 10 rækker"),
+    `${await shown()} | ${await seen.innerText()}`,
+  );
+  // The head's own button opens what its column shows.
+  await pg.locator('[data-filter="6"]').first().click();
+  const panel = pg.getByRole("dialog", { name: "Filtrér Post" });
+  await panel.waitFor();
+  check(
+    "a head's button opens the choice, with a count of each",
+    (await panel.innerText()).replace(/\s+/g, " ").includes("Tagflade 3"),
+    (await panel.innerText()).replace(/\s+/g, " "),
+  );
+  const found = await audit(pg);
+  check("axe, the choice open", found.length === 0, found.join(", "));
+  await panel.getByLabel("Søg").fill("afv");
+  await pg.keyboard.press("Enter");
+  check("a word and Enter is all it takes", (await shown()).join() === "11,12,14", (await shown()).join());
+  await pg.locator('[data-filter="6"]').first().click();
+  await panel.getByLabel("Alle", { exact: true }).click();
+  await panel.getByLabel("Alle", { exact: true }).click();
+  await panel.getByLabel("Vinduer").click();
+  await panel.getByRole("button", { name: "Vis 1 række" }).click();
+  check("ticked, and shown", (await shown()).join() === "13,14", (await shown()).join());
+  // What isn't seen isn't touched.
+  await go(pg, "C4");
+  await pg.locator("#workbook-sheet").focus();
+  await pg.keyboard.press(`${MOD}+Shift+l`);
+  check("Excel's own key shows them all again", (await shown()).length === 11 && (await seen.count()) === 0, (await shown()).join());
+  await go(pg, "G11");
+  await pg.locator("#workbook-sheet").focus();
+  await pg.keyboard.press(`${MOD}+Shift+l`);
+  await panel.waitFor();
+  await panel.getByLabel("Søg").fill("afvanding");
+  await pg.keyboard.press("Enter");
+  await panel.waitFor({ state: "hidden" });
+  await pg.locator('[data-row="10"]').first().click();
+  await pg
+    .locator('[data-row="13"]')
+    .first()
+    .click({ modifiers: ["Shift"] });
+  await pg.keyboard.press("Escape");
+  await pg.getByRole("button", { name: "Alle regneark" }).click();
+  await pg.locator(".workbooks li button").first().click();
+  await pg.locator("#workbook-sheet").waitFor();
+  await sheet(pg, "Materialer");
+  check("opened again it is filtered as it was", (await seen.innerText()).includes("2 af 10"), await seen.innerText().catch(() => ""));
+  await seen.getByRole("button", { name: "Vis alle rækker" }).click();
+  check("the foot's cross shows them all", (await shown()).length === 11, (await shown()).join());
+  await pg.close();
+}
+
 // ── A new one, from nothing ─────────────────────────────────────────────────────────────────────────────────────────
 {
   const pg = await page();
@@ -661,6 +773,30 @@ const audit = async (pg) => {
     (await line("I alt ekskl").innerText()) !== hours,
     `${hours} → ${await line("I alt ekskl").innerText()}`,
   );
+  await sheet(pg, "Materialer");
+  await list.getByRole("button", { name: "I alt", exact: true }).click();
+  await pg.getByRole("button", { name: "Sortér og filtrér" }).click();
+  await pg.getByRole("menuitem", { name: "Største først" }).click();
+  const rows = (await list.locator("button[aria-expanded]:not([aria-haspopup])").allInnerTexts()).map((x) => x.replace(/\s+/g, " "));
+  const [first, second] = rows.map((x) => Number(/([\d.]+)$/.exec(x)?.[1]?.replaceAll(".", "")));
+  check("a phone's list is sorted by the column it shows", first >= second && rows.at(-1).startsWith("I alt"), rows.join(" | "));
+  await pg.getByRole("button", { name: "Sortér og filtrér" }).click();
+  await pg.getByRole("menuitem", { name: "Filtrér…" }).click();
+  const choice = pg.getByRole("dialog", { name: "Filtrér Post" });
+  await choice.waitFor();
+  const box = await choice.boundingBox();
+  await choice.getByLabel("Alle", { exact: true }).click();
+  await choice.getByLabel("Rygning").click();
+  await choice.getByRole("button", { name: "Vis 2 rækker" }).click();
+  const left = await list.locator("button[aria-expanded]:not([aria-haspopup])").count();
+  check(
+    "…and filtered, by what its rows have in common",
+    left === 3 &&
+      box.x >= 0 &&
+      box.x + box.width <= 390 &&
+      (await pg.locator(".workbook-seen").innerText()).replace(/\s+/g, " ").includes("2 af 10 rækker Σ 10.169"),
+    `${left} ${JSON.stringify(box)} ${await pg.locator(".workbook-seen").innerText()}`,
+  );
   const found = await audit(pg);
   check("axe, the phone's list", found.length === 0, found.join(", "));
   await pg.close();
@@ -678,6 +814,14 @@ const audit = async (pg) => {
   await pg.getByLabel("Indhold af B5").fill("260");
   await pg.keyboard.press("Enter");
   check("…and it is kept", (await says(pg, "B5")) === "260,00", await says(pg, "B5"));
+  await sheet(pg, "Timer");
+  await cell(pg, "B4").tap();
+  await pg.getByRole("button", { name: "Sortér og filtrér" }).tap();
+  await pg.getByRole("menuitem", { name: "Filtrér…" }).tap();
+  await pg.getByRole("dialog").getByLabel("310").tap();
+  await pg.getByRole("dialog").getByRole("button", { name: "Vis 7 rækker" }).tap();
+  await pg.locator('[data-filter="1"][data-on]').first().tap();
+  check("a finger opens it on the head", (await pg.getByRole("dialog", { name: "Filtrér Svend, t" }).count()) === 1);
   await pg.close();
 }
 

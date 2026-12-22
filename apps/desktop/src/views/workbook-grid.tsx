@@ -1,5 +1,6 @@
 import { type Cell, columnName, type Edge, isError, type Look, SIDES } from "@omnie/workbook";
 import { type ComponentProps, type CSSProperties, Fragment, memo, type ReactNode } from "react";
+import { Icon } from "../icons.tsx";
 import { cn } from "../lib/utils.ts";
 import type { Block, Desk } from "../lib/workbooks/desk.ts";
 import { type Geometry, HEAD_HEIGHT, HEAD_WIDTH, mergeAt } from "../lib/workbooks/geometry.ts";
@@ -90,6 +91,12 @@ const Cells = memo(function Cells({
       lines.push(<i key={`r${r}`} className={LINE} style={{ left, top: topOf(r + 1) - 1, width: right - left, height: 1 }} />);
   }
   const text = (cell: Cell | null) => desk.shows(cell);
+  const filters = desk.sheets[sheet]?.filters ?? [];
+  /** The button on a filtered list's heads, as Excel has it: filled where its column hides rows. */
+  const button = (row: number, column: number): "idle" | "on" | null => {
+    const f = filters.find((x) => x.area.fromRow === row && column >= x.area.fromColumn && column <= x.area.toColumn);
+    return f ? (f.columns.some((c) => c.column === column) ? "on" : "idle") : null;
+  };
   const at = (row: number, column: number) => desk.file.book.cell(sheet, row, column);
   /** `ghost`: words from a frozen column, drawn again where they run on past it; no cell of their own. */
   const draw = (row: number, column: number, merge: Block | null, ghost = false) => {
@@ -122,6 +129,7 @@ const Cells = memo(function Cells({
     const height = topOf((merge?.toRow ?? row) + 1) - topOf(row);
     if (width === 0 || height === 0) return null;
     const doubt = desk.doubt(cell);
+    const filter = ghost ? null : button(row, column);
     // A cell's lines lie on the sheet's, so two cells' meet.
     const edge = (side: (typeof SIDES)[number], e: Edge) => {
       const thick = WEIGHT[e.weight];
@@ -169,6 +177,7 @@ const Cells = memo(function Cells({
           cell?.formula && cell.value === 0 && !look.color && "text-ink-3",
           look.color && INKED,
           isError(cell?.value) && "text-bad",
+          filter && "pr-[22px] pointer-coarse:pr-[34px]",
           doubt && "underline decoration-ink-3 decoration-wavy underline-offset-[3px]",
         )}
         style={{
@@ -201,6 +210,19 @@ const Cells = memo(function Cells({
           />
         ) : null}
         <span className="relative min-w-0 overflow-hidden">{said}</span>
+        {filter ? (
+          <span
+            aria-hidden="true"
+            data-filter={column}
+            data-on={filter === "on" ? "" : undefined}
+            className={cn(
+              "absolute inset-y-0 right-0 grid w-5 cursor-pointer place-items-center text-ink-3 hover:text-ink pointer-coarse:w-8",
+              filter === "on" && "text-selected hover:text-selected",
+            )}
+          >
+            <Icon name={filter === "on" ? "filter" : "down"} size={13} className="pointer-events-none" />
+          </span>
+        ) : null}
       </GridCell>
     );
     if (edges.length === 0) return drawn;

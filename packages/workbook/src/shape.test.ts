@@ -110,6 +110,12 @@ const columns = (atColumn: number, count = 1, kind: "insert" | "remove" = "inser
 });
 
 describe("a row put in", () => {
+  it("knows where one formula answers for several cells, and where a cell is a link", async () => {
+    const [sheet] = (await open(bytes)).sheets;
+    expect(sheet?.arrays).toEqual([{ fromRow: 8, toRow: 8, fromColumn: 6, toColumn: 7 }]);
+    expect(sheet?.links).toEqual([{ fromRow: 3, toRow: 3, fromColumn: 0, toColumn: 0 }]);
+  });
+
   it("moves every formula that reads past it, in every sheet, and every answer stays", async () => {
     await start();
     const { file: now } = await does(rows(5));

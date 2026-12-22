@@ -12,6 +12,17 @@ repository on GitHub starts its own numbering.
 - **EDATE, EOMONTH, WEEKNUM, WORKDAY and NETWORKDAYS over several cells** answer #VALUE! in Regneark, as in Excel, where they
   quietly worked from the first cell.
 - **Windows' high contrast:** the sheet you are on and the tools that are on in Regneark are outlined.
+- **Only the rows one wants to see, in Regneark.** Right-click and _Vis kun »Tagflade«_, or _Filtrér…_ under _Sortér og filtrér_: what
+  the column says, ticked or not, with a count of each, and a word and Enter is enough. The heads get Excel's buttons, the foot says
+  "5 af 10 rækker" and what those come to, and a subtotal counts only them. The totals and the groups' names stay. What isn't seen isn't
+  touched: cleared, coloured, copied, filled or deleted. A file filtered in Excel opens filtered, and one filtered here is filtered in
+  Excel, its own tables too. In a workbook the office shares, which rows one has in sight is one's own. On a phone the same, by the
+  column its rows have in common.
+- **A list in Regneark sorted in two presses**, by the column one stands in: _Sortér_ above the sheet or a right-click, and on a
+  phone by the column shown. The heads and the totals stay, a table in groups is sorted group by group, and every row keeps its
+  formulas' answers, also where Excel mixes them up (a price read from another sheet). A running total goes on running. What gives
+  something else for it elsewhere in the workbook is told, and Fortryd puts it all back in one step. A list with merged cells, a
+  note or a link in the rows that move is left as it is, and Omnie says which cell.
 - **Betalingsplaner and Tillæg say their answer first**, in one sentence: what is left to invoice and how much of it is overdue,
   what waits for a signature. A budget, a change order and a payment plan show the figure they are opened for large, with
   what explains it beside it, as an estimate does. On a tablet the three figures stand side by side.
