@@ -5,14 +5,18 @@ import {
   basisProblem,
   changeOrderProblem,
   changeOrdersProblem,
+  EMPTY_CREW_PLAN,
+  forgetAway,
   type HoursApproval,
   hoursByProject,
   type LostReason,
   newestApproved,
   newQuote,
+  onCrew,
   oneOf,
   type ProjectCrew,
   paymentPlanProblem,
+  plannedOn,
   progressOf,
   type Quote,
   type QuoteSource,
@@ -21,6 +25,7 @@ import {
   readCalculation,
   readChangeOrder,
   readCrew,
+  readCrewPlan,
   readHoursApproval,
   readPaymentPlan,
   readQuote,
@@ -30,6 +35,7 @@ import {
   readSubcontract,
   readSubcontractInvoice,
   readTimesheet,
+  type SharedCrewPlan,
   type SubcontractInvoice,
   settingsProblem,
   stadeProblem,
@@ -43,12 +49,15 @@ import {
   subcontractInvoiceProblem,
   type Timesheet,
   timesheetProblem,
+  withUsers,
+  workOf,
 } from "@omnie/finance";
 import { copenhagenDay } from "../my-hours.ts";
 import type {
   Customer,
   Draft,
   HoursCost,
+  KeptCrew,
   Names,
   RecordHead,
   Records,
@@ -56,12 +65,11 @@ import type {
   Result,
   StoredRecord,
   VersionInfo,
-  Work,
   Written,
 } from "../records.ts";
 import { DEMO_FITTER } from "../records.ts";
 import { holdsUnsaved } from "../unsaved.ts";
-import { company } from "./portfolio.ts";
+import { company, crew as inventedCrew } from "./portfolio.ts";
 
 // The demo's records (vite --mode demo): the organization's store as the portal keeps it (ADR-0010), in the page's
 // memory only, with the portal's rules: a save names the version it was made from and is refused as a conflict if that is
@@ -90,6 +98,7 @@ const FITTERS = [
   // On no project yet: one to put on a crew.
   { id: "demo-jonas", name: "Jonas Friis" },
 ] as const;
+const USERS = FITTERS.map((p) => ({ user: p.id, name: p.name }));
 const NAMES: Names = Object.fromEntries([DEMO_PERSON, ...FITTERS].map((p) => [p.id, p.name]));
 
 interface Kept {
@@ -489,6 +498,26 @@ function demoCrew(spec: (typeof CREWS)[number], today: string): ProjectCrew {
   };
 }
 
+/** The invented crew plan as the shared one, with two of them away: a week's holiday soon, and a few days now. */
+function demoCrewPlan(now: Date): SharedCrewPlan {
+  const { people, assignments } = inventedCrew(now);
+  const monday = assignments.map((a) => a.from).sort()[0] ?? copenhagenDay(now);
+  // Weeks from the first one planned, three before this one.
+  const on = (id: number, person: number, kind: "holiday" | "absent", from: number, days: number) => ({
+    id: `00000000-0000-4000-8000-0000000002${String(id).padStart(2, "0")}`,
+    person: people[person]?.id ?? "",
+    kind,
+    from: dayAfter(monday, from),
+    to: dayAfter(monday, from + days - 1),
+  });
+  return {
+    ...EMPTY_CREW_PLAN,
+    people: people.map(({ id, name, role }) => ({ id, name, role, user: null })),
+    assignments,
+    away: [on(1, 2, "holiday", 7 * 7, 12), on(2, 4, "holiday", 5 * 7, 5), on(3, 1, "absent", 3 * 7 + 2, 3)],
+  };
+}
+
 /** A small number from text, the same every time: what makes one invented day differ from the next. */
 function seed(text: string): number {
   let h = 7;
@@ -803,6 +832,8 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
   const key = (kind: string, id: string) => `${kind}/${id}`;
   /** Who the calculations' offers are to, beside them as the portal has it. */
   const customers = new Map<string, Customer>();
+  /** The organization's one crew plan (ADR-0010 amendment 4): the invented one to start with, its fitters among its people. */
+  let crewPlan: KeptCrew = { plan: withUsers(demoCrewPlan(now()), USERS), revision: 1, at: now().toISOString(), byName: DEMO_PERSON.name };
   const stamp = () => now().toISOString();
   /** Who is asking, and in what role: the office as finance, or the fitter. */
   const who = () => (actor() === "fitter" ? { ...DEMO_FITTER, role: "fitter" } : { ...DEMO_PERSON, role: DEMO_ROLE });
@@ -814,6 +845,12 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
   const writes = (kind: string) => !fitter() || kind === "timesheet";
   const sees = (head: RecordHead) => !fitter() || head.subject === DEMO_FITTER.id;
   const heads = (kind: string) => [...kept.values()].filter((r) => r.head.kind === kind);
+  /** Every project's crew as kept. */
+  const crews = () =>
+    heads("crew").flatMap((r) => {
+      const read = readCrew(r.versions.at(-1)?.body);
+      return read.ok && r.head.project !== null ? [{ project: r.head.project, crew: read.crew }] : [];
+    });
   /** A project's crew as kept, or null. */
   const crewOf = (project: string): ProjectCrew | null => {
     const found = heads("crew").find((r) => r.head.project === project);
@@ -867,8 +904,15 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
       const others = heads("timesheet")
         .filter((r) => r.head.subject === sheet.person && (r.versions.at(-1)?.body as { month?: unknown })?.month === sheet.month)
         .map((r) => r.head.id);
+      // On a project by its crew or by the crew plan, as the portal has it.
+      const on = (project: string, day: string) => {
+        const crew = crewOf(project);
+        return (crew !== null && onCrew(crew, sheet.person, day)) || plannedOn(crewPlan.plan, sheet.person, project, day);
+      };
+      const was = id === null ? null : readTimesheet(kept.get(key("timesheet", id))?.versions.at(-1)?.body);
       const problem =
-        timesheetProblem(id, sheet, others, crewOf, copenhagenDay(now())) ?? approvedDayProblem(sheet, approvalsOf(sheet.person));
+        timesheetProblem(id, sheet, others, on, copenhagenDay(now()), was?.ok ? was.timesheet : null) ??
+        approvedDayProblem(sheet, approvalsOf(sheet.person));
       return problem ? { code: "bad-basis", problem } : null;
     }
     if (kind === "hours-approval") {
@@ -1326,15 +1370,26 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
     async myWork() {
       await ready;
       const me = who().id;
-      const work: Work[] = [];
-      for (const r of heads("crew")) {
-        const read = readCrew(r.versions.at(-1)?.body);
-        const on = read.ok ? read.crew.people.find((p) => p.user === me) : undefined;
-        if (read.ok && on && r.head.project !== null) {
-          work.push({ project: r.head.project, projectName: read.crew.projectName, from: on.from, to: on.to });
-        }
-      }
-      return ok(work.sort((a, b) => a.project.localeCompare(b.project, "da", { numeric: true })));
+      const person = crewPlan.plan.people.find((p) => p.user === me)?.id;
+      const away = crewPlan.plan.away
+        .filter((a) => a.person === person)
+        .map(({ kind, from, to }) => ({ kind, from, to }))
+        .sort((a, b) => a.from.localeCompare(b.from));
+      return ok({ work: workOf(me, crews(), crewPlan.plan), away });
+    },
+    async crewPlan() {
+      if (fitter()) return forbidden();
+      return ok(structuredClone(crewPlan));
+    },
+    async keepCrewPlan(revision, plan) {
+      if (fitter()) return forbidden();
+      const read = readCrewPlan(plan);
+      if (!read.ok) return { ok: false, failure: { code: "bad-record", problems: read.problems } };
+      if (revision !== crewPlan.revision) return ok({ kept: false, crew: structuredClone(crewPlan) });
+      const next = withUsers(forgetAway(read.plan, copenhagenDay(now())), USERS);
+      crewPlan = { plan: next, revision: revision + 1, at: stamp(), byName: who().name };
+      changed = true;
+      return ok({ kept: true, crew: structuredClone(crewPlan) });
     },
     async quotes() {
       await ready;

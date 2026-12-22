@@ -425,15 +425,43 @@ describe("the demo's hours (module 7)", () => {
     expect(await records.hoursCost("036")).toEqual({ ok: false, failure: { code: "forbidden" } });
   });
 
+  it("has the organization's one crew plan, and a week planned in it is one to register hours on", async () => {
+    const { records, act } = seen();
+    const { plan, revision } = value(await records.crewPlan());
+    // The plan's Mads is the fitter Mads; the fitters it hadn't are there too, once each.
+    expect(plan.people.filter((p) => p.name === "Mads Kjær").map((p) => p.user)).toEqual([DEMO_FITTER.id]);
+    expect(plan.people.map((p) => p.name)).toContain("Jonas Friis");
+    expect(plan.away.length).toBeGreaterThan(0);
+    const mads = plan.people.find((p) => p.user === DEMO_FITTER.id)?.id ?? "";
+    const next = {
+      ...plan,
+      assignments: [{ id: "n1", person: mads, project: "048", projectName: "Lyngby Hovedgade 22", from: "2026-12-14", weeks: 1 }],
+      away: [{ id: "w1", person: mads, kind: "holiday" as const, from: "2026-12-28", to: "2026-12-30" }],
+    };
+    expect(value(await records.keepCrewPlan(revision, next))).toMatchObject({ kept: true, crew: { revision: revision + 1 } });
+    // Saved again from the same revision: refused, with the newest.
+    const late = value(await records.keepCrewPlan(revision, plan));
+    expect(late).toMatchObject({ kept: false, crew: { revision: revision + 1, plan: { assignments: next.assignments } } });
+    act("fitter");
+    const mine = value(await records.myWork());
+    expect(mine.work).toContainEqual({ project: "048", projectName: "Lyngby Hovedgade 22", from: "2026-12-14", to: "2026-12-20" });
+    // Their own days away, without whose or any ID.
+    expect(mine.away).toEqual([{ kind: "holiday", from: "2026-12-28", to: "2026-12-30" }]);
+  });
+
   it("a fitter reaches their own hours and the projects they are on, nothing else", async () => {
     const { records, act } = seen();
     const sara = value(await records.list("timesheet", undefined, "demo-sara")).records[0];
     act("fitter");
-    expect(value(await records.myWork())).toEqual([
-      { project: "036", projectName: "Strandvejen 12", from: "2026-04-01", to: null },
-      { project: "038", projectName: "Østerbrogade 88", from: "2026-12-01", to: null },
-      { project: "046", projectName: "Valby Langgade 60", from: "2026-06-01", to: null },
-    ]);
+    expect(value(await records.myWork())).toEqual({
+      work: [
+        { project: "036", projectName: "Strandvejen 12", from: "2026-04-01", to: null },
+        { project: "038", projectName: "Østerbrogade 88", from: "2026-12-01", to: null },
+        { project: "046", projectName: "Valby Langgade 60", from: "2026-06-01", to: null },
+      ],
+      away: [],
+    });
+    expect(await records.crewPlan()).toEqual({ ok: false, failure: { code: "forbidden" } });
     // Their own list, whatever is asked.
     const mine = value(await records.list("timesheet", undefined, "demo-sara")).records;
     expect(mine.map((h) => [h.subject, h.state, h.title])).toEqual([

@@ -2,10 +2,15 @@ import { desktopUi } from "@omnie/localization";
 import { describe, expect, it } from "vitest";
 import {
   addWeeks,
+  awayAllWeek,
+  awayAlready,
+  awayDuring,
+  broughtIn,
   byName,
   carried,
   crewReport,
   crewSays,
+  daysText,
   doubleBookings,
   firstFree,
   freeAcross,
@@ -21,7 +26,9 @@ import {
   overlapsFor,
   overlapWeeksText,
   PLANS_IN_A_SHEET,
+  placeAway,
   placeRow,
+  plannedAway,
   planText,
   projectColours,
   sameTrade,
@@ -30,7 +37,9 @@ import {
   weeksBetween,
   weeksFrom,
   withAssignment,
+  withAway,
   withoutAssignment,
+  withoutAway,
   withoutPerson,
   withPerson,
 } from "./crew.ts";
@@ -471,5 +480,173 @@ describe("an assignment carried", () => {
     expect(carried(a, { by: 2, stretch: true, person: "p2" })).toEqual({ ...a, weeks: 4 });
     expect(carried(a, { by: -9, stretch: true }).weeks).toBe(1);
     expect(carried(a, { by: 999, stretch: true }).weeks).toBe(MOST_WEEKS);
+  });
+});
+
+describe("who is away: holiday or absent, and the days", () => {
+  const da = desktopUi("da");
+  const en = desktopUi("en");
+  const off = (id: string, person: string, from: string, to: string, kind: "holiday" | "absent" = "holiday") => ({
+    id,
+    person,
+    kind,
+    from,
+    to,
+  });
+  // Monday 4 January 2027 is week 1. Bo is away Monday to Friday of it, Ida only the Wednesday.
+  const plan: CrewPlan = {
+    people: [ida, bo],
+    assignments: [on("a1", "p1", "036", "2027-01-11", 1)],
+    away: [off("w1", "p2", "2027-01-04", "2027-01-08"), off("w2", "p1", "2027-01-06", "2027-01-06", "absent")],
+  };
+
+  it("someone away all of a week isn't free in it; away a day of it, they are", () => {
+    expect([awayAllWeek(plan, "p2", "2027-01-04"), awayAllWeek(plan, "p1", "2027-01-04"), awayAllWeek(plan, "p2", "2027-01-11")]).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    // Two stretches that make up the week between them are the week.
+    const parts = { ...plan, away: [off("x", "p1", "2027-01-01", "2027-01-05"), off("y", "p1", "2027-01-06", "2027-01-09", "absent")] };
+    expect(awayAllWeek(parts, "p1", "2027-01-04")).toBe(true);
+    expect(freePerWeek(plan, "2027-01-04", 3)).toEqual([1, 1, 2]);
+    expect(firstFree(plan, [bo], "2027-01-04", 3)).toEqual({ week: "2027-01-11", person: bo });
+    expect(freeAcross(plan, [ida, bo], "2027-01-04", "2027-01-04").none).toEqual([bo]);
+  });
+
+  it("says no one is free, not that all are on a project, where one is away", () => {
+    const both = { ...plan, assignments: [on("a1", "p1", "036", "2027-01-04", 1)] };
+    const shown = { start: "2027-01-04", count: 4 };
+    const week = { from: "2027-01-04", to: "2027-01-04" };
+    expect(crewSays(da, "da", both, byName(both.people), week, shown)).toBe("Uge 1: ingen er ledige; først ledig er Bo Lind, uge 2");
+    expect(crewSays(en, "en", both, byName(both.people), week, { ...shown, count: 1 })).toBe("Week 1: nobody is free");
+  });
+
+  it("finds what planning someone meets, and days they already have", () => {
+    expect(awayDuring(plan, "p2", "2026-12-28", 2).map((a) => a.id)).toEqual(["w1"]);
+    expect(awayDuring(plan, "p2", "2027-01-11", 2)).toEqual([]);
+    expect(awayDuring(plan, "p2", "", 2)).toEqual([]);
+    expect(awayAlready(plan, off("new", "p2", "2027-01-08", "2027-01-12"))?.id).toBe("w1");
+    // Itself, changed, isn't in its own way.
+    expect(awayAlready(plan, off("w1", "p2", "2027-01-08", "2027-01-12"))).toBeUndefined();
+  });
+
+  it("stands by the day in the weeks shown, a Friday ending its week, cut at the edges", () => {
+    const start = "2027-01-04";
+    expect(placeAway(off("a", "p1", "2027-01-04", "2027-01-08"), start, 2)).toEqual({ from: 0, to: 0.5, before: false, after: false });
+    expect(placeAway(off("a", "p1", "2027-01-06", "2027-01-06"), start, 1)).toEqual({
+      from: 2 / 7,
+      to: 3 / 7,
+      before: false,
+      after: false,
+    });
+    expect(placeAway(off("a", "p1", "2026-12-24", "2027-03-01"), start, 2)).toEqual({ from: 0, to: 1, before: true, after: true });
+    expect(placeAway(off("a", "p1", "2026-12-24", "2027-01-03"), start, 2)).toBeNull();
+    expect(placeAway(off("a", "p1", "2027-01-18", "2027-01-20"), start, 2)).toBeNull();
+  });
+
+  it("is said by its days, the month once", () => {
+    expect(daysText("da", "2026-12-22", "2026-12-24").replace(/\s/g, " ")).toMatch(/^22\.\s?–\s?24\. dec\.$/);
+    expect(daysText("da", "2026-12-22", "2026-12-22")).toBe("22. dec.");
+  });
+
+  it("names who is on a project in weeks they are away all of, a run of weeks once", () => {
+    const busy = {
+      ...plan,
+      assignments: [on("a1", "p2", "036", "2026-12-28", 2), on("a2", "p2", "038", "2027-01-11", 3), on("a3", "p1", "036", "2027-01-04", 1)],
+      away: [
+        off("w1", "p2", "2027-01-04", "2027-01-15"),
+        off("w2", "p1", "2027-01-06", "2027-01-06"),
+        off("w3", "p2", "2027-01-25", "2027-01-29"),
+      ],
+    };
+    // Ida's one day off in her week isn't.
+    expect(plannedAway(busy, "2026-12-28", 6).map((c) => [c.person.name, c.from, c.to, c.projects])).toEqual([
+      ["Bo Lind", "2027-01-04", "2027-01-11", ["036", "038"]],
+      ["Bo Lind", "2027-01-25", "2027-01-25", ["038"]],
+    ]);
+  });
+
+  it("goes with its person, and is put in and taken out", () => {
+    expect(withoutPerson(plan, "p2").away?.map((a) => a.id)).toEqual(["w2"]);
+    // A computer's own plan has none, and gets none.
+    expect("away" in withoutPerson({ people: [ida], assignments: [] }, "p1")).toBe(false);
+    expect(withAway(plan, off("w1", "p2", "2027-02-01", "2027-02-02")).away?.map((a) => a.from)).toEqual(["2027-01-06", "2027-02-01"]);
+    expect(withoutAway(plan, "w1").away?.map((a) => a.id)).toEqual(["w2"]);
+  });
+
+  it("is in the export: a sheet of its own, and in the week where it is all of it", () => {
+    const report = crewReport(da, plan, "2027-01-04", 2);
+    expect([report.tables.length, report.tables[2]?.sheet]).toEqual([3, "Ferie og fravær"]);
+    expect(report.tables[2]?.rows.map((r) => r.cells)).toEqual([
+      [
+        { kind: "text", text: "Bo Lind" },
+        { kind: "text", text: "Ferie" },
+        { kind: "date", date: "2027-01-04" },
+        { kind: "date", date: "2027-01-08" },
+      ],
+      [
+        { kind: "text", text: "Ida Holm" },
+        { kind: "text", text: "Fravær" },
+        { kind: "date", date: "2027-01-06" },
+        { kind: "date", date: "2027-01-06" },
+      ],
+    ]);
+    expect(report.tables[1]?.rows[0]?.cells.slice(2)).toEqual([{ kind: "text", text: "Ferie" }, null]);
+    expect(report.tables[1]?.rows[1]?.cells.slice(2)).toEqual([null, { kind: "text", text: "036" }]);
+  });
+});
+
+describe("a computer's own plan brought into the shared one", () => {
+  const shared: CrewPlan = {
+    people: [
+      { id: "u1", name: "Ida Holm", role: "", user: "u1" },
+      { id: "u2", name: "Bo Lind", role: "Smed", user: "u2" },
+    ],
+    assignments: [{ ...on("s1", "u1", "036", "2027-01-04", 2) }],
+    away: [],
+    revision: "7",
+  };
+  let n = 0;
+  const id = () => {
+    n += 1;
+    return `new-${n}`;
+  };
+
+  it("matches people by name, adds the others, and brings their plans with them once", () => {
+    const own: CrewPlan = {
+      people: [
+        { id: "p1", name: "ida holm", role: "Tømrer" },
+        { id: "p3", name: "Åse Berg", role: "" },
+      ],
+      assignments: [
+        on("a1", "p1", "036", "2027-01-04", 2),
+        on("a2", "p3", "038", "2027-01-11", 1),
+        on("a3", "gone", "038", "2027-01-11", 1),
+      ],
+    };
+    const got = broughtIn(shared, own, id);
+    expect([got.people, got.plans]).toEqual([1, 1]);
+    expect(got.plan.people.map((p) => [p.name, p.role, p.user])).toEqual([
+      ["Ida Holm", "Tømrer", "u1"],
+      ["Bo Lind", "Smed", "u2"],
+      ["Åse Berg", "", null],
+    ]);
+    expect(got.plan.assignments.map((a) => [a.person, a.project])).toEqual([
+      ["u1", "036"],
+      [got.plan.people[2]?.id, "038"],
+    ]);
+    expect(got.plan.revision).toBe("7");
+    // Brought in again, there is nothing left to bring.
+    const again = broughtIn(got.plan, own, id);
+    expect([again.people, again.plans]).toEqual([0, 0]);
+  });
+
+  it("keeps two people of one name as two", () => {
+    const twins = [
+      { id: "p1", name: "Ida Holm", role: "" },
+      { id: "p2", name: "Ida Holm", role: "Maler" },
+    ];
+    expect(broughtIn(shared, { people: twins, assignments: [] }, id).people).toBe(1);
   });
 });

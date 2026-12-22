@@ -17,9 +17,11 @@ import {
   monthPeriod,
   periodFlaws,
   periodPeople,
+  plannedCrews,
   shade,
   teamFlaws,
   teamReport,
+  userAway,
   workOf,
 } from "./team-hours.ts";
 
@@ -98,6 +100,38 @@ describe("Timer", () => {
     ]);
     const ida = people.find((p) => p.person === "u1");
     expect(ida && [dayHours(ida, "2026-12-02"), dayHours(ida, "2026-12-03")]).toEqual([30, 0]);
+  });
+
+  it("takes the crew plan's weeks as weeks on the project, and a day away as no day forgotten", () => {
+    const plan = {
+      format: 1 as const,
+      people: [
+        { id: "p1", name: "Ida Testesen", role: "", user: "u1" },
+        { id: "p9", name: "Uden Bruger", role: "", user: null },
+      ],
+      assignments: [
+        { id: "a1", person: "p1", project: "041", projectName: "Prøvegade 3", from: "2026-11-30", weeks: 1 },
+        { id: "a2", person: "p9", project: "041", projectName: "Prøvegade 3", from: "2026-11-30", weeks: 1 },
+      ],
+      away: [
+        { id: "w1", person: "p1", kind: "absent" as const, from: "2026-12-03", to: "2026-12-03" },
+        { id: "w2", person: "p9", kind: "holiday" as const, from: "2026-12-03", to: "2026-12-03" },
+      ],
+    };
+    const crews = [...CREWS, ...plannedCrews(plan)];
+    expect(plannedCrews(plan)).toEqual([
+      { project: "041", projectName: "Prøvegade 3", people: [{ user: "u1", name: "Ida Testesen", from: "2026-11-30", to: "2026-12-06" }] },
+    ]);
+    expect(userAway(plan)).toEqual([{ person: "u1", kind: "absent", from: "2026-12-03", to: "2026-12-03" }]);
+    const people = monthPeople("2026-12", [IDA], crews);
+    // Without the plan: hours on 041 off its crew, and 3 December forgotten. With it, neither.
+    expect(periodFlaws(monthPeriod("2026-12"), people, crews, "2026-12-15", 5, userAway(plan)).map((f) => f.kind)).toEqual(["long-day"]);
+  });
+
+  it("asks for no month from someone away all of it", () => {
+    const people = monthPeople("2026-12", [], CREWS);
+    const away = [{ person: "u1", kind: "holiday" as const, from: "2026-11-20", to: "2027-01-05" }];
+    expect(periodFlaws(monthPeriod("2026-12"), people, CREWS, "2027-01-02", 5, away).map((f) => f.person)).toEqual(["u3", "u2"]);
   });
 
   it("finds hours off the crew, a long day, a forgotten weekday, a month not approved by the 5th and one not begun", () => {

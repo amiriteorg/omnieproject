@@ -572,11 +572,22 @@ export interface Connecting {
 }
 export type ConsentTarget = { readonly recipient: "provider"; readonly id: string } | { readonly recipient: "mcp" };
 
-/** Bemanding (crew.rs): someone on the crew, with their trade if given. Kept on this computer only. */
+/** Bemanding: someone on the crew, with their trade if given. On the portal the plan is the organization's
+ * (lib/crew-store.ts); the desktop app keeps one on this computer only (crew.rs), without users or days away. */
 export interface CrewPerson {
   readonly id: string;
   readonly name: string;
   readonly role: string;
+  /** Their user in Omnie, in the shared plan: then their name is that user's. */
+  readonly user?: string | null;
+}
+/** A person away in the shared plan, from a day to a day, both included: holiday or absent, never why. */
+export interface CrewAway {
+  readonly id: string;
+  readonly person: string;
+  readonly kind: "holiday" | "absent";
+  readonly from: string;
+  readonly to: string;
 }
 /** A person on a project for `weeks` weeks from the week starting Monday `from` (YYYY-MM-DD). The project is its
  * number, with its name as it was when planned. */
@@ -591,7 +602,9 @@ export interface CrewAssignment {
 export interface CrewPlan {
   readonly people: readonly CrewPerson[];
   readonly assignments: readonly CrewAssignment[];
-  /** The web build only: which version of the file this plan was read from (a hash of its text). It is sent back with a save,
+  /** Who is away, in the shared plan. */
+  readonly away?: readonly CrewAway[];
+  /** The shared plan's revision, as text. In a browser's own plan: which version of the file this plan was read from (a hash of its text). It is sent back with a save,
    * which is refused (`crew-changed`) if another window has saved since. The desktop has one window and sends none. */
   readonly revision?: string;
 }

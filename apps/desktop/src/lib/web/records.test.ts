@@ -229,12 +229,47 @@ describe("the portal's records, from the page", () => {
       { project: 51, projectName: "Tal", from: "2026-10-01", to: null },
       null,
     ];
-    const { records, asked } = portal(() => json({ work }));
-    expect(await records.myWork()).toEqual({ ok: true, value: work.slice(0, 2) });
+    const away = [
+      { kind: "holiday", from: "2026-12-21", to: "2026-12-30" },
+      { kind: "ill", from: "2026-12-01", to: "2026-12-02" },
+    ];
+    const { records, asked } = portal(() => json({ work, away }));
+    expect(await records.myWork()).toEqual({ ok: true, value: { work: work.slice(0, 2), away: away.slice(0, 1) } });
+    expect(await portal(() => json({ work: [] })).records.myWork()).toEqual({ ok: true, value: { work: [], away: [] } });
     expect(asked[0]?.url).toBe("/api/my-work");
     expect(asked[0]?.init.headers).toMatchObject({ "omnie-organization": ORG });
     const refused = portal(() => json({ error: "forbidden" }, 403));
     expect(await refused.records.myWork()).toEqual({ ok: false, failure: { code: "forbidden" } });
+  });
+
+  it("the organization's crew plan: read strictly, kept from its revision, and a colleague's in between as an answer", async () => {
+    const plan = {
+      format: 1 as const,
+      people: [{ id: "p1", name: "Ida Testesen", role: "", user: null }],
+      assignments: [],
+      away: [{ id: "w1", person: "p1", kind: "holiday" as const, from: "2026-12-21", to: "2026-12-23" }],
+    };
+    const crew = { plan, revision: 3, at: "2026-12-22T08:00:00Z", byName: "Bo Prøve" };
+    const { records, asked } = portal(() => json(crew));
+    expect(await records.crewPlan()).toEqual({ ok: true, value: crew });
+    expect(await records.keepCrewPlan(2, plan)).toEqual({ ok: true, value: { kept: true, crew } });
+    expect(asked.map((a) => [a.url, a.init.method ?? "GET"])).toEqual([
+      ["/api/crew-plan", "GET"],
+      ["/api/crew-plan", "PUT"],
+    ]);
+    expect(JSON.parse(String(asked[1]?.init.body))).toEqual({ revision: 2, plan });
+
+    const late = portal(() => json({ error: "crew_plan_conflict", ...crew }, 409)).records;
+    expect(await late.keepCrewPlan(1, plan)).toEqual({ ok: true, value: { kept: false, crew } });
+    const newer = portal(() => json({ error: "crew_plan_unreadable" }, 409)).records;
+    expect(await newer.crewPlan()).toEqual({ ok: false, failure: { code: "unreadable" } });
+    expect(await newer.keepCrewPlan(1, plan)).toEqual({ ok: false, failure: { code: "unreadable" } });
+    // An answer that isn't a plan is never shown as an empty one.
+    expect(await portal(() => json({ plan: { people: [] }, revision: 1 })).records.crewPlan()).toEqual({
+      ok: false,
+      failure: { code: "unexpected" },
+    });
+    expect(await portal(() => json({ error: "forbidden" }, 403)).records.crewPlan()).toEqual({ ok: false, failure: { code: "forbidden" } });
   });
 
   it("the organization's fitters, by ID and name; an entry it can't read is left out (module 7)", async () => {

@@ -5,6 +5,7 @@ import type {
   PaymentPlanProblem,
   QuoteProblem,
   SettingsProblem,
+  SharedCrewPlan,
   StadeProblem,
   SubcontractProblem,
 } from "@omnie/finance";
@@ -93,6 +94,8 @@ export type RecordsFailure =
         | "unavailable"
         | "network"
         | "unexpected"
+        /** The crew plan is written as this version can't read it: never shown as empty, nor saved over. */
+        | "unreadable"
         /** The session was switched to another organization (in another tab) since the page was opened. */
         | "organization-changed";
     };
@@ -113,6 +116,22 @@ export interface Work {
   readonly projectName: string;
   readonly from: string;
   readonly to: string | null;
+}
+
+/** Days the signed-in person is away, as the office has them: holiday or absent, never why. */
+export interface AwayDays {
+  readonly kind: "holiday" | "absent";
+  readonly from: string;
+  readonly to: string;
+}
+
+/** The organization's one crew plan (ADR-0010 amendment 4) as it is kept now: who saved it last and when, null where no
+ * one has. */
+export interface KeptCrew {
+  readonly plan: SharedCrewPlan;
+  readonly revision: number;
+  readonly at: string | null;
+  readonly byName: string | null;
 }
 
 /** One of the organization's fitters, whom a crew can name (module 7, `/api/fitters`). */
@@ -171,8 +190,12 @@ export interface Records {
   save(kind: string, id: string, version: number, draft: Draft): Promise<Result<Written>>;
   /** Approves `version`, saying why: refused as a conflict if that is no longer the newest. */
   approve(kind: string, id: string, version: number, note: string): Promise<Result<Written>>;
-  /** The projects whose crew names the signed-in person (module 7). */
-  myWork(): Promise<Result<readonly Work[]>>;
+  /** The projects the signed-in person is on, by the crews and the crew plan (module 7), and their own days away. */
+  myWork(): Promise<Result<{ readonly work: readonly Work[]; readonly away: readonly AwayDays[] }>>;
+  /** The organization's crew plan. */
+  crewPlan(): Promise<Result<KeptCrew>>;
+  /** Keeps it whole, from the revision it was read at. Someone saved in between: `kept` is false, and `crew` is theirs. */
+  keepCrewPlan(revision: number, plan: SharedCrewPlan): Promise<Result<{ readonly kept: boolean; readonly crew: KeptCrew }>>;
   /** The organization's fitters, for a crew (module 7). */
   fitters(): Promise<Result<readonly Fitter[]>>;
   /** A project's hours and what they cost (module 7). */
@@ -234,6 +257,13 @@ export const STADE_ROLES = {
 export const CREW_ROLES = {
   write: ["management", "project-manager"],
   approve: [],
+} as const satisfies Record<string, readonly string[]>;
+
+/** The organization's crew plan (Bemanding): changed by who runs the projects and finance, read by sales too, as the
+ * portal has it (PLAN_READERS, PLAN_WRITERS). One plan, so no kind of record. */
+export const CREW_PLAN_ROLES = {
+  read: ["management", "finance", "project-manager", "sales"],
+  write: ["management", "finance", "project-manager"],
 } as const satisfies Record<string, readonly string[]>;
 
 /** A person's month of hours (module 7): a fitter keeps their own, who runs the projects anyone's; approved by them, never

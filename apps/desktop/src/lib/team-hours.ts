@@ -1,4 +1,14 @@
-import { daysOf, dueBy, type HoursApproval, type HoursPeriod, type Period, periodOf, readCrew, readHoursApproval } from "@omnie/finance";
+import {
+  daysOf,
+  dueBy,
+  type HoursApproval,
+  type HoursPeriod,
+  type Period,
+  periodOf,
+  readCrew,
+  readHoursApproval,
+  type SharedCrewPlan,
+} from "@omnie/finance";
 import type { DesktopUi } from "@omnie/localization";
 import type { ExportCell, ExportRow, Report } from "./export.ts";
 import {
@@ -16,7 +26,7 @@ import {
   sheetFrom,
   weekday,
 } from "./my-hours.ts";
-import type { Names, RecordHead, Records, RecordsFailure, StoredRecord, Work } from "./records.ts";
+import type { AwayDays, Names, RecordHead, Records, RecordsFailure, StoredRecord, Work } from "./records.ts";
 
 // Timer (module 7): the office's view of everyone's hours in a period, the one the organization approves them by (its
 // settings: a calendar month unless it set another). Who is in it (each person with a timesheet for a month the period
@@ -85,6 +95,28 @@ export function workOf(crews: readonly Crew[], person: string): Work[] {
   );
 }
 
+/** Days a person with a user is away. */
+export interface UserAway extends AwayDays {
+  readonly person: string;
+}
+
+/** The crew plan's weeks of those with a user, as crews: a week planned on a project is one they may register hours on. */
+export function plannedCrews(plan: SharedCrewPlan): Crew[] {
+  return plan.assignments.flatMap((a) => {
+    const person = plan.people.find((p) => p.id === a.person);
+    if (!person?.user) return [];
+    const people = [{ user: person.user, name: person.name, from: a.from, to: addDays(a.from, a.weeks * 7 - 1) }];
+    return [{ project: a.project, projectName: a.projectName, people }];
+  });
+}
+
+export function userAway(plan: SharedCrewPlan): UserAway[] {
+  return plan.away.flatMap((a) => {
+    const user = plan.people.find((p) => p.id === a.person)?.user;
+    return user ? [{ person: user, kind: a.kind, from: a.from, to: a.to }] : [];
+  });
+}
+
 /** Whether `from`–`to` (to open where null) meets the period. */
 const meets = (period: Period, from: string, to: string | null) => from <= period.to && (to === null || to >= period.from);
 
@@ -100,6 +132,8 @@ export type TeamRead =
       readonly drafts: readonly KeptSheet[];
       /** Everyone's hours approved by a period. */
       readonly approvals: readonly KeptApproval[];
+      /** Days away of people with a user, from the crew plan: a weekday of theirs without hours isn't forgotten. */
+      readonly away: readonly UserAway[];
       readonly names: Names;
       /** Records of the kinds that the page couldn't read: said, never guessed at. */
       readonly unreadable: number;
@@ -122,14 +156,19 @@ async function body(records: Records, head: RecordHead) {
  * only those changed since, and those not approved, are read: a year's approved sheets aren't read for one period. A
  * record gone meanwhile is left out; anything else that fails fails the read. A portal without approvals has none. */
 export async function readTeam(records: Records, period: Period): Promise<TeamRead> {
-  const [crewList, sheetList, approvalList] = await Promise.all([
+  const [crewList, sheetList, approvalList, planned] = await Promise.all([
     records.list("crew"),
     records.list("timesheet"),
     records.list("hours-approval"),
+    records.crewPlan(),
   ]);
   if (!crewList.ok) return { state: "failed", failure: crewList.failure };
   if (!sheetList.ok) return { state: "failed", failure: sheetList.failure };
   if (!approvalList.ok && approvalList.failure.code !== "not-found") return { state: "failed", failure: approvalList.failure };
+  // A role that doesn't read the crew plan (an auditor), and a portal from before it, has the projects' crews alone.
+  if (!planned.ok && planned.failure.code !== "not-found" && planned.failure.code !== "forbidden") {
+    return { state: "failed", failure: planned.failure };
+  }
   const approvalHeads = approvalList.ok ? approvalList.value.records : [];
   // A day's margin for the time zone: the portal stamps in UTC, the period begins in Copenhagen.
   const since = addDays(period.from, -1);
@@ -154,6 +193,7 @@ export async function readTeam(records: Records, period: Period): Promise<TeamRe
     }
     crews.push({ project: head.project, projectName: read.crew.projectName, people: read.crew.people });
   }
+  if (planned.ok) crews.push(...plannedCrews(planned.value.plan));
   const months = new Set(monthsOf(period));
   const kept: KeptSheet[] = [];
   const drafts: KeptSheet[] = [];
@@ -180,7 +220,8 @@ export async function readTeam(records: Records, period: Period): Promise<TeamRe
     else approvals.push({ head, approval: read.approval });
   }
   const names = { ...crewList.value.names, ...sheetList.value.names, ...(approvalList.ok ? approvalList.value.names : {}) };
-  return { state: "ready", period, crews, kept, drafts, approvals, names, unreadable };
+  const away = planned.ok ? userAway(planned.value.plan) : [];
+  return { state: "ready", period, crews, kept, drafts, approvals, away, names, unreadable };
 }
 
 /** The month's people, by name: each with a timesheet for it, then each on a crew that month who has none. */
@@ -292,14 +333,18 @@ export function periodFlaws(
   crews: readonly Crew[],
   today: string,
   dueDays: number,
+  away: readonly UserAway[] = [],
 ): TeamFlaw[] {
+  const isAway = (person: string, date: string) => away.some((a) => a.person === person && a.from <= date && date <= a.to);
+  const weekdays = daysOf(period).filter((d) => weekday(d) < 5);
   const over = today > period.to;
   const due = dueBy(period, dueDays);
   const found: TeamFlaw[] = [];
   for (const p of people) {
     const who = { person: p.person, name: p.name };
     if (p.sheets.length === 0) {
-      if (over) found.push({ kind: "missing", ...who });
+      // Away every working day of it: there is nothing to hand in.
+      if (over && !weekdays.every((d) => isAway(p.person, d))) found.push({ kind: "missing", ...who });
       continue;
     }
     // An approved period was looked over and is frozen: nothing in it is asked about again.
@@ -313,7 +358,8 @@ export function periodFlaws(
       }
     }
     for (const k of p.sheets)
-      for (const date of gaps(k.sheet, work, today)) if (inPeriod(period, date)) found.push({ kind: "gap", ...who, date });
+      for (const date of gaps(k.sheet, work, today))
+        if (inPeriod(period, date) && !isAway(p.person, date)) found.push({ kind: "gap", ...who, date });
     if (today > due) found.push({ kind: "unapproved", ...who });
   }
   return found;

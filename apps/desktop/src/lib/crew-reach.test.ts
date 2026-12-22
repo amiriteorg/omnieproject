@@ -3,13 +3,14 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-// The crew plan stays on this computer (the owner's decision, 2026-12-07; crew.rs holds the Rust side). In the
-// webview only views/crew.tsx reads and saves it: Bemanding's page, its panel on a project's page (ProjectCrew) and
-// its export, which the person saves themselves. No other page (Spørg AI, the other exports, Kilder) can take it
-// along: only lib/ipc.ts names its commands, only views/crew.tsx calls them or uses lib/crew.ts
-// (and lib/cashflow.ts, Penge pr. uge, which only it uses), and the app and a
-// project's page take nothing from views/crew.tsx but the place and the panel. Found at test time, so a new file is
-// held too.
+// The crew plan is the office's: the organization's one plan on the portal (the owner's decision of 2026-12-22, ADR-0010
+// amendment 4), this computer's own in the desktop app (2026-12-07; crew.rs holds the Rust side). In the webview only
+// views/crew.tsx reads and saves it, through lib/crew-store.ts: Bemanding's page, its panel on a project's page
+// (ProjectCrew) and its export, which the person saves themselves; Timer (lib/team-hours.ts) reads the shared one, for who
+// is on what and away. No other page (Spørg AI, the other exports, Kilder) can take it along: only lib/ipc.ts names its
+// commands, only those files call them or use lib/crew.ts (and lib/cashflow.ts, Penge pr. uge, which only the page uses),
+// and the app and a project's page take nothing from views/crew.tsx but the place and the panel. Found at test time, so a
+// new file is held too.
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 
@@ -50,7 +51,17 @@ describe("the crew plan in the webview", () => {
 
   it("is loaded and saved by Bemanding's page alone", () => {
     const callers = files.filter((f) => /\bapi\s*\.\s*crew(Save)?\b/.test(f.text)).map((f) => f.file);
-    expect(callers).toEqual(["views/crew.tsx"]);
+    // The page itself calls it for one thing: a browser's own plan, offered to the shared one.
+    expect(callers).toEqual(["lib/crew-store.ts", "views/crew.tsx"]);
+    const page = files.find((f) => f.file === "views/crew.tsx")?.text ?? "";
+    expect(page.match(/\bapi\s*\.\s*crew(Save)?\b/g)).toEqual(["api.crew"]);
+  });
+
+  it("is reached through its store by Bemanding's page alone, and the shared one by Timer too", () => {
+    const stores = files.filter((f) => /(?:from|import\s*\()\s*["'][^"']*\bcrew-store(?:\.ts)?["']/.test(f.text)).map((f) => f.file);
+    expect(stores).toEqual(["views/crew.tsx"]);
+    const readers = files.filter((f) => /\.\s*(crewPlan|keepCrewPlan)\s*\(/.test(f.text)).map((f) => f.file);
+    expect(readers).toEqual(["lib/crew-store.ts", "lib/team-hours.ts"]);
   });
 
   it("has its helpers used by Bemanding's page alone", () => {

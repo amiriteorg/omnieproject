@@ -1,8 +1,8 @@
 import { type DesktopUi, fill, type Lang, LOCALES } from "@omnie/localization";
 import type { ExportCell, ExportRow, Report } from "./export.ts";
-import type { CrewAssignment, CrewPerson, CrewPlan } from "./ipc.ts";
+import type { CrewAssignment, CrewAway, CrewPerson, CrewPlan } from "./ipc.ts";
 
-// Bemanding, the crew plan, week by week (crew.rs keeps it on this computer only). A week is its Monday written
+// Bemanding, the crew plan, week by week (where it is kept: crew-store.ts). A week is its Monday written
 // YYYY-MM-DD; the arithmetic is on whole days in UTC, so a change to or from summer time never moves a week.
 
 const DAY = 86_400_000;
@@ -200,19 +200,66 @@ export function overlapWeeksText(t: DesktopUi, o: Overlap, withYear = false): st
   return fill(t.crew.overlapWeeks, { from: first.week, to: last.week });
 }
 
-/** How many on the crew are on no project, each week from `start` for `count` weeks: who is free to be planned. */
+// ── Who is away: holiday or absent, and the days, never why ──────────────────────────────────────────────────────────
+
+/** The day `n` days on from another (YYYY-MM-DD). */
+export function addDays(day: string, n: number): string {
+  return iso(ms(day) + n * DAY);
+}
+
+/** Whether the person is away every working day, Monday to Friday, of the week starting `monday`: no one to plan then. */
+export function awayAllWeek(plan: CrewPlan, person: string, monday: string): boolean {
+  const theirs = (plan.away ?? []).filter((a) => a.person === person);
+  return theirs.length > 0 && [0, 1, 2, 3, 4].every((d) => theirs.some((a) => a.from <= addDays(monday, d) && addDays(monday, d) <= a.to));
+}
+
+/** Days as a sentence says them, the month once where it is one: "22.–24. dec.", or the one day. */
+export function daysText(lang: Lang, from: string, to: string): string {
+  const format = new Intl.DateTimeFormat(LOCALES[lang], { day: "numeric", month: "short", timeZone: "UTC" });
+  const [a, b] = [new Date(ms(from)), new Date(ms(to))];
+  return from === to ? format.format(a) : format.formatRange(a, b);
+}
+
+/** When the person is away in the `weeks` weeks from `from`, in the order they start: what planning them there says. */
+export function awayDuring(plan: CrewPlan, person: string, from: string, weeks: number): CrewAway[] {
+  if (from === "" || !Number.isInteger(weeks) || weeks < 1 || weeks > MAX_WEEKS) return [];
+  const to = addDays(from, weeks * 7 - 1);
+  return (plan.away ?? []).filter((a) => a.person === person && a.from <= to && a.to >= from).sort((x, y) => x.from.localeCompare(y.from));
+}
+
+/** Days away the person already has that `days` would lie over; the one being changed (`id`) aside. */
+export function awayAlready(plan: CrewPlan, days: Pick<CrewAway, "id" | "person" | "from" | "to">): CrewAway | undefined {
+  return (plan.away ?? []).find((a) => a.id !== days.id && a.person === days.person && a.from <= days.to && a.to >= days.from);
+}
+
+/** Days away within a run of weeks, as shares of its width: where they begin and end, and whether they go on before or
+ * after. A Friday ends its week, as Monday to Friday is the week a person is planned in. Null when they lie outside. */
+export function placeAway(
+  a: CrewAway,
+  start: string,
+  count: number,
+): { readonly from: number; readonly to: number; readonly before: boolean; readonly after: boolean } | null {
+  const days = count * 7;
+  const at = (day: string) => Math.round((ms(day) - ms(start)) / DAY);
+  const first = at(a.from);
+  const last = at(a.to);
+  if (last < 0 || first >= days) return null;
+  const end = last + 1 + (last % 7 === 4 ? 2 : last % 7 === 5 ? 1 : 0);
+  return { from: Math.max(0, first) / days, to: Math.min(days, end) / days, before: first < 0, after: last >= days };
+}
+
+/** Whether the person can be planned in the week: on no project in it, nor away all of it. */
+const freeIn = (plan: CrewPlan, person: string, week: string): boolean =>
+  !plan.assignments.some((a) => a.person === person && holds(a, week)) && !awayAllWeek(plan, person, week);
+
+/** How many on the crew are on no project, nor away, each week from `start` for `count` weeks: who is free to be planned. */
 export function freePerWeek(plan: CrewPlan, start: string, count: number): number[] {
-  const crew = new Set(plan.people.map((p) => p.id));
-  return weeksFrom(start, count).map((week) => {
-    const busy = new Set(plan.assignments.filter((a) => crew.has(a.person) && holds(a, week)).map((a) => a.person));
-    return crew.size - busy.size;
-  });
+  return weeksFrom(start, count).map((week) => plan.people.filter((p) => freeIn(plan, p.id, week)).length);
 }
 
 // ── Who is free in the weeks asked (place 8 of docs/plans/thinking-out-loud.md) ─────────────────────────────────────
 
-/** The people as the weeks from `from` to `to` (Mondays, inclusive) find them: on no project in any of them, in some, or
- * in every one. Each in the order given. */
+/** The people as the weeks from `from` to `to` (Mondays, inclusive) find them: free in all of them, in some, or in none. Each in the order given. */
 export function freeAcross(
   plan: CrewPlan,
   people: readonly CrewPerson[],
@@ -222,13 +269,13 @@ export function freeAcross(
   const weeks = weeksFrom(from, weeksBetween(from, to) + 1);
   const out = { all: [] as CrewPerson[], some: [] as CrewPerson[], none: [] as CrewPerson[] };
   for (const person of people) {
-    const busy = weeks.filter((w) => plan.assignments.some((a) => a.person === person.id && holds(a, w))).length;
+    const busy = weeks.filter((w) => !freeIn(plan, person.id, w)).length;
     (busy === 0 ? out.all : busy === weeks.length ? out.none : out.some).push(person);
   }
   return out;
 }
 
-/** The first of the `count` weeks from `start` that someone is on no project, and who (the first of them as given). */
+/** The first of the `count` weeks from `start` that someone is free, and who (the first of them as given). */
 export function firstFree(
   plan: CrewPlan,
   people: readonly CrewPerson[],
@@ -236,7 +283,7 @@ export function firstFree(
   count: number,
 ): { readonly week: string; readonly person: CrewPerson } | null {
   for (const week of weeksFrom(start, count)) {
-    const person = people.find((p) => !plan.assignments.some((a) => a.person === p.id && holds(a, week)));
+    const person = people.find((p) => freeIn(plan, p.id, week));
     if (person) return { week, person };
   }
   return null;
@@ -269,7 +316,37 @@ export function crewSays(
   const next = firstFree(plan, people, addWeeks(span.to, 1), weeksBetween(addWeeks(span.to, 1), addWeeks(shown.start, shown.count)));
   const alone = people.length === 1 ? people[0] : undefined;
   const figures = { weeks, count: people.length, name: next?.person.name ?? alone?.name ?? "", week: next ? isoWeek(next.week).week : "" };
+  // Not "all on a project" where one of them is away: no one is free, then.
+  const someAway = people.some((p) => weeksFrom(span.from, weeksBetween(span.from, span.to) + 1).some((w) => awayAllWeek(plan, p.id, w)));
+  if (someAway) return fill(next ? s.noneNext : s.none, figures);
   return fill(alone ? (next ? s.busyNextOne : s.busyOne) : next ? s.busyNext : s.busy, figures);
+}
+
+/** Weeks a person is on a project and away all of: a run of them, first and last Monday. */
+export interface PlannedAway {
+  readonly person: CrewPerson;
+  readonly from: string;
+  readonly to: string;
+  readonly projects: readonly string[];
+}
+
+/** Where the plan has someone working in the `count` weeks from `start` that they are away all of, by person: a few days
+ * off inside a project's weeks are ordinary, and aren't. */
+export function plannedAway(plan: CrewPlan, start: string, count: number): PlannedAway[] {
+  const found: PlannedAway[] = [];
+  for (const person of plan.people) {
+    const theirs = plan.assignments.filter((a) => a.person === person.id);
+    for (const week of weeksFrom(start, count)) {
+      const projects = theirs.filter((a) => holds(a, week)).map((a) => a.project);
+      if (projects.length === 0 || !awayAllWeek(plan, person.id, week)) continue;
+      const last = found.at(-1);
+      const on = last?.person.id === person.id && last.to === addWeeks(week, -1) ? last : null;
+      const all = [...new Set([...(on?.projects ?? []), ...projects])].sort((x, y) => x.localeCompare(y, "da", { numeric: true }));
+      if (on) found[found.length - 1] = { ...on, to: week, projects: all };
+      else found.push({ person, from: week, to: week, projects: all });
+    }
+  }
+  return found;
 }
 
 /** Every week from `start`, for `count` weeks, where someone is on two projects or more: by person, then week. The
@@ -351,9 +428,57 @@ export function withPerson(plan: CrewPlan, person: CrewPerson): CrewPlan {
   return { ...plan, people: [...others, person] };
 }
 
-/** Without the person, and without what they were on. */
+/** Without the person, and without what they were on and when they were away. */
 export function withoutPerson(plan: CrewPlan, id: string): CrewPlan {
-  return { ...plan, people: plan.people.filter((p) => p.id !== id), assignments: plan.assignments.filter((a) => a.person !== id) };
+  return {
+    ...plan,
+    people: plan.people.filter((p) => p.id !== id),
+    assignments: plan.assignments.filter((a) => a.person !== id),
+    ...(plan.away ? { away: plan.away.filter((a) => a.person !== id) } : {}),
+  };
+}
+
+export function withAway(plan: CrewPlan, away: CrewAway): CrewPlan {
+  return { ...plan, away: [...(plan.away ?? []).filter((a) => a.id !== away.id), away] };
+}
+
+export function withoutAway(plan: CrewPlan, id: string): CrewPlan {
+  return { ...plan, away: (plan.away ?? []).filter((a) => a.id !== id) };
+}
+
+/** A computer's own plan put into the organization's: a person already there by the same name is that person, the others
+ * are added, and what they are planned on comes with them, once. `people` and `plans` say how much was new; 0 and 0 where
+ * the organization has it all. Every entry gets an ID of its own (`id`), as two computers may each have made theirs. */
+export function broughtIn(
+  shared: CrewPlan,
+  own: CrewPlan,
+  id: () => string = newId,
+): { readonly plan: CrewPlan; readonly people: number; readonly plans: number } {
+  const people = [...shared.people];
+  const became = new Map<string, string>();
+  for (const p of own.people) {
+    const there = people.find((o) => sameTrade(tidy(o.name), tidy(p.name)) && ![...became.values()].includes(o.id));
+    if (there) {
+      became.set(p.id, there.id);
+      if (there.role === "" && p.role !== "") people[people.indexOf(there)] = { ...there, role: p.role };
+      continue;
+    }
+    const made = { id: id(), name: p.name, role: p.role, user: null };
+    people.push(made);
+    became.set(p.id, made.id);
+  }
+  const assignments = [...shared.assignments];
+  for (const a of own.assignments) {
+    const person = became.get(a.person);
+    if (person === undefined) continue;
+    if (assignments.some((o) => o.person === person && o.project === a.project && o.from === a.from && o.weeks === a.weeks)) continue;
+    assignments.push({ ...a, id: id(), person });
+  }
+  return {
+    plan: { ...shared, people, assignments },
+    people: people.length - shared.people.length,
+    plans: assignments.length - shared.assignments.length,
+  };
 }
 
 export function withAssignment(plan: CrewPlan, assignment: CrewAssignment): CrewPlan {
@@ -396,6 +521,11 @@ const row = (cells: readonly ExportCell[]): ExportRow => ({ cells, look: "plain"
 function weekText(t: DesktopUi, monday: string): string {
   const { week, year } = isoWeek(monday);
   return fill(t.crew.weekYear, { week, year });
+}
+
+/** What the person is away as in a week: its first days'. */
+function awayWord(t: DesktopUi, plan: CrewPlan, person: string, week: string): string {
+  return t.crew.away.kinds[awayDuring(plan, person, week, 1)[0]?.kind ?? "absent"];
 }
 
 /** The most plans a sheet holds: a workbook's sheet takes 10 000 rows (omnie_files::xlsx_write::MAX_ROWS), with room
@@ -443,7 +573,9 @@ export function crewReport(t: DesktopUi, plan: CrewPlan, start: string, count: n
         const projects = [...new Set(theirs.filter((a) => holds(a, w)).map((a) => a.project))].sort((x, y) =>
           x.localeCompare(y, "da", { numeric: true }),
         );
-        return projects.length > 0 ? textCell(projects.join(", ")) : null;
+        // Away all of the week is said beside the projects, or alone.
+        const said = awayAllWeek(plan, person.id, w) ? [...projects, awayWord(t, plan, person.id, w)] : projects;
+        return said.length > 0 ? textCell(said.join(", ")) : null;
       }),
     ]);
   });
@@ -453,6 +585,15 @@ export function crewReport(t: DesktopUi, plan: CrewPlan, start: string, count: n
   );
   const first = isoWeek(weeks[0] ?? start);
   const last = isoWeek(weeks.at(-1) ?? start);
+  const away = (plan.away ?? [])
+    .flatMap((a) => {
+      const person = byId.get(a.person);
+      return person ? [{ a, person }] : [];
+    })
+    .sort((x, y) => (order.get(x.a.person) ?? 0) - (order.get(y.a.person) ?? 0) || x.a.from.localeCompare(y.a.from))
+    .map(({ a, person }) =>
+      row([textCell(person.name), textCell(t.crew.away.kinds[a.kind]), { kind: "date", date: a.from }, { kind: "date", date: a.to }]),
+    );
   return {
     heading: [],
     tables: [
@@ -474,6 +615,19 @@ export function crewReport(t: DesktopUi, plan: CrewPlan, start: string, count: n
         freezeColumns: 2,
         reads: { lead: [0], quiet: [1] },
       },
+      ...(away.length > 0
+        ? [
+            {
+              sheet: t.crew.away.sheet,
+              title: null,
+              header: [t.crew.person, t.crew.away.kind, t.crew.away.from, t.crew.away.to],
+              rows: away,
+              notes: [],
+              freezeColumns: 1,
+              reads: { lead: [0], quiet: [1] },
+            },
+          ]
+        : []),
     ],
   };
 }

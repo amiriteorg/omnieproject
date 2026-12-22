@@ -4,15 +4,18 @@ import {
   HOURS_PROBLEMS,
   PAYMENT_PLAN_PROBLEMS,
   QUOTE_PROBLEMS,
+  readCrewPlan,
   SETTINGS_PROBLEMS,
   STADE_PROBLEMS,
   SUBCONTRACT_PROBLEMS,
 } from "@omnie/finance";
 import type {
+  AwayDays,
   Customer,
   Draft,
   Fitter,
   HoursCost,
+  KeptCrew,
   Names,
   QuoteRow,
   RecordHead,
@@ -65,6 +68,7 @@ function failure(status: number, body: Record<string, unknown>): RecordsFailure 
   if (status === 400 && error === "bad_record" && Array.isArray(body.problems)) {
     return { code: "bad-record", problems: body.problems as { path: string; problem: string }[] };
   }
+  if (status === 409 && error === "crew_plan_unreadable") return { code: "unreadable" };
   if (status === 401) return { code: "signed-out" };
   if (status === 403) return { code: "forbidden" };
   if (status === 404) return { code: "not-found" };
@@ -114,6 +118,23 @@ function work(item: unknown): Work[] {
   return typeof w.project === "string" && typeof w.projectName === "string" && day(w.from) && (w.to === null || day(w.to))
     ? [{ project: w.project, projectName: w.projectName, from: w.from as string, to: w.to as string | null }]
     : [];
+}
+
+/** Days the person is away, as the portal answers them; anything else is left out. */
+function awayDays(item: unknown): AwayDays[] {
+  const a = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+  const day = (v: unknown): v is string => typeof v === "string" && DAY.test(v);
+  return (a.kind === "holiday" || a.kind === "absent") && day(a.from) && day(a.to) ? [{ kind: a.kind, from: a.from, to: a.to }] : [];
+}
+
+/** The crew plan as the portal answers it, or null where the answer isn't one: read as strictly as the portal reads it,
+ * since the next save is made from it. */
+function keptCrew(b: Record<string, unknown>): KeptCrew | null {
+  const read = readCrewPlan(b.plan);
+  const text = (v: unknown) => (typeof v === "string" ? v : null);
+  return read.ok && Number.isInteger(b.revision)
+    ? { plan: read.plan, revision: b.revision as number, at: text(b.at), byName: text(b.byName) }
+    : null;
 }
 
 /** A fitter as the portal answers one; anything else is left out. */
@@ -233,7 +254,35 @@ export function webRecords(orgId: string, fetcher: Fetch = (url, init) => fetch(
       return call(fetcher, orgId, at, json("POST", { version, note }), written);
     },
     myWork() {
-      return call(fetcher, orgId, "/api/my-work", {}, (b) => (Array.isArray(b.work) ? b.work.flatMap(work) : []));
+      return call(fetcher, orgId, "/api/my-work", {}, (b) => ({
+        work: Array.isArray(b.work) ? b.work.flatMap(work) : [],
+        // Absent from a portal before the shared plan.
+        away: Array.isArray(b.away) ? b.away.flatMap(awayDays) : [],
+      }));
+    },
+    async crewPlan() {
+      const got = await call(fetcher, orgId, "/api/crew-plan", {}, keptCrew);
+      if (!got.ok) return got;
+      return got.value ? { ok: true, value: got.value } : { ok: false, failure: { code: "unexpected" } };
+    },
+    async keepCrewPlan(revision, plan) {
+      let theirs: KeptCrew | null = null;
+      // A colleague's save in between is an answer, not a failure: theirs, for the page to put its change into.
+      const listening: Fetch = async (url, init) => {
+        const response = await fetcher(url, init);
+        if (response.status === 409) {
+          const body: unknown = await response
+            .clone()
+            .json()
+            .catch(() => null);
+          const b = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
+          if (b.error === "crew_plan_conflict") theirs = keptCrew(b);
+        }
+        return response;
+      };
+      const got = await call(listening, orgId, "/api/crew-plan", json("PUT", { revision, plan }), keptCrew);
+      if (got.ok) return got.value ? { ok: true, value: { kept: true, crew: got.value } } : { ok: false, failure: { code: "unexpected" } };
+      return theirs && got.failure.code !== "organization-changed" ? { ok: true, value: { kept: false, crew: theirs } } : got;
     },
     fitters() {
       return call(fetcher, orgId, "/api/fitters", {}, (b) => (Array.isArray(b.fitters) ? b.fitters.flatMap(fitter) : []));
