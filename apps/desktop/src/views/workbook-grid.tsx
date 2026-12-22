@@ -161,7 +161,7 @@ const Cells = memo(function Cells({
           across === "right" && "justify-end text-right",
           across === "center" && "justify-center text-center",
           wraps && "whitespace-pre-wrap leading-[1.3]",
-          look.bold && "font-semibold",
+          look.bold && "font-bold",
           look.italic && "italic",
           look.underline && "underline underline-offset-2",
           look.struck && "line-through",

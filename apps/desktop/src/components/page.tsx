@@ -138,6 +138,11 @@ export const PAYLOAD =
 /** A field's label above it: 12.5px Ink 2. */
 export const FIELD_LABEL = "text-note text-ink-2";
 
+/** The cells of an editor's table as a sheet's: the text itself, no box round each until it is pointed at or typed in; an
+ * empty one, and any on a touch screen, keeps a tint, so it is seen to be a field (as QUIET_FIELD, for a whole table). */
+export const QUIET_CELLS =
+  "[&_td_:is(input,select,textarea):not([type=checkbox])]:-mx-2 [&_td_:is(input,select,textarea):not([type=checkbox])]:w-[calc(100%+var(--spacing)*4)] [&_td_:is(input,textarea):not([type=checkbox])]:px-2 [&_td_select]:pl-2 [&_td_:is(input,select,textarea):not([type=checkbox]):enabled:not(:focus)]:border-transparent [&_td_:is(input,select,textarea):not([type=checkbox]):enabled:not(:focus)]:bg-transparent [&_td_:is(input,select,textarea):not([type=checkbox]):enabled:not(:focus):hover]:bg-hover [&_td_:is(input,textarea):not([type=checkbox]):enabled:not(:focus):placeholder-shown]:bg-surface-2 pointer-coarse:[&_td_:is(input,select,textarea):not([type=checkbox]):enabled:not(:focus)]:bg-surface-2";
+
 /** On a record's editor (a calculation, a budget, a payment plan, a change order): a field that can't be changed, as on
  * an approved or signed record, reads as text, in ink at full strength, a select without its chevron; not a grey box at
  * half opacity (the QC of 2026-12-20: about 3.2:1). Checkboxes and buttons keep their own disabled look. */

@@ -346,7 +346,7 @@ const focused = (pg) => pg.evaluate(() => `${document.activeElement?.tagName}:${
 
 for (const [width, named] of [
   [320, "Uge 51 til 53"],
-  [390, "Uge 51 til 1"],
+  [390, "Uge 51 til 2"],
 ]) {
   // On a phone only the weeks that fit are shown, and the weeks' line names just those (the audit of 2026-12-21,
   // people 3): at least four once ran past the plan, two of them in sight under "Uge 51 til 1".

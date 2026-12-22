@@ -1396,7 +1396,7 @@ export function FitterApp({
           </DropdownMenu>
         </div>
       </header>
-      <main className="main mx-auto max-w-[680px] px-4 pt-4 pb-[max(40px,env(safe-area-inset-bottom))] max-[520px]:px-3">
+      <main className="main mx-auto max-w-[680px] px-[18px] pt-4 pb-[max(40px,env(safe-area-inset-bottom))]">
         {demo ? (
           <p className="banner note demo-banner" role="note">
             {fill(m.demo, { name: person.name })}{" "}

@@ -81,7 +81,7 @@ function measure(text: string, bold: boolean): number {
   if (known !== undefined) return known;
   ruler ??= document.createElement("canvas").getContext("2d");
   if (!ruler) return text.length * 7.2;
-  ruler.font = `${bold ? "650 " : ""}13px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif`;
+  ruler.font = `${bold ? "700 " : ""}13px Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif`;
   const { width } = ruler.measureText(text);
   if (widths.size > 20_000) widths.clear();
   widths.set(key, width);

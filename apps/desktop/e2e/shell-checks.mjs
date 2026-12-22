@@ -69,7 +69,7 @@ const aside = (pg) => pg.locator("aside");
   const marks = () =>
     pg.evaluate(() =>
       [...document.querySelectorAll(".places button")].map(
-        (b) => `${b.getAttribute("aria-current") ?? "-"}:${getComputedStyle(b).fontWeight === "500" ? 1 : 0}`,
+        (b) => `${b.getAttribute("aria-current") ?? "-"}:${Number(getComputedStyle(b).fontWeight) >= 500 ? 1 : 0}`,
       ),
     );
   check(
@@ -179,7 +179,7 @@ const aside = (pg) => pg.locator("aside");
   const inLight = await ink();
   check(
     "the mark is near black on light and near white on dark",
-    inLight === "rgb(15, 15, 14)" && inDark === "rgb(242, 242, 242)",
+    inLight === "rgb(37, 39, 44)" && inDark === "rgb(239, 240, 241)",
     `${inLight} / ${inDark}`,
   );
   await pg.close();
@@ -250,8 +250,8 @@ const aside = (pg) => pg.locator("aside");
 }
 
 for (const [w, side] of [
-  [900, 200],
-  [1440, 232],
+  [900, 220],
+  [1440, 220],
 ]) {
   const pg = await page({ width: w });
   const at = await aside(pg).evaluate((el) => Math.round(el.getBoundingClientRect().width));

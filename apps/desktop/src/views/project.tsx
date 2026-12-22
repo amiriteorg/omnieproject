@@ -520,7 +520,7 @@ export function ProjectView({
                 toHours={toHours ?? undefined}
               />
             ) : null}
-            <div className="sources mt-8">
+            <div className="sources -mx-5 mt-8 px-5">
               <h2 id="sources-title" className="section-title mb-3 scroll-mt-[64px] font-semibold text-title text-ink">
                 {t.project.sources}
               </h2>

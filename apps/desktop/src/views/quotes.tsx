@@ -452,7 +452,7 @@ function Row({
           type="button"
           onClick={() => open(head.id)}
           onKeyDown={keys}
-          className="quote-name min-h-6 min-w-0 @max-[700px]/work:col-span-2 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-medium text-ink after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring focus-visible:after:-outline-offset-2"
+          className="quote-name min-h-[24px] min-w-0 @max-[700px]/work:col-span-2 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-medium text-ink after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring focus-visible:after:-outline-offset-2"
         >
           {head.title}
         </button>

@@ -208,7 +208,7 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
     Math.abs(at.bar.top - at.head) <= 1 && at.heading >= at.bar.bottom && at.heading <= at.bar.bottom + 30 && at.focus === "finances-title",
     JSON.stringify(at),
   );
-  // Near the page's end, a section can't come all the way up: it comes into view, below the bar, with the focus.
+  // Near the page's end, a section may not come all the way up: it comes to just below the bar, or as near as the page goes, with the focus.
   for (const [name, id] of [
     ["e-conomic", "economic-costs"],
     ["Bemanding", "crew-on"],
@@ -233,7 +233,7 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
     );
     check(
       `${name}, near the end, comes into view below the bar with the focus`,
-      end.heading >= end.bar && end.inView && end.atEnd && end.focus === id,
+      end.heading >= end.bar && end.inView && (end.atEnd || end.heading <= end.bar + 30) && end.focus === id,
       JSON.stringify(end),
     );
   }

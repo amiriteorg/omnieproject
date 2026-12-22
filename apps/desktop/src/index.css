@@ -244,7 +244,7 @@
        left, a lit top-left edge inside its ring, and its edge falling off a little darker all round. */
     --lens-fill: var(--place-lens-fill);
     --lens-specular: linear-gradient(transparent, transparent);
-    --lens-shadow: inset 0 0 0 1px #898b93;
+    --lens-shadow: 0 0 0 1px #82848c;
     /* The sidebar's current place: the same lens in clear glass, ringed in the rim, with a pane's fall. */
     --place-lens-fill: #ebebed;
     --place-lens-shadow: 0 0 0 0 transparent;
@@ -333,7 +333,7 @@
     --pill-primary-sheen-hover: linear-gradient(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.12));
     --pill-primary-shadow: 0 0 0 0 transparent;
     --lens-specular: linear-gradient(transparent, transparent);
-    --lens-shadow: inset 0 0 0 1px #6a6d75;
+    --lens-shadow: 0 0 0 1px #6f727a;
     --place-lens-fill: #1a1b1e;
     --place-lens-shadow: 0 0 0 0 transparent;
   }
@@ -636,7 +636,7 @@ html:has(.save-bar) {
   }
   .app > .main {
     /* On a very wide window the work stays 1760px, in the middle; the bars at its top still run from edge to edge. */
-    --gutter: max(28px, calc((100vw - var(--side) - 1816px) / 2));
+    --gutter: max(28px, calc((100vw - var(--side) - 1768px) / 2));
     background: var(--ground);
     padding: 8px calc(var(--gutter) + 8px) 64px var(--gutter);
   }

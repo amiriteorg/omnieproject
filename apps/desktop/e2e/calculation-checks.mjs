@@ -391,7 +391,7 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
     const el = document.activeElement;
     return el instanceof HTMLInputElement
       ? {
-          label: el.closest("label")?.textContent?.trim().split("\n")[0] ?? "",
+          label: el.getAttribute("aria-label") ?? el.closest("label")?.textContent?.trim().split("\n")[0] ?? "",
           all: el.selectionStart === 0 && el.selectionEnd === el.value.length,
         }
       : { tag: el?.tagName ?? "" };

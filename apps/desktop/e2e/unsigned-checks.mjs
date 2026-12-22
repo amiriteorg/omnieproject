@@ -36,7 +36,7 @@ async function project(data, { lang = "da", width = 1280, shot } = {}) {
   // The list stays, with its own .kpis, until the project's page is ready.
   await pg.getByRole("heading", { name: "Strandvejen 12", level: 1 }).waitFor();
   await pg.locator(".kpis").waitFor();
-  const kpi = flat(await pg.locator(".kpi").first().innerText());
+  const kpi = flat(await pg.locator(".kpis .kpi").first().innerText());
   // No KPI's content leaves its box, and the strip keeps one line per note where it can.
   const overflow = await pg.$$eval(".kpi, .kpi *", (els) =>
     els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.className || e.tagName),
