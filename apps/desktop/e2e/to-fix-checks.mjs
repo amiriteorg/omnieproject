@@ -39,7 +39,7 @@ const place = (pg) => pg.locator(".places").getByRole("button", { name: /Fejl i 
   );
   await place(pg).click();
   await pg.getByRole("heading", { name: "Fejl i Budgetark", level: 1 }).waitFor();
-  const subtitle = await pg.locator(".view-title .subtitle").innerText();
+  const subtitle = await pg.locator(".to-fix-says").innerText();
   check("it says how much there is, in how many sheets", subtitle === "1 ting at rette i 1 Budgetark", subtitle);
   const panel = await pg.locator(".to-fix").first().innerText();
   check(
@@ -94,7 +94,7 @@ const place = (pg) => pg.locator(".places").getByRole("button", { name: /Fejl i 
   check("both sheets counted", (await place(pg).innerText()).replace(/\s+/g, " ").trim() === "Fejl i Budgetark 2");
   await place(pg).click();
   await pg.getByRole("heading", { name: "Fejl i Budgetark", level: 1 }).waitFor();
-  const subtitle = await pg.locator(".view-title .subtitle").innerText();
+  const subtitle = await pg.locator(".to-fix-says").innerText();
   check("what a Plan leaves out is counted too", subtitle === "4 ting at rette i 2 Budgetark", subtitle);
   const all = await pg.locator(".view-body").innerText();
   check(

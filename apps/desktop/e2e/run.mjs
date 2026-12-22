@@ -19,6 +19,8 @@ const url = process.argv[2] ?? "http://127.0.0.1:4795/";
 const WEB_BUILD_ONLY = [
   "web-checks.mjs",
   "address-checks.mjs",
+  // What Gå til finds besides the projects: the demo's firms, invoices and crew.
+  "find-checks.mjs",
   "frame-checks.mjs",
   "workbook-checks.mjs",
   "workbook-shared-checks.mjs",

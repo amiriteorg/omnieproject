@@ -178,6 +178,7 @@ const audit = async (pg) => {
   check("Escape again lets go of it", /^Halvdelen/.test(await sentence(pg)));
 
   // ── A slice by hand, and its project opened ────────────────────────────────────────────────────────────────────
+  await panel(pg).locator(".order-plot").scrollIntoViewIfNeeded();
   const box = await panel(pg).locator(".order-plot").boundingBox();
   await pg.mouse.move(box.x + 4, box.y + box.height * 0.6);
   await pg.mouse.down();

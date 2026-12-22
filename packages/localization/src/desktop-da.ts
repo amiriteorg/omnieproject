@@ -533,8 +533,9 @@ export const desktopDa: DesktopUi = {
     open: "Søg eller gå til…",
     label: "Gå til et projekt eller et sted",
     placeholder: "Projekt eller sted",
-    placeholderAll: "Projekt, kalkulation eller sted",
-    calculation: "Kalkulation",
+    placeholderAll: "Projekt, person, firma, faktura…",
+    /** What a choice that isn't a place or a project is, quietly at its end. */
+    record: { calculation: "Kalkulation", firm: "Firma", person: "Bemanding", invoice: "Faktura" },
     choices: "Valg",
     none: "Intet passer.",
     // Words a place is also looked for by, comma-separated: Gå til finds it by any of them as well as by its name.
@@ -3694,7 +3695,15 @@ export const desktopDa: DesktopUi = {
     views: { label: "Vis som", list: "Liste", board: "Tavle", figures: "Tal" },
     /** The groups of the list, a quote whose day has come apart from those still out. */
     groups: { due: "Følg op", sent: "Hos kunden", draft: "Under arbejde", won: "Vundet", lost: "Tabt" },
-    says: { out: "{amount} ude hos kunder", none: "Intet ude hos kunder", due: "{count} skal følges op", dueOne: "1 skal følges op" },
+    says: {
+      out: "{amount} ude hos kunder",
+      none: "Intet ude hos kunder",
+      due: "{count} skal følges op",
+      dueOne: "1 skal følges op",
+      wonOf: "{won} af {all} tilbud vundet på et år",
+      undecided: "Ingen tilbud afgjort endnu",
+      lostOn: "størst tab: {reason}, {amount}",
+    },
     empty: { draft: "Ingen under arbejde", sent: "Intet ude", won: "Ingen vundet", lost: "Ingen tabt" },
     kpi: {
       label: "Salget",

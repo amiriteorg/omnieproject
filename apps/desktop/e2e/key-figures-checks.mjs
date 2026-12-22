@@ -76,6 +76,12 @@ const figure = async (pg, label) => {
   const key = pg.locator(".key-figures > .kpi").filter({ has: pg.locator("dt", { hasText: new RegExp(`^${label}$`) }) });
   return flat(await key.innerText());
 };
+/** Whether the chart that shows what moved the margin stands before the figures (the audit of 2026-12-22). */
+const pictureFirst = (pg) =>
+  pg.evaluate(() => {
+    const [chart, figures] = [".kf-margins", ".key-figures"].map((x) => document.querySelector(x));
+    return Boolean(chart && figures && chart.compareDocumentPosition(figures) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
 const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTexts()).map(flat);
 
 // ── The place, its figures, and DG per project ─────────────────────────────────────────────────────────────────────
@@ -161,6 +167,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   );
   check("its name for a screen reader says the whole line", (await fallen.getAttribute("title"))?.endsWith("−6,0 procentpoint.") ?? false);
   // Under DG pr. projekt, once; the Ordrebogen above says it under its own figures (order-book-checks.mjs).
+  check("the chart of what moved the margin stands under the answer, before the figures", await pictureFirst(pg));
   check("the project left out is said, and why", (await pg.locator(".kf-margins").getByText("Ikke med: 1 uden Budgetark.").count()) === 1);
   check(
     "Hvor er pengene, and the months added up, below",
@@ -1233,7 +1240,7 @@ for (const theme of ["light", "dark"]) {
     .catch(() => []);
   check(
     "Nøgletal's sections bar names its sections, in the page's order",
-    names.join(",") === "Ordrebogen, krone for krone,At se på,DG pr. projekt,Ind og ud,Hvor er pengene,Alle projekter",
+    names.join(",") === "DG pr. projekt,Ordrebogen, krone for krone,At se på,Ind og ud,Hvor er pengene,Alle projekter",
     names.join(","),
   );
   // From the page's heading: Eksportér, then the bar.

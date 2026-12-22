@@ -535,8 +535,9 @@ const EN = {
     open: "Search or go to…",
     label: "Go to a project or a place",
     placeholder: "Project or place",
-    placeholderAll: "Project, estimate or place",
-    calculation: "Estimate",
+    placeholderAll: "Project, person, firm, invoice…",
+    /** What a choice that isn't a place or a project is, quietly at its end. */
+    record: { calculation: "Estimate", firm: "Firm", person: "Crew", invoice: "Invoice" },
     choices: "Choices",
     none: "Nothing matches.",
     // Words a place is also looked for by, comma-separated: Go to finds it by any of them as well as by its name.
@@ -3695,6 +3696,9 @@ const EN = {
       none: "Nothing out with customers",
       due: "{count} to follow up",
       dueOne: "1 to follow up",
+      wonOf: "{won} of {all} quotes won in a year",
+      undecided: "No quotes decided yet",
+      lostOn: "biggest loss: {reason}, {amount}",
     },
     empty: { draft: "None in progress", sent: "Nothing out", won: "None won", lost: "None lost" },
     kpi: {

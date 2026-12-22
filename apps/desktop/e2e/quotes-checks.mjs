@@ -74,6 +74,12 @@ const audit = async (pg) => {
   const at = await pg.evaluate(() => document.activeElement.textContent);
   check("the arrows go from quote to quote, over the groups", at === "Bakkevej 33", at);
   await view(pg, "Tal");
+  const numbersSay = flat(await pg.locator(".quotes-numbers-say").innerText());
+  check(
+    "Tal opens with how many were won, and what most was lost on",
+    /^8 af 13 tilbud vundet på et år · størst tab: Pris, 2,8 mio\. kr\.$/.test(numbersSay),
+    numbersSay,
+  );
   check("what is out with customers, and how many", /^Ude hos kunder 4,2 mio\. 4 tilbud$/.test(await kpi(pg, 0)), await kpi(pg, 0));
   check("how many to follow up", /^Følg op 2 /.test(await kpi(pg, 1)), await kpi(pg, 1));
   check(
