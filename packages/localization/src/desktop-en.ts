@@ -566,6 +566,14 @@ const EN = {
     unsignedTitle: "Change orders whose text in the sheet says they aren't signed",
     notInvoiced: "Not marked, not invoiced",
     notInvoicedTitle: "Change orders the sheet doesn't mark as unsigned and doesn't say are invoiced in full",
+    /** The list's one sentence (lib/change-orders.ts, changeOrdersSay). */
+    says: {
+      unsigned: "{count} change orders for {amount} wait for a signature",
+      unsignedOne: "1 change order for {amount} waits for a signature",
+      unsignedUnknown: "{count} change orders wait for a signature",
+      unsignedUnknownOne: "1 change order waits for a signature",
+      left: "{amount} in change orders left to invoice",
+    },
     unsignedTotal: "Not signed",
     notInvoicedTotal: "Not marked, not invoiced",
     notInvoicedIs: "What is left to invoice of them",
@@ -3016,6 +3024,12 @@ const EN = {
         undo: "Undo",
         undone: "Undone: {date} again · {name}",
       },
+    },
+    /** The page's one sentence (lib/plans-say.ts). */
+    says: {
+      left: "{left} left to invoice",
+      overdue: "{left} left to invoice, {overdue} of it overdue",
+      done: "Everything in the plans is invoiced",
     },
     lateCount: "{count} with invoicing overdue",
     lateCountOne: "1 with invoicing overdue",

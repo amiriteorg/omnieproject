@@ -1192,20 +1192,20 @@ html:has(.save-bar) {
    row to swipe (#78), which hid an overdue sum seven cards along and gave the keyboard no way to it (the review of
    2026-12-22). A last one alone takes the row. Outside the layers, so it wins over the strip's own columns. */
 @container work (max-width: 479.98px) {
-  .kpis:not(.quote-figures) {
+  .kpis:not(.record-figures) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 18px 16px;
   }
-  .kpis:not(.quote-figures) > .kpi:last-child:nth-child(odd) {
+  .kpis:not(.record-figures) > .kpi:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
-  .kpis:not(.quote-figures) > .kpi > dt {
+  .kpis:not(.record-figures) > .kpi > dt {
     font-size: var(--type-note);
   }
   .kpis > .kpi > dd {
     overflow-wrap: anywhere;
   }
-  .kpis:not(.quote-figures) > .kpi > dt + dd {
+  .kpis:not(.record-figures) > .kpi > dt + dd {
     margin-top: 3px;
     font-size: var(--type-lead);
   }

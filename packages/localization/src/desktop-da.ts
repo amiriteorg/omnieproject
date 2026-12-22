@@ -565,6 +565,14 @@ export const desktopDa: DesktopUi = {
     // As the summary and the key figure say it: the unsigned ones aren't counted here (the QA run of 2026-12-18).
     notInvoiced: "Ikke markeret, ikke faktureret",
     notInvoicedTitle: "Tillæg, som arket ikke markerer som ikke underskrevet, og som det ikke siger er faktureret helt",
+    /** The list's one sentence (lib/change-orders.ts, changeOrdersSay). */
+    says: {
+      unsigned: "{count} tillæg for {amount} venter på underskrift",
+      unsignedOne: "1 tillæg på {amount} venter på underskrift",
+      unsignedUnknown: "{count} tillæg venter på underskrift",
+      unsignedUnknownOne: "1 tillæg venter på underskrift",
+      left: "{amount} i tillæg mangler at blive faktureret",
+    },
     unsignedTotal: "Ikke underskrevet",
     notInvoicedTotal: "Ikke markeret, ikke faktureret",
     notInvoicedIs: "Det, der mangler at blive faktureret af dem",
@@ -3017,6 +3025,12 @@ export const desktopDa: DesktopUi = {
         undo: "Fortryd",
         undone: "Fortrudt: igen {date} · {name}",
       },
+    },
+    /** The page's one sentence (lib/plans-say.ts). */
+    says: {
+      left: "{left} mangler at blive faktureret",
+      overdue: "{left} mangler at blive faktureret, heraf {overdue} forfaldent",
+      done: "Alt i planerne er faktureret",
     },
     lateCount: "{count} med forfalden fakturering",
     lateCountOne: "1 med forfalden fakturering",

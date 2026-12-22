@@ -264,6 +264,10 @@ not a house style, and an instrument earns its place by answering faster than th
 - **The Answer First Rule.** A picture leads with one sentence that answers its question, worked out from the figures
   ("Halvdelen af ordrebogen tjener 17,4 % eller mere"), in solid ink at 20px. The sentence changes as the picture does
   and is said to a screen reader (`aria-live="polite"`).
+- **A record's figures.** Kalkulation, budget, aftaleseddel and betalingsplan have one row (`FIGURES`): the figure the record is
+  opened for at the left (`Answer`, `answer`/600: Salgspris, Omsætning, Pris for kunden, Mangler at blive faktureret), and what explains it small at
+  the right (`Beside`, `title`). On a phone the answer has a line of its own. A list of records says its answer as a sentence
+  (`figure`), its exact sums in the key figures under it.
 - **The Take Hold Rule.** What can be seen can be taken: drag across a chart to take a slice, and the sentence and the
   figures under it say the slice. The keyboard does the same with native controls (sliders, buttons), never a
   gesture alone.

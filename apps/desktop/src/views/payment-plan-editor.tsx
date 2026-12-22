@@ -12,7 +12,7 @@ import { type DesktopUi, fill, formatAgo, formatDate, formatDateShort, formatDat
 import { type ComponentProps, type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { MoreMenu } from "../components/more-menu.tsx";
 import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, QUIET_CELLS, SELECT } from "../components/page.tsx";
-import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { ProjectField } from "../components/project-field.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
 import { Ring } from "../components/shell/mark.tsx";
@@ -72,7 +72,7 @@ import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { SAME, SheetMessage, type SheetSaid, useRecordSheet } from "./as-sheet.tsx";
 import { Look, projectLabel, type Said } from "./budget-editor.tsx";
-import { amount, FailureBanner, failureText, History, Key, money, RowButton } from "./calculation-editor.tsx";
+import { Answer, amount, Beside, FailureBanner, FIGURES, failureText, History, money, RowButton } from "./calculation-editor.tsx";
 import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
 
 // One project's payment plan (module 5): what it invoices (the sold calculation, or a sum agreed outside Omnie), and its
@@ -972,13 +972,14 @@ export function PaymentPlanEditor({
         </div>
       </Panel>
 
-      <KpiStrip label={e.figures} className="mb-0">
-        <Key
+      <dl aria-label={e.figures} className={FIGURES}>
+        <Answer label={e.toInvoice} value={money(lang, figures.toInvoice)} note={p.exclVat} />
+        <Beside
           label={stated ? e.agreed.sum : e.contractSum}
           value={sum ? money(lang, sum) : null}
           note={sum ? (stated ? e.agreed.note : p.exclVat) : p.unknown}
         />
-        <Key
+        <Beside
           label={e.planned}
           value={money(lang, figures.planned)}
           note={
@@ -1002,9 +1003,8 @@ export function PaymentPlanEditor({
             </>
           }
         />
-        <Key label={e.invoiced} value={money(lang, figures.invoiced)} note={p.exclVat} />
-        <Key label={e.toInvoice} value={money(lang, figures.toInvoice)} note={p.exclVat} />
-      </KpiStrip>
+        <Beside label={e.invoiced} value={money(lang, figures.invoiced)} note={p.exclVat} />
+      </dl>
 
       {readable || invoices.state !== "idle" || plan.milestones.some((m) => m.paid !== undefined) ? (
         <Payments
