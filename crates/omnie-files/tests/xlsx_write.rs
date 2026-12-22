@@ -135,15 +135,15 @@ fn no_cell_is_a_formula_and_heads_stay_in_view() {
     let file = write_xlsx(&book()).unwrap();
     let sheet = entry(&file, "xl/worksheets/sheet1.xml");
     assert!(!sheet.contains("<f>") && !sheet.contains("<f "), "no formula element");
-    assert!(sheet.contains(r#"<c r="D3" s="0" t="inlineStr"><is><t xml:space="preserve">=1+1</t></is></c>"#));
+    assert!(sheet.contains(r#"<c r="D3" s="16" t="inlineStr"><is><t xml:space="preserve">=1+1</t></is></c>"#));
     assert!(sheet.contains(
         r#"<pane xSplit="2" ySplit="1" topLeftCell="C2" activePane="bottomRight" state="frozen"/><selection pane="bottomRight" activeCell="C2" sqref="C2"/>"#
     ));
-    // An empty text is no cell, not an empty one.
-    assert!(!sheet.contains(r#"<t xml:space="preserve"></t>"#) && !sheet.contains(r#"r="D4""#));
+    // An empty text holds nothing: in a table, only the row's line.
+    assert!(!sheet.contains(r#"<t xml:space="preserve"></t>"#) && sheet.contains(r#"<c r="D4" s="16"/>"#));
     // Amounts in the amount format, the total bold.
-    assert!(sheet.contains(r#"<c r="C2" s="2"><v>1840000</v></c>"#));
-    assert!(sheet.contains(r#"<c r="C5" s="3"><v>1749549.833333333333</v></c>"#));
+    assert!(sheet.contains(r#"<c r="C2" s="17"><v>1840000</v></c>"#));
+    assert!(sheet.contains(r#"<c r="C5" s="21"><v>1749549.833333333333</v></c>"#));
     // A count in the whole-number format, bold in a bold row.
     assert!(entry(&file, "xl/worksheets/sheet2.xml").contains(r#"<c r="B2" s="7"><v>12</v></c>"#));
     let mut bold = book();
@@ -153,6 +153,48 @@ fn no_cell_is_a_formula_and_heads_stay_in_view() {
     // Only the first sheet is selected.
     assert!(sheet.contains(r#"tabSelected="1""#));
     assert!(!entry(&file, "xl/worksheets/sheet2.xml").contains("tabSelected"));
+}
+
+/// A workbook is dressed to be sent on as it is: what it looks like, held where a reader of the file would see it.
+#[test]
+fn a_workbook_is_dressed_to_be_sent_on() {
+    let file = write_xlsx(&book()).unwrap();
+    let sheet = entry(&file, "xl/worksheets/sheet1.xml");
+    // No grid; heads in their band, the one over figures at the right; the row's line under every cell of the table.
+    assert!(sheet.contains(r#"showGridLines="0""#));
+    assert!(sheet.contains(r#"<c r="A1" s="6" "#) && sheet.contains(r#"<c r="C1" s="15" "#));
+    assert!(sheet.contains(r#"<c r="D2" s="16"/>"#) && sheet.contains(r#"<c r="A5" s="20"/>"#));
+    // A filter on the table's own rows, never its total.
+    assert!(sheet.contains(r#"<autoFilter ref="A1:D4"/>"#), "{sheet}");
+    // A figure below zero in red, on the figures' column only.
+    assert!(sheet.contains(r#"<conditionalFormatting sqref="C2:C5"><cfRule type="cellIs" dxfId="0""#));
+    // On paper: A4, one page wide, the heads on every page, the page's number at the foot.
+    assert!(sheet.contains(r#"<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>"#));
+    assert!(sheet.contains("&amp;P / &amp;N"));
+    let names = entry(&file, "xl/workbook.xml");
+    assert!(
+        names.contains(
+            r#"<definedName name="_xlnm.Print_Titles" localSheetId="0">&apos;Projekter&apos;!$1:$1</definedName>"#
+        ),
+        "{names}"
+    );
+    assert!(names.contains(r#"<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">&apos;Projekter&apos;!$A$1:$D$4</definedName>"#));
+    // A calculation, whose rows add up in formulas, has no filter to pull them apart.
+    let worked = write_xlsx(&calculation()).unwrap();
+    assert!(!entry(&worked, "xl/worksheets/sheet1.xml").contains("autoFilter"));
+    // Two tables on a sheet: neither a filter nor heads repeated, as either would be the wrong one's.
+    let mut two = book();
+    let again = two.sheets[0].rows.clone();
+    two.sheets[0].rows.push(line(Look::Plain, vec![]));
+    two.sheets[0].rows.extend(again);
+    let two = write_xlsx(&two).unwrap();
+    assert!(!entry(&two, "xl/worksheets/sheet1.xml").contains("autoFilter"));
+    assert!(!entry(&two, "xl/workbook.xml").contains("definedName"));
+    // A text longer than its column wraps, and its row is as high as it needs.
+    let mut long = book();
+    long.sheets[0].rows[1].cells[3] = text(&"ord ".repeat(40));
+    let long = write_xlsx(&long).unwrap();
+    assert!(entry(&long, "xl/worksheets/sheet1.xml").contains(r#"<row r="2" ht="49" "#));
 }
 
 #[test]
@@ -312,20 +354,20 @@ fn formulas_are_written_with_omnies_figures_and_read_back() {
     let sheet = entry(&file, "xl/worksheets/sheet1.xml");
     // The formula, and Omnie's figure as its value, in the amount format; bold in a bold row.
     assert!(
-        sheet.contains(r#"<c r="E5" s="2"><f>C5*D5</f><v>30</v></c>"#),
+        sheet.contains(r#"<c r="E5" s="17"><f>C5*D5</f><v>30</v></c>"#),
         "{sheet}"
     );
-    assert!(sheet.contains(r#"<c r="E4" s="3"><f>SUM(E5:E7)</f><v>36.6</v></c>"#));
+    assert!(sheet.contains(r#"<c r="E4" s="21"><f>SUM(E5:E7)</f><v>36.6</v></c>"#));
     // A comparison is escaped; a formula with no figure has no value.
     assert!(sheet.contains(r#"<f>IF(C2&lt;100,E4*C4*100/(100-C2),&quot;&quot;)</f><v>195.2</v>"#));
-    assert!(sheet.contains(r#"<c r="E9" s="3"><f>IF(E8&gt;0,E8,&quot;&quot;)</f></c>"#));
+    assert!(sheet.contains(r#"<c r="E9" s="21"><f>IF(E8&gt;0,E8,&quot;&quot;)</f></c>"#));
     // Inputs are filled: a number as it is, an amount, a count, bold text in a bold row.
     assert!(sheet.contains(r#"<c r="C5" s="9"><v>2.4</v></c>"#));
     assert!(sheet.contains(r#"<c r="D5" s="11"><v>12.5</v></c>"#));
     assert!(sheet.contains(r#"<c r="C4" s="14"><v>4</v></c>"#));
     assert!(sheet.contains(r#"<c r="B4" s="10" t="inlineStr">"#));
-    // An empty input is a filled cell with nothing in it; an empty text that isn't one is no cell.
-    assert!(sheet.contains(r#"<row r="7"><c r="A7" s="0" t="inlineStr"><is><t xml:space="preserve">end</t></is></c><c r="B7" s="9"/></row>"#));
+    // An empty input is a filled cell with nothing in it, and the row's line runs on past it.
+    assert!(sheet.contains(r#"<row r="7" ht="19" customHeight="1"><c r="A7" s="16" t="inlineStr"><is><t xml:space="preserve">end</t></is></c><c r="B7" s="9"/><c r="C7" s="16"/><c r="D7" s="16"/><c r="E7" s="16"/></row>"#));
     // The keys' column is hidden.
     assert!(
         sheet.contains(r#"<col min="1" max="1" width="9" hidden="1" customWidth="1"/>"#),
@@ -336,7 +378,7 @@ fn formulas_are_written_with_omnies_figures_and_read_back() {
     assert!(!entry(&write_xlsx(&book()).unwrap(), "xl/workbook.xml").contains("calcPr"));
     // The styles have the fill and every format a cell refers to.
     let styles = entry(&file, "xl/styles.xml");
-    assert!(styles.contains(r#"<cellXfs count="15">"#) && styles.matches("<xf ").count() == 16);
+    assert!(styles.contains(r#"<cellXfs count="25">"#) && styles.matches("<xf ").count() == 26);
 
     // Read back as a spreadsheet reads it: the figures cached, the formulas beside them.
     let mut read = open(file, "kalkulation.xlsx").unwrap();
