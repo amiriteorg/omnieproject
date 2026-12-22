@@ -3391,6 +3391,7 @@ export const desktopDa: DesktopUi = {
       approving: "Godkender …",
     },
     said: {
+      corrected: "Faktura {number} fra {firm} er rettet.",
       approved: "Faktura {number} fra {firm} er godkendt for {amount}.",
       approvedSoon: "Faktura {number} fra {firm} er godkendt for {amount}. Den fryses om {seconds} sekunder.",
       takenBack: "Faktura {number} fra {firm} venter igen.",
@@ -3440,6 +3441,10 @@ export const desktopDa: DesktopUi = {
       },
       edit: "Ret underentreprise",
       editLabel: "Ret underentreprise med {firm}",
+      credit: "Krediter",
+      creditLabel: "Krediter faktura {number}",
+      correct: "Ret",
+      correctLabel: "Ret faktura {number}",
     },
     firmForm: {
       title: "Ny underentreprise",
@@ -3466,6 +3471,10 @@ export const desktopDa: DesktopUi = {
       extraNeeded: "Skriv, hvad tillægget er.",
     },
     invoiceForm: {
+      editTitle: "Ret faktura {number}",
+      creditTitle: "Kreditnota til faktura {number}",
+      creditNote: "Godkendes som enhver faktura. Først da tæller beløbet ikke længere med.",
+      saveEdit: "Gem",
       title: "Ny faktura",
       firm: "Firma",
       firmPick: "Vælg et firma",

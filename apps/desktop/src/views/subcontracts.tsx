@@ -61,7 +61,9 @@ const GLIDE_MAX = 60;
 type Read = { readonly state: "loading" } | SubcontractsRead;
 type Form =
   | { readonly kind: "firm"; readonly edit: FirmRow | null; readonly project?: string | null }
-  | { readonly kind: "invoice"; readonly firm: string | null };
+  | { readonly kind: "invoice"; readonly firm: string | null; readonly from?: FromInvoice | null };
+/** An invoice the form starts from: one still waiting, to correct, or one approved, to credit. */
+type FromInvoice = { readonly bill: KeptBill; readonly as: "edit" | "credit" };
 type Said = { readonly text: string; readonly bad?: boolean; readonly undo?: () => Promise<void> };
 
 const dayDiff = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
@@ -534,7 +536,9 @@ export function SubcontractsView({
             </p>
           ) : null}
           {form?.kind === "firm" ? (
+            // Its fields are read once, so another firm is another form: the first one's terms were saved on the second.
             <FirmForm
+              key={form.edit?.firm.head.id ?? "new"}
               t={t}
               lang={lang}
               records={records}
@@ -552,11 +556,13 @@ export function SubcontractsView({
           ) : null}
           {form?.kind === "invoice" ? (
             <InvoiceForm
+              key={`${form.firm ?? ""} ${form.from?.bill.head.id ?? "new"}`}
               t={t}
               lang={lang}
               records={records}
               rows={rows}
               firm={form.firm}
+              from={form.from ?? null}
               today={today}
               projectText={projectText}
               close={closeForm}
@@ -647,7 +653,7 @@ export function SubcontractsView({
                 projectText={projectText}
                 writes={writes}
                 edit={(row) => openForm({ kind: "firm", edit: row })}
-                invoice={(row) => openForm({ kind: "invoice", firm: row.firm.head.id })}
+                invoice={(row, from) => openForm({ kind: "invoice", firm: row.firm.head.id, from: from ?? null })}
               />
             </>
           )}
@@ -1278,7 +1284,7 @@ function FirmsTable({
   projectText: (project: string | null) => string;
   writes: boolean;
   edit: (row: FirmRow) => void;
-  invoice: (row: FirmRow) => void;
+  invoice: (row: FirmRow, from?: FromInvoice) => void;
 }) {
   const u = t.subcontracts;
   const [shown, setShown] = useState<string | null>(null);
@@ -1396,7 +1402,7 @@ function FirmsTable({
                         </div>
                       ))}
                     </dl>
-                    <FirmInvoices t={t} lang={lang} row={r} today={today} />
+                    <FirmInvoices t={t} lang={lang} row={r} today={today} open={writes ? (from) => invoice(r, from) : null} />
                     {writes ? (
                       <div className="mt-3 flex flex-wrap gap-2">
                         <QuietButton onClick={() => invoice(r)}>
@@ -1419,8 +1425,26 @@ function FirmsTable({
   );
 }
 
-/** A firm's invoices, oldest first: what each asked, what it was judged by, and how it was decided. */
-function FirmInvoices({ t, lang, row, today }: { t: DesktopUi; lang: Lang; row: FirmRow; today: string }) {
+/** The number a credit note of an invoice gets, unless another is typed: an invoice that has one is credited already. */
+const creditNumber = (number: string) => `${number.slice(0, 38)}-K`;
+
+/** A firm's invoices, oldest first: what each asked, what it was judged by, and how it was decided. One still waiting can be
+ * corrected. One approved is frozen, as bookkeeping material is, so what was approved in error is credited: a credit note
+ * filled in, to approve as any other (the usability test of 2026-12-22 found no way back once Fortryd had run out). */
+function FirmInvoices({
+  t,
+  lang,
+  row,
+  today,
+  open,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  row: FirmRow;
+  today: string;
+  /** Opens the form on an invoice; null for one who may only read. */
+  open: ((from: FromInvoice) => void) | null;
+}) {
   const u = t.subcontracts;
   if (row.figures.invoices.length === 0) return <p className="m-0 pt-2 text-[13px] text-ink-3">{u.table.noInvoices}</p>;
   return (
@@ -1456,6 +1480,8 @@ function FirmInvoices({ t, lang, row, today }: { t: DesktopUi; lang: Lang; row: 
           const bill = row.bills.find((b) => b.head.id === f.id);
           if (!bill) return null;
           const due = bill.body.due && f.state === "waiting" ? dueText(u, lang, bill.body.due, today) : null;
+          const credited = row.bills.some((b) => b.body.number === creditNumber(bill.body.number));
+          const as = f.state !== "approved" ? "edit" : parseDecimal(bill.body.approved ?? "0").gt(0) && !credited ? "credit" : null;
           return (
             <tr key={f.id} className="border-border border-t">
               <td className="py-1.5 pr-3 tabular-nums">
@@ -1468,22 +1494,33 @@ function FirmInvoices({ t, lang, row, today }: { t: DesktopUi; lang: Lang; row: 
               <td className={cn("py-1.5 pr-3 text-right tabular-nums", NARROW)}>{f.progress ? pct(lang, f.progress.percent) : "–"}</td>
               <td className={cn("py-1.5 pr-3 text-right tabular-nums", NARROW)}>{f.justified ? amount(lang, f.justified) : "–"}</td>
               <td className="py-1.5">
-                {f.state === "approved" ? (
-                  <span className="text-good">
-                    {fill(u.table.state.approved, { amount: kr(lang, bill.body.approved ?? bill.body.amount) })}
-                  </span>
-                ) : f.state === "held" ? (
-                  <span className="text-warn">{u.table.state.held}</span>
-                ) : (
-                  <span>
-                    {u.table.state.waiting}
-                    {due ? (
-                      <span className={cn("ml-1", due.tone === "bad" ? "text-bad" : "text-ink-3")}>
-                        · {due.tone === "bad" ? <Icon name="attention" size={13} className="inline align-[-2px]" /> : null} {due.text}
-                      </span>
-                    ) : null}
-                  </span>
-                )}
+                <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                  {f.state === "approved" ? (
+                    <span className="text-good">
+                      {fill(u.table.state.approved, { amount: kr(lang, bill.body.approved ?? bill.body.amount) })}
+                    </span>
+                  ) : f.state === "held" ? (
+                    <span className="text-warn">{u.table.state.held}</span>
+                  ) : (
+                    <span>
+                      {u.table.state.waiting}
+                      {due ? (
+                        <span className={cn("ml-1", due.tone === "bad" ? "text-bad" : "text-ink-3")}>
+                          · {due.tone === "bad" ? <Icon name="attention" size={13} className="inline align-[-2px]" /> : null} {due.text}
+                        </span>
+                      ) : null}
+                    </span>
+                  )}
+                  {open && as ? (
+                    <QuietButton
+                      size="sm"
+                      aria-label={fill(as === "edit" ? u.table.correctLabel : u.table.creditLabel, { number: bill.body.number })}
+                      onClick={() => open({ bill, as })}
+                    >
+                      {as === "edit" ? u.table.correct : u.table.credit}
+                    </QuietButton>
+                  ) : null}
+                </span>
               </td>
             </tr>
           );
@@ -1747,6 +1784,7 @@ function InvoiceForm({
   records,
   rows,
   firm,
+  from,
   today,
   projectText,
   close,
@@ -1757,6 +1795,7 @@ function InvoiceForm({
   records: Records;
   rows: readonly FirmRow[];
   firm: string | null;
+  from: FromInvoice | null;
   today: string;
   projectText: (project: string | null) => string;
   close: () => void;
@@ -1767,13 +1806,25 @@ function InvoiceForm({
   const id = useId();
   const first = useRef<HTMLSelectElement & HTMLInputElement>(null);
   const [who, setWho] = useState(firm ?? (rows.length === 1 ? (rows[0]?.firm.head.id ?? "") : ""));
-  const [number, setNumber] = useState("");
-  const [date, setDate] = useState(today);
-  const [due, setDue] = useState(dueOf(today));
-  const [dueTouched, setDueTouched] = useState(false);
-  const [value, setValue] = useState("");
-  const [claimed, setClaimed] = useState("");
-  const [assessed, setAssessed] = useState("");
+  const was = from?.bill.body ?? null;
+  const editing = from?.as === "edit" ? from.bill : null;
+  const crediting = from?.as === "credit" ? from.bill : null;
+  const [number, setNumber] = useState(crediting ? creditNumber(crediting.body.number) : (was?.number ?? ""));
+  const [date, setDate] = useState(editing ? editing.body.date : today);
+  const [due, setDue] = useState(editing ? (editing.body.due ?? "") : dueOf(today));
+  const [dueTouched, setDueTouched] = useState(editing !== null);
+  const [value, setValue] = useState(() => {
+    if (crediting)
+      return forField(
+        parseDecimal(crediting.body.approved ?? crediting.body.amount)
+          .negated()
+          .toFixed(),
+        lang,
+      );
+    return was ? forField(was.amount, lang) : "";
+  });
+  const [claimed, setClaimed] = useState(editing?.body.claimed ? forField(editing.body.claimed, lang) : "");
+  const [assessed, setAssessed] = useState(editing?.body.assessed ? forField(editing.body.assessed, lang) : "");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => first.current?.focus(), []);
@@ -1794,7 +1845,7 @@ function InvoiceForm({
     const a = parsePercent(assessed, lang);
     if (!a.ok) return refuse(setProblem, u.percentProblem, `${id}-assessed`);
     const body: SubcontractInvoice = {
-      ...newInvoice(row.firm.head.id, date),
+      ...(editing ? { ...editing.body, subcontract: row.firm.head.id } : newInvoice(row.firm.head.id, date)),
       number: number.trim(),
       date,
       due: due || null,
@@ -1803,19 +1854,20 @@ function InvoiceForm({
       assessed: a.percent,
     };
     setBusy(true);
-    const got = await records.create("subcontract-invoice", {
-      title: `${row.firm.body.name} ${body.number}`,
-      project: row.firm.head.project,
-      body,
-      note: null,
-    });
+    const draft = { title: `${row.firm.body.name} ${body.number}`, project: row.firm.head.project, body, note: null };
+    const got = editing
+      ? await records.save("subcontract-invoice", editing.head.id, editing.head.version, draft)
+      : await records.create("subcontract-invoice", draft);
     setBusy(false);
     if (!got.ok) return setProblem(failureText(t, got.failure, "subcontract-invoice"));
-    done(fill(u.said.invoice, { number: body.number, firm: row.firm.body.name }));
+    done(fill(editing ? u.said.corrected : u.said.invoice, { number: body.number, firm: row.firm.body.name }));
   };
   return (
     <Panel aria-labelledby={`${id}-title`} className="ue-invoice-form">
-      <PanelHead id={`${id}-title`} title={f.title} />
+      <PanelHead
+        id={`${id}-title`}
+        title={from ? fill(editing ? f.editTitle : f.creditTitle, { number: from.bill.body.number }) : f.title}
+      />
       <form
         noValidate
         onSubmit={(e) => void submit(e)}
@@ -1910,7 +1962,8 @@ function InvoiceForm({
               {f.amountHint}
             </span>
           </div>
-          <div className="grid gap-1">
+          {/* A credit takes money back; it says nothing of the work, so it isn't asked for. */}
+          <div className={cn("grid gap-1", crediting && "hidden")}>
             <label htmlFor={`${id}-claimed`} className={FIELD_LABEL}>
               {f.claimed}
             </label>
@@ -1927,7 +1980,7 @@ function InvoiceForm({
               {f.claimedHint}
             </span>
           </div>
-          <div className="grid gap-1">
+          <div className={cn("grid gap-1", crediting && "hidden")}>
             <label htmlFor={`${id}-assessed`} className={FIELD_LABEL}>
               {f.assessed}
             </label>
@@ -1945,6 +1998,7 @@ function InvoiceForm({
             </span>
           </div>
         </div>
+        {crediting ? <p className="m-0 text-[13px] text-ink-3">{f.creditNote}</p> : null}
         {problem ? (
           <p className="banner critical m-0" role="alert">
             {problem}
@@ -1952,7 +2006,7 @@ function InvoiceForm({
         ) : null}
         <div className="flex flex-wrap gap-2">
           <Button type="submit" size="sm" disabled={busy}>
-            {f.save}
+            {editing ? f.saveEdit : f.save}
           </Button>
           <QuietButton onClick={close}>{u.cancel}</QuietButton>
         </div>
