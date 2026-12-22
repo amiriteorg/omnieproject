@@ -49,6 +49,8 @@ export function linesOf(
     else rows.set(c.row, [c]);
   }
   const lines: Line[] = [];
+  /** The rows that are a table's heads: the words in them, by column. */
+  const heads: { readonly row: number; readonly names: ReadonlyMap<number, string> }[] = [];
   for (const [row, found] of [...rows].sort(([a], [b]) => a - b)) {
     const cells = found.sort((a, b) => a.column - b.column);
     const numbers = cells.filter(isNumber);
@@ -68,6 +70,7 @@ export function linesOf(
       });
     } else if (words.length >= 3) {
       // The heads of a table: the columns' names, said by the choice above the list.
+      heads.push({ row, names: new Map(words.map((w) => [w.column, said(w)])) });
     } else if (words.map(said).join(" ").length > LONG) lines.push({ kind: "text", row, name: words.map(said).join(" ") });
     else if (words.length === 1) lines.push({ kind: "heading", row, name: said(words[0]) });
     else if (words.length === 2) lines.push({ kind: "line", row, name: said(words[0]), numbers: [], cells: words.slice(1), strong: false });
@@ -79,10 +82,13 @@ export function linesOf(
         const was = counted.get(c.column);
         counted.set(c.column, { n: (was?.n ?? 0) + 1, row: was?.row ?? l.row });
       }
+  // A column is called what its table's head calls it; the nearest words above only where no table has one.
+  const nameOf = (column: number, row: number): string =>
+    heads.find((h) => h.names.has(column))?.names.get(column) ?? desk.heading({ sheet, row, column }) ?? "";
   const most = Math.max(0, ...[...counted.values()].map((c) => c.n));
   const columns = [...counted]
     .filter(([, c]) => c.n >= Math.max(3, most * 0.3))
-    .map(([column, c]) => ({ column, name: desk.heading({ sheet, row: c.row, column }) ?? "" }))
+    .map(([column, c]) => ({ column, name: nameOf(column, c.row) }))
     .filter((c) => c.name !== "")
     .sort((a, b) => a.column - b.column);
   // The one it comes to: what is summed or sold for, else the last.

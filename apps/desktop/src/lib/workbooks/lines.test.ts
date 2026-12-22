@@ -27,8 +27,11 @@ describe("a sheet as a list", () => {
   });
 
   it("reads a front page of names and words", async () => {
-    const { lines } = linesOf(await Desk.open(bytes), 0);
+    const { lines, columns, first } = linesOf(await Desk.open(bytes), 0);
     expect(lines[0]).toEqual({ kind: "heading", row: 0, name: "Nyt tag, Prøvevej 12" });
     expect(lines[1]).toMatchObject({ kind: "line", name: "Kunde", numbers: [] });
+    // Named by the table's heads, not by the address that stands above the first number; and the amount is what is shown.
+    expect(columns.map((c) => c.name)).toEqual(["Beløb", "Andel"]);
+    expect(first).toBe(1);
   });
 });

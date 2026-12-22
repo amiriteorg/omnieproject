@@ -151,7 +151,7 @@ export function WorkbookPage({
     after();
   };
   const head = (
-    <header className="view-head mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 max-[719.98px]:[&>h1]:order-first max-[719.98px]:[&>h1]:basis-full">
+    <header className="view-head mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 max-[719.98px]:pt-3 max-[719.98px]:[&>h1]:order-first max-[719.98px]:[&>h1]:basis-full">
       <button type="button" className={LINK} onClick={from?.back ?? close}>
         {from ? fill(w.backTo, { place: from.title }) : w.back}
       </button>
@@ -1211,7 +1211,9 @@ function SheetLine({
         <span className={cn("[overflow-wrap:anywhere]", line.strong && "font-semibold")}>{line.name}</span>
         <span
           className={cn(
-            "max-w-[45vw] truncate tabular-nums",
+            "max-w-[45vw] text-right tabular-nums",
+            // Words may take a second line; a number is never broken over two.
+            typeof shown?.value === "string" ? "[overflow-wrap:anywhere]" : "truncate",
             line.strong && "font-semibold",
             (isError(shown?.value) || (typeof shown?.value === "number" && shown.value < 0)) && "text-bad",
           )}
