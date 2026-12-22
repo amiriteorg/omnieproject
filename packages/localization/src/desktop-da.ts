@@ -3414,12 +3414,13 @@ export const desktopDa: DesktopUi = {
     },
     chart: {
       title: "Faktureret mod udført arbejde",
-      note: "For hvert firma, som andel af dets kontrakt: hvad arbejdet er værd efter stade, og hvad firmaet har faktureret. Den fyldte orange er det, der må betales for arbejdet; den åbne tilbageholdes af det udførte til aflevering. Er den blå længere end den fyldte orange, er der faktureret ud over arbejdet.",
+      note: "For hvert firma, som andel af dets kontrakt: øverst hvad arbejdet er værd efter stade, nederst hvad firmaet har faktureret. Den udfyldte del øverst må betales; den åbne tilbageholdes til aflevering. Når den nederste længere end den udfyldte, er der faktureret ud over arbejdet.",
       earned: "Udført efter stade",
       held: "Tilbageholdes af udført",
       /** Beside the key: what the bars' lengths are, firm by firm (the audit of 2026-12-21, charts 5). */
       scale: "Andel af firmaets kontrakt",
       beyond: "{amount} ud over arbejdet",
+      turnedDown: "{amount} ikke godkendt: afventer kreditnota",
       invoiced: "Faktureret",
       notMeasured: "Ikke målt",
       label: "{firm}: udført {earned}, faktureret {invoiced}",
@@ -3443,6 +3444,7 @@ export const desktopDa: DesktopUi = {
       noInvoices: "Ingen fakturaer endnu.",
       state: {
         approved: "Godkendt {amount}",
+        approvedPart: "Godkendt {amount} af {whole}",
         held: "Holdt",
         waiting: "Venter",
       },

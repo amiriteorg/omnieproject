@@ -56,6 +56,18 @@ describe("inAndOut", () => {
     expect(got.months.map((m) => [m.month, m.planned.toFixed(), m.invoiced.toFixed()])).toEqual([["2026-12", "70", "0"]]);
   });
 
+  it("takes nothing off twice for the credit note of a part turned down", () => {
+    const bill = (date: string, amount: string, approved: string) => ({
+      head: { state: "approved" as const },
+      body: { date, amount, approved, hold: "" },
+    });
+    const got = inAndOut([], [{ bills: [bill("2026-12-20", "-25510", "-25510"), bill("2026-11-03", "195000", "169490")] }], "2026-12-15");
+    expect(got.months.map((m) => [m.month, m.approved.toFixed()])).toEqual([
+      ["2026-11", "169490"],
+      ["2026-12", "0"],
+    ]);
+  });
+
   // The audit of 2026-12-21 (charts 2): KF-118's 90.000 held was counted as to decide.
   it("keeps a held invoice apart from those approved and those still to decide", () => {
     const bill = (state: "draft" | "approved", amount: string, hold = "", approved: string | null = null) => ({

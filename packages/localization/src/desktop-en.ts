@@ -3414,11 +3414,12 @@ const EN = {
     },
     chart: {
       title: "Invoiced against work done",
-      note: "For each firm, as a share of its contract: what the work is worth at its progress, and what the firm has invoiced. The filled orange is what may be paid for the work; the open orange is held back of the work done until handover. Where the blue is longer than the filled orange, it has invoiced beyond the work.",
+      note: "For each firm, as a share of its contract: what the work is worth at its progress on top, what the firm has invoiced below. The filled part on top may be paid; the open part is held back until handover. Where the lower bar reaches past the filled part, more is invoiced than the work.",
       earned: "Earned at progress",
       held: "Held back of work done",
       scale: "Share of the firm's contract",
       beyond: "{amount} beyond the work",
+      turnedDown: "{amount} not approved: awaiting a credit note",
       invoiced: "Invoiced",
       notMeasured: "Not measured",
       label: "{firm}: earned {earned}, invoiced {invoiced}",
@@ -3442,6 +3443,7 @@ const EN = {
       noInvoices: "No invoices yet.",
       state: {
         approved: "Approved {amount}",
+        approvedPart: "Approved {amount} of {whole}",
         held: "Held",
         waiting: "Waiting",
       },

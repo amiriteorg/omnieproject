@@ -256,6 +256,29 @@ describe("the figures", () => {
     expect(at("i1").waitingBefore.toFixed()).toBe("0");
   });
 
+  // NA-2077 of the demo: 195,000 asked, 169,490 approved, and the firm credits the 25,510 it wasn't given. It was taken off
+  // what is approved a second time: 143,980 where 169,490 is (the usability test of 2026-12-22 led here).
+  it("takes a credit note from what was turned down first, so nothing is taken off twice", () => {
+    const part = { id: "p", invoice: invoice({ amount: "195000", approved: "169490" }), approved: true };
+    const credit = (amount: string, date = "2026-12-20") => ({
+      id: "c",
+      invoice: invoice({ number: "K", date, amount, approved: amount }),
+      approved: true,
+    });
+    const at = (kept: KeptInvoice[]) => {
+      const f = subcontractFigures(s, kept, () => null);
+      return [f.invoiced.toFixed(), f.approved.toFixed(), f.turnedDown.toFixed()];
+    };
+    expect(at([part])).toEqual(["195000", "169490", "25510"]);
+    expect(at([part, credit("-25510")])).toEqual(["169490", "169490", "0"]);
+    // All of it credited, as one approved in error is: nothing is approved, and nothing is left turned down.
+    expect(at([part, credit("-195000")])).toEqual(["0", "0", "0"]);
+    // Dated before it, the same.
+    expect(at([credit("-25510", "2026-01-02"), part])).toEqual(["169490", "169490", "0"]);
+    // Still to decide, it changes nothing yet.
+    expect(at([part, { ...credit("-25510"), approved: false }])).toEqual(["169490", "169490", "25510"]);
+  });
+
   it("approves a credit note for all of itself, and judges nothing with no progress", () => {
     const credit = subcontractFigures(s, [{ id: "c", invoice: invoice({ amount: "-20000" }), approved: false }], () => null);
     expect([credit.invoices[0]?.may?.toFixed(), credit.invoices[0]?.beyond]).toEqual(["-20000", null]);

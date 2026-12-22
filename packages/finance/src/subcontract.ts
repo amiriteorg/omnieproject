@@ -273,6 +273,8 @@ export interface SubcontractFigures {
   readonly contract: Dec;
   readonly invoiced: Dec;
   readonly approved: Dec;
+  /** Of the invoices approved for less than they asked: what they weren't given and the firm hasn't credited. */
+  readonly turnedDown: Dec;
   readonly held: Dec;
   readonly waiting: Dec;
   /** The newest progress any invoice was judged by, or the stade part's today. */
@@ -290,6 +292,25 @@ export interface SubcontractFigures {
 const order = (a: KeptInvoice, b: KeptInvoice) =>
   a.invoice.date.localeCompare(b.invoice.date) || a.invoice.number.localeCompare(b.invoice.number) || a.id.localeCompare(b.id);
 
+/** What each approved invoice of one subcontract adds to what is approved, in the order given. An invoice adds what was
+ * approved of it. A credit note is kept approved for all of itself, but what an invoice was turned down for was never
+ * approved: credit takes that first, and only the rest comes off. So what is approved is never more than what is still
+ * invoiced, and the credit note for a part turned down takes nothing off twice. */
+export function approvedParts(
+  invoices: readonly { readonly date: string; readonly amount: string; readonly approved: string | null }[],
+): Dec[] {
+  const parts = invoices.map((i) => new Dec(i.approved ?? i.amount));
+  let turnedDown = invoices.reduce((sum, i, at) => sum.plus(new Dec(i.amount).minus(parts[at] ?? 0)), new Dec(0));
+  const credits = invoices.flatMap((i, at) => (new Dec(i.amount).isNegative() ? [{ at, date: i.date }] : []));
+  for (const { at } of credits.sort((a, b) => a.date.localeCompare(b.date))) {
+    const credit = (parts[at] as Dec).negated();
+    const settles = Dec.min(credit, turnedDown);
+    parts[at] = settles.minus(credit);
+    turnedDown = turnedDown.minus(settles);
+  }
+  return parts;
+}
+
 /** The figures of a subcontract and its invoices, each judged by `progress` (`progressOf` with the project's stade). */
 export function subcontractFigures(
   s: Subcontract,
@@ -299,7 +320,10 @@ export function subcontractFigures(
 ): SubcontractFigures {
   const contract = contractOf(s);
   const keep = new Dec(100).minus(s.retention).dividedBy(100);
-  const approvedAll = kept.reduce((sum, k) => (k.approved ? sum.plus(k.invoice.approved ?? k.invoice.amount) : sum), new Dec(0));
+  const decided = kept.filter((k) => k.approved);
+  const parts = approvedParts(decided.map((k) => k.invoice));
+  const partOf = new Map(decided.map((k, i) => [k.id, parts[i] as Dec]));
+  const approvedAll = parts.reduce((sum, part) => sum.plus(part), new Dec(0));
   let approvedSum = new Dec(0);
   let invoicedSum = new Dec(0);
   let held = new Dec(0);
@@ -336,7 +360,7 @@ export function subcontractFigures(
       invoicedTo: invoicedSum,
       beyondContract: invoicedSum.gt(contract),
     });
-    if (state === "approved") approvedSum = approvedSum.plus(inv.approved ?? inv.amount);
+    if (state === "approved") approvedSum = approvedSum.plus(partOf.get(k.id) ?? 0);
     else if (state === "held") held = held.plus(amount);
     else waiting = waiting.plus(amount);
   }
@@ -350,6 +374,7 @@ export function subcontractFigures(
     contract,
     invoiced: invoicedSum,
     approved: approvedSum,
+    turnedDown: Dec.max(0, decided.reduce((sum, k) => sum.plus(k.invoice.amount), new Dec(0)).minus(approvedSum)),
     held,
     waiting,
     progress: at,
