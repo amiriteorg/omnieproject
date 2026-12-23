@@ -446,6 +446,10 @@ describes the glass world and waits to be made again.
 word. The icon wears the hue and the word is in ink (`index.css`, `.text-warn:has(> svg)`); a word with no icon beside it
 keeps its hue. An action is never coloured by status; a removal's button is not red.
 
+**The High Contrast Rule.** Under Windows' high contrast (forced colours) a drawing uses the system's: what is spent or used in CanvasText, what
+is invoiced or past in Highlight, what is left as a thin line or an outline. A theme's two can be near alike (black and navy), so the
+months' invoiced line is dashed too. An icon is the colour of its words, and a tile has an edge.
+
 **The One Blue Rule.** Blue is what is chosen, focused, held or invoiced, and the tone of what is on its way or with someone (a disc or a
 chip, with its icon). It is never decoration, and never the primary action, which is ink.
 

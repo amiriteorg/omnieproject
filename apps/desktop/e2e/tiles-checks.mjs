@@ -606,6 +606,41 @@ for (const theme of ["light", "dark"]) {
   }
 }
 
+// Under Windows' high contrast a drawing keeps its own colours unless it is told, on a ground they weren't chosen for.
+{
+  const pg = await open("projekter/036", { ...PHONE, forcedColors: "active", colorScheme: "dark" });
+  const seen = await pg.evaluate(() => {
+    const system = (name) => {
+      const probe = document.createElement("i");
+      probe.style.color = name;
+      document.body.append(probe);
+      const { color } = getComputedStyle(probe);
+      probe.remove();
+      return color;
+    };
+    const [ink, chosen, grey] = [system("CanvasText"), system("Highlight"), system("GrayText")];
+    const style = (sel) => getComputedStyle(document.querySelector(sel));
+    return {
+      icons: [...document.querySelectorAll("svg.icon")].filter((e) => ![ink, grey].includes(getComputedStyle(e).color)).length,
+      ring: [Number.parseFloat(style(".share .picture-rest").strokeWidth), Number.parseFloat(style(".share .tile-draw").strokeWidth)],
+      lines: [...document.querySelectorAll("path.months-line")].map((e) => getComputedStyle(e).stroke),
+      told: [ink, chosen],
+      dashed: [...document.querySelectorAll("path.months-line")].map((e) => getComputedStyle(e).strokeDasharray !== "none"),
+      edge: style(".tile").borderTopWidth,
+    };
+  });
+  check(
+    "in high contrast every icon is seen, a ring's share is told by its width, the months' two lines apart, and a tile has an edge",
+    seen.icons === 0 &&
+      seen.ring[0] * 3 < seen.ring[1] &&
+      seen.lines.join() === seen.told.join() &&
+      seen.dashed.join() === "false,true" &&
+      seen.edge === "1px",
+    JSON.stringify(seen),
+  );
+  await pg.context().close();
+}
+
 // Nothing grows or slides for a person who has asked for less motion.
 {
   const pg = await open("projekter", { ...DESK, reducedMotion: "reduce" });

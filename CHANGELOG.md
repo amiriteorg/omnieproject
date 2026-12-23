@@ -11,6 +11,8 @@ repository on GitHub starts its own numbering.
   is bold. The icon and the word say it too, never the colour alone. No name is cut, down to the smallest phone.
 - **On a computer, Underentreprenører's firms are a sheet and Timer opens on its days.** The invoices to decide on stay on top.
 - **In Safari, a field reached with Tab no longer stops under the bar that saves.**
+- **In Windows' high contrast the pictures can be read.** What is left of a ring is a thin line beside the used part, the months' two lines are told
+  apart, icons are as clear as the words, and each tile has an edge.
 - **In Firefox, ⌘S right after typing a new project number saves it.** Nothing was saved there before.
 - **On a computer, the records open as a sheet.** Projekter, Tilbud, Betalingsplaner, Stade, Kalkulationer and Tillæg are worked in as
   Excel is: the arrows move from cell to cell, Shift or a drag chooses several and the foot says their average, count and sum, F2 or

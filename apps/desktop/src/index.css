@@ -1911,3 +1911,27 @@ html:has(.save-bar) {
     display: none;
   }
 }
+
+/* Windows' high contrast: backgrounds go, and a drawing keeps its own colours, which then fall on a ground they weren't chosen for. An
+   icon is drawn as the words beside it; what is left of a ring or a gauge is a thin line beside the thick one; a tile has an edge.
+   Outside the layers, so it is over the hue a view gives its icon. */
+@media (forced-colors: active) {
+  svg.icon,
+  svg[data-omnie-mark] {
+    color: CanvasText;
+  }
+  :disabled svg.icon,
+  [aria-disabled="true"] svg.icon {
+    color: GrayText;
+  }
+  .picture-rest {
+    stroke: CanvasText;
+    stroke-width: 1.5px;
+  }
+  .tile {
+    border: 1px solid CanvasText;
+  }
+  .tile[aria-pressed="true"] {
+    border-width: 3px;
+  }
+}

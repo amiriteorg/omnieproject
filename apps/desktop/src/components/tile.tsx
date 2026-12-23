@@ -128,7 +128,7 @@ export function Ring({
   return (
     <span className={cn("share relative grid aspect-square place-items-center", className)}>
       <svg viewBox="0 0 100 100" aria-hidden="true" className="absolute inset-0 size-full -rotate-90">
-        <circle {...circle} className="stroke-[var(--tint-soft)]" />
+        <circle {...circle} className="picture-rest stroke-[var(--tint-soft)]" />
         {used > 0 ? (
           <circle
             {...circle}
@@ -158,8 +158,10 @@ export function Gauge({ now, sold, top, className }: { now: number | null; sold:
   const arc = { d: "M8 50 A42 42 0 0 1 92 50", fill: "none", strokeWidth: 11, strokeLinecap: "round" as const, pathLength: 100 };
   return (
     <svg viewBox="0 0 100 57" aria-hidden="true" className={className}>
-      <path {...arc} className="stroke-[var(--tint-soft)]" />
-      {now !== null && s > n ? <path {...arc} strokeDasharray={`${s} 100`} className="stroke-[var(--gone)]" /> : null}
+      <path {...arc} className="picture-rest stroke-[var(--tint-soft)]" />
+      {now !== null && s > n ? (
+        <path {...arc} strokeDasharray={`${s} 100`} className="stroke-[var(--gone)] forced-colors:stroke-[Highlight]" />
+      ) : null}
       {n > 0 ? (
         <path {...arc} strokeDasharray={`${n} 100`} className="tile-draw stroke-[var(--tint)] forced-colors:stroke-[CanvasText]" />
       ) : null}
@@ -173,10 +175,19 @@ export function TwoBars({ budget, spent }: { budget: number; spent: number }) {
   const h = (v: number) => `${Math.max(3, (v / most) * 100)}%`;
   return (
     <span aria-hidden="true" className="flex h-full min-h-0 items-end gap-2.5">
-      <span className="flex-1 rounded-[8px] bg-[var(--tint-soft)]" style={{ height: h(budget) }} />
-      <span className="relative flex-1 overflow-clip rounded-[8px] bg-[var(--tint)]" style={{ height: h(spent) }}>
+      <span
+        className="flex-1 rounded-[8px] bg-[var(--tint-soft)] forced-colors:border forced-colors:border-[CanvasText]"
+        style={{ height: h(budget) }}
+      />
+      <span
+        className="relative flex-1 overflow-clip rounded-[8px] bg-[var(--tint)] forced-colors:bg-[CanvasText]"
+        style={{ height: h(spent) }}
+      >
         {spent > budget ? (
-          <span className="absolute inset-x-0 top-0 min-h-[5px] bg-bad" style={{ height: `${((spent - budget) / spent) * 100}%` }} />
+          <span
+            className="absolute inset-x-0 top-0 min-h-[5px] bg-bad forced-colors:bg-[Highlight]"
+            style={{ height: `${((spent - budget) / spent) * 100}%` }}
+          />
         ) : null}
       </span>
     </span>
@@ -222,8 +233,16 @@ export function Months({ t, lang, points, tall = false }: { t: FirstUi; lang: La
       <div className="mt-1 flex flex-wrap items-baseline gap-x-5 gap-y-1">
         {(
           [
-            [t.tiles.spent, point.spent, "bg-[var(--tint)]"],
-            ...(both ? [[t.columns.invoiced, point.invoiced ?? "0", "bg-[var(--fill)]"] as const] : []),
+            [t.tiles.spent, point.spent, "bg-[var(--tint)] forced-colors:bg-[CanvasText]"],
+            ...(both
+              ? [
+                  [
+                    t.columns.invoiced,
+                    point.invoiced ?? "0",
+                    "bg-[var(--fill)] forced-colors:border-2 forced-colors:border-[Highlight] forced-colors:bg-[Canvas]",
+                  ] as const,
+                ]
+              : []),
           ] as const
         ).map(([word, amount, swatch]) => (
           <span key={word} className="flex items-baseline gap-1.5 text-body text-ink-3">
@@ -247,9 +266,14 @@ export function Months({ t, lang, points, tall = false }: { t: FirstUi; lang: La
       >
         <div ref={plot} className={cn("relative mx-4 min-h-[110px] flex-1", tall && "min-h-[200px]")}>
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" className="absolute inset-0 size-full overflow-visible">
-            <path d={`${line((p) => p.spent)}L100 100L0 100Z`} className="fill-[var(--tint-soft)]" />
-            <path d={line((p) => p.spent)} className="months-line stroke-[var(--tint)]" />
-            {both ? <path d={line((p) => p.invoiced ?? "0")} className="months-line stroke-[var(--fill)]" /> : null}
+            <path d={`${line((p) => p.spent)}L100 100L0 100Z`} className="fill-[var(--tint-soft)] forced-colors:fill-none" />
+            <path d={line((p) => p.spent)} className="months-line stroke-[var(--tint)] forced-colors:stroke-[CanvasText]" />
+            {both ? (
+              <path
+                d={line((p) => p.invoiced ?? "0")}
+                className="months-line stroke-[var(--fill)] forced-colors:stroke-[Highlight] forced-colors:[stroke-dasharray:9_7]"
+              />
+            ) : null}
           </svg>
           {/* What comes after the line steps back. */}
           <span
@@ -257,14 +281,20 @@ export function Months({ t, lang, points, tall = false }: { t: FirstUi; lang: La
             className="absolute -inset-y-1 -right-1 bg-[color-mix(in_srgb,var(--surface)_70%,transparent)]"
             style={{ left: `${x(at)}%` }}
           />
-          <span aria-hidden="true" className="absolute -top-1 bottom-0 w-[2px] -translate-x-1/2 bg-ink" style={{ left: `${x(at)}%` }} />
+          <span
+            aria-hidden="true"
+            className="absolute -top-1 bottom-0 w-[2px] -translate-x-1/2 bg-ink forced-colors:bg-[CanvasText]"
+            style={{ left: `${x(at)}%` }}
+          />
           {(both ? [point.spent, point.invoiced ?? "0"] : [point.spent]).map((v, i) => (
             <span
               key={i === 0 ? "spent" : "invoiced"}
               aria-hidden="true"
               className={cn(
                 "absolute size-[12px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-[var(--surface)]",
-                i === 0 ? "bg-[var(--tint)]" : "bg-[var(--fill)]",
+                i === 0
+                  ? "bg-[var(--tint)] forced-colors:bg-[CanvasText]"
+                  : "bg-[var(--fill)] forced-colors:border-2 forced-colors:border-[Highlight] forced-colors:bg-[Canvas]",
               )}
               style={{ left: `${x(at)}%`, top: `${y(v)}%` }}
             />
