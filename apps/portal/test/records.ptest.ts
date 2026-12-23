@@ -81,6 +81,32 @@ describe("a calculation", () => {
     ]);
   });
 
+  it("is made and approved by an administrator who is management as well, and by one who isn't, neither", async () => {
+    const { orgId, admin, sales } = await team();
+    const as = async (officeRole?: string) =>
+      expect(
+        (await admin.client.patch(`/api/organizations/${orgId}/members/${admin.userId}`, { role: "organization-admin", officeRole }))
+          .status,
+      ).toBe(200);
+    const make = () => admin.client.post("/api/records/calculation", CALCULATION);
+    const { id } = await created(sales);
+    const approve = (version = 1) => admin.client.post(`/api/records/calculation/${id}/approve`, { version, note: "Solgt" });
+    expect([(await make()).status, (await approve()).status]).toEqual([403, 403]);
+    // Sales as well: a calculation of their own, but no approval.
+    await as("sales");
+    expect([(await make()).status, (await approve()).status]).toEqual([201, 403]);
+    await as("management");
+    expect((await make()).status).toBe(201);
+    expect((await admin.client.get("/api/crew-plan")).status).toBe(200);
+    // The approval keeps the role that let them.
+    expect(await approve()).toMatchObject({
+      status: 200,
+      json: { record: { state: "approved", approvedBy: admin.userId, approvedRole: "management" } },
+    });
+    await as();
+    expect([(await make()).status, (await admin.client.get("/api/crew-plan")).status]).toEqual([403, 403]);
+  });
+
   it("approved by finance at the version they saw, it is frozen", async () => {
     const { sales, finance } = await team();
     const { id } = await created(sales);

@@ -3,8 +3,11 @@ import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.tsx";
+import { heldRole } from "../lib/held.ts";
 import {
   changeRole,
+  HELD_ROLES,
+  type HeldRole,
   invite,
   type Member,
   members,
@@ -99,6 +102,12 @@ export function PortalPeople({ t, lang }: { t: DesktopUi; lang: Lang }) {
   if (!session) return null;
   const org = session.orgName;
   const me = session.userId;
+  /** "Administrator + Ledelse", for who holds both. */
+  const roleName = (held: string) =>
+    held
+      .split("+")
+      .map((r) => t.portal.roles[r as PortalRole])
+      .join(" + ");
 
   /** Runs one action: busy while it runs, its outcome in the status line (which takes the focus), and the list read again. */
   const act = (run: () => Promise<Said>) => {
@@ -144,13 +153,15 @@ export function PortalPeople({ t, lang }: { t: DesktopUi; lang: Lang }) {
       return { ok: true, text: fill(t.portal.withdrawn, { email: p.email }) };
     });
   };
-  const giveRole = (m: Member, next: PortalRole) => {
-    if (next === m.role) return;
-    const named = { name: m.name, role: t.portal.roles[next], org };
+  const giveRole = (m: Member, next: HeldRole) => {
+    if (next === heldRole(m)) return;
+    const named = { name: m.name, role: roleName(next), org };
     // Declined, nothing is sent; the menu shows the role the member has, which is still the list's.
     if (!window.confirm(fill(t.portal.roleConfirm, named))) return;
     act(async () => {
       await changeRole(session.orgId, m.id, next);
+      // One's own: what the app offers is by the role, so it is opened again with the new one.
+      if (m.id === me) window.location.reload();
       return { ok: true, text: fill(t.portal.roleChanged, named) };
     });
   };
@@ -283,29 +294,30 @@ export function PortalPeople({ t, lang }: { t: DesktopUi; lang: Lang }) {
           <ul className="m-0 grid list-none gap-2 p-0" aria-labelledby={ids.members}>
             {list.map((m) => (
               <li key={m.id} className="member flex flex-wrap items-center gap-3">
-                <span className="grid min-w-0 flex-1">
+                <span className="grid min-w-52 flex-1">
                   <span className="truncate">
                     {m.name}
                     {m.id === me ? ` (${t.portal.memberYou})` : ""}
                   </span>
                   <span className="truncate text-note text-ink-3">
-                    {m.email} · {m.suspended ? fill(t.portal.memberSuspended, { role: t.portal.roles[m.role] }) : t.portal.roles[m.role]}
+                    {m.email} · {m.suspended ? fill(t.portal.memberSuspended, { role: roleName(heldRole(m)) }) : roleName(heldRole(m))}
                   </span>
                 </span>
+                {/* One's own role as an administrator stays; only the office role beside it is one's own to choose. */}
+                <Select value={heldRole(m)} disabled={busy} onValueChange={(v) => giveRole(m, v as HeldRole)}>
+                  <SelectTrigger className="w-60 max-w-full" size="sm" aria-label={fill(t.portal.roleFor, { name: m.name })}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {HELD_ROLES.filter((r) => m.id !== me || r.startsWith("organization-admin")).map((r) => (
+                      <SelectItem key={r} value={r}>
+                        {roleName(r)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 {m.id === me ? null : (
                   <>
-                    <Select value={m.role} disabled={busy} onValueChange={(v) => giveRole(m, v as PortalRole)}>
-                      <SelectTrigger className="w-44" size="sm" aria-label={fill(t.portal.roleFor, { name: m.name })}>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {ROLES.map((r) => (
-                          <SelectItem key={r} value={r}>
-                            {t.portal.roles[r]}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
                     <Button
                       type="button"
                       size="sm"

@@ -180,6 +180,12 @@ A Cloudflare Worker, `apps/portal`, serves the built app and owns sign-in.
 **Invitations and recovery:**
 - Only an organization administrator invites.
   - That is a membership role, `organization-admin`, that holds no financial approval.
+  - Amended 2026-12-23 by the owner's decision: an administrator may hold one office role as well (management, finance,
+    project manager or sales), and may then do what that role may, approvals included. In a small firm the owner is both. It
+    is a second field, `office_role`, beside `organization-admin` (migration 0010), so the rules about administrators are
+    unchanged. An approval records the office role that allowed it. An administrator can give it to themselves, with a
+    sign-in in the last five minutes, so it is not a separation of duties: a firm that wants one keeps its administrators
+    without an office role. AI agents (ADR-0011) are given only what the administrator's own role may.
   - An organization always has at least two.
   - The platform operator can restore an organization that has none, as a logged, time-limited action (plan
     §6.3).

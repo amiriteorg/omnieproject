@@ -81,6 +81,7 @@ import {
   updateLine,
 } from "../lib/calculation.ts";
 import { withOfferWords } from "../lib/calculation-file.ts";
+import { holds } from "../lib/held.ts";
 import { capabilities, errorCode } from "../lib/ipc.ts";
 import { MAC } from "../lib/platform.ts";
 import {
@@ -835,7 +836,13 @@ export function CalculationEditor({
         change={change}
         shown={shown}
         sender={sender}
-        customer={{ records, place: draftKey(opened), id: head?.id ?? null, writes: mayWrite(role), erases: role === "organization-admin" }}
+        customer={{
+          records,
+          place: draftKey(opened),
+          id: head?.id ?? null,
+          writes: mayWrite(role),
+          erases: holds(role, ["organization-admin"]),
+        }}
         failure={(f) => failureText(t, f)}
         saveFirst={editable && dirty ? () => save() : null}
       />

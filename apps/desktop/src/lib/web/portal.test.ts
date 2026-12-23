@@ -562,6 +562,31 @@ describe("a member's role and suspension (W7)", () => {
     }
   });
 
+  it("gives an administrator an office role beside it, and reads it back of a member and of oneself", async () => {
+    const p = portal(() => json({ ok: true }));
+    await changeRole(ORG, MEMBER, "organization-admin+management", p.fetch);
+    await changeRole(ORG, MEMBER, "organization-admin", p.fetch);
+    expect(p.asked.map((a) => JSON.parse(String(a.init.body)))).toEqual([
+      { role: "organization-admin", officeRole: "management" },
+      { role: "organization-admin" },
+    ]);
+    await expect(changeRole(ORG, MEMBER, "sales+management" as never, p.fetch)).rejects.toBe("invalid-request");
+    await expect(changeRole(ORG, MEMBER, "organization-admin+fitter" as never, p.fetch)).rejects.toBe("invalid-request");
+    expect(p.asked).toHaveLength(2);
+
+    const who = { id: MEMBER, displayName: "Ada", email: "ada@example.test", suspended: false };
+    const read = async (role: string, officeRole?: string) => [
+      (await members(ORG, portal(() => json({ members: [{ ...who, role, officeRole }] })).fetch))[0]?.officeRole,
+      (await portalSession(portal(() => json({ user: { id: MEMBER }, organization: { id: ORG, name: "A" }, role, officeRole })).fetch))
+        ?.officeRole,
+    ];
+    expect(await read("organization-admin", "management")).toEqual(["management", "management"]);
+    // Only an administrator has one, and only one of the office's.
+    expect(await read("sales", "management")).toEqual([undefined, undefined]);
+    expect(await read("organization-admin", "auditor")).toEqual([undefined, undefined]);
+    expect(await read("organization-admin")).toEqual([undefined, undefined]);
+  });
+
   it("sends nothing for a role or an ID that isn't one", async () => {
     const p = portal(() => json({ ok: true }));
     await expect(changeRole(ORG, MEMBER, "owner" as never, p.fetch)).rejects.toBe("invalid-request");

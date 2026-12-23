@@ -9,6 +9,7 @@ import type {
   StadeProblem,
   SubcontractProblem,
 } from "@omnie/finance";
+import { holds } from "./held.ts";
 import { capabilities } from "./ipc.ts";
 
 // The organization's records (ADR-0010), from the page: a calculation and its offer, a budget and its revisions, a change
@@ -331,10 +332,8 @@ const ROLES = {
 } as const;
 export type RecordKind = keyof typeof ROLES;
 
-export const mayWrite = (role: string | null, kind: RecordKind = "calculation"): boolean =>
-  role !== null && (ROLES[kind].write as readonly string[]).includes(role);
-export const mayApprove = (role: string | null, kind: RecordKind = "calculation"): boolean =>
-  role !== null && (ROLES[kind].approve as readonly string[]).includes(role);
+export const mayWrite = (role: string | null, kind: RecordKind = "calculation"): boolean => holds(role, ROLES[kind].write);
+export const mayApprove = (role: string | null, kind: RecordKind = "calculation"): boolean => holds(role, ROLES[kind].approve);
 
 let demo: Promise<Records> | null = null;
 /** The fitter the demo can be seen as (module 7): invented, as the demo's four other fitters are. */

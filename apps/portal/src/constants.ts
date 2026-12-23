@@ -4,7 +4,7 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 /** The roles of plan section 6.3, and the fitter of module 7 (docs/plans/m7-hours.md), who reaches only their own hours on
- * the projects they are on. `organization-admin` holds no financial approval. */
+ * the projects they are on. `organization-admin` holds no financial approval of itself: it may be given an office role as well. */
 export const ROLES = [
   "organization-admin",
   "management",
@@ -16,6 +16,10 @@ export const ROLES = [
   "fitter",
 ] as const;
 export type Role = (typeof ROLES)[number];
+
+/** What an administrator may be as well (migration 0010): one of the office's working roles. */
+export const OFFICE_ROLES = ["management", "finance", "project-manager", "sales"] as const satisfies readonly Role[];
+export type OfficeRole = (typeof OFFICE_ROLES)[number];
 
 export const LIMITS = {
   /** A challenge lives 5 minutes and is used once. */

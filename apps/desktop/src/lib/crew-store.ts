@@ -1,4 +1,5 @@
 import { EMPTY_CREW_PLAN, mergePlans, type SharedCrewPlan } from "@omnie/finance";
+import { holds } from "./held.ts";
 import { api, type CrewPlan } from "./ipc.ts";
 import { CREW_PLAN_ROLES, type KeptCrew, type Records, type RecordsFailure } from "./records.ts";
 
@@ -81,7 +82,7 @@ const TRIES = 4;
 export function sharedCrew(records: Pick<Records, "crewPlan" | "keepCrewPlan">, role: string | null): CrewStore {
   return {
     shared: true,
-    writes: role !== null && (CREW_PLAN_ROLES.write as readonly string[]).includes(role),
+    writes: holds(role, CREW_PLAN_ROLES.write),
     async read() {
       const got = await records.crewPlan();
       if (!got.ok) throw code(got.failure, false);

@@ -224,6 +224,15 @@ describe("over HTTP", () => {
     expect((await admin.client.get("/api/workbooks")).json).toMatchObject({ workbooks: [], erased: [{ id, note: "Kunden bad om det" }] });
   });
 
+  it("is opened, shared and erased by an administrator who is in sales as well", async () => {
+    const { orgId, admin } = await world.organization("Gamma", "admin@gamma.test");
+    const role = { role: "organization-admin", officeRole: "sales" };
+    expect((await admin.client.patch(`/api/organizations/${orgId}/members/${admin.userId}`, role)).status).toBe(200);
+    const { id } = (await share(admin)).json.workbook;
+    expect((await admin.client.get(`/api/workbooks/${id}`)).status).toBe(200);
+    expect((await admin.client.post(`/api/workbooks/${id}/erase`, { note: "Kunden bad om det" })).status).toBe(200);
+  });
+
   it("is one organization's own", async () => {
     const { sales } = await office();
     const made = (await share(sales)).json;

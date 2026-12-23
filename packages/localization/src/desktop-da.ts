@@ -1489,7 +1489,7 @@ export const desktopDa: DesktopUi = {
       fitter: "Montør",
     },
     rolesHint:
-      "Administratorer kan invitere folk, skifte deres rolle, suspendere og fjerne dem. Ingen rolle godkender økonomi af sig selv. En montør ser kun de projekter, de er sat på, og deres egne timer.",
+      "Administratorer kan invitere folk, skifte deres rolle, suspendere og fjerne dem. En administrator kan også have en rolle på kontoret, f.eks. Ledelse. En montør ser kun de projekter, de er sat på, og deres egne timer.",
     errors: {
       "reauthentication-required": "Det kræver, at du har logget ind inden for de sidste fem minutter. Log ind igen for at fortsætte.",
       "recovery-closed": "Gendannelsen venter ikke længere: den er besluttet, udløbet eller trukket tilbage.",

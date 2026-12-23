@@ -52,6 +52,7 @@ describe("the migration", () => {
       "0007_recovery_consents.sql",
       "0008_fitter_role.sql",
       "0009_mcp.sql",
+      "0010_office_role.sql",
     ]);
   });
 

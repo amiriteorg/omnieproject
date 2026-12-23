@@ -120,6 +120,71 @@ describe("a role change", () => {
   });
 });
 
+describe("an administrator's office role", () => {
+  const change = (by: Person, orgId: string, who: Person, json: object) =>
+    by.client.patch(`/api/organizations/${orgId}/members/${who.userId}`, json);
+
+  it("is given by an administrator, to themselves too, who stays one, and says so in the session and the list", async () => {
+    const { orgId, admin } = await world.organization("Alpha", "admin@alpha.test");
+    expect((await admin.client.get("/api/session")).json).not.toHaveProperty("officeRole");
+    const before = admin.client.sessionCookie;
+    expect((await change(admin, orgId, admin, { role: "organization-admin", officeRole: "management" })).status).toBe(200);
+    expect((await admin.client.get("/api/session")).json).toMatchObject({ role: "organization-admin", officeRole: "management" });
+    expect(admin.client.sessionCookie).not.toBe(before);
+    expect((await admin.client.get(`/api/organizations/${orgId}/members`)).json.members).toMatchObject([
+      { id: admin.userId, role: "organization-admin", officeRole: "management" },
+    ]);
+    // Still an administrator to everything that asks for one, the last-administrator rule included.
+    expect(await admins(orgId)).toBe(1);
+    expect((await admin.client.post(`/api/organizations/${orgId}/invitations`, { email: "x@alpha.test", role: "sales" })).status).toBe(201);
+    expect(await change(admin, orgId, admin, { role: "management" })).toMatchObject({ status: 409, json: { error: "last_administrator" } });
+  });
+
+  it("goes with a change that doesn't name it, and with the administrator's role", async () => {
+    const { orgId, admin } = await world.organization("Alpha", "admin@alpha.test");
+    const kept = async () =>
+      (await world.env.DB.prepare("SELECT office_role FROM memberships WHERE user_id = ?1").bind(third.userId).first())?.office_role;
+    await world.join(admin, orgId, "a2@alpha.test", "organization-admin");
+    const third = await world.join(admin, orgId, "a3@alpha.test", "organization-admin");
+    await change(admin, orgId, third, { role: "organization-admin", officeRole: "finance" });
+    expect(await kept()).toBe("finance");
+    await change(admin, orgId, third, { role: "organization-admin" });
+    expect(await kept()).toBeNull();
+    await change(admin, orgId, third, { role: "organization-admin", officeRole: "sales" });
+    await change(admin, orgId, third, { role: "auditor" });
+    expect(await kept()).toBeNull();
+  });
+
+  it("is only one of the office's working roles, and only an administrator's", async () => {
+    const { orgId, admin } = await world.organization("Alpha", "admin@alpha.test");
+    const member = await world.join(admin, orgId, "m@alpha.test", "sales");
+    for (const officeRole of ["organization-admin", "integration-admin", "auditor", "fitter", "root", "", 1, ["sales"]]) {
+      expect((await change(admin, orgId, admin, { role: "organization-admin", officeRole })).status, String(officeRole)).toBe(400);
+    }
+    expect((await change(admin, orgId, member, { role: "sales", officeRole: "management" })).status).toBe(400);
+    expect((await change(member, orgId, member, { role: "organization-admin", officeRole: "management" })).status).toBe(403);
+    expect((await member.client.get("/api/session")).json.role).toBe("sales");
+  });
+
+  it("counts for nothing in the table beside any other role", async () => {
+    const { orgId, admin } = await world.organization("Alpha", "admin@alpha.test");
+    const member = await world.join(admin, orgId, "m@alpha.test", "auditor");
+    await world.env.DB.prepare("UPDATE memberships SET office_role = 'management' WHERE user_id = ?1").bind(member.userId).run();
+    expect((await member.client.get("/api/session")).json).not.toHaveProperty("officeRole");
+    const listed = (await admin.client.get(`/api/organizations/${orgId}/members`)).json.members as { id: string }[];
+    expect(listed.find((m) => m.id === member.userId)).not.toHaveProperty("officeRole");
+    expect((await member.client.post("/api/records/calculation", {})).status).toBe(403);
+  });
+
+  it("is one organization's: it gives nothing in another", async () => {
+    const alpha = await world.organization("Alpha", "admin@alpha.test");
+    const beta = await world.organization("Beta", "admin@beta.test");
+    await change(alpha.admin, alpha.orgId, alpha.admin, { role: "organization-admin", officeRole: "management" });
+    expect((await change(alpha.admin, beta.orgId, beta.admin, { role: "organization-admin", officeRole: "management" })).status).toBe(403);
+    expect((await beta.admin.client.get("/api/session")).json).not.toHaveProperty("officeRole");
+  });
+});
+
 describe("the last-administrator rule", () => {
   const attempts = (orgId: string, userId: string) =>
     [

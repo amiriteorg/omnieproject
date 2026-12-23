@@ -1,5 +1,5 @@
 import { admissionOf } from "./admission.ts";
-import { COOKIE_NAME, LIMITS, type Role } from "./constants.ts";
+import { COOKIE_NAME, LIMITS, type OfficeRole, type Role } from "./constants.ts";
 import type { Deps, Env } from "./env.ts";
 import { parseCookies, randomToken, sha256Hex } from "./util.ts";
 
@@ -11,10 +11,16 @@ export interface Session {
   orgId: string;
   orgName: string;
   role: Role;
+  /** What an administrator is as well (migration 0010). */
+  officeRole: OfficeRole | null;
   signedInAt: number;
   /** The organizations the person is admitted to now (W4b admission): never one they only belong to. */
   organizations: { id: string; name: string; role: Role }[];
 }
+
+/** Whether the person may do what these roles may: by their role, or by the office role an administrator holds as well. */
+export const holds = (session: Pick<Session, "role" | "officeRole">, roles: readonly Role[]): boolean =>
+  roles.includes(session.role) || (session.officeRole !== null && roles.includes(session.officeRole));
 
 /** A signed-in person admitted to no organization yet, who would be once they link with Microsoft in an organization's tenant
  * (W4b): their session reaches only who they are, the link and signing out. */
@@ -143,6 +149,7 @@ export async function readSession(request: Request, env: Env, deps: Deps): Promi
       orgId: active.id,
       orgName: active.name,
       role: active.role,
+      officeRole: admission.admitted.find((o) => o.id === active.id)?.office_role ?? null,
       signedInAt: row.signed_in_at,
       organizations: results,
     },

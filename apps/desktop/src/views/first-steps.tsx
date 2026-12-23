@@ -5,6 +5,7 @@ import { type Step, StepTiles } from "../components/step-tiles.tsx";
 import { Ring } from "../components/tile.tsx";
 import { unbroken } from "../components.tsx";
 import { useGuide } from "../lib/guide.ts";
+import { heldRole } from "../lib/held.ts";
 import type { Portfolio } from "../lib/ipc.ts";
 import { mayWrite, recordsHere } from "../lib/records.ts";
 import { recall, remember } from "../lib/remember.ts";
@@ -44,7 +45,7 @@ export function FirstSteps({
   const invites = session.role === "organization-admin";
   const [colleagues, setColleagues] = useState<Found>(invites ? "asking" : false);
   const { quotes: toQuotes } = useGuide();
-  const sells = mayWrite(session.role) && toQuotes !== null;
+  const sells = mayWrite(heldRole(session)) && toQuotes !== null;
   const [offers, setOffers] = useState<Found>(sells ? "asking" : false);
   useEffect(() => {
     if (!invites || hidden) return;

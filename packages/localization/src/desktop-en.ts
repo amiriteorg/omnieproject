@@ -2038,7 +2038,7 @@ const EN = {
       fitter: "Fitter",
     },
     rolesHint:
-      "Administrators can invite people, change their role, suspend and remove them. No role approves finances on its own. A fitter sees only the projects they are on and their own hours.",
+      "Administrators can invite people, change their role, suspend and remove them. An administrator can hold an office role as well, such as Management. A fitter sees only the projects they are on and their own hours.",
     errors: {
       "reauthentication-required": "This needs a sign-in in the last five minutes. Sign in again to continue.",
       "recovery-closed": "The recovery is no longer waiting: it was decided, expired or withdrawn.",

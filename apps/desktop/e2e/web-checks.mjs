@@ -2290,7 +2290,7 @@ async function child(url, fixtures) {
     const withdrawn = [];
     // Bo, a member whose role and suspension the page changes, and what it sent for him.
     const boId = "55555555-5555-4555-8555-555555555555";
-    const boState = { role: "finance", suspended: false };
+    const boState = { role: "finance", officeRole: undefined, suspended: false };
     const memberChanges = [];
     // Agenter (module 10a): agents turned on in the organization, with one agent Ole allowed and one of the person's own, whose
     // name is as long and unbroken as an agent may call itself (it must not widen a phone's page). What the page sent is kept.
@@ -2405,7 +2405,14 @@ async function child(url, fixtures) {
           json: {
             members: [
               { id: "u1", displayName: "Test", email: "test@example.test", role: "organization-admin", suspended: false },
-              { id: boId, displayName: "Bo Invented", email: "bo@example.test", role: boState.role, suspended: boState.suspended },
+              {
+                id: boId,
+                displayName: "Bo Invented",
+                email: "bo@example.test",
+                role: boState.role,
+                officeRole: boState.officeRole,
+                suspended: boState.suspended,
+              },
             ],
           },
         });
@@ -2413,7 +2420,7 @@ async function child(url, fixtures) {
       // A role changed, a suspension and its lifting (W7): what the page sends for Bo, and Bo as the portal then lists him.
       if (path === `/api/organizations/${org}/members/${boId}` && request.method() === "PATCH") {
         memberChanges.push(`role ${request.postData()}`);
-        boState.role = JSON.parse(request.postData() ?? "{}").role;
+        Object.assign(boState, { officeRole: undefined }, JSON.parse(request.postData() ?? "{}"));
         return route.fulfill({ json: { ok: true } });
       }
       if (path === `/api/organizations/${org}/members/${boId}/suspend` && request.method() === "POST") {
@@ -2796,10 +2803,41 @@ async function child(url, fixtures) {
       roleRefusals.length > 0 && roleRefusals.every((r) => r === "style-src-elem inline"),
       JSON.stringify(roleRefusals),
     );
+    // An administrator may hold an office role as well (2026-12-23): given in the same menu, and said in the row.
+    await pickRole("Administrator + Projektleder", true);
+    const boRow = page.locator(".portal-people .member").filter({ hasText: "Bo Invented" });
+    const bothSaid = await boRow
+      .getByText("bo@example.test · Administrator + Projektleder", { exact: true })
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
     check(
-      "and none of it is offered for the administrator themselves",
-      (await page.getByRole("combobox", { name: "Rolle for Test", exact: true }).count()) === 0 &&
-        (await page.getByRole("button", { name: "Suspendér Test i Testorg", exact: true }).count()) === 0,
+      "an administrator can be given an office role as well: sent as both, and shown as both",
+      bothSaid &&
+        memberChanges.at(-1) === 'role {"role":"organization-admin","officeRole":"project-manager"}' &&
+        (await boRole.innerText()).trim() === "Administrator + Projektleder",
+      `said ${bothSaid}, sent ${memberChanges.at(-1)}`,
+    );
+    trying.add(page);
+    await page.getByRole("combobox", { name: "Rolle for Test", exact: true }).click();
+    const ownRoles = await page.getByRole("option").allInnerTexts();
+    await page.keyboard.press("Escape");
+    await page.getByRole("listbox").waitFor({ state: "detached" });
+    await page.evaluate(() => window.__violations.splice(0));
+    trying.delete(page);
+    check(
+      "the administrator themselves stays one: only the office role beside it is offered, and no suspending",
+      JSON.stringify(ownRoles.map((r) => r.trim())) ===
+        JSON.stringify([
+          "Administrator",
+          "Administrator + Ledelse",
+          "Administrator + Økonomi",
+          "Administrator + Projektleder",
+          "Administrator + Salg",
+        ]) && (await page.getByRole("button", { name: "Suspendér Test i Testorg", exact: true }).count()) === 0,
+      JSON.stringify(ownRoles),
     );
     await page.getByLabel("E-mailadresse").fill("Ny@Example.Test");
     await page.getByRole("button", { name: "Send invitation", exact: true }).click();
