@@ -341,6 +341,33 @@ for (const [name, options, how] of [
   await pg.context().close();
 }
 
+// ── With a finger, on a tablet ──────────────────────────────────────────────────────────────────────────────────────
+// Safari calls the press "touch" and the click that follows it "mouse" (iPadOS 27, seen in the simulator); Chrome calls both
+// "touch". What a tap does can't turn on the click's word for it.
+for (const [name, says] of [
+  ["Chrome", "touch"],
+  ["Safari", "mouse"],
+]) {
+  const pg = await open("tilbud", { viewport: { width: 1180, height: 734 }, hasTouch: true, isMobile: true });
+  // A tablet opens on the tiles, the sheet one press away.
+  await pg.getByRole("button", { name: "Ark", exact: true }).click();
+  const spot = pg.locator('.grid-row [data-field="followUp"]').filter({ hasText: /\d/ }).first();
+  const tap = () =>
+    spot.evaluate((e, type) => {
+      const how = { bubbles: true, cancelable: true, composed: true, pointerId: 7, isPrimary: true };
+      e.dispatchEvent(new PointerEvent("pointerdown", { ...how, pointerType: "touch", buttons: 1 }));
+      e.dispatchEvent(new PointerEvent("pointerup", { ...how, pointerType: "touch" }));
+      e.dispatchEvent(new PointerEvent("click", { ...how, pointerType: type, detail: 1 }));
+    }, says);
+  await tap();
+  await pg.waitForTimeout(150);
+  check(`a tap chooses a cell, as ${name} tells of it`, (await here(pg)).field === "followUp", JSON.stringify(await here(pg)));
+  await tap();
+  await pg.waitForTimeout(150);
+  check("…and a second changes it", (await pg.locator('.grid-row [data-field="followUp"] input').count()) === 1);
+  await pg.context().close();
+}
+
 check("no page errors", errors.length === 0, errors.join(" | "));
 console.log(results.join("\n"));
 await browser.close();

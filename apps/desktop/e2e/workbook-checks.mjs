@@ -1024,6 +1024,59 @@ const audit = async (pg) => {
   await pg.close();
 }
 
+// ── A tablet held upright: the places' bar floats over the foot, and the sheets' names stand clear of it ───────────
+{
+  const pg = await page({ width: 820, height: 1094, hasTouch: true, isMobile: true });
+  await example(pg);
+  const at = await pg.evaluate(() => ({
+    names: document.querySelector(".workbook-tabs").getBoundingClientRect().bottom,
+    bar: document.querySelector(".tabbar").getBoundingClientRect().top,
+    over: document.documentElement.scrollHeight - innerHeight,
+  }));
+  check("upright, the sheets' names are clear of the places' bar", at.names <= at.bar, JSON.stringify(at));
+  check("…and the page stands still under it", at.over <= 0, `${at.over}px`);
+  const back = pg.getByRole("button", { name: "Alle regneark" });
+  const link = await back.evaluate((e) => ({ wide: e.scrollWidth - e.clientWidth, tall: e.scrollHeight - e.clientHeight }));
+  check("…the way back fits its place", link.wide <= 0 && link.tall <= 0, JSON.stringify(link));
+  await back.tap();
+  const list = pg.getByRole("heading", { level: 1, name: "Regneark" });
+  await list.waitFor({ timeout: 10_000 }).catch(() => undefined);
+  check("…and leads back", (await list.count()) === 1);
+  await pg.getByRole("button", { name: "Åbn menuen" }).tap();
+  await pg.waitForTimeout(500);
+  const last = await pg.locator("#places").evaluate((e) => {
+    const list = e.parentElement;
+    return list.scrollHeight - list.clientHeight;
+  });
+  check("…and its menu shows every place at once", last <= 0, `${last}px out of sight`);
+  await pg.close();
+}
+
+// ── A tablet on its side: the keyboard takes half the screen, and what is typed in stays over it ──────────────────
+{
+  const pg = await page({ width: 1180, height: 734, hasTouch: true, isMobile: true });
+  await example(pg);
+  await cell(pg, "B12").tap();
+  await cell(pg, "B12").tap();
+  const field = pg.getByLabel("Indhold af B12");
+  await field.waitFor();
+  const before = await field.evaluate((e) => e.getBoundingClientRect().bottom);
+  // Chromium has no keyboard of its own to show: the part of the window in sight is what a keyboard leaves.
+  const foot = await pg.evaluate(async () => {
+    Object.defineProperty(visualViewport, "height", { configurable: true, value: 420 });
+    visualViewport.dispatchEvent(new Event("resize"));
+    await new Promise((r) => setTimeout(r, 600));
+    return visualViewport.offsetTop + visualViewport.height;
+  });
+  const after = await field.evaluate((e) => e.getBoundingClientRect());
+  check(
+    "on its side, the cell typed in is over the keyboard",
+    before > foot && after.bottom <= foot && after.top >= 0,
+    `${before} → ${after.bottom} of ${foot}`,
+  );
+  await pg.close();
+}
+
 for (const theme of ["light", "dark"]) {
   const pg = await page({ theme });
   const none = await audit(pg);

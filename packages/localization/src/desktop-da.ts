@@ -2527,6 +2527,8 @@ export const desktopDa: DesktopUi = {
     unreadableOne: "1 aftaleseddel kan ikke læses og er udeladt.",
     none: "Ingen aftalesedler endnu.",
     noneWrite: "Ingen aftalesedler endnu. Skriv den første med Ny aftaleseddel.",
+    /** Under the Budgetarks' own, which are aftalesedler too. */
+    noneHere: "Ingen skrevet i Omnie endnu.",
     add: "Ny aftaleseddel",
     figures: "Aftalesedler i alt",
     signedTotal: "Underskrevet",
