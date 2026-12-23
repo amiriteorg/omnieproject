@@ -1,4 +1,5 @@
 import { type KeyboardEvent, type Ref, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { FIELD, SELECT } from "@/components/page.tsx";
 import { cn } from "@/lib/utils.ts";
 import type { DesktopUi } from "../../../../packages/localization/src/index.ts";
@@ -80,7 +81,10 @@ export function ProjectField({
             e.preventDefault();
             e.stopPropagation();
             back(true);
-          } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") take(true);
+          } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+            // Taken before the page's own ⌘S is reached: in Firefox the page saved without it.
+            flushSync(() => take(true));
+          }
         }}
       />
     );
