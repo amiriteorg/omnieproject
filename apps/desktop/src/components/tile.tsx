@@ -234,7 +234,15 @@ export function Months({ t, lang, points, tall = false }: { t: FirstUi; lang: La
         {(
           [
             [t.tiles.spent, point.spent, "bg-[var(--tint)] forced-colors:bg-[CanvasText]"],
-            ...(both ? [[t.columns.invoiced, point.invoiced ?? "0", "bg-[var(--fill)] forced-colors:bg-[Highlight]"] as const] : []),
+            ...(both
+              ? [
+                  [
+                    t.columns.invoiced,
+                    point.invoiced ?? "0",
+                    "bg-[var(--fill)] forced-colors:border-2 forced-colors:border-[Highlight] forced-colors:bg-[Canvas]",
+                  ] as const,
+                ]
+              : []),
           ] as const
         ).map(([word, amount, swatch]) => (
           <span key={word} className="flex items-baseline gap-1.5 text-body text-ink-3">
@@ -261,7 +269,10 @@ export function Months({ t, lang, points, tall = false }: { t: FirstUi; lang: La
             <path d={`${line((p) => p.spent)}L100 100L0 100Z`} className="fill-[var(--tint-soft)] forced-colors:fill-none" />
             <path d={line((p) => p.spent)} className="months-line stroke-[var(--tint)] forced-colors:stroke-[CanvasText]" />
             {both ? (
-              <path d={line((p) => p.invoiced ?? "0")} className="months-line stroke-[var(--fill)] forced-colors:stroke-[Highlight]" />
+              <path
+                d={line((p) => p.invoiced ?? "0")}
+                className="months-line stroke-[var(--fill)] forced-colors:stroke-[Highlight] forced-colors:[stroke-dasharray:9_7]"
+              />
             ) : null}
           </svg>
           {/* What comes after the line steps back. */}
@@ -281,7 +292,9 @@ export function Months({ t, lang, points, tall = false }: { t: FirstUi; lang: La
               aria-hidden="true"
               className={cn(
                 "absolute size-[12px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-[var(--surface)]",
-                i === 0 ? "bg-[var(--tint)] forced-colors:bg-[CanvasText]" : "bg-[var(--fill)] forced-colors:bg-[Highlight]",
+                i === 0
+                  ? "bg-[var(--tint)] forced-colors:bg-[CanvasText]"
+                  : "bg-[var(--fill)] forced-colors:border-2 forced-colors:border-[Highlight] forced-colors:bg-[Canvas]",
               )}
               style={{ left: `${x(at)}%`, top: `${y(v)}%` }}
             />
