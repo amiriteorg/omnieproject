@@ -39,6 +39,7 @@ import {
 import { useGridView } from "@/lib/grid-view.ts";
 import { MAC } from "@/lib/platform.ts";
 import { cn } from "@/lib/utils.ts";
+import { useAboveKeyboard } from "../lib/above-keyboard.ts";
 
 // A place's records as a computer shows them (the owner, 2026-12-23: "a more advanced interface and with a near native excel /
 // and linear/notion inspired approach on the desktop/laptop web version"). One cell is chosen and the arrows move it, as in
@@ -162,6 +163,7 @@ export function Grid<R>({ t, lang, place, label, columns, kept = 1, rows, rowKey
 
   const scroller = useRef<HTMLDivElement>(null);
   const [box_, setBox] = useState({ top: 0, height: 600, width: 0 });
+  useAboveKeyboard(scroller, editing !== null);
   const [roof, setRoof] = useState<number | null>(null);
   // As tall as the window leaves room for under it, so the page stands still and the rows move in the grid, as in a sheet.
   useLayoutEffect(() => {
@@ -500,12 +502,15 @@ export function Grid<R>({ t, lang, place, label, columns, kept = 1, rows, rowKey
 
   // ── The pointer ───────────────────────────────────────────────────────────────────────────────────────────────────
   const drags = useRef(false);
+  /** Whether the press under way is a finger's. Safari's click after it says "mouse". */
+  const finger = useRef(false);
   const cellAt = (target: EventTarget | null): At | null => {
     const cell = target instanceof Element ? target.closest<HTMLElement>("[data-line]") : null;
     if (!cell || !scroller.current?.contains(cell)) return null;
     return { line: Number(cell.dataset.line), column: Number(cell.dataset.column ?? 0) };
   };
   const down = (e: PointerEvent<HTMLDivElement>) => {
+    finger.current = e.pointerType === "touch";
     if (e.button !== 0 || e.pointerType === "touch" || (e.target as Element).closest("input, [data-own]")) return;
     const p = cellAt(e.target);
     if (!p || p.line < 0) return;
@@ -541,7 +546,7 @@ export function Grid<R>({ t, lang, place, label, columns, kept = 1, rows, rowKey
     if (l?.kind !== "row" || e.shiftKey) return;
     // The name is a link, as one in a sheet is: its words open the row, the rest of the cell chooses it.
     if ((e.target as Element).closest("[data-opens]")) return open(l.row);
-    const touch = (e.nativeEvent as globalThis.PointerEvent).pointerType === "touch";
+    const touch = finger.current;
     const again = p.line === at.line && p.column === at.column && !several;
     if (touch) {
       focus();
