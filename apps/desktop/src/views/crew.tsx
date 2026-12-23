@@ -679,12 +679,12 @@ export function CrewView({
             plan ? (
               <>
                 {asides.map((a) => (
-                  <QuietButton key={a.label} className="@max-[600px]/work:hidden" onClick={a.run}>
+                  <QuietButton key={a.label} className="@max-[900px]/work:hidden" onClick={a.run}>
                     {a.label}
                   </QuietButton>
                 ))}
-                {/* On a phone the bar keeps the export and the one strong button; these are behind ⋯. */}
-                <MoreMenu label={t.app.more} actions={asides} className="hidden @max-[600px]/work:inline-flex" />
+                {/* On a phone or an upright tablet the bar keeps the export and the one strong button; these are behind ⋯. */}
+                <MoreMenu label={t.app.more} actions={asides} className="hidden @max-[900px]/work:inline-flex" />
                 {/* Every plan, and the weeks shown (as many as fit); it leaves the computer only as the person saves it. */}
                 {plan.people.length > 0 ? (
                   <ExportButton t={t} lang={lang} words={() => [t.export.crew]} report={() => crewReport(t, plan, start, count)} />

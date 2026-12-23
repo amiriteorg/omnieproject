@@ -228,6 +228,26 @@ for (const [name, options] of [
   await pg.context().close();
 }
 
+/** Every place in the menu. */
+const EVERY = [
+  "i-dag",
+  "projekter",
+  "tidslinje",
+  "noegletal",
+  "bemanding",
+  "tillaeg",
+  "regneark",
+  "tilbud",
+  "kalkulationer",
+  "budgetter",
+  "betalingsplaner",
+  "stade",
+  "timer",
+  "underentreprenoerer",
+  "datakilder",
+  "indstillinger",
+  "fejl-i-budgetark",
+];
 // A phone: the places under the thumb, the title kept in sight, every name whole.
 {
   const pg = await open("projekter/036", PHONE);
@@ -271,25 +291,7 @@ for (const [name, options] of [
 
   const cut = [];
   const wide = [];
-  for (const place of [
-    "i-dag",
-    "projekter",
-    "tidslinje",
-    "noegletal",
-    "bemanding",
-    "tillaeg",
-    "regneark",
-    "tilbud",
-    "kalkulationer",
-    "budgetter",
-    "betalingsplaner",
-    "stade",
-    "timer",
-    "underentreprenoerer",
-    "datakilder",
-    "indstillinger",
-    "fejl-i-budgetark",
-  ]) {
+  for (const place of EVERY) {
     await go(pg, place);
     if (await pg.locator("main h1").evaluate((e) => e.scrollWidth > e.clientWidth + 1)) cut.push(place);
     if ((await over(pg, 390)) > 0) wide.push(place);
@@ -297,6 +299,16 @@ for (const [name, options] of [
   check("no page's name is cut on a phone", cut.length === 0, cut.join(", "));
   check("no page is wider than a phone", wide.length === 0, wide.join(", "));
   await pg.context().close();
+
+  // An upright tablet has a phone's bar of places and a computer's buttons beside the name (Bemanding's was cut by them).
+  const tablet = await open("projekter", { ...PHONE, viewport: { width: 820, height: 1180 } });
+  const lost = [];
+  for (const place of EVERY) {
+    await go(tablet, place);
+    if (await tablet.locator("main h1").evaluate((e) => e.scrollWidth > e.clientWidth + 1)) lost.push(place);
+  }
+  check("nor on a tablet held upright", lost.length === 0, lost.join(", "));
+  await tablet.context().close();
 }
 
 // The records' places open the same way: a large figure or two, a picture for each project or record, and the list one press

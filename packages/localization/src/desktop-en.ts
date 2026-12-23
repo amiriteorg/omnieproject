@@ -880,7 +880,7 @@ const EN = {
     clientsIntro: "Set up a new client in one step, and see every organization on the portal. Only the platform's operators see this.",
     peopleIntro:
       "Who can sign in to the organization. Invite more, change someone's role, give someone a new passkey, suspend or remove someone.",
-    generalIntro: "Remembered on this computer.",
+    generalIntro: "Remembered on this device.",
     languages: { da: "Dansk", en: "English" },
     status: "Status",
     unknownUntilRead: "Whether e-conomic is connected shows once the list has been read. Read it again from the sidebar.",
@@ -2317,6 +2317,7 @@ const EN = {
     opening: "Opening and checking the sums…",
     reading: "Reading your workbooks…",
     none: "Drag an Excel file here, or open one. It stays in your own browser until you share it.",
+    noneTouch: "Open an Excel file. It stays in your own browser until you share it.",
     example: "Open an example",
     oneSheet: "1 sheet",
     manySheets: "{count} sheets",
