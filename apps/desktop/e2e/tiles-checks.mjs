@@ -313,6 +313,46 @@ const RECORDS = [
   ["tilbud", ".quote-tiles .tile", ".quote-tiles", 65],
   ["budgetter", ".budgets-lead .tile", null, 90],
 ];
+/** The names and states on tiles that end in an ellipsis, or have a word broken in two: a street's name is never split to fit. What
+ * only a screen reader is told is a pixel wide, and is left out. */
+const clipped = (pg) =>
+  pg.locator("main .tile-name, main .tile-name span, main .tile .state-chip span, main .whole-name").evaluateAll((l) => {
+    const split = (e) => {
+      const text = e.firstChild;
+      if (text?.nodeType !== Node.TEXT_NODE) return false;
+      return [...text.data.matchAll(/\p{L}+/gu)].some((m) => {
+        const range = document.createRange();
+        range.setStart(text, m.index);
+        range.setEnd(text, m.index + m[0].length);
+        return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1;
+      });
+    };
+    const lost = (e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 3 || split(e);
+    return [
+      ...new Set(l.filter((e) => e.clientWidth > 1 && !e.closest(".sr-only") && lost(e)).map((e) => e.textContent.trim().slice(0, 40))),
+    ];
+  });
+/** Each project's ring: whether its tile is highlighted, and whether it says more than 100 %. */
+const highlights = (pg) =>
+  pg.locator(".projects-tiles li .tile").evaluateAll((l) => {
+    const probe = document.createElement("i");
+    probe.style.background = "var(--bad-wash)";
+    document.body.append(probe);
+    const wash = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return l.map((t) => [getComputedStyle(t).backgroundColor === wash, Number(/(\d+)\s%/.exec(t.textContent)?.[1] ?? 0) > 100]);
+  });
+/** The discs with no icon, or with no word beside them: a state told by its colour alone. */
+const bare = (pg) =>
+  pg.locator("main .tone-disc").evaluateAll((l) =>
+    l
+      .filter((d) => {
+        const by = d.closest("button, li, .tile");
+        const says = `${by?.textContent ?? ""} ${by?.getAttribute("aria-label") ?? ""}`;
+        return !d.querySelector("svg") || !/\p{L}{2}/u.test(says);
+      })
+      .map((d) => d.dataset.tone),
+  );
 /** The tiles whose words or pictures reach past them. */
 const burst = (pg) =>
   pg.locator("main .tile").evaluateAll((l) =>
@@ -337,6 +377,7 @@ for (const [name, options] of [
   const pg = await open("projekter", options);
   const wrong = [];
   const wordy = [];
+  const cut = [];
   for (const [place, tile, , most] of RECORDS) {
     await go(pg, place);
     await pg.locator(tile).first().waitFor();
@@ -344,8 +385,11 @@ for (const [name, options] of [
     if (out.length > 0 || wide > 0) wrong.push(`${place}: ${wide}, ${out.join("; ")}`);
     const n = await words(pg);
     if (n > most) wordy.push(`${place} ${n}`);
+    const lost = await clipped(pg);
+    if (lost.length > 0) cut.push(`${place}: ${lost.join(", ")}`);
   }
   check(`on ${name} the records' places open on tiles, each holding what is on it`, wrong.length === 0, wrong.join(" | "));
+  check(`on ${name} no name or state on a tile is cut`, cut.length === 0, cut.join(" | "));
   if (name === "a phone") check("and their first screens are pictures, with few words", wordy.length === 0, wordy.join(", "));
   await pg.context().close();
 }
@@ -522,6 +566,28 @@ for (const [name, options] of [
     if (found) danish.push(`${place}: ${found[0]}`);
   }
   check("and so are the records' tiles", danish.length === 0, danish.join(", "));
+  await pg.context().close();
+}
+
+// What asks for something is told by a colour, an icon and a word together.
+{
+  const pg = await open("projekter", PHONE);
+  const alone = [];
+  let discs = 0;
+  for (const place of ["projekter", "projekter/036", "i-dag", ...RECORDS.map(([p]) => p)]) {
+    await go(pg, place);
+    discs += await pg.locator("main .tone-disc").count();
+    const found = await bare(pg);
+    if (found.length > 0) alone.push(`${place}: ${found.join(", ")}`);
+  }
+  check("no state is told by its colour alone", discs > 20 && alone.length === 0, `${discs} discs ${alone.join(" | ")}`);
+  await go(pg, "projekter");
+  const lit = await highlights(pg);
+  check(
+    "a project past its budget is highlighted, and no other",
+    lit.some(([on]) => on) && lit.every(([on, past]) => on === past),
+    JSON.stringify(lit),
+  );
   await pg.context().close();
 }
 

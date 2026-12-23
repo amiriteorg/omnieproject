@@ -18,7 +18,7 @@ const errors = [];
 const flat = (s) => (s ?? "").replace(/\s+/g, " ").trim();
 const DESK = { viewport: { width: 1440, height: 900 } };
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
-const PLACES = ["projekter", "tilbud", "betalingsplaner", "stade", "kalkulationer", "tillaeg"];
+const PLACES = ["projekter", "tilbud", "betalingsplaner", "stade", "kalkulationer", "tillaeg", "underentreprenoerer"];
 
 const open = async (place, options = DESK, { theme = "light", lang } = {}) => {
   const context = await browser.newContext(options);
@@ -78,6 +78,12 @@ const audit = async (pg) => {
     if (over > 0) wide.push(`${place} ${over}`);
   }
   check("a computer opens each place's records as a sheet", without.length === 0, without.join(", "));
+  await go(pg, "timer");
+  check(
+    "and Timer on its table of days, a column each",
+    (await pg.locator("#hours-grid th, .team-table th").count()) >= 28,
+    `${await pg.locator("#hours-grid th, .team-table th").count()}`,
+  );
   check("what is wider than the window scrolls in the sheet, never the page", wide.length === 0, wide.join(", "));
   await pg.context().close();
 
@@ -178,7 +184,8 @@ const audit = async (pg) => {
   await pg.getByRole("textbox", { name: "Navn på visningen" }).fill("Efter fase");
   await pg.keyboard.press("Enter");
   await pg.reload();
-  await grid(pg).waitFor();
+  // The phases it is grouped by are read after the projects.
+  await pg.locator(".grid-group").first().waitFor();
   const kept = await pg.locator(".grid-group").count();
   await pg.locator(".grid-tool").last().click();
   await pg.getByRole("button", { name: "Standard", exact: true }).click();
@@ -324,7 +331,9 @@ for (const [name, options, how] of [
     wrong.push(...(await audit(pg)).map((v) => `${place} ${v}`));
     if (how.lang === "en") {
       const words = await pg.locator(".grid-head, .grid-tools, .grid-foot").allInnerTexts();
-      if (/[æøå]|\bkr\./i.test(words.join(" "))) danish.push(`${place}: ${words.join(" ")}`);
+      // The foot says the chosen cell too, and a firm's own name is Danish in any language.
+      const chosen = (await here(pg)).text;
+      if (/[æøå]|\bkr\./i.test(words.join(" ").replace(chosen, ""))) danish.push(`${place}: ${words.join(" ")}`);
     }
   }
   check(`no accessibility violations on the sheets, ${name}`, wrong.length === 0, wrong.join(" | "));

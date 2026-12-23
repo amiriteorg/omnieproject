@@ -112,7 +112,7 @@ const nextAfter = async (pg, number) => {
     .locator(".ue-decisions li.decision")
     .evaluateAll((lis) =>
       lis.map((li) =>
-        [...li.querySelectorAll(".text-bad, .text-warn")]
+        [...li.querySelectorAll(".text-bad, .text-warn, .state-chip")]
           .filter((e) => /forfal/.test(e.textContent ?? ""))
           .map((e) => e.querySelectorAll("svg").length),
       ),

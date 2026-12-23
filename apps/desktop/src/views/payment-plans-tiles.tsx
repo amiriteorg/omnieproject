@@ -2,6 +2,7 @@ import { type Dec, type PaymentMilestone, parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatDate, formatPercent, type Lang } from "@omnie/localization";
 import { type ReactNode, useMemo } from "react";
 import { AddChips, CountTile, LEAD, RINGS, RingTile } from "../components/record-tiles.tsx";
+import { StateChip } from "../components/state-chip.tsx";
 import { Ring } from "../components/tile.tsx";
 import { Icon } from "../icons.tsx";
 import { headlineAmount, headlineMoney } from "../lib/finances.ts";
@@ -78,6 +79,7 @@ export function PaymentPlansTiles({
           <CountTile
             name={late.length > 0 ? p.rates.overdue : p.tiles.soon}
             icon={late.length > 0 ? "attention" : "paymentPlan"}
+            tone={late.length > 0 ? "bad" : "out"}
             dark={late.length > 0}
             go={soon.open}
             marks={(late.length > 0 ? late : [soon]).map((r) => colours.get(r.project ?? ""))}
@@ -117,6 +119,7 @@ export function PaymentPlansTiles({
               percent={part}
               centre={percent ?? "–"}
               said={percent === null ? undefined : fill(p.tiles.share, { percent })}
+              tone={behind ? "bad" : "plain"}
               go={r.open}
               line={
                 <>
@@ -127,17 +130,18 @@ export function PaymentPlansTiles({
                     </span>
                   ) : null}
                   {r.toInvoice.isZero() ? (
-                    <>
-                      <Icon name="check" size={14} className="text-good" />
+                    <StateChip wrap tone="good" icon="check">
                       {p.nextNone}
-                    </>
+                    </StateChip>
                   ) : (
-                    fill(p.tiles.left, {
-                      amount:
-                        r.currency === "DKK"
-                          ? headlineAmount(lang, r.toInvoice, r.toInvoice)
-                          : `${headlineAmount(lang, r.toInvoice, r.toInvoice)} ${r.currency}`,
-                    })
+                    <span className={cn(behind && "font-semibold text-bad")}>
+                      {fill(p.tiles.left, {
+                        amount:
+                          r.currency === "DKK"
+                            ? headlineAmount(lang, r.toInvoice, r.toInvoice)
+                            : `${headlineAmount(lang, r.toInvoice, r.toInvoice)} ${r.currency}`,
+                      })}
+                    </span>
                   )}
                 </>
               }

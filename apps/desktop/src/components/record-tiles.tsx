@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { bringTo } from "@/components/section-bar.tsx";
 import { Ring, Tile, tint } from "@/components/tile.tsx";
+import { type Tone, WASH } from "@/components/tone.tsx";
 import { Icon, type IconName } from "@/icons.tsx";
 import { useRecordHistory } from "@/lib/record-history.ts";
 import { cn } from "@/lib/utils.ts";
@@ -15,10 +16,11 @@ export const LEAD = "grid grid-cols-2 gap-2.5 @min-[860px]/work:grid-cols-4 @min
 export const RINGS =
   "m-0 grid list-none grid-cols-2 gap-2.5 p-0 @min-[560px]/work:grid-cols-3 @min-[860px]/work:grid-cols-4 @min-[860px]/work:gap-4 @min-[1240px]/work:grid-cols-5";
 
-/** One large figure under its name and icon, with a mark in the colour of each project it is about. */
+/** One large figure under its name and icon, in the tone of what it asks for, with a mark in the colour of each project it is about. */
 export function CountTile({
   name,
   icon,
+  tone = "plain",
   dark = false,
   pressed,
   go,
@@ -29,6 +31,7 @@ export function CountTile({
 }: {
   name: string;
   icon: IconName;
+  tone?: Tone;
   /** The one thing to do now, on ink. */
   dark?: boolean;
   /** For one that chooses what is shown below it. */
@@ -43,12 +46,9 @@ export function CountTile({
 }) {
   return (
     <Tile
-      name={
-        <span className="flex items-center gap-2">
-          <Icon name={icon} size={17} />
-          <span className="truncate">{name}</span>
-        </span>
-      }
+      name={name}
+      icon={icon}
+      tone={tone}
       dark={dark}
       pressed={pressed}
       go={go}
@@ -76,6 +76,7 @@ export function RingTile({
   colour,
   percent,
   over = false,
+  tone = "plain",
   centre,
   said,
   line,
@@ -85,6 +86,8 @@ export function RingTile({
   colour: number | undefined;
   percent: number | null;
   over?: boolean;
+  /** Past its day or its budget, all of the tile is highlighted. */
+  tone?: Tone;
   /** In the ring: the share, or an icon where there is none. */
   centre: ReactNode;
   /** The ring in words, for a screen reader. */
@@ -98,17 +101,22 @@ export function RingTile({
       <button
         type="button"
         onClick={go}
-        className="tile tile-press flex min-w-0 cursor-pointer flex-col items-center gap-3 rounded-[24px] border-0 bg-card px-3 pt-4 pb-3.5 text-center font-normal text-ink"
+        className={cn(
+          "tile tile-press flex min-w-0 cursor-pointer flex-col items-center gap-3 rounded-[24px] border-0 bg-card px-3 pt-4 pb-3.5 text-center font-normal text-ink",
+          tone === "bad" && WASH.bad,
+        )}
       >
         <Ring percent={percent} over={over} className="w-[108px] shrink-0 @min-[860px]/work:w-[128px]">
           <span className={cn("font-bold text-[22px] tracking-[-0.035em] tabular-nums", over && (percent ?? 0) > 100 && "text-bad")}>
             {centre}
           </span>
         </Ring>
-        <span className="grid min-w-0 gap-0.5">
-          <span className="line-clamp-2 font-medium text-body leading-[1.3] [text-wrap:balance]">{name}</span>
+        <span className="grid min-w-0 max-w-full gap-1">
+          <span className="line-clamp-2 min-w-0 whole-name hyphens-none break-words max-[420px]:line-clamp-3 font-semibold text-body leading-[1.3] [text-wrap:balance]">
+            {name}
+          </span>
           {said ? <span className="sr-only">, {said}, </span> : null}
-          {line ? <span className="flex items-center justify-center gap-1 text-note text-ink-3 tabular-nums">{line}</span> : null}
+          {line ? <span className="flex items-center justify-center gap-1 text-note text-ink-2 tabular-nums">{line}</span> : null}
         </span>
       </button>
     </li>
@@ -137,7 +145,7 @@ export function CardTile({
   marked?: boolean;
   amount: ReactNode;
   what?: ReactNode;
-  /** Where it stands: an icon and a word. */
+  /** Where it stands: a chip with an icon and a word (components/state-chip.tsx). */
   state: ReactNode;
   go: () => void;
   /** What a check finds it by. */
@@ -148,11 +156,13 @@ export function CardTile({
       <button
         type="button"
         onClick={go}
-        className="tile tile-press flex min-h-[132px] min-w-0 cursor-pointer flex-col rounded-[24px] border-0 bg-card p-4 text-left font-normal text-ink min-[900px]:p-5"
+        className="tile tile-press flex min-h-[132px] min-w-0 cursor-pointer flex-col rounded-[24px] border-0 bg-card p-4 text-left font-normal text-ink max-[360px]:px-3 min-[900px]:p-5"
       >
-        <span className="flex w-full min-w-0 items-center gap-2 text-body text-ink-3">
+        <span className="flex w-full min-w-0 items-center gap-2 font-medium text-body text-ink-2">
           {marked ? <span aria-hidden="true" className="size-[10px] shrink-0 self-start rounded-full bg-[var(--tint)] mt-[4px]" /> : null}
-          <span className="line-clamp-2 min-w-0 leading-[1.3]">{name}</span>
+          <span className="line-clamp-2 min-w-0 whole-name hyphens-none break-words max-[340px]:text-note max-[420px]:line-clamp-3 leading-[1.3]">
+            {name}
+          </span>
         </span>
         <span className="mt-2 font-bold text-[24px] leading-tight tracking-[-0.03em] tabular-nums">{amount}</span>
         {what ? <span className="mt-0.5 line-clamp-2 text-note text-ink-2 leading-[1.35] [overflow-wrap:anywhere]">{what}</span> : null}
@@ -181,7 +191,7 @@ export function AddChips({
             className="flex h-[44px] max-w-full cursor-pointer items-center gap-2 rounded-full border border-[var(--line-strong)] border-dashed bg-transparent px-4 font-medium text-body text-ink-2 hover:bg-card hover:text-ink"
           >
             <Icon name="plus" size={16} />
-            <span className="truncate">{c.name}</span>
+            <span className="line-clamp-2 text-left leading-[1.2]">{c.name}</span>
           </button>
         </li>
       ))}

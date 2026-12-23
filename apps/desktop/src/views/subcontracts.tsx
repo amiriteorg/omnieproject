@@ -1,12 +1,14 @@
 import { type Dec, type InvoiceFlaw, type ProjectStade, parseDecimal, type Subcontract, type SubcontractInvoice } from "@omnie/finance";
 import { type DesktopUi, fill, formatDate, formatDateShort, formatMonth, formatPercent, type Lang } from "@omnie/localization";
-import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { LookButton } from "../components/look-button.tsx";
+import { type FormEvent, type KeyboardEvent, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { GridComing } from "../components/grid-coming.tsx";
+import { LookPicker } from "../components/look-button.tsx";
 import { Answer, EMPTY, FIELD, FIELD_LABEL, H3, LINK, PAGE_BODY, PageHead, SELECT, TD, TH } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { ProjectField } from "../components/project-field.tsx";
 import { AddChips, CountTile, LEAD, RINGS, RingTile, useSectionFromTile } from "../components/record-tiles.tsx";
 import { bringTo } from "../components/section-bar.tsx";
+import { StateChip } from "../components/state-chip.tsx";
 import { tint } from "../components/tile.tsx";
 import {
   AlertDialog,
@@ -23,7 +25,7 @@ import { amountForInput, parseTypedNumber } from "../lib/adjust.ts";
 import { forReading } from "../lib/calculation.ts";
 import { headlineAmount, headlineMoney } from "../lib/finances.ts";
 import { glide } from "../lib/glide.ts";
-import { useLook } from "../lib/look.ts";
+import { type Look, useLook } from "../lib/look.ts";
 import { copenhagenDay } from "../lib/my-hours.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { mayApprove, mayWrite, type Records, recordsHere } from "../lib/records.ts";
@@ -45,7 +47,11 @@ import { kroner, subcontractsSays } from "../lib/subcontracts-says.ts";
 import { cn } from "../lib/utils.ts";
 import { approvalNote, type Going, kr, onceAPress, pct, TakeBack, useApprovals } from "./approving.tsx";
 import { amount, failureText, Key, money } from "./calculation-editor.tsx";
+import { retryable } from "./retryable.ts";
 import { FirmBars, OPEN_PART } from "./subcontracts-chart.tsx";
+
+/** The sheet of firms, loaded when it is shown: a phone never asks for it. */
+const SubcontractsGrid = retryable(() => import("./subcontracts-grid.tsx").then((m) => ({ default: m.SubcontractsGrid })));
 
 // Underentreprenører (module 8): the place where a subcontractor's invoice is set against how far the firm's work has
 // got, and decided. The invoices waiting come first, the overdue at the top, each with what the progress justifies and
@@ -174,7 +180,7 @@ export function SubcontractsView({
   toStade?: ((project: string) => void) | null;
 }) {
   const u = t.subcontracts;
-  const [look, setLook] = useLook("subcontracts");
+  const [look, setLook] = useLook("subcontracts", true);
   // A firm's tile leads to its row in the list, open; Back leads to the tiles again.
   const section = useSectionFromTile();
   const [fromTile, setFromTile] = useState<string | null>(null);
@@ -390,15 +396,20 @@ export function SubcontractsView({
       : null;
 
   // Tiles first, for every firm; one asked for from another place, or narrowed to, is the list's.
-  const tiles = look === "tiles" && section.at === null && rows.length > 0 && only === null && picked === null && found === null;
+  // On a computer the firms under the invoices are a sheet, not rings.
+  const tiles = look !== "list" && section.at === null && rows.length > 0 && only === null && picked === null && found === null;
   const colours = projectColours(projects.map((p) => p.number));
   const shownFirm = section.at !== null && fromTile !== null ? { firm: fromTile, bill: null } : found;
-  const toTiles = () => {
+  const toFirm = (firm: string) => {
+    setFromTile(firm);
+    section.to("ue-firms");
+  };
+  const toTiles = (next: Look) => {
     setOnly(null);
     setChosen(null);
     setFound(null);
     if (section.at !== null) section.back();
-    setLook("tiles");
+    setLook(next);
   };
   // An invoice to decide, waiting or held: one line, its actions on it.
   const line = (d: Decision) => (
@@ -532,11 +543,7 @@ export function SubcontractsView({
                 />
               ) : null}
               {rows.length > 0 ? (
-                <LookButton
-                  to={tiles ? "list" : "tiles"}
-                  label={tiles ? t.tiles.asList : t.tiles.asTiles}
-                  press={() => (tiles ? setLook("list") : toTiles())}
-                />
+                <LookPicker t={t} look={tiles ? look : "list"} set={(next) => (next === "list" ? setLook("list") : toTiles(next))} />
               ) : null}
               {writes && rows.length > 0 ? (
                 <Button size="sm" onClick={() => openForm({ kind: "invoice", firm: null })}>
@@ -646,6 +653,7 @@ export function SubcontractsView({
                   <CountTile
                     name={u.kpi.waiting}
                     icon="check"
+                    tone={sums.overdue > 0 ? "bad" : sums.waitingCount > 0 ? "out" : "plain"}
                     dark={sums.waitingCount > 0}
                     go={() => bringTo(document.getElementById("ue-decisions"), "start")}
                     marks={waitingNow.map((d) => colours.get(d.row.firm.head.project ?? ""))}
@@ -653,7 +661,7 @@ export function SubcontractsView({
                   >
                     {headlineMoney(lang, sums.waiting)}
                   </CountTile>
-                  <CountTile name={u.kpi.beyond} icon="attention">
+                  <CountTile name={u.kpi.beyond} icon="attention" tone={sums.beyond.gt(0) ? "warn" : "plain"}>
                     {headlineMoney(lang, sums.beyond)}
                   </CountTile>
                   <CountTile name={u.kpi.retained} icon="closed">
@@ -701,37 +709,43 @@ export function SubcontractsView({
               </Panel>
               {tiles ? (
                 <>
-                  <ul className={cn("tiles ue-rings", RINGS)}>
-                    {rows.map((r) => {
-                      const { contract, approved, left } = r.figures;
-                      const part = contract.gt(0) ? Number(approved.div(contract).times(100).toFixed(1)) : null;
-                      const percent = part === null ? null : formatPercent(lang, String(part), 0);
-                      return (
-                        <RingTile
-                          key={r.firm.head.id}
-                          name={r.firm.body.name}
-                          colour={colours.get(r.firm.head.project ?? "")}
-                          percent={part}
-                          over
-                          centre={percent ?? "–"}
-                          said={[projectText(r.firm.head.project), percent === null ? null : fill(u.tiles.approved, { percent })]
-                            .filter(Boolean)
-                            .join(", ")}
-                          line={
-                            left.isNegative() ? (
-                              <span className="text-bad">{fill(u.tiles.beyond, { amount: headlineAmount(lang, left.abs(), left) })}</span>
-                            ) : (
-                              fill(u.tiles.left, { amount: headlineAmount(lang, left, left) })
-                            )
-                          }
-                          go={() => {
-                            setFromTile(r.firm.head.id);
-                            section.to("ue-firms");
-                          }}
-                        />
-                      );
-                    })}
-                  </ul>
+                  {look === "grid" ? (
+                    <Suspense fallback={<GridComing />}>
+                      <SubcontractsGrid t={t} lang={lang} rows={rows} names={names} colours={colours} open={toFirm} />
+                    </Suspense>
+                  ) : (
+                    <ul className={cn("tiles ue-rings", RINGS)}>
+                      {rows.map((r) => {
+                        const { contract, approved, left } = r.figures;
+                        const part = contract.gt(0) ? Number(approved.div(contract).times(100).toFixed(1)) : null;
+                        const percent = part === null ? null : formatPercent(lang, String(part), 0);
+                        return (
+                          <RingTile
+                            key={r.firm.head.id}
+                            name={r.firm.body.name}
+                            colour={colours.get(r.firm.head.project ?? "")}
+                            percent={part}
+                            over
+                            tone={left.isNegative() ? "bad" : "plain"}
+                            centre={percent ?? "–"}
+                            said={[projectText(r.firm.head.project), percent === null ? null : fill(u.tiles.approved, { percent })]
+                              .filter(Boolean)
+                              .join(", ")}
+                            line={
+                              left.isNegative() ? (
+                                <StateChip wrap tone="bad" icon="attention">
+                                  {fill(u.tiles.beyond, { amount: headlineAmount(lang, left.abs(), left) })}
+                                </StateChip>
+                              ) : (
+                                fill(u.tiles.left, { amount: headlineAmount(lang, left, left) })
+                              )
+                            }
+                            go={() => toFirm(r.firm.head.id)}
+                          />
+                        );
+                      })}
+                    </ul>
+                  )}
                   <AddChips
                     chips={
                       writes ? [{ key: "firm", name: u.addFirm, said: u.addFirm, make: () => openForm({ kind: "firm", edit: null }) }] : []
@@ -1015,16 +1029,13 @@ function DecisionLine({
           {due ? (
             <>
               {" · "}
-              <span
-                className={cn(
-                  due.tone === "bad" && "font-medium text-bad",
-                  due.tone === "warn" && "font-medium text-warn",
-                  due.tone !== null && "inline-flex items-center gap-1 align-bottom",
-                )}
-              >
-                {due.tone !== null ? <Icon name="attention" size={13} /> : null}
-                {due.text}
-              </span>
+              {due.tone === null ? (
+                due.text
+              ) : (
+                <StateChip tone={due.tone} icon="attention" className="align-middle">
+                  {due.text}
+                </StateChip>
+              )}
             </>
           ) : null}
         </span>

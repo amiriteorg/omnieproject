@@ -24,11 +24,16 @@ export function LookButton({ to, label, press }: { to: Look; label: string; pres
 
 const LOOK_ICON = { grid: "grid", tiles: "tiles", list: "projects" } as const satisfies Record<Look, IconName>;
 
-/** A place's looks side by side, the grid only where there is room for one (lib/look.ts). */
+/** A place's looks side by side, the grid only where there is room for one (lib/look.ts). A phone has two, so there it is one
+ * button to the other, and the page's name keeps its line. */
 export function LookPicker({ t, look, set }: { t: Pick<FirstUi, "tiles">; look: Look; set: (next: Look) => void }) {
   const compact = useCompact();
   const listed = useListed(look);
   const words = { grid: t.tiles.asGrid, tiles: t.tiles.asTiles, list: t.tiles.asList };
+  if (compact) {
+    const to = look === "tiles" ? "list" : "tiles";
+    return <LookButton to={to} label={words[to]} press={() => set(to)} />;
+  }
   return (
     <Segmented label={t.tiles.look}>
       {(["grid", "tiles", "list"] as const)
