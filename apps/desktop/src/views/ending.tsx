@@ -619,8 +619,8 @@ export function WhereWeEnd({
     (none && far === null) ||
     (!drawn && (regulated !== null || f.adjusted !== null || f.committed !== null || top.length > 0));
   return (
-    <Panel className="ending mb-10 max-[900px]:mb-2" aria-labelledby="ending-title">
-      <header className="ending-head flex items-center gap-2.5 px-5 pt-1">
+    <Panel className="ending mb-4 pb-4" aria-labelledby="ending-title">
+      <header className="ending-head flex items-center gap-2.5 px-5 pt-4">
         <h2 id="ending-title" className="m-0 scroll-mt-[64px] font-semibold text-title text-ink tracking-[-0.005em]">
           {t.project.endTitle}
         </h2>

@@ -23,6 +23,8 @@ const WEB_BUILD_ONLY = [
   "find-checks.mjs",
   // A project's page as it first is, its sections folded: the demo's projects.
   "fold-checks.mjs",
+  // Projekter and a project as they first open, tiles, and a phone's bar of places.
+  "tiles-checks.mjs",
   // Every page measured against the others.
   "consistent-checks.mjs",
   "frame-checks.mjs",

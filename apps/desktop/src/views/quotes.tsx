@@ -379,7 +379,7 @@ function List({
     to.focus();
   };
   return (
-    <div className="quote-list -mx-5">
+    <div className="quote-list grid gap-3">
       {GROUPS.map((group) => {
         const of = group === "due" ? inStage(sales, "sent").filter((s) => s.due) : inStage(sales, group).filter((s) => !s.due);
         const at = drag(group);
@@ -403,9 +403,9 @@ function List({
               at.drop();
               at.end();
             }}
-            className={cn("mb-3 rounded-lg", at.over && "bg-[var(--accent-soft)]")}
+            className={cn("panel min-w-0 pb-1.5", at.over && "bg-[var(--accent-soft)]")}
           >
-            <header className="sticky top-[var(--bar)] z-[2] flex h-9 items-center gap-2.5 rounded-md bg-surface-2 px-5">
+            <header className="sticky top-[var(--bar)] z-[2] flex h-12 items-center gap-2.5 rounded-t-[20px] bg-[inherit] px-5">
               <StageMark stage={group === "due" ? "sent" : group} due={group === "due"} />
               <h2 id={title} className="m-0 font-medium text-body">
                 {q.groups[group]} <span className="font-normal text-ink-3 tabular-nums">{of.length}</span>

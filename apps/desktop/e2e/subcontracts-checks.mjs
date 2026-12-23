@@ -1228,7 +1228,7 @@ const nextAfter = async (pg, number) => {
 // ── English, in a narrow window ────────────────────────────────────────────────────────────────────────────────────
 {
   const pg = await page(420);
-  await pg.locator(".topbar button").first().click();
+  await pg.locator('.tabbar button[aria-controls="places-drawer"]').click();
   await pg.getByRole("button", { name: "EN", exact: true }).first().click();
   await toPlace(pg, "Subcontractors");
   const na = flat(await pg.locator(".ue-decisions li.decision").filter({ hasText: "Invoice NA-2077 " }).innerText());

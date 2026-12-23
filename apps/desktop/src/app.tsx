@@ -5,7 +5,7 @@ import { LoadBoundary, LoadFailed } from "./components/load-boundary.tsx";
 import { LINK, TrailWord } from "./components/page.tsx";
 import { AboutWord } from "./components/panel.tsx";
 import { type Place, Sidebar, type Theme } from "./components/shell/sidebar.tsx";
-import { TopBar } from "./components/shell/topbar.tsx";
+import { TabBar, TopBar } from "./components/shell/topbar.tsx";
 import { TooltipProvider } from "./components/ui/tooltip.tsx";
 import { useUpdater } from "./components/update.tsx";
 import { errorText, withoutTryAgain } from "./components.tsx";
@@ -21,6 +21,7 @@ import { type OwnBudget, withOwnProjects } from "./lib/own-projects.ts";
 import type { PaletteRecord } from "./lib/palette.ts";
 import { localToday } from "./lib/phases.ts";
 import { MAC } from "./lib/platform.ts";
+import type { Part } from "./lib/project-parts.ts";
 import { actInDemo, DEMO_FITTER, mayWrite, recordsHere, TIMESHEET_READERS } from "./lib/records.ts";
 import { recall, remember } from "./lib/remember.ts";
 import { startPlace } from "./lib/start-place.ts";
@@ -72,7 +73,7 @@ type ListPlace = "projects" | "timeline" | "keyFigures" | "toFix" | "crew" | "ch
 type View =
   | { readonly kind: Exclude<Place, "settings"> }
   | { readonly kind: "settings"; readonly section?: Section | undefined }
-  | { readonly kind: "project"; readonly key: string; readonly from: ListPlace };
+  | { readonly kind: "project"; readonly key: string; readonly from: ListPlace; readonly part?: Part };
 
 const PLACE_KEY = "omnie.place";
 /** The day Omnie was last opened, for the first opening of each to be on I dag (lib/start-place.ts). */
@@ -238,7 +239,8 @@ const BY_NUMBER = "number:";
 function viewAsked(): View | null {
   const at = atAddress(location.hash);
   if (!at) return null;
-  if (at.project !== null) return { kind: "project", key: `${BY_NUMBER}${at.project}`, from: "projects" };
+  if (at.project !== null)
+    return { kind: "project", key: `${BY_NUMBER}${at.project}`, from: "projects", ...(at.part ? { part: at.part } : {}) };
   return REMEMBERED.includes(at.place) ? { kind: at.place } : null;
 }
 const asked = viewAsked();
@@ -249,7 +251,7 @@ function menuFolded(): boolean {
   try {
     left = localStorage.getItem(MENU_KEY);
   } catch {}
-  return left === null ? matchMedia("(pointer: coarse) and (max-width: 1199.98px)").matches : left === "folded";
+  return left !== "open";
 }
 
 export function App() {
@@ -285,7 +287,11 @@ export function App() {
   const addressAt = useCallback(
     (v: View): string =>
       v.kind === "project"
-        ? addressOf("projects", v.key.startsWith(BY_NUMBER) ? v.key.slice(BY_NUMBER.length) : (numbers.current.get(v.key) ?? null))
+        ? addressOf(
+            "projects",
+            v.key.startsWith(BY_NUMBER) ? v.key.slice(BY_NUMBER.length) : (numbers.current.get(v.key) ?? null),
+            v.part ?? null,
+          )
         : addressOf(v.kind),
     [],
   );
@@ -294,11 +300,12 @@ export function App() {
   // Each place gone to is an entry in the window's history (lib/view-history.ts), with its own address (lib/address.ts), so Back returns to the place before; one
   // left by itself (a project gone from a read) replaces its entry instead.
   const setView = useCallback(
-    (next: View, replace = false) => {
+    (next: View, replace = false, atOnce = false) => {
       moved.current = true;
       if (replace) history.replaceState(stateOf(next), "", addressAt(next));
       else if (!sameView(viewIn(history.state), next)) history.pushState(stateOf(next), "", addressAt(next));
-      startTransition(() => setViewNow(next));
+      if (atOnce) setViewNow(next);
+      else startTransition(() => setViewNow(next));
     },
     [addressAt],
   );
@@ -466,11 +473,11 @@ export function App() {
     remember(PLACE_KEY, place);
   }, [place]);
 
-  // A narrow window (lib/compact.ts): the places are a drawer behind the top bar's menu button. It closes when a place or a
+  // A narrow window (lib/compact.ts): the places are a sheet behind the bar's menu button (components/shell/topbar.tsx). It closes when a place or a
   // project is opened, on Escape (the focus back on the menu button), on a press beside it, and when the window widens.
   const compact = useCompact();
   const [drawer, setDrawer] = useState(false);
-  // The menu folded to its icons: as the person left it, else folded on a tablet, where the page needs the room.
+  // The menu folded to a rail of icons, unless the person has unfolded it: the page has the room, and nothing to read there.
   const [folded, setFolded] = useState(menuFolded);
   const fold = () => {
     setFolded(!folded);
@@ -701,7 +708,7 @@ export function App() {
       </button>
       <div
         className={cn(
-          "app grid min-h-dvh max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:grid-rows-[auto_1fr]",
+          "app grid min-h-dvh max-[900px]:grid-cols-[minmax(0,1fr)]",
           "grid-cols-[var(--side)_minmax(0,1fr)]",
           folded && "folded",
         )}
@@ -734,12 +741,19 @@ export function App() {
         />
         {compact ? (
           <>
-            <TopBar
+            <TopBar />
+            <TabBar
               t={t}
               place={place}
+              go={(to) => {
+                setDrawer(false);
+                go(to);
+              }}
+              warm={warm}
+              records={calculations}
+              waits={waits}
               open={drawer}
               toggle={() => setDrawer((d) => !d)}
-              openPalette={() => setGoing(true)}
               menuRef={menuButton}
             />
             {/* Beside the open drawer: a press there closes it. Not a control of its own: Escape and the menu button are. */}
@@ -885,6 +899,10 @@ export function App() {
                               : t.app.projects
                   }
                   back={() => setView({ kind: view.from })}
+                  part={view.part ?? null}
+                  // At once, not in a transition: what is led to in a part is then on the page to be scrolled to.
+                  toPart={(part) => setView({ kind: "project", key: project.key, from: view.from, ...(part ? { part } : {}) }, false, true)}
+                  toProject={(key) => setView({ kind: "project", key, from: view.from, ...(view.part ? { part: view.part } : {}) })}
                   toCrew={() => setView({ kind: "crew" })}
                   editing={editing}
                   phasing={phasing}

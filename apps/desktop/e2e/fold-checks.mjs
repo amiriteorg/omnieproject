@@ -176,15 +176,16 @@ const kept = (pg) => pg.evaluate(() => localStorage.getItem("omnie.project.open"
   // to, the arrows lay against the screen's edge, two sections had one amount and no word for it, and there was no picture.
   const phone = { viewport: { width: 440, height: 956 }, hasTouch: true, isMobile: true };
   const pg = await open("039", phone);
-  const where = async () => flat(await pg.locator(".topbar-where").innerText());
+  // The strip at the top is there once the page's own title has scrolled away.
+  const where = async () => ((await pg.locator(".topbar-where").count()) ? flat(await pg.locator(".topbar-where").innerText()) : "");
   const here = async () => (await pg.locator(".section-bar [aria-current]").allInnerTexts()).join("|");
   const scroll = async (y) => {
     await pg.evaluate((to) => window.scrollTo(0, to), y);
     await pg.waitForTimeout(500);
   };
   check(
-    "at a project's top the bar says the place, and its first section is marked",
-    (await where()) === "Projekter" && (await here()) === "Hvor ender vi?",
+    "at a project's top its own title says which it is, and its first section is marked",
+    (await where()) === "" && (await pg.locator("main h1").isVisible()) && (await here()) === "Hvor ender vi?",
     `${await where()}, ${await here()}`,
   );
   const bars = await pg.evaluate(() => {
@@ -195,12 +196,14 @@ const kept = (pg) => pg.evaluate(() => localStorage.getItem("omnie.project.open"
           sold: Math.round(sold.width),
           invoiced: Math.round(invoiced.width),
           parts: document.querySelectorAll(".standing-sold > span").length,
+          // All the room its tile has, inside its 18px edges.
+          room: Math.round(box(".ending").width) - 36,
         }
       : null;
   });
   check(
     "a project on its budget has a picture: sold in its three parts, over invoiced, as long",
-    bars?.parts === 3 && bars.sold === bars.invoiced && bars.sold > 380,
+    bars?.parts === 3 && bars.sold === bars.invoiced && bars.sold >= bars.room - 1 && bars.room > 350,
     JSON.stringify(bars),
   );
   const said = (await pg.locator(".ending-standing").count()) ? flat(await pg.locator(".ending-standing").innerText()) : "";
@@ -235,7 +238,7 @@ const kept = (pg) => pg.evaluate(() => localStorage.getItem("omnie.project.open"
   await scroll(0);
   check(
     "back at the top, both go back",
-    (await where()) === "Projekter" && (await here()) === "Hvor ender vi?",
+    (await where()) === "" && (await here()) === "Hvor ender vi?",
     `${await where()}, ${await here()}`,
   );
   await scroll(420);
@@ -243,7 +246,7 @@ const kept = (pg) => pg.evaluate(() => localStorage.getItem("omnie.project.open"
   await pg.goto(`${url}#/tidslinje`);
   await pg.locator(".timeline, h1").first().waitFor();
   await pg.waitForTimeout(300);
-  check("another page's bar doesn't keep the project's name", (await where()) === "Tidslinje", await where());
+  check("another page's bar doesn't keep the project's name", (await where()) !== "Amagerbrogade 140", await where());
   await pg.close();
 }
 

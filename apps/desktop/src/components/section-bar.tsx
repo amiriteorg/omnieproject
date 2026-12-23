@@ -22,7 +22,7 @@ export function bringTo(element: HTMLElement | null, block: ScrollLogicalPositio
   if (block === "start" && element.getBoundingClientRect().top > LOW) {
     element
       .closest('[data-slot="card"]')
-      ?.animate?.([{ backgroundColor: "var(--hover)" }, { backgroundColor: "transparent" }], { duration: 1600, easing: "ease-out" });
+      ?.animate?.([{ backgroundColor: "var(--hover)" }, { backgroundColor: "var(--surface)" }], { duration: 1600, easing: "ease-out" });
   }
   if (!element.hasAttribute("tabindex")) {
     element.setAttribute("tabindex", "-1");

@@ -693,7 +693,6 @@ export function CrewView({
                   <Button
                     type="button"
                     size="sm"
-                    className="@max-[340px]/work:px-2.5 @max-[340px]/work:[&>svg]:hidden"
                     disabled={plan.people.length === 0}
                     onClick={() => setEditing({ kind: "assign", assignment: null, person: shown[0]?.id ?? null, from: start })}
                   >
@@ -834,7 +833,7 @@ export function CrewView({
                 </label>
               ) : null}
             </div>
-            <div className="tl-scroll mx-5 overflow-x-auto pb-2" ref={setScroller}>
+            <div className="tl-scroll mx-5 overflow-x-auto pb-2 @max-[600px]/work:mx-3" ref={setScroller}>
               <div className="crew-body" style={{ "--weeks": count } as CSSProperties}>
                 <div className="crew-head h-[42px] items-center border-border border-b text-note text-ink-3">
                   <span className="crew-name-head sticky left-0 z-[1] bg-card font-medium text-note" aria-hidden="true">
@@ -2005,10 +2004,13 @@ export function ProjectCrew({
   projects,
   open,
   of,
+  onNames,
 }: {
   t: DesktopUi;
   lang: Lang;
   of: CrewOf;
+  /** Told who is planned on it, by name, as the plan is read, for the project's own tile. */
+  onNames?: (names: readonly string[]) => void;
   project: string;
   /** This page's row, so a plan made here is saved under its name even where two rows share a number. */
   projectKey: string;
@@ -2025,6 +2027,8 @@ export function ProjectCrew({
   const [error, setError] = useState<string | null>(null);
   const people = useMemo(() => byName(plan?.people ?? []), [plan]);
   const listedProjects = useMemo(() => [...projects].sort((x, y) => x.number.localeCompare(y.number, "da", { numeric: true })), [projects]);
+  const names = plan ? [...new Set(onProject(plan, project).map(({ person }) => person.name))].join("\n") : "";
+  useEffect(() => onNames?.(names === "" ? [] : names.split("\n")), [names, onNames]);
   if (!done) return late ? <PanelLoading reading={t.app.reading} className="mt-4" /> : null;
   // Not read: Bemanding says why.
   if (!store || !plan || plan.people.length === 0 || (unread && !error)) return null;

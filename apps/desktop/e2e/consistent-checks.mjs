@@ -13,9 +13,10 @@ const results = [];
 const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
 const errors = [];
 
-// Each place, and whether it leads with a sentence: Regneark is a place to drop a file, Indstillinger a list of choices.
+// Each place, and whether it leads with a sentence: I dag leads with its tiles (what waits, how much), Regneark is a place to
+// drop a file, Indstillinger a list of choices.
 const PLACES = {
-  "i-dag": true,
+  "i-dag": false,
   regneark: false,
   tilbud: true,
   kalkulationer: true,
@@ -79,9 +80,9 @@ const measure = (pg) =>
       heads: [
         ...new Set([...main.querySelectorAll("table:not(.team-table) thead th")].filter((e) => seen(e) && e.innerText.trim()).map(look)),
       ],
-      // Where each table's first words stand, from the page's edge: heads and lines alike, but Timer's grid.
+      // Where each table's first words stand, from the edge of the tile it is on: heads and lines alike, but Timer's grid.
       tables: [...main.querySelectorAll("table:not(.team-table)")].filter(seen).flatMap((table) => {
-        const edge = box(bar).left + Number.parseFloat(getComputedStyle(bar).paddingLeft);
+        const edge = box(table.closest(".panel") ?? table).left;
         return [table.querySelector("thead th"), table.querySelector("tbody tr > :first-child")]
           .filter((cell) => cell && seen(cell) && cell.innerText.trim())
           .map((cell) => {
@@ -169,8 +170,9 @@ for (const [size, width, height] of [
   );
   // But the month's grid in Timer, whose heads are its days.
   check(`${size}: every table's head is drawn alike`, heads.size === 1, said(heads));
-  const off = pages.filter(([, m]) => m.tables.some((x) => Math.abs(x) > 1)).map(([p, m]) => `${p} ${m.tables.join(" ")}`);
-  check(`${size}: every table's first words stand at the page's edge`, off.length === 0, off.join(", "));
+  // As far in as the headings on the tiles: 18px.
+  const off = pages.filter(([, m]) => m.tables.some((x) => Math.abs(x - 18) > 1)).map(([p, m]) => `${p} ${m.tables.join(" ")}`);
+  check(`${size}: every table's first words stand as far in on their tile`, off.length === 0, off.join(", "));
   const empty = pages.filter(([, m]) => !m.bar.words && m.bar.height > 4).map(([p, m]) => `${p} ${m.bar.height}`);
   check(`${size}: no page has an empty bar`, empty.length === 0, empty.join(", "));
   const wide = pages.filter(([, m]) => m.wide).map(([p]) => p);

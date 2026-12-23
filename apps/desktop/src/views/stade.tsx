@@ -323,7 +323,7 @@ export function StadeView({
           </button>
         </p>
       ) : (
-        <div className="stade-records grid gap-4">
+        <div className="stade-records grid grid-cols-1 gap-4">
           {list.unreadable > 0 ? (
             <p className="banner warning m-0" role="status">
               {list.unreadable === 1 ? s.unreadableOne : fill(s.unreadable, { count: list.unreadable })}
@@ -337,7 +337,7 @@ export function StadeView({
             <>
               {/* The answer first (DESIGN.md, place 5): what was done and invoiced, and so what is left to invoice; a project
                   chosen, its own, from the portfolio's. */}
-              <div className="stade-says mb-2 grid gap-2">
+              <div className="stade-says mb-2 grid min-w-0 grid-cols-1 gap-2">
                 <Answer live flush className="stade-says-text">
                   {stadeSays(t, lang, totals, counted.length, pickedName)}
                 </Answer>
@@ -391,10 +391,10 @@ export function StadeView({
                     <tr>
                       {/* On a phone the project and the stade take more of the row, so no word is split (the audit of
                           2026-12-20, M10: "Østerbroga / de 88", "95, / 0 / %"). */}
-                      <th scope="col" className={cn(TH, "w-[28%] pl-4 @max-[520px]/work:w-[33%]")}>
+                      <th scope="col" className={cn(TH, "w-[28%] pl-4 @max-[520px]/work:w-[36%]")}>
                         {s.columns.project}
                       </th>
-                      <th scope="col" className={cn(TH, "w-[22%] @max-[520px]/work:w-[25%]")}>
+                      <th scope="col" className={cn(TH, "w-[22%] @max-[520px]/work:w-[24%]")}>
                         {s.columns.stade}
                       </th>
                       <th scope="col" className={cn(TH, "w-[124px] text-right", WIDE_COLUMN)}>

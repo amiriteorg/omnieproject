@@ -4,9 +4,11 @@ import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef
 import type { Loaded } from "../app.tsx";
 import { Answer, FIELD, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { bringTo } from "../components/section-bar.tsx";
+import { Tile, tint } from "../components/tile.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { Icon } from "../icons.tsx";
-import { currentMonth } from "../lib/finances.ts";
+import { Icon, type IconName } from "../icons.tsx";
+import { currentMonth, headlineMoney } from "../lib/finances.ts";
 import { glide } from "../lib/glide.ts";
 import { hoursOf, periodSpan, readOrgSettings } from "../lib/org-settings.ts";
 import {
@@ -20,6 +22,7 @@ import {
   waitingForPlan,
 } from "../lib/payment-plan-record.ts";
 import { localToday } from "../lib/phases.ts";
+import { projectColours } from "../lib/project-colours.ts";
 import { inStage, readSales, type Sale } from "../lib/quotes.ts";
 import { mayApprove, mayWrite, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
 import { type KeptStade, readStades, sheetInvoiced, stadeFlaws, stadeRows } from "../lib/stade-record.ts";
@@ -66,8 +69,8 @@ type Sent = { readonly number: string; readonly timer: number /** Past its Fortr
 
 /** A thing to do: what it is, its amount, and its action, on one line where there is room. */
 const ROW =
-  "grid grid-cols-[minmax(0,1fr)_auto_18.5rem] items-start gap-x-5 gap-y-2 border-border border-t px-5 py-3 motion-safe:transition-colors motion-safe:duration-200 @max-[760px]/work:grid-cols-[minmax(0,1fr)_auto]";
-const ACTIONS = "relative flex min-h-8 items-center justify-end gap-2 @max-[760px]/work:col-span-2";
+  "grid grid-cols-[minmax(0,1fr)_auto_16.5rem] items-start gap-x-5 gap-y-2 border-border border-t px-5 py-3 motion-safe:transition-colors motion-safe:duration-200 @max-[600px]/work:grid-cols-[minmax(0,1fr)_auto]";
+const ACTIONS = "relative flex min-h-8 items-center justify-end gap-2 @max-[600px]/work:col-span-2";
 
 export function TodayView({
   t,
@@ -197,6 +200,7 @@ export function TodayView({
     [projects],
   );
   const rateName = (x: ToInvoice) => x.milestone.name.trim() || t.paymentPlans.editor.columns.name;
+  const colours = useMemo(() => projectColours((projects ?? []).map((p) => p.number)), [projects]);
   const toInvoice = useMemo(
     () => (ready && mayInvoice ? toInvoiceNow(ready.plans, today, new Set([...sent.keys(), ...back])) : []),
     [ready, mayInvoice, today, sent, back],
@@ -403,10 +407,41 @@ export function TodayView({
         <Reading>{y.reading}</Reading>
       ) : (
         <div className="grid gap-4">
-          {/* On a phone it keeps room for two lines: shorter by a line as things are done, it would pull the list up. */}
-          <Answer live className="today-says @max-[520px]/work:min-h-[2.6em]">
+          {/* The same in a sentence, told to a screen reader as it changes: the tiles say it to the eye. */}
+          <Answer live flush className="today-says sr-only">
             {says}
           </Answer>
+          {empty ? null : (
+            <div className="tiles today-tiles grid grid-cols-2 gap-2.5 @min-[860px]/work:grid-cols-4 @min-[860px]/work:gap-4">
+              {toInvoice.length > 0 ? (
+                <Waits
+                  name={y.invoice.title}
+                  icon="paymentPlan"
+                  to="today-invoice"
+                  dark={now.length > 0}
+                  marks={toInvoice.filter((x) => !sent.has(x.key)).map((x) => colours.get(x.plan.head.project ?? ""))}
+                  className="col-span-2"
+                >
+                  {now.length > 0 && !due.isZero() ? headlineMoney(lang, due) : String(toInvoice.length - sent.size)}
+                </Waits>
+              ) : null}
+              {toDecide.length > 0 ? (
+                <Waits
+                  name={y.decide.title}
+                  icon="check"
+                  to="today-decide"
+                  marks={decideNow.map((d) => colours.get(d.row.firm.head.project ?? ""))}
+                >
+                  {String(decideNow.length)}
+                </Waits>
+              ) : null}
+              {follow.length > 0 ? (
+                <Waits name={y.follow.title} icon="forward" to="today-follow" marks={[]}>
+                  {String(follow.length)}
+                </Waits>
+              ) : null}
+            </div>
+          )}
           {failed ? (
             <p className="banner critical m-0" role="alert">
               {failed}
@@ -418,85 +453,158 @@ export function TodayView({
               <p className="m-0 text-body text-ink-2">{y.calm}</p>
             </Panel>
           ) : null}
-          {toInvoice.length > 0 ? (
-            <Panel aria-labelledby="today-invoice" className="today-invoice overflow-clip">
-              <PanelHead id="today-invoice" title={y.invoice.title} info={<p className="m-0">{y.invoice.info}</p>} />
-              <ul className="m-0 mt-3 list-none p-0">
-                {toInvoice.map((x) => (
-                  <InvoiceRow
-                    key={x.key}
-                    t={t}
-                    lang={lang}
-                    x={x}
-                    name={rateName(x)}
-                    project={nameOf(x.plan.head.project)}
-                    sent={sent.get(x.key) ?? null}
-                    mark={(number) => markSent(x, number)}
-                    usedBy={(number) => usedBy(x, number)}
-                    undo={() => unsend(x)}
-                    open={() => ways.toPaymentPlans({ kind: "plan", id: x.plan.head.id })}
-                  />
-                ))}
-              </ul>
-            </Panel>
-          ) : null}
-          {toDecide.length > 0 ? (
-            <Panel aria-labelledby="today-decide" className="today-decide overflow-clip">
-              <PanelHead id="today-decide" title={y.decide.title} info={<p className="m-0">{y.decide.info}</p>} />
-              <ul className="m-0 mt-3 list-none p-0">
-                {toDecide.map((d) => (
-                  <DecideRow
-                    key={d.bill.head.id}
-                    t={t}
-                    lang={lang}
-                    d={d}
-                    today={today}
-                    project={nameOf(d.row.firm.head.project)}
-                    going={approvals.going.get(d.bill.head.id) ?? null}
-                    approve={(byKeys) => {
-                      if (!approvals.approve(d)) return;
-                      setFailed(null);
-                      land(d.bill.head.id, byKeys);
-                    }}
-                    takeBack={() => {
-                      if (approvals.takeBack(d)) setLanding({ key: d.bill.head.id, still: true });
-                    }}
-                    open={() => {
-                      if (d.row.firm.head.project) ways.toSubcontracts(d.row.firm.head.project);
-                    }}
-                  />
-                ))}
-              </ul>
-            </Panel>
-          ) : null}
-          {follow.length > 0 ? (
-            <Panel aria-labelledby="today-follow" className="today-follow overflow-clip">
-              <PanelHead id="today-follow" title={y.follow.title} />
-              <ul className="m-0 mt-3 list-none p-0">
-                {follow.map((f) => (
-                  <li key={f.key} data-task={f.key} className={ROW}>
-                    <Said title={f.about || f.what} sub={f.about ? f.what : null} />
-                    <span />
-                    <div className={ACTIONS}>
-                      <QuietButton onClick={f.go}>
-                        {f.way}
-                        <Icon name="forward" size={14} />
-                      </QuietButton>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </Panel>
-          ) : null}
+          {/* On a wide window what to approve, the longest, has a column of its own; read and tabbed in the order it is drawn on
+              a phone. */}
+          <div className="today-lists grid gap-4 empty:hidden @min-[1000px]/work:grid-cols-2 @min-[1000px]/work:grid-rows-[auto_1fr] @min-[1000px]/work:items-start">
+            {toInvoice.length > 0 ? (
+              <Panel aria-labelledby="today-invoice" className="today-invoice @container/work overflow-clip">
+                <PanelHead id="today-invoice" title={y.invoice.title} info={<p className="m-0">{y.invoice.info}</p>} />
+                <ul className="m-0 mt-3 list-none p-0">
+                  {toInvoice.map((x) => (
+                    <InvoiceRow
+                      key={x.key}
+                      t={t}
+                      lang={lang}
+                      x={x}
+                      name={rateName(x)}
+                      project={nameOf(x.plan.head.project)}
+                      colour={colours.get(x.plan.head.project ?? "")}
+                      sent={sent.get(x.key) ?? null}
+                      mark={(number) => markSent(x, number)}
+                      usedBy={(number) => usedBy(x, number)}
+                      undo={() => unsend(x)}
+                      open={() => ways.toPaymentPlans({ kind: "plan", id: x.plan.head.id })}
+                    />
+                  ))}
+                </ul>
+              </Panel>
+            ) : null}
+            {toDecide.length > 0 ? (
+              <Panel
+                aria-labelledby="today-decide"
+                className={cn(
+                  "today-decide @container/work overflow-clip",
+                  (toInvoice.length > 0 || follow.length > 0) &&
+                    "@min-[1000px]/work:col-start-2 @min-[1000px]/work:row-span-2 @min-[1000px]/work:row-start-1",
+                )}
+              >
+                <PanelHead id="today-decide" title={y.decide.title} info={<p className="m-0">{y.decide.info}</p>} />
+                <ul className="m-0 mt-3 list-none p-0">
+                  {toDecide.map((d) => (
+                    <DecideRow
+                      key={d.bill.head.id}
+                      t={t}
+                      lang={lang}
+                      d={d}
+                      today={today}
+                      project={nameOf(d.row.firm.head.project)}
+                      colour={colours.get(d.row.firm.head.project ?? "")}
+                      going={approvals.going.get(d.bill.head.id) ?? null}
+                      approve={(byKeys) => {
+                        if (!approvals.approve(d)) return;
+                        setFailed(null);
+                        land(d.bill.head.id, byKeys);
+                      }}
+                      takeBack={() => {
+                        if (approvals.takeBack(d)) setLanding({ key: d.bill.head.id, still: true });
+                      }}
+                      open={() => {
+                        if (d.row.firm.head.project) ways.toSubcontracts(d.row.firm.head.project);
+                      }}
+                    />
+                  ))}
+                </ul>
+              </Panel>
+            ) : null}
+            {follow.length > 0 ? (
+              <Panel
+                aria-labelledby="today-follow"
+                className={cn("today-follow @container/work overflow-clip", toDecide.length > 0 && "@min-[1000px]/work:col-start-1")}
+              >
+                <PanelHead id="today-follow" title={y.follow.title} />
+                <ul className="m-0 mt-3 list-none p-0">
+                  {follow.map((f) => (
+                    <li
+                      key={f.key}
+                      data-task={f.key}
+                      className={cn(ROW, "@max-[600px]/work:grid-cols-[minmax(0,1fr)_auto_auto] @max-[600px]/work:items-center")}
+                    >
+                      <Said title={f.about || f.what} sub={f.about ? f.what : null} />
+                      <span />
+                      <div className={cn(ACTIONS, "@max-[600px]/work:col-span-1")}>
+                        <QuietButton onClick={f.go}>
+                          <span className="@max-[600px]/work:sr-only">{f.way}</span>
+                          <Icon name="forward" size={14} />
+                        </QuietButton>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </Panel>
+            ) : null}
+          </div>
         </div>
       )}
     </div>
   );
 }
 
-function Said({ title, sub }: { title: ReactNode; sub: ReactNode }) {
+/** What waits, on a tile: how much or how many, large, a mark in its project's colour for each, and the way to the list. */
+function Waits({
+  name,
+  icon,
+  to,
+  dark = false,
+  marks,
+  className,
+  children,
+}: {
+  name: string;
+  icon: IconName;
+  /** The id of the list's heading. */
+  to: string;
+  dark?: boolean;
+  /** The colours of the projects it is about (lib/project-colours.ts), one for each thing. */
+  marks: readonly (number | undefined)[];
+  className?: string;
+  children: string;
+}) {
   return (
-    <div className="grid min-w-0 gap-0.5">
+    <Tile
+      name={
+        <span className="flex items-center gap-2">
+          <Icon name={icon} size={17} />
+          {name}
+        </span>
+      }
+      dark={dark}
+      go={() => bringTo(document.getElementById(to), "start")}
+      className={cn("today-tile min-h-[116px]", className)}
+    >
+      <span className="mt-auto flex items-end justify-between gap-3">
+        <span className="font-bold text-[clamp(30px,9cqw,40px)] leading-none tracking-[-0.04em] tabular-nums">{children}</span>
+        <span aria-hidden="true" className="flex flex-wrap justify-end gap-1 pb-0.5">
+          {marks.slice(0, 8).map((colour, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a row of marks, each only its colour.
+            <span key={i} style={tint(colour)} className="size-[10px] rounded-full border border-[var(--surface)] bg-[var(--tint)]" />
+          ))}
+        </span>
+      </span>
+    </Tile>
+  );
+}
+
+function Said({ title, sub, colour }: { title: ReactNode; sub: ReactNode; colour?: number | undefined }) {
+  return (
+    <div
+      className="tiles relative grid min-w-0 gap-0.5 data-[of]:pl-5"
+      data-of={colour === undefined ? undefined : ""}
+      style={tint(colour)}
+    >
+      {/* The project's own colour, as on its tiles; its number or name is in the words. */}
+      {colour === undefined ? null : (
+        <span aria-hidden="true" className="absolute top-[5px] left-0 size-[10px] rounded-full bg-[var(--tint)]" />
+      )}
       <span className="font-medium text-body text-ink">{title}</span>
       {sub ? <span className="text-body text-ink-3 tabular-nums">{sub}</span> : null}
     </div>
@@ -510,6 +618,7 @@ function InvoiceRow({
   x,
   name,
   project,
+  colour,
   sent,
   mark,
   usedBy,
@@ -521,6 +630,7 @@ function InvoiceRow({
   x: ToInvoice;
   name: string;
   project: string;
+  colour: number | undefined;
   sent: Sent | null;
   mark: (number: string) => void;
   /** The other project an invoice number is already on, or null. */
@@ -561,6 +671,7 @@ function InvoiceRow({
   return (
     <li data-glide={x.key} data-task={x.key} data-done={sent ? "" : undefined} className={cn(ROW, sent && "bg-good-soft")}>
       <Said
+        colour={colour}
         title={
           <button
             type="button"
@@ -638,6 +749,7 @@ function DecideRow({
   d,
   today,
   project,
+  colour,
   going,
   approve,
   takeBack,
@@ -648,6 +760,7 @@ function DecideRow({
   d: Decision;
   today: string;
   project: string;
+  colour: number | undefined;
   going: Going | null;
   approve: (byKeys: boolean) => void;
   takeBack: () => void;
@@ -664,6 +777,7 @@ function DecideRow({
   return (
     <li data-glide={bill.head.id} data-task={bill.head.id} data-done={going ? "" : undefined} className={cn(ROW, going && "bg-good-soft")}>
       <Said
+        colour={colour}
         title={
           <>
             {row.firm.body.name} <span className="font-normal text-ink-3">· {project}</span>
@@ -688,9 +802,9 @@ function DecideRow({
               </>
             ) : null}
             {found.map((text) => (
-              <span key={text} className="mt-0.5 flex items-start gap-1.5 text-warn">
+              <span key={text} title={text} className="mt-0.5 flex min-w-0 items-start gap-1.5 text-warn">
                 <Icon name="attention" size={13} className="mt-[3px] shrink-0" />
-                {text}
+                <span className="@max-[600px]/work:line-clamp-1">{text}</span>
               </span>
             ))}
           </>

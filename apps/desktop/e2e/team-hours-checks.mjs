@@ -606,7 +606,7 @@ await pg.close();
   pg.on("pageerror", (e) => errors.push(String(e)));
   await pg.goto(url);
   await pg.getByRole("heading", { name: /^(Projekter|Projects)$/ }).waitFor({ timeout: 30_000 });
-  await pg.locator(".topbar button").first().tap();
+  await pg.locator('.tabbar button[aria-controls="places-drawer"]').tap();
   await toHours(pg);
   const says = async () => (await pg.locator(".hours-says-text").innerText()).replace(/[   ]/g, " ");
   const before = await says();

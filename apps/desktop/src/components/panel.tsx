@@ -10,9 +10,8 @@ import { cn } from "@/lib/utils.ts";
 // look, its head (a section title, a line saying what it is, its actions at the right), the quiet button every panel
 // and page action is, and the line that says something is being read.
 
-/** A section of a page: its heading and its work, straight on the page, set apart by room and not by a box (the owner,
- * 2026-12-22: "my eyes dont know where to go"). Its insides are inset 20px, taken back here so that words line up with
- * the page's own, and a row's hover reaches past them. A `<section>` named by its heading, or another element. On a page
+/** A section of a page: its heading and its work on a white tile (index.css's .panel; the owner's choice of 2026-12-23). Its
+ * insides are inset 20px, and a row's hover reaches the tile's edges. A `<section>` named by its heading, or another element. On a page
  * whose sections fold (components/fold.tsx), one named by a heading that folds is a row until it is opened. */
 export function Panel({
   as: Tag = "section",
@@ -21,14 +20,7 @@ export function Panel({
 }: Omit<ComponentProps<"section">, "ref"> & { as?: "section" | "div" | "article" }) {
   const id = props["aria-labelledby"];
   const fold = useFold(id);
-  return (
-    <Tag
-      data-slot="card"
-      {...foldProps(id, fold)}
-      className={cn("panel -mx-5 min-w-0 rounded-lg text-card-foreground", className)}
-      {...props}
-    />
-  );
+  return <Tag data-slot="card" {...foldProps(id, fold)} className={cn("panel min-w-0 text-card-foreground", className)} {...props} />;
 }
 
 /** Key figures: a row of four (two by two where the work area is narrow), each a word and its amount, with room between them and no box. It is positioned so that

@@ -180,7 +180,7 @@ const aside = (pg) => pg.locator("aside");
   const inLight = await ink();
   check(
     "the mark is near black on light and near white on dark",
-    inLight === "rgb(37, 39, 44)" && inDark === "rgb(239, 240, 241)",
+    inLight === "rgb(23, 24, 28)" && inDark === "rgb(239, 240, 241)",
     `${inLight} / ${inDark}`,
   );
   await pg.close();

@@ -1,0 +1,126 @@
+import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localization";
+import { useMemo } from "react";
+import { Months, Ring, Tile, tint } from "../components/tile.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { STATUS_ICON, STATUS_TONE } from "../components.tsx";
+import { Icon, type IconName } from "../icons.tsx";
+import { currentMonth } from "../lib/finances.ts";
+import type { ProjectRow } from "../lib/ipc.ts";
+import { monthPoints, percentOf } from "../lib/pictures.ts";
+import { portfolioMonths } from "../lib/portfolio-months.ts";
+import { projectColours } from "../lib/project-colours.ts";
+import type { Filter } from "../lib/projects-says.ts";
+import { cn } from "../lib/utils.ts";
+
+// Projekter as tiles (the owner's choice of 2026-12-23): a ring for each project in its own colour, how much of its budget is
+// used, red past it; what needs a look over them, each a press that narrows to it; and every project's months together, with
+// a line to drag. The list, with every figure, is one press away (lib/look.ts).
+
+export interface Chip {
+  readonly key: Filter;
+  readonly label: string;
+  readonly icon?: IconName | undefined;
+  readonly tone?: string | undefined;
+}
+
+export function ProjectsTiles({
+  t,
+  lang,
+  projects,
+  shown,
+  chips,
+  counts,
+  filter,
+  choose,
+  open,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  /** Every project, for its colour and the months; `shown`, those the filter and the search leave. */
+  projects: readonly ProjectRow[];
+  shown: readonly ProjectRow[];
+  chips: readonly Chip[];
+  counts: Readonly<Record<Filter, number>>;
+  filter: Filter;
+  choose: (filter: Filter) => void;
+  open: (key: string) => void;
+}) {
+  const colours = useMemo(() => projectColours(projects.map((p) => p.number)), [projects]);
+  const months = useMemo(() => monthPoints(portfolioMonths(projects).finances, currentMonth(new Date())), [projects]);
+  return (
+    <div className="tiles projects-tiles">
+      <fieldset
+        aria-label={t.filter.label}
+        className="chips relative -mx-[14px] my-0 min-w-0 mb-3 flex gap-1.5 overflow-x-auto border-0 px-[14px] py-1 [scrollbar-width:none] min-[900px]:mx-0 min-[900px]:px-0"
+      >
+        {chips
+          .filter((c) => c.key !== "all" && counts[c.key] > 0)
+          .map((c) => {
+            const on = filter === c.key;
+            const over = c.key === "over-budget";
+            const label = fill(t.tiles.chip, { count: counts[c.key], label: c.label.toLocaleLowerCase(lang) });
+            return (
+              <Button
+                key={c.key}
+                type="button"
+                variant="ghost"
+                aria-pressed={on}
+                aria-label={label}
+                title={c.label}
+                // Pressed again, every project is back.
+                onClick={() => choose(on ? "all" : c.key)}
+                className={cn(
+                  "h-[44px] gap-2 rounded-full bg-card px-4 font-semibold text-ink hover:bg-card dark:hover:bg-card",
+                  over && "bg-[color-mix(in_srgb,var(--bad)_11%,var(--surface))] text-bad hover:text-bad",
+                  on && "outline-2 outline-ink -outline-offset-2 outline-solid",
+                )}
+              >
+                {c.icon ? <Icon name={c.icon} size={17} className={cn("size-[17px]", c.tone)} /> : null}
+                {/* The one that costs money in words; the rest as their icon and how many. On a wide window all in words. */}
+                <span className="tabular-nums">{over ? label : counts[c.key]}</span>
+                {over ? null : <span className="font-medium text-ink-2 max-[900px]:sr-only">{c.label}</span>}
+              </Button>
+            );
+          })}
+      </fieldset>
+      <ul className="m-0 grid list-none grid-cols-2 gap-2.5 p-0 @min-[560px]/work:grid-cols-3 @min-[860px]/work:grid-cols-4 @min-[860px]/work:gap-4 @min-[1240px]/work:grid-cols-5">
+        {shown.map((p) => {
+          const used = percentOf(p.costToDate, p.costBudget);
+          const over = used !== null && used > 100;
+          return (
+            <li key={p.key} className="grid min-w-0" style={tint(colours.get(p.number))}>
+              <button
+                type="button"
+                onClick={() => open(p.key)}
+                className="tile tile-press flex min-w-0 cursor-pointer flex-col items-center gap-3 rounded-[24px] border-0 bg-card px-3 pt-4 pb-3.5 text-center font-normal text-ink"
+              >
+                <Ring percent={used} over className="w-[108px] shrink-0 @min-[860px]/work:w-[128px]">
+                  <span className={cn("font-bold text-[22px] tracking-[-0.035em] tabular-nums", over && "text-bad")}>
+                    {used === null ? (
+                      <Icon name={STATUS_ICON[p.status]} size={24} className={STATUS_TONE[p.status]} />
+                    ) : (
+                      formatPercent(lang, String(used), 0)
+                    )}
+                  </span>
+                </Ring>
+                <span className="line-clamp-2 shrink-0 font-medium text-body leading-[1.3] [text-wrap:balance]">{p.name || p.number}</span>
+                <span className="sr-only">
+                  {used === null ? null : `, ${fill(t.tiles.used, { percent: formatPercent(lang, String(used), 0) })}`},{" "}
+                  {t.status[p.status]}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {months.length > 1 ? (
+        <Tile
+          name={t.tiles.everyProject}
+          className="tile-months every mt-2.5 min-h-[260px] @min-[860px]/work:mt-4 @min-[860px]/work:min-h-[340px]"
+        >
+          <Months t={t} lang={lang} points={months} tall />
+        </Tile>
+      ) : null}
+    </div>
+  );
+}

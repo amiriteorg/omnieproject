@@ -56,10 +56,15 @@ export const SAFARI_MAC_AGENT =
 export const ALL_OPEN =
   "costs-title,months-title,since-close-title,figures-title,project-budget-title,to-sign,economic-costs,project-payment-plan,payments-title,project-stade,project-subcontracts,offer-title,hours-title,commitments-title,phase-title,crew-on,fitters-title,sources-title";
 
+/** What such a person has left on their computer (src/lib/look.ts, app.tsx). */
+const LEFT_AS_LISTS = { "omnie.look.projects": "list", "omnie.look.project": "list", "omnie.menu": "open" };
+
 /** The browser, its pages and contexts on [`NOW`], each telling the page it is on a Mac. `morning`: Omnie not opened yet
  * that day. `folded`: a project's page as it first is, its sections folded; the other checks read those sections, so they
- * are a person who has opened them all. */
-export async function launch({ morning = false, folded = false } = {}) {
+ * are a person who has opened them all. `tiles`: Projekter and a project as they first are, tiles, and the menu a rail of
+ * icons (tiles-checks.mjs, frame-checks.mjs); the other checks are a person who has chosen the list, all of a project on one
+ * page, and the menu unfolded, whose figures they read. */
+export async function launch({ morning = false, folded = false, tiles = false } = {}) {
   const agent = ENGINE === "webkit" ? SAFARI_MAC_AGENT : MAC_AGENT;
   const browser =
     ENGINE === "webkit"
@@ -86,6 +91,12 @@ export async function launch({ morning = false, folded = false } = {}) {
           if (localStorage.getItem("omnie.project.open") === null) localStorage.setItem("omnie.project.open", open);
         } catch {}
       }, ALL_OPEN);
+    if (!tiles)
+      await target.addInitScript((kept) => {
+        try {
+          for (const [key, value] of Object.entries(kept)) if (localStorage.getItem(key) === null) localStorage.setItem(key, value);
+        } catch {}
+      }, LEFT_AS_LISTS);
     return target;
   };
   const newPage = browser.newPage.bind(browser);

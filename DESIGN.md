@@ -1,19 +1,19 @@
 ---
 name: Omnie Project
-description: A project's money as black and white as a sheet. One line leads each page, the rest steps back; one blue for what is chosen, a hue only in the mark that needs it; built on shadcn/ui.
+description: A project's money as pictures first, exact figures one tap away. White tiles on a quiet ground, each project in its own colour, ink for the one thing to do; built on shadcn/ui.
 colors:
-  ground: "#0f1011"
-  sidebar: "#090a0b"
-  surface: "#0f1011"
-  surface-2: "#17181a"
-  field: "#0f1011"
-  line: "#222326"
+  ground: "#0b0c0e"
+  sidebar: "#141518"
+  surface: "#17181b"
+  surface-2: "#1f2024"
+  field: "#101114"
+  line: "#26272b"
   line-strong: "#383a3f"
   rim: "#4d4f55"
   hover: "rgba(255, 255, 255, 0.05)"
   ink: "#eff0f1"
   ink-2: "#b8bcc4"
-  ink-3: "#9094a0"
+  ink-3: "#989ca7"
   blue: "#7f9ff0"
   blue-soft: "rgba(94, 128, 220, 0.28)"
   action: "#e5e5e6"
@@ -24,7 +24,7 @@ colors:
   status-good-soft: "rgba(255, 255, 255, 0.05)"
   status-warn-soft: "rgba(232, 176, 74, 0.1)"
   status-bad-soft: "rgba(255, 107, 94, 0.1)"
-  track: "#24252a"
+  track: "#2b2d33"
   dots: "rgba(255, 255, 255, 0.24)"
   fill: "#dfe0e3"
   series-cost: "#686b73"
@@ -34,23 +34,23 @@ colors:
   swarm-aside: "#43454b"
   swarm-quiet: "rgba(255, 255, 255, 0.16)"
   swarm-coming: "#1c3462"
-  pane: "#151618"
+  pane: "#1b1c20"
   gain: "#4cc283"
-  ground-light: "#ffffff"
-  sidebar-light: "#f8f8f8"
+  ground-light: "#f0f1f4"
+  sidebar-light: "#ffffff"
   surface-light: "#ffffff"
-  surface-2-light: "#f6f6f7"
+  surface-2-light: "#f4f5f7"
   field-light: "#ffffff"
-  line-light: "#e9e8ea"
+  line-light: "#e6e7eb"
   line-strong-light: "#d6d5d9"
   rim-light: "#86848d"
   hover-light: "rgba(20, 22, 30, 0.04)"
-  ink-light: "#25272c"
+  ink-light: "#17181c"
   ink-2-light: "#4a4d55"
   ink-3-light: "#62616a"
   blue-light: "#2a5bca"
   blue-soft-light: "rgba(45, 95, 208, 0.14)"
-  action-light: "#282a30"
+  action-light: "#17181c"
   action-ink-light: "#ffffff"
   status-good-light: "#4a4d55"
   status-warn-light: "#8a5200"
@@ -58,9 +58,9 @@ colors:
   status-good-soft-light: "rgba(0, 0, 0, 0.04)"
   status-warn-soft-light: "rgba(190, 120, 0, 0.08)"
   status-bad-soft-light: "rgba(196, 47, 26, 0.06)"
-  track-light: "#ececef"
+  track-light: "#e4e6eb"
   dots-light: "rgba(20, 22, 30, 0.2)"
-  fill-light: "#282a30"
+  fill-light: "#17181c"
   series-cost-light: "#8f9097"
   series-invoiced-light: "#4a76dc"
   series-earned-light: "#1f2126"
@@ -126,6 +126,8 @@ rounded:
   md: "6px"
   lg: "8px"
   xl: "10px"
+  tile: "20px"
+  tile-large: "24px"
   pill: "999px"
 spacing:
   xs: "4px"
@@ -157,16 +159,22 @@ components:
     rounded: "{rounded.md}"
     height: "28px"
   nav-item-current:
-    backgroundColor: "{colors.hover}"
-    textColor: "{colors.ink}"
+    backgroundColor: "{colors.action}"
+    textColor: "{colors.action-ink}"
   goto-field:
     backgroundColor: "{colors.field}"
     textColor: "{colors.ink-3}"
     rounded: "{rounded.md}"
   panel:
-    backgroundColor: "{colors.ground}"
+    backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
-    padding: "0"
+    rounded: "{rounded.tile}"
+    padding: "18px"
+  tile:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.tile-large}"
+    padding: "16px"
   kpi:
     backgroundColor: "transparent"
     typography: "{typography.lead}"
@@ -213,7 +221,31 @@ components:
 
 ## Overview
 
-**Creative North Star: "The sheet, lit up"**
+**Creative North Star: "The picture first, the sheet one tap away"**
+
+**Tiles** (the owner, 2026-12-23, of the app as it was: "it still feels very text heavy. And not optimal viewing experience on
+mobile. And still having too much of the original omnie look and build"; three directions were drawn, and tiles with a line to
+drag were chosen). The old layout was replaced, not polished. Where this section and an older one below disagree, this one holds.
+1. **A picture before a word.** Projekter is a ring for each project; a project is tiles: its DG on a gauge, its instalment, what
+   is invoiced as a ring, the line furthest over budget as two bars, who is on it, and its months. A phone's first screen has at
+   most 55 words on Projekter and 45 on a project; `e2e/tiles-checks.mjs` counts them.
+2. **Tap for the figures.** A tile is a button to its part of the project (`lib/project-parts.ts`: Resultat, Omkostninger, Måneder,
+   Betaling, Stade, Hold, Kilder), each with its own address and every exact figure. _Alt_ is all of it on one page, and the list with
+   every column is one press from the rings; either stays chosen on that computer (`lib/look.ts`). Nothing was taken away.
+3. **White tiles on a quiet ground.** Round corners (24px, a section's 20px), no line round them, 10px between them on a phone and
+   16px on a computer. One inside another is a shade of it.
+4. **The project's colour is the ink of its pictures** (`--tint`, its soft form behind it); red is only what is past the budget.
+   What is every project's together is grey. The one thing to do now is a tile in ink.
+5. **A line to drag** (`Months`, components/tile.tsx): through the months, anywhere on the chart, and the amounts follow. By
+   keyboard a slider: the arrows a month at a time, Home and End.
+6. **Under the thumb.** Below 900px the places most used float in a bar at the foot (I dag, Projekter, Tidslinje, Økonomi, and the
+   menu, a sheet that comes up from there). The page's name is large, always whole, and in a strip at the top once it has scrolled
+   away. A page's strong button is its sign alone on a phone. On a computer the menu is a rail of icons until it is unfolded.
+
+What a picture draws is worked out by the same rules as the part it leads to (`lib/pictures.ts`), and a drawing is never alone: a
+screen reader is told the same in words.
+
+**Before it: "The sheet, lit up"**, which still says how a part, a list and a record look:
 
 The owner, 2026-12-22: "It should be as fast and understandable as using the Excel but with a prettier finish", "remove
 nonsense, back to monochrome like the reference", and "I still want a beautiful light mode". So Omnie is black and white.
@@ -228,18 +260,18 @@ measured in the browser that day, not remembered: nearly everything in it is 13p
 rules came of it, and they come before any other in this file:
 1. **The answer first.** A page opens with one sentence or one figure, larger than anything under it (`figure`, or `answer`
    on a page opened for a single amount). Its key figures follow at `lead`, 510. A page has one of these, not eight.
-2. **One bar, one strong button.** Every page has the same 48px bar: where you are at the left, what you can do at the right,
+2. **One bar, one strong button.** Every page has the same bar: where you are at the left, what you can do at the right,
    and the one filled button last. What is done seldom is behind ⋯ (`components/more-menu.tsx`), each with its shortcut.
-3. **Structure is felt, not drawn.** No box round a panel or a figure. Space, one hairline and the text's own edge say what
-   belongs together. The menu is a step dimmer than the page; a row's actions come forward as it is pointed at, and on touch
+3. **Structure is felt, not drawn.** No line round a tile or a figure. A section is a white tile; in it, space, one hairline and
+   the text's own edge say what belongs together. a row's actions come forward as it is pointed at, and on touch
    are in the row when it is opened.
 4. **Familiar.** A list, a board and a chart of the same things, one press apart (Tilbud); nothing that has to be learnt
    first. Arc's makers wrote that its novelty cost it its users.
 
 **Light** is where the app starts, because a sheet is white and people who live in Excel should know where they are (the
 owner, 2026-12-22: "clean trustworthy minimal functional fast and recognizable for people used to working in
-spreadsheets"; `<html data-theme="light">` in `apps/desktop/index.html`, `storedTheme()` in `app.tsx`). One white sheet
-beside a dimmer menu, a soft cool ink rather than black, thin edges, an ink primary button. **Dark** is
+spreadsheets"; `<html data-theme="light">` in `apps/desktop/index.html`, `storedTheme()` in `app.tsx`). White
+tiles on a pale cool ground, a near-black ink, an ink primary button. **Dark** is
 one press away and drawn for itself, never turned round from light: a near-black ground, one grey step per layer, white
 figures, bars and dots, a white primary button. A change to one theme is looked at in the other before it is kept.
 
@@ -326,9 +358,9 @@ plain key and the light value under `-light`. Contrasts are computed when a valu
   list (`--color-highlight`). As a mark it is a step livelier (`series-invoiced`).
 
 ### Neutral
-- **Ground** (`ground`) and **Sidebar** (`sidebar`): the page, and the menu a step dimmer, in both themes. The greys lean
-  a little cool (Linear's light ink is `#282a30`; ours, `ink-light`, is a hair deeper).
-- **Surface** (`surface`): panels, key figures, the e-conomic card. **Surface 2** (`surface-2`): one step up.
+- **Ground** (`ground`): the page, a step from its tiles in both themes. **Sidebar** (`sidebar`): the menu, as the tiles are.
+  The greys lean a little cool.
+- **Surface** (`surface`): tiles and panels, the e-conomic card. **Surface 2** (`surface-2`): one step up.
 - **Hairline** (`line`): every border by default. **Strong line** (`line-strong`): an input's border, scroll bar thumbs.
 - **Hover** (`hover`): the tint under a pointer; shadcn/ui's `accent` is mapped here.
 - **Ink** (`ink`, `ink-2`, `ink-3`): what is read first, then what explains it, then what is quiet. The quietest is 4.5:1
@@ -398,7 +430,8 @@ Six sizes, tokens in `index.css` (`--type-*`), and no others:
 - **Figure** (590, 20px, 1.3): the sentence a page opens with, a record's name.
 - **Lead** (510, 16px, 1.25, tabular): a key figure; a chart's sentence (590). Øre and currency quiet at 0.62em in Ink 3 (in a
   negative amount they keep its red), ",00" not shown; a true minus sign (U+2212).
-- **Title** (590, 14px): the page's name in its bar, a section's heading.
+- **Title** (590, 14px): a section's heading. A page's own name is larger: 700, 22px (28px on a phone; a record's 18 and 20px).
+  A tile's one figure is drawn to its tile, 19 to 48px, 700.
 - **Body** (400, 13px, 1.5; 14px on a phone): everything else. A row's name is 510, what goes with it Ink 3.
 - **Note** (400, 12px, tabular): a bar's figures, a freshness, a panel's foot, a column's head, a group in the menu.
 
@@ -409,10 +442,9 @@ Six sizes, tokens in `index.css` (`--type-*`), and no others:
 
 ## Layout
 
-- **The shell:** the menu (220px; 60px folded, remembered) and beside it the page as one sheet with rounded corners, held in by a
-  hairline (`.app::after`). In the menu: the mark and the organization, Gå til ⌘K, I dag and Regneark, then Salg, Udførelse,
-  Økonomi and Opsætning. Under 900px the menu is a drawer under a top bar.
-- **A page:** its bar (sticky, 48px: the way back, its name, a quiet summary; its actions, the filled one last), its sentence,
+- **The shell:** the menu (72px, a rail of icons with their names as tips; 220px unfolded, remembered) and beside it the page. In the menu: the mark and the organization, Gå til ⌘K, I dag and Regneark, then Salg, Udførelse,
+  Økonomi and Opsætning. Under 900px the menu is a sheet from the foot, opened from the bar of places there.
+- **A page:** its bar (sticky, 64px; on a phone it scrolls away and a 44px strip says its name: the way back, its name, a quiet summary; its actions, the filled one last), its sentence,
   its key figures in one unboxed row (two by two under a 900px work area), its filters, then its work.
 - **The same on every page** (the owner, 2026-12-22: "Update UI/UX consistency all pages"), from shared pieces, and measured on every
   page at three widths by `e2e/consistent-checks.mjs`:
@@ -421,15 +453,14 @@ Six sizes, tokens in `index.css` (`--type-*`), and no others:
   - The bar's buttons, fields and choices are 28px (44px to a finger). A filter over a list is 28px too. A bar with nothing but
     its title is not drawn where the top bar already says it.
   - A section's heading is `title`/600 (`PanelHead`), a part's in it `body`/600 (`H3`). What a section is stands behind its ⓘ.
-  - A list's heads and cells are `TH` and `TD`; every table's first words stand where the heading's do, its last figures end where
-    the page does (`.table-edge` where it scrolls in a box of its own).
+  - A list's heads and cells are `TH` and `TD`; every table's first words stand where the heading's do, 18px in on their tile, its last figures as far from its other edge (`.table-edge` where it scrolls in a box of its own).
   - What takes a line away is the bin; the cross closes. A way back names its list ("Alle stader").
 - **A record** (a calculation): its work at the left, and what it is and where it stands in a quiet column at the right (260px),
   its fields without edges until pointed at.
 - **Responsive by container:** the work area is a size container (`work`); what gives way (a money column, the KPI
   grid) is decided by its width with `@max-[…]/work:` variants, not by the window's.
 - **Folded:** a project's page has only its forecast, the bridge under it and the lines over budget open (the owner,
-  2026-12-22, in place of everything in sight). Every other section is a 48px row under a hairline (`components/fold.tsx`): a
+  2026-12-22, in place of everything in sight). This is _Alt_; a project opens on its tiles. Every other section is a low tile (`components/fold.tsx`): a
   chevron in the margin, its name, and at the right the one figure it is about, after "Se nærmere" in amber where a banner in it needs a
   look. The whole row opens it. What is opened is remembered on the computer; what a link or the sections bar leads to is opened
   but not remembered. One button under Økonomi opens or folds all.
@@ -441,7 +472,7 @@ Six sizes, tokens in `index.css` (`--type-*`), and no others:
 
 ## Elevation & Depth
 
-Depth is one grey step and a hairline in both themes; nothing on the page has a shadow. What opens over the page is the one layer above it: a solid pane with a thin edge and a wide, soft
+Depth is one step from the ground to a tile in both themes; nothing on the page has a shadow but the bar of places, which floats. What opens over the page is the one layer above it: a solid pane with a thin edge and a wide, soft
 fall (`--glass-fall`; a tip's is tighter). A dialog's page is dimmed by a tint only, never blurred.
 
 ### Named Rules
@@ -453,7 +484,7 @@ inside a CanvasText edge.
 
 ## Shapes
 
-Radii: 4px (a chip, a kbd), 6px (a row in a menu, a field), 8px (a banner, a card on a board), 10px (the page, a dialog), and
+Radii: 4px (a chip, a kbd), 6px (a row in a menu, a field), 8px (a banner, a card on a board), 10px (a dialog), 14px (a tile in a tile), 20px (a section), 24px (a tile), and
 round for what is pressed (buttons, segments). Bars are 6px tall with 3px corners in lists and 8px with 4px corners on a
 project's page. Hairlines are 1px.
 
@@ -490,12 +521,14 @@ are in ink. The chosen tab sits under the lens, which slides from tab to tab. Th
 this computer.
 
 ### Cards / Containers
-- **Panel:** a section of the page, with no box; head: section title, actions at the right. Beside the title, an ⓘ (24px, Ink 3; "Forklaring" and the title to a screen reader) opens what
+- **Tile** (`Tile`, components/tile.tsx): its name small in Ink 3, then one picture or one figure. All of it is pressed; one with
+  something to take hold of has a 44px arrow in its corner instead. `Ring`, `Gauge`, `TwoBars` and `Months` are what is drawn.
+- **Panel:** a section of the page, a white 20px tile; head: section title, actions at the right. Beside the title, an ⓘ (24px, Ink 3; "Forklaring" and the title to a screen reader) opens what
   the panel is, 13px Ink 3 under it, and where the panel keeps records, a padlock chip ("Kun på denne computer", "Gemmes
   ikke · aldrig til AI", 11.5px Ink 3, hairline, round). In sight under the title only a line of live fact (the next
   instalment, a date, a count). A foot under a hairline for live notes, and the source as a sheet icon and "file ›
   sheet", 12.5px.
-- **Key figure:** no box: its label in Ink 3 (with a red icon when over), its figure at `lead`, a note. What a total leaves out
+- **Key figure:** no tile of its own: its label in Ink 3 (with a red icon when over), its figure at `lead`, a note. What a total leaves out
   is said; that it leaves nothing out is said only to a screen reader.
 - **The e-conomic card:** at the sidebar's foot: "e-conomic", when it was read (or the ring turning),
   and Læs igen.
@@ -510,8 +543,7 @@ this computer.
   draws it: the 14px icon in the status's colour , then the word.
 
 ### Navigation
-- **Nav item:** 28px ghost, Ink 2, its 15px icon fainter; current: ink, 500, under the places' lens (one step of fill, a 3px ink
-  bar down its left edge), which slides from place to place, `aria-current="page"`, a count at its end in
+- **Nav item:** 34px ghost, Ink 2, its 15px icon fainter (18px in the rail); current: on ink, 500, with the places' lens under it, which slides from place to place, `aria-current="page"`, a count at its end in
   a 6px chip. Each says its shortcut (`aria-keyshortcuts` and a title).
 - **Segments:** DA/EN and the theme (moon and sun, with a tooltip word), 24px inside a 9px group; pressed is ink under
   the lens. Each theme tooltip sits above its own segment, centred on it, compact (12px on a 16px line, no
@@ -524,7 +556,7 @@ this computer.
 ### The lens
 `.lens` (`lib/lens.ts` measures the chosen button): what marks the chosen option of a row, sliding to the next choice in
 160ms. Under DA/EN, the theme switch and the status filter it is a 1px ink ring. Under the sidebar's places
-(`.lens-place`) it is one step of fill with a 3px ink bar down its left edge, the place's only mark. Until it is measured,
+(`.lens-place`) it is ink, under the place's own ink fill. Until it is measured,
 and wherever it can't be, the chosen button still says so in its ink and weight. No slide under reduced motion; hidden
 under forced colours, where the chosen button is outlined.
 
@@ -672,14 +704,15 @@ old rules gone from `styles.css`. The pieces they share are in `src/components/p
 - **By section:** behind a quiet disclosure, "Timebudget fordelt på afsnit", a compact table kept to 720px: each section's heading row (500, its hours), its tasks with hours indented 18px in Ink 2, a task's own warning from the sheet under its name in amber with the attention icon, and "I alt" bold over a strong hairline. Only tasks with hours other than 0; a section with none isn't listed. A label or warning that looks like contact details is held back, the row reading "(holdt tilbage)", and the foot counts them. Text where a total's figure belongs ("ca. 40") is a "?", and the foot names its cell: "Kan ikke læses som tal: celle D18."; never "Ikke udfyldt endnu". Totals are found by their whole label, and only from where the totals block starts, so a task named "Ventetid på kran" stays a task.
 
 #### Breadcrumb
-- **Style:** a quiet path above the title, 13px: the parent ("Projekter") as an Ink 3 button, 500, that turns ink on hover, the 14px forward chevron in Ink 3, and the current page ("039 Amagerbrogade 140") in Ink 2, cut with an ellipsis.
+- **Style:** a quiet path before the title, 13px (on a phone the back arrow alone): the parent ("Projekter") as an Ink 3 button, 500, that turns ink on hover, the 14px forward chevron in Ink 3, and the current page ("039 Amagerbrogade 140") in Ink 2, cut with an ellipsis.
 
 
 ### I dag
 
 The first place in the menu, where the organization's records can be had: what needs the person now, from every module,
-only what their role may do. One sentence says what acting is worth ("592 t kr. kan faktureres, og 5 fakturaer venter på
-dig") and counts down as things are done. Then up to three panels, each left out when empty: **Fakturér** (instalments
+only what their role may do. Three tiles say what acting is worth: what can be invoiced, in ink, how many wait to be approved, with
+a dot in each one's project's colour, and how many to follow up; each leads to its panel. They count down as things are done,
+and a screen reader is told in a sentence ("592 t kr. kan faktureres, og 5 fakturaer venter på dig"). Then up to three panels, each left out when empty: **Fakturér** (instalments
 whose day has come, the largest first, then the coming week's; the line asks for the invoice's number), **Godkend**
 (subcontractors' invoices, one press each, the arrow to Underentreprenører for the rest), **Følg op** (a stade not
 written, hours not approved, a job sold without a payment plan; each with the way there). A line: what and whose, 14px/500,

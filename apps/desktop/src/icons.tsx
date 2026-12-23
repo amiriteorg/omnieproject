@@ -18,6 +18,10 @@ const PATHS = {
   // A pen over a signature's line: one still to be given (not the "edit" pencil).
   signature: "M10 16.5 18.6 7.9a2 2 0 0 0-2.8-2.8L7.2 13.7 6.5 17Zm4.4-10 2.8 2.8M3 20.5c1.3-1.6 2.4-1.6 3 0s1.8 1.6 3 0 2.4-1.6 3 0h8.5",
   // Places and actions
+  // Four tiles: the projects as pictures, and bars: the money.
+  tiles:
+    "M6 3.5h3a2.5 2.5 0 0 1 2.5 2.5v3A2.5 2.5 0 0 1 9 11.5H6A2.5 2.5 0 0 1 3.5 9V6A2.5 2.5 0 0 1 6 3.5Zm9 0h3A2.5 2.5 0 0 1 20.5 6v3a2.5 2.5 0 0 1-2.5 2.5h-3A2.5 2.5 0 0 1 12.5 9V6A2.5 2.5 0 0 1 15 3.5Zm-9 9h3a2.5 2.5 0 0 1 2.5 2.5v3A2.5 2.5 0 0 1 9 20.5H6A2.5 2.5 0 0 1 3.5 18v-3A2.5 2.5 0 0 1 6 12.5Zm9 0h3a2.5 2.5 0 0 1 2.5 2.5v3a2.5 2.5 0 0 1-2.5 2.5h-3a2.5 2.5 0 0 1-2.5-2.5v-3a2.5 2.5 0 0 1 2.5-2.5Z",
+  bars: "M5.5 19.5v-7M12 19.5v-15m6.5 15v-9",
   projects: "M3.5 6.5h17M3.5 12h17M3.5 17.5h11",
   timeline: "M3.5 6.5h8m-3 5.5h11m-14 5.5h7M16 3.5v17",
   sources: "M8 3.5v5m8-5v5M6 8.5h12v3a6 6 0 0 1-12 0Zm6 9v3",

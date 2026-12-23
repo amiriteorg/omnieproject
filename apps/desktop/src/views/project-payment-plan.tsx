@@ -39,6 +39,14 @@ import type { PlansTarget } from "./payment-plans.tsx";
 /** Where the project's page sends the person: its plan in Betalingsplaner, or a new one made for it there. */
 export type ToPaymentPlans = (target: PlansTarget) => void;
 
+/** The next instalment to invoice, for the project's tiles: the plan it is in, its place in it, and what and when. */
+export interface NextRate {
+  readonly id: string;
+  readonly number: number;
+  readonly amount: string;
+  readonly due: string | null;
+}
+
 type Read = { readonly state: "loading" } | PlansRead;
 
 export function ProjectPaymentPlanPanel({
@@ -52,6 +60,7 @@ export function ProjectPaymentPlanPanel({
   economic,
   invoices = null,
   sheet,
+  onNext,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -69,6 +78,8 @@ export function ProjectPaymentPlanPanel({
   invoices?: PlanInvoices | null;
   /** The Budgetark's payment plan, with what to do here in its head; null where the Budgetark has none. */
   sheet: ((actions: ReactNode) => ReactNode) | null;
+  /** Told the next instalment, as the plan is read; null where there is none. */
+  onNext?: (next: NextRate | null) => void;
 }) {
   const p = t.paymentPlans;
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
@@ -98,6 +109,12 @@ export function ProjectPaymentPlanPanel({
     };
   }, [records, project]);
 
+  const planned = read.state === "ready" ? (read.kept.find((k) => k.head.project === project) ?? null) : null;
+  useEffect(() => {
+    const m = planned ? nextMilestone(planned.plan, localToday()) : null;
+    onNext?.(planned && m ? { id: planned.head.id, number: planned.plan.milestones.indexOf(m) + 1, amount: m.amount, due: m.due } : null);
+  }, [planned, onNext]);
+
   // No store of records here (the desktop app): only the Budgetark's.
   if (records === null) return sheet?.(null) ?? null;
   const head = <PanelHead id="project-payment-plan" title={p.project.title} />;
@@ -124,7 +141,7 @@ export function ProjectPaymentPlanPanel({
       </>
     );
   }
-  const plan = read.kept.find((k) => k.head.project === project) ?? null;
+  const plan = planned;
   if (!plan) {
     const make =
       mayWrite(role, PAYMENT_PLAN_KIND) && soldFor(read.sold, project).length > 0

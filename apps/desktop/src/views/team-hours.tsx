@@ -716,7 +716,7 @@ function Grid({
         }
       />
       {/* Positioned, so the days' names for screen readers (absolute) are within it and scroll with it. */}
-      <ScrollX outer={scroller} className="relative px-[8.5px] pt-2 pb-1">
+      <ScrollX outer={scroller} className="relative px-1 pt-2 pb-1">
         {/* Where the grid scrolls anyway (a phone), a day's column is wide enough for its total: at 960 px they ran together,
             "37,537,5", 2 px apart (the QC of 2026-12-20). */}
         <p id={hintId} className="sr-only">
@@ -737,12 +737,12 @@ function Grid({
           <colgroup>
             {/* Narrow enough that each weekday has room for a total such as 37,5 at 1280 (the audit of 2026-12-20); names
                 that don't fit are cut short with an ellipsis, as before. */}
-            <col className="w-[106px]" />
+            <col className="w-[98px] @min-[1080px]/work:w-[132px]" />
             {days.map((d) => (
               <col key={d} className={narrow(d) ? "w-[8px]" : undefined} />
             ))}
             <col className="w-[52px]" />
-            <col className="w-[96px]" />
+            <col className="w-[86px]" />
           </colgroup>
           <thead>
             <tr>

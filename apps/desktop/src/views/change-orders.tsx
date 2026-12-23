@@ -294,7 +294,7 @@ export function ChangeOrdersView({
         </>
       )}
       {loaded.data && notes.length > 0 ? (
-        <footer className={cn(PANEL_FOOT, "-mx-5")}>
+        <footer className={cn(PANEL_FOOT, "border-t-0 px-0")}>
           {notes.map((note) => (
             <Note key={note} t={t} note={note} toSources={toSources} />
           ))}
