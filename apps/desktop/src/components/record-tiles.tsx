@@ -55,7 +55,7 @@ export function CountTile({
       className={cn("min-h-[116px]", pressed && !dark && "outline-2 outline-ink -outline-offset-2 outline-solid", className)}
     >
       <span className="mt-auto flex items-end justify-between gap-3">
-        <span className="font-bold text-[clamp(30px,9cqw,40px)] leading-none tracking-[-0.04em] tabular-nums">{children}</span>
+        <span className="font-bold text-[clamp(26px,9cqw,40px)] leading-none tracking-[-0.04em] tabular-nums">{children}</span>
         {beside ?? (
           <span aria-hidden="true" className="flex flex-wrap justify-end gap-1 pb-0.5">
             {marks.slice(0, 8).map((colour, i) => (

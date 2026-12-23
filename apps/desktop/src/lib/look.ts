@@ -8,7 +8,16 @@ const LOOKS = ["tiles", "list"] as const;
 export type Look = (typeof LOOKS)[number];
 
 /** The places that have both. */
-export type Place = "projects" | "project" | "payment-plans" | "stade" | "key-figures" | "subcontracts" | "change-orders" | "calculations";
+export type Place =
+  | "projects"
+  | "project"
+  | "payment-plans"
+  | "stade"
+  | "key-figures"
+  | "subcontracts"
+  | "change-orders"
+  | "calculations"
+  | "hours";
 
 export function useLook(place: Place): readonly [Look, (next: Look) => void] {
   const key = `omnie.look.${place}`;

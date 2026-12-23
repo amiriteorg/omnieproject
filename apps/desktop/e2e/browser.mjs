@@ -59,10 +59,9 @@ export const ALL_OPEN =
 /** What such a person has left on their computer (src/lib/look.ts, app.tsx). */
 const LEFT_AS_LISTS = {
   ...Object.fromEntries(
-    ["projects", "project", "payment-plans", "stade", "key-figures", "subcontracts", "change-orders", "calculations"].map((place) => [
-      `omnie.look.${place}`,
-      "list",
-    ]),
+    ["projects", "project", "payment-plans", "stade", "key-figures", "subcontracts", "change-orders", "calculations", "hours"].map(
+      (place) => [`omnie.look.${place}`, "list"],
+    ),
   ),
   "omnie.quotes.view": "list",
   "omnie.menu": "open",

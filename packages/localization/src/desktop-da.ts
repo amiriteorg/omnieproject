@@ -2980,6 +2980,7 @@ export const desktopDa: DesktopUi = {
     toOffice: "Tilbage til kontoret",
   },
   teamHours: {
+    tiles: { late: "{month} ikke godkendt", waiting: "Ikke godkendt" },
     title: "Timer",
     reading: "Henter timerne …",
     notHere: "Timer kræver portalen: her i appen er der ingen timer at vise.",

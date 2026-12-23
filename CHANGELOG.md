@@ -10,6 +10,10 @@ repository on GitHub starts its own numbering.
   it is past it. A project opens on tiles: its DG on a gauge, the next instalment, what is invoiced, the line furthest over budget, who is
   on it, and its months with a line to drag through them. A tile leads to its figures, on a page of their own with its own address. The
   list with every column, and all of a project on one page (_Alt_), are one press away and stay chosen.
+- **Every place opens on tiles.** Betalingsplaner, Stade, Nøgletal, Underentreprenører, Tillæg, Tilbud, Kalkulationer, Budgetter and Timer
+  open on what to do now, in ink, a figure or two, and a picture for each project, record or person. A figure is a filter or the way
+  to what it counts; a quote is moved by dropping it on a stage. Timer draws everyone's days, each as tall as its hours. The list with
+  every figure is one press away and stays chosen. Indstillinger and Datakilder are on tiles too, and Tidslinje's small print is behind the ⓘ.
 - **I dag** opens on what can be done now: what can be invoiced, how many wait to be approved, how many to follow up.
   On a phone a tile shows its list right under it, one at a time, so nothing is said twice: 38 words where it had 112.
 - **Timer opens on the hours.** The whole crew's days are on a phone's first screen, where they began at its foot under four figures and

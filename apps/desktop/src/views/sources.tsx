@@ -25,7 +25,7 @@ function Source({ title, intro, action, children }: { title: string; intro: stri
   return (
     <Panel aria-labelledby={headingId}>
       <PanelHead id={headingId} title={title} info={intro} actions={action} />
-      <div className="mt-3 grid gap-3 px-5">{children}</div>
+      <div className="mt-3 grid gap-3 px-5 pb-5">{children}</div>
     </Panel>
   );
 }

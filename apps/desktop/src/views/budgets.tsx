@@ -385,7 +385,7 @@ export function BudgetsView({
                             type="button"
                             size="sm"
                             variant="row"
-                            className="justify-self-end"
+                            className="justify-self-end @max-[760px]/work:w-8 @max-[760px]/work:gap-0 @max-[760px]/work:px-0 @max-[760px]/work:pointer-coarse:w-[44px]"
                             onClick={() => void make(calc)}
                             disabled={making !== null}
                           >

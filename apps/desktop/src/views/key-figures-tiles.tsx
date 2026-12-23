@@ -199,13 +199,13 @@ function Columns({
   const h = (v: number) => `${(Math.max(0, v) / most) * 100}%`;
   const pct = (d: Dec) => formatPercent(lang, d.toFixed(1), 1);
   return (
-    <ul className="m-0 mt-3 flex min-h-0 flex-1 list-none gap-1.5 overflow-x-auto p-0 [scrollbar-width:none] @min-[560px]/tiles:gap-3">
+    <ul className="m-0 mt-3 flex min-h-0 flex-1 list-none gap-1 overflow-x-auto p-0 [scrollbar-width:none] @min-[560px]/tiles:gap-3">
       {rows.map((r) => {
         const [sold, now] = [Number(r.soldRatio), Number(r.expectedRatio)];
         const fell = r.moved.lt(0);
         const name = r.name || r.number;
         return (
-          <li key={r.key} className="flex min-w-[38px] flex-1" style={tint(colours.get(r.number))}>
+          <li key={r.key} className="flex min-w-[34px] flex-1" style={tint(colours.get(r.number))}>
             <button
               type="button"
               onClick={() => open(r.key)}

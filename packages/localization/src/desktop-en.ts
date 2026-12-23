@@ -3520,6 +3520,7 @@ const EN = {
     asFitter: "See as a fitter",
   },
   teamHours: {
+    tiles: { late: "{month} not approved", waiting: "Not approved" },
     title: "Hours",
     reading: "Reading the hours …",
     notHere: "Hours needs the portal: there are no hours to show here in the app.",
