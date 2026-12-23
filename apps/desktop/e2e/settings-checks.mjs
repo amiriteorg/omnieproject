@@ -105,7 +105,7 @@ const section = (pg, name) => pg.getByRole("region", { name, exact: true });
   check(
     "no subtitle under Indstillinger, and Generelt says only where it is kept",
     (await pg.locator(".view-head .subtitle").count()) === 0 &&
-      general.includes("Huskes på denne computer.") &&
+      general.includes("Huskes på denne enhed.") &&
       !general.includes("Dansk eller engelsk") &&
       !general.includes("Lys som udgangspunkt"),
     general.replaceAll("\n", " | "),
