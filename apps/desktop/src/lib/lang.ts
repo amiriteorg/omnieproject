@@ -1,4 +1,4 @@
-import { DEFAULT_LANG, isLang, type Lang, loadDesktopUi } from "@omnie/localization";
+import { DEFAULT_LANG, isLang, type Lang, loadFirstDesktopUi } from "@omnie/localization";
 
 // The language the person chose, kept on this computer under one key. It is known before the first render, so main.tsx
 // loads that language's catalogue first (the app carries Danish; English is a chunk) and the app opens in it.
@@ -45,7 +45,7 @@ export function startedWithoutStoredLang(): boolean {
  * choice is kept either way.
  */
 export async function loadStoredLang(
-  load: (lang: Lang) => Promise<unknown> = loadDesktopUi,
+  load: (lang: Lang) => Promise<unknown> = loadFirstDesktopUi,
   lang: Lang = storedLang(),
   ms: number = LOAD_WAIT_MS,
 ): Promise<boolean> {

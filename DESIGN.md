@@ -721,6 +721,12 @@ own, under them where the work area is under 760px. Omnie opens here the first t
 Kom i gang is (lib/start-place.ts). With nothing to do: the good mark and "Alt er sendt, besluttet og
 skrevet."
 
+Under 900px one list shows at a time, in the same place under the tiles: the tile pressed is in ink, the first that has
+something from the start, and since the tile says the list's name its heading is there for a screen reader alone. What is
+done keeps its line, so a list never empties, and is never swapped, under the thumb. A line there says its project by number
+and colour. At every width a line's words keep to one line each, cut with an ellipsis and whole in its tip; what a flaw means is read
+where it is decided.
+
 ### Every other view
 
 Redrawn on the new system (DESK-060): Tidslinje, Bemanding (its dialogs too), Til rettelse's page, and on a project's

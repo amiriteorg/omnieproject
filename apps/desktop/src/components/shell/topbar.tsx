@@ -1,4 +1,4 @@
-import type { DesktopUi } from "@omnie/localization";
+import type { FirstUi } from "@omnie/localization";
 import type { Ref } from "react";
 import { Icon, type IconName } from "@/icons.tsx";
 import { useInBar } from "@/lib/in-bar.ts";
@@ -41,7 +41,7 @@ export function TabBar({
   toggle,
   menuRef,
 }: {
-  t: DesktopUi;
+  t: FirstUi;
   place: Place;
   go: (place: Place) => void;
   /** Loads a place ahead of its being opened. */

@@ -1,4 +1,4 @@
-import { type DesktopUi, fill } from "@omnie/localization";
+import { type FirstUi, fill } from "@omnie/localization";
 import { useEffect, useId, useState } from "react";
 import { Panel, QuietButton } from "../components/panel.tsx";
 import { Icon, type IconName } from "../icons.tsx";
@@ -27,7 +27,7 @@ export function FirstSteps({
   toSettings,
   onShown,
 }: {
-  t: DesktopUi;
+  t: FirstUi;
   session: PortalSession;
   data: Portfolio;
   toSettings: (section: Section) => void;

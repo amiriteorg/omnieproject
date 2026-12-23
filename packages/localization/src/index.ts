@@ -1,6 +1,15 @@
 export { CATALOGUES, type Catalogue, catalogue, da, en } from "./catalogue.ts";
 export { DESKTOP_UI, type DesktopUi, desktopDa, desktopEn, desktopUi } from "./desktop.ts";
-export { createDesktopLoader, loadDesktopUi, loadedDesktopUi, readyDesktopUi } from "./desktop-lang.ts";
+export type { FirstArea, FirstUi } from "./desktop-first.ts";
+export {
+  createDesktopLoader,
+  firstDesktopUi,
+  hasFirstDesktopUi,
+  loadDesktopUi,
+  loadedDesktopUi,
+  loadFirstDesktopUi,
+  readyDesktopUi,
+} from "./desktop-lang.ts";
 export { fill } from "./fill.ts";
 export {
   formatAgo,

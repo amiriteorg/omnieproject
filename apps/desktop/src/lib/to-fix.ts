@@ -1,4 +1,4 @@
-import { type DesktopUi, fill, type Lang } from "@omnie/localization";
+import { type FirstUi, fill, type Lang } from "@omnie/localization";
 import type { ProjectRow } from "./ipc.ts";
 import { problemText } from "./problems.ts";
 
@@ -23,7 +23,7 @@ export interface SheetFixes {
 
 /** What a project's Budgetark has to fix: its problems, then figures in a month column without a month, which the
  * import only warns about, but which no month counts, so the months add up short. Nothing without a Budgetark. */
-export function fixesOf(t: DesktopUi, lang: Lang, row: ProjectRow): Fix[] {
+export function fixesOf(t: FirstUi, lang: Lang, row: ProjectRow): Fix[] {
   const plan = row.plan;
   if (!plan) return [];
   const fixes: Fix[] = plan.problems.map((p) => ({ shown: problemText(lang, p), text: problemText(lang, p, false), cell: p.cell }));
@@ -32,7 +32,7 @@ export function fixesOf(t: DesktopUi, lang: Lang, row: ProjectRow): Fix[] {
 }
 
 /** Every Budgetark with something to fix, in the order given (the list's). */
-export function sheetsToFix(t: DesktopUi, lang: Lang, rows: readonly ProjectRow[]): SheetFixes[] {
+export function sheetsToFix(t: FirstUi, lang: Lang, rows: readonly ProjectRow[]): SheetFixes[] {
   return rows.flatMap((row) => {
     const fixes = fixesOf(t, lang, row);
     const more = row.plan?.moreProblems ?? 0;
@@ -42,7 +42,7 @@ export function sheetsToFix(t: DesktopUi, lang: Lang, rows: readonly ProjectRow[
 
 /** What a Plan leaves out, said after what it lists, or on its own when it lists nothing (its problems were too long
  * to carry); null when it leaves nothing out. */
-export function moreText(t: DesktopUi, listed: number, more: number): string | null {
+export function moreText(t: FirstUi, listed: number, more: number): string | null {
   if (more === 0) return null;
   if (listed === 0) return more === 1 ? t.toFix.onlyOne : fill(t.toFix.only, { count: more });
   return more === 1 ? t.project.moreProblemsOne : fill(t.project.moreProblems, { count: more });

@@ -1,4 +1,4 @@
-import { type DesktopUi, fill } from "@omnie/localization";
+import { type FirstUi, fill } from "@omnie/localization";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../icons.tsx";
 import { otherProjectEdits } from "../lib/adjust.ts";
@@ -137,13 +137,13 @@ export function useBudgetEdits(): BudgetEditing {
 
 /** What the list and a project's key figure say where edits made for another project of the number wait to be kept:
  * none of them is in the figures. */
-export function otherProjectNotes(t: DesktopUi, row: ProjectRow): string[] {
+export function otherProjectNotes(t: FirstUi, row: ProjectRow): string[] {
   const first = otherProjectEdits(row)[0];
   return first ? [fill(t.adjust.otherProjectNote, { was: madeFor(t, first) })] : [];
 }
 
 /** Under the list's budget bar: edits made for another project of the number, in amber with its icon and words. */
-export function OtherProjectNote({ t, row }: { t: DesktopUi; row: ProjectRow }) {
+export function OtherProjectNote({ t, row }: { t: FirstUi; row: ProjectRow }) {
   const [said] = otherProjectNotes(t, row);
   if (!said) return null;
   return (
@@ -155,6 +155,6 @@ export function OtherProjectNote({ t, row }: { t: DesktopUi; row: ProjectRow }) 
 }
 
 /** The project an edit was made for, as it was named then. */
-export function madeFor(t: DesktopUi, edit: BudgetEdit): string {
+export function madeFor(t: FirstUi, edit: BudgetEdit): string {
   return edit.projectName ? `${edit.project} ${edit.projectName}` : t.adjust.unnamed;
 }

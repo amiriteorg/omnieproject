@@ -892,6 +892,8 @@ for (const [lang, region, said, keep] of [
     edits: [edit("Glas", "14", "250000", "201628")],
     project: null,
   });
+  // Said once its words have come: they are no part of the first screen.
+  await pg.locator(".banner.warning", { hasText: "Budgetjusteringerne" }).waitFor();
   check(
     "the premise: the edits couldn't be read when the app opened",
     (await pg.locator(".banner.warning", { hasText: "Budgetjusteringerne" }).count()) === 1,

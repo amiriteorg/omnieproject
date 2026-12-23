@@ -3,6 +3,9 @@ import { type ComponentType, createElement, lazy } from "react";
 /** What each retryable view does to forget its failure. */
 const forgetters: Array<() => void> = [];
 
+/** Something else a view waits for, forgotten with the views that failed. */
+export const onForget = (forget: () => void): void => void forgetters.push(forget);
+
 /** Lets every view that failed to load be asked for again (the error boundary calls it once another place is chosen). */
 export function forgetFailedLoads(): void {
   for (const forget of forgetters) forget();

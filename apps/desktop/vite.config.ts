@@ -73,6 +73,9 @@ export default defineConfig(({ mode }) => {
       emptyOutDir: true,
       sourcemap: false,
       target: "es2023",
+      // The engine's modules do nothing by being imported, so a chunk carries only those it uses: the first screen was
+      // given calculations, hours and budgets it never asks for (16 kB gzipped).
+      rollupOptions: { treeshake: { moduleSideEffects: [{ test: /packages\/finance\/src\//, sideEffects: false }] } },
       // A script or a module is a file, never a data: URI, which the web CSP would refuse.
       ...(web ? { assetsInlineLimit: 0 } : {}),
     },

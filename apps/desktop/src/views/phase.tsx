@@ -1,4 +1,4 @@
-import type { DesktopUi, Lang } from "@omnie/localization";
+import type { FirstUi, Lang } from "@omnie/localization";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PhaseOf } from "../lib/export.ts";
 import { api, errorCode, onExternalChange, RECORD_FILES } from "../lib/ipc.ts";
@@ -113,13 +113,13 @@ export function usePhases(): Phasing {
 }
 
 /** The phases as an export says them (lib/phases.ts exportPhases). */
-export function exportPhaseOf(t: DesktopUi, lang: Lang, phasing: Phasing): PhaseOf {
+export function exportPhaseOf(t: FirstUi, lang: Lang, phasing: Phasing): PhaseOf {
   return exportPhases(phasing, lang, t.phases.none);
 }
 
 /** A project's phase in the list: its name, "Ingen fase" where none is set (said only once the phases are read), or a
  * dash where they can't be read. */
-export function PhaseText({ t, lang, phasing, number }: { t: DesktopUi; lang: Lang; phasing: Phasing; number: string }) {
+export function PhaseText({ t, lang, phasing, number }: { t: FirstUi; lang: Lang; phasing: Phasing; number: string }) {
   if (phasing.problem) {
     return (
       <span className="phase-unknown text-ink-3">
@@ -138,6 +138,6 @@ export function PhaseText({ t, lang, phasing, number }: { t: DesktopUi; lang: La
 }
 
 /** The filter's name, for the list's empty line and an export of the list as shown. */
-export function phaseFilterLabel(t: DesktopUi, lang: Lang, f: PhaseFilter): string {
+export function phaseFilterLabel(t: FirstUi, lang: Lang, f: PhaseFilter): string {
   return f === "all" ? t.phases.filterAll : f === "none" ? t.phases.none : phaseName(lang, f);
 }

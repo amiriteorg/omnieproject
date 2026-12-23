@@ -1,4 +1,4 @@
-import { type DesktopUi, fill, formatAmount, formatMoneyParts, formatPercent, type Lang } from "@omnie/localization";
+import { type FirstUi, fill, formatAmount, formatMoneyParts, formatPercent, type Lang } from "@omnie/localization";
 import {
   type ComponentProps,
   createContext,
@@ -22,7 +22,7 @@ import { hasSheets, openAsSheet } from "./lib/workbooks/handoff.ts";
 // a drawn icon and words, never colour alone.
 
 /// An error code from the app, in words: a known one says what to do, any other is shown with its code.
-export function errorText(t: DesktopUi, code: string): string {
+export function errorText(t: FirstUi, code: string): string {
   // Where the files are the browser's own (the web build), a few codes are said for that: not about a settings folder.
   const known: Readonly<Record<string, string>> = capabilities.browserStorage ? { ...t.app.errors, ...t.app.errorsWeb } : t.app.errors;
   return Object.hasOwn(known, code) ? (known[code] ?? code) : fill(t.app.failed, { code });
@@ -67,7 +67,7 @@ export function StatusBadge({
   status,
   press,
 }: {
-  t: DesktopUi;
+  t: FirstUi;
   status: Status;
   /** Where the status has its fix on the page (a project's Datakilder): the badge leads there (the audit of 2026-12-21,
    * shell 5), named by `press.label` as well as the status. */
@@ -116,7 +116,7 @@ export function Amount({
   expected,
   exact = false,
 }: {
-  t: DesktopUi;
+  t: FirstUi;
   lang: Lang;
   figure: Figure;
   expected?: Source | undefined;
@@ -290,7 +290,7 @@ export function BudgetBar({
   drawRole,
   tone,
 }: {
-  t: DesktopUi;
+  t: FirstUi;
   lang: Lang;
   part: Figure;
   whole: Figure;
@@ -378,7 +378,7 @@ export function Kpi({
   from,
   missingWhy,
 }: {
-  t: DesktopUi;
+  t: FirstUi;
   lang: Lang;
   label: string;
   /** For a remainder: what to say instead when it is past zero ("Over budget med"), shown with how far past. */
@@ -436,13 +436,13 @@ export function Kpi({
 }
 
 /// Where a figure comes from, in words: its source, or for a worked-out one, how it is worked out.
-export function sourceNote(t: DesktopUi, figure: Figure, formula?: string): string {
+export function sourceNote(t: FirstUi, figure: Figure, formula?: string): string {
   if (figure.state === "missing") return unbroken(t.missing[figure.reason]);
   return unbroken(figure.source === "calculated" && formula ? formula : t.source[figure.source]);
 }
 
 /// Where a total's figures come from, counted by source, most first: "6 fra Budgetark · 1 fra e-conomic".
-export function fromSources(t: DesktopUi, figures: readonly Figure[]): string {
+export function fromSources(t: FirstUi, figures: readonly Figure[]): string {
   const counts = new Map<Source, number>();
   for (const f of figures) if (f.state === "known") counts.set(f.source, (counts.get(f.source) ?? 0) + 1);
   return (
@@ -492,7 +492,7 @@ export function usedPercent(part: Figure, whole: Figure): number | null {
 }
 
 const KINDS: readonly (ExportKind | "sheet")[] = [...(hasSheets(capabilities) ? (["sheet"] as const) : []), "xlsx", "csv"];
-const WORDS: Readonly<Record<ExportKind | "sheet", (t: DesktopUi) => string>> = {
+const WORDS: Readonly<Record<ExportKind | "sheet", (t: FirstUi) => string>> = {
   sheet: (t) => t.export.asSheet,
   pdf: (t) => t.export.asPdf,
   xlsx: (t) => t.export.asExcel,
@@ -547,7 +547,7 @@ function ExportMenu({
   paper,
   below = false,
 }: {
-  t: DesktopUi;
+  t: FirstUi;
   lang: Lang;
   /** What the file is named after, before the date. */
   words: () => readonly string[];

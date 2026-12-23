@@ -1,4 +1,4 @@
-import type { DesktopUi } from "@omnie/localization";
+import type { FirstUi } from "@omnie/localization";
 import { Component, type ReactNode } from "react";
 import { anythingUnsaved } from "../lib/unsaved.ts";
 import { forgetFailedLoads } from "../views/retryable.ts";
@@ -27,7 +27,7 @@ function reloadOnce(): void {
 }
 
 /** Said where a view's code couldn't be loaded: a stale file after a deploy, a dropped connection. The shell around it stays. */
-export function LoadFailed({ t, compact = false }: { t: DesktopUi; compact?: boolean }) {
+export function LoadFailed({ t, compact = false }: { t: FirstUi; compact?: boolean }) {
   return (
     <p className={compact ? "banner warning m-0" : "banner critical m-0 mt-6"} role="alert">
       {t.app.loadFailed}{" "}
@@ -43,7 +43,7 @@ export function LoadFailed({ t, compact = false }: { t: DesktopUi; compact?: boo
  * app: the sidebar and the shell stay, and the boundary starts over when `resetKey` changes (another place is chosen).
  */
 export class LoadBoundary extends Component<
-  { t: DesktopUi; resetKey: string; compact?: boolean; reloads?: boolean; children: ReactNode },
+  { t: FirstUi; resetKey: string; compact?: boolean; reloads?: boolean; children: ReactNode },
   { failed: boolean }
 > {
   override state = { failed: false };

@@ -13,8 +13,9 @@ export const BUDGET_BYTES = 200_000;
 
 /** The views and code that load on demand (src/views/lazy.ts and the dynamic imports): none may be in the first screen's
  * files, which would mean the gate counted the wrong set or something made one of them eager. "desktop-en" is the English
- * catalogue (packages/localization desktop-lang.ts): the first screen carries Danish, the default, and loads English when
- * it is chosen. */
+ * catalogue (packages/localization desktop-lang.ts) and "desktop-da" the Danish the first screen doesn't say itself: it
+ * carries what it says in Danish, the default, and loads the rest with the first place opened, and English when it is
+ * chosen. */
 export const LAZY = [
   "ask",
   "phase-filter",
@@ -28,6 +29,7 @@ export const LAZY = [
   "budget-edit-form",
   "close-month",
   "desktop-en",
+  "desktop-da",
 ];
 
 /**

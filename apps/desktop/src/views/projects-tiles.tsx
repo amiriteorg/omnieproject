@@ -1,4 +1,4 @@
-import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localization";
+import { type FirstUi, fill, formatPercent, type Lang } from "@omnie/localization";
 import { useMemo } from "react";
 import { Months, Ring, Tile, tint } from "../components/tile.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -34,7 +34,7 @@ export function ProjectsTiles({
   choose,
   open,
 }: {
-  t: DesktopUi;
+  t: FirstUi;
   lang: Lang;
   /** Every project, for its colour and the months; `shown`, those the filter and the search leave. */
   projects: readonly ProjectRow[];

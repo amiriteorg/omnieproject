@@ -1,4 +1,4 @@
-import { type DesktopUi, fill } from "@omnie/localization";
+import { type FirstUi, fill } from "@omnie/localization";
 import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DIALOG } from "../components/page.tsx";
 import { Kbd } from "../components/ui/kbd.tsx";
@@ -65,7 +65,7 @@ export function Palette({
   calculations = false,
   hours = false,
 }: {
-  t: DesktopUi;
+  t: FirstUi;
   open: boolean;
   projects: readonly ProjectRow[];
   onClose: () => void;

@@ -1,4 +1,4 @@
-import { type DesktopUi, fill } from "@omnie/localization";
+import { type DesktopUi, fill, type Lang } from "@omnie/localization";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FIELD, FIELD_LABEL, PAYLOAD, SELECT } from "../components/page.tsx";
@@ -33,6 +33,8 @@ export function AskPanel({
   edited = false,
 }: {
   t: DesktopUi;
+  /** The words' language (views/worded.ts). */
+  lang: Lang;
   close: () => void;
   /** The project asked about, from its page: its key and how it is named. */
   about?: { readonly key: string; readonly label: string };

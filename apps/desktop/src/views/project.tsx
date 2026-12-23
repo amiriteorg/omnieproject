@@ -708,6 +708,7 @@ export function ProjectView({
           {asking ? (
             <AskPanel
               t={t}
+              lang={lang}
               close={() => {
                 setAsking(false);
                 askButton.current?.focus();

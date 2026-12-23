@@ -1,4 +1,4 @@
-import { type DesktopUi, fill, formatAmount, formatDate, type Lang } from "@omnie/localization";
+import { type FirstUi, fill, formatAmount, formatDate, type Lang } from "@omnie/localization";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { Channel } from "#transport";
 import { Button } from "@/components/ui/button.tsx";
@@ -119,7 +119,7 @@ function offered(state: UpdateState): Offer | null {
 }
 
 /** At the sidebar's foot, over the e-conomic card, while a newer version is on offer: its number and the way to it. */
-export function UpdateNotice({ t, updater, open }: { t: DesktopUi; updater: Updater; open: () => void }) {
+export function UpdateNotice({ t, updater, open }: { t: FirstUi; updater: Updater; open: () => void }) {
   const offer = offered(updater.state);
   if (!offer) return null;
   return (
@@ -148,7 +148,7 @@ export function UpdateNotice({ t, updater, open }: { t: DesktopUi; updater: Upda
 
 /** What the state says, in a sentence: the live line of Om Omnie's panel. Progress figures stay out of it, so a screen
  * reader hears each step once rather than every chunk. */
-function sentence(t: DesktopUi, updater: Updater): string {
+function sentence(t: FirstUi, updater: Updater): string {
   const s = updater.state;
   switch (s.kind) {
     case "idle":
@@ -172,7 +172,7 @@ function sentence(t: DesktopUi, updater: Updater): string {
 
 /** Indstillinger → Om Omnie: the state, a newer version's notes and its install, the download's progress, what went
  * wrong in words, and what a check sends. */
-export function UpdatePanel({ t, lang, updater }: { t: DesktopUi; lang: Lang; updater: Updater }) {
+export function UpdatePanel({ t, lang, updater }: { t: FirstUi; lang: Lang; updater: Updater }) {
   const s = updater.state;
   const offer = offered(s);
   const failed = s.kind === "failed" ? s : null;
@@ -226,7 +226,7 @@ export function UpdatePanel({ t, lang, updater }: { t: DesktopUi; lang: Lang; up
   );
 }
 
-function Progress({ t, lang, received, total }: { t: DesktopUi; lang: Lang; received: number; total: number | null }) {
+function Progress({ t, lang, received, total }: { t: FirstUi; lang: Lang; received: number; total: number | null }) {
   const part = fraction(received, total);
   const got = formatAmount(lang, megabytes(received), 1);
   const words =
