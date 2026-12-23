@@ -301,7 +301,7 @@ export function Sidebar({
       className={cn(
         "z-[31] flex min-w-0 flex-col bg-[var(--sidebar)] px-3 pt-3.5 pb-3",
         drawer
-          ? "drawer fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[min(86dvh,720px)] w-full max-w-[560px] rounded-t-[28px] px-4 pt-4 pb-[calc(88px+env(safe-area-inset-bottom))]"
+          ? "drawer fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[min(86dvh,960px)] w-full max-w-[560px] rounded-t-[28px] px-4 pt-4 pb-[calc(88px+env(safe-area-inset-bottom))]"
           : "sticky top-0 h-dvh",
         !drawer && folded && "items-stretch px-2",
         drawer && !open && "drawer-closed",

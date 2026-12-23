@@ -32,6 +32,7 @@ import { FIELD, LINK } from "../components/page.tsx";
 import { ON, QuietButton } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
+import { useAboveKeyboard } from "../lib/above-keyboard.ts";
 import { MAC } from "../lib/platform.ts";
 import { recall, remember } from "../lib/remember.ts";
 import { cn } from "../lib/utils.ts";
@@ -269,9 +270,10 @@ export function WorkbookPage({
     <header className="view-head mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 pt-3 max-[719.98px]:[&>h1]:order-first max-[719.98px]:[&>h1]:basis-full">
       <span className="flex flex-none items-center gap-2">
         <button type="button" className="crumb" onClick={from?.back ?? close}>
-          {from ? fill(w.backTo, { place: from.title }) : w.back}
+          <Icon name="back" size={22} className="min-[900px]:hidden" />
+          <span className="max-[900px]:sr-only">{from ? fill(w.backTo, { place: from.title }) : w.back}</span>
         </button>
-        <span aria-hidden="true" className="text-ink-3">
+        <span aria-hidden="true" className="text-ink-3 max-[900px]:hidden">
           ›
         </span>
       </span>
@@ -392,13 +394,16 @@ export function WorkbookPage({
 
 // ── On a computer or a tablet ─────────────────────────────────────────────────────────────────────────────────────────
 
-/** Fills the window down to its foot, whatever stands above it. */
+/** Fills the window down to its foot, or to the places' bar where that floats over it, whatever stands above. */
 function useFill(box: RefObject<HTMLElement | null>): number {
   const [height, setHeight] = useState(480);
   useLayoutEffect(() => {
     const fit = () => {
       const top = box.current?.getBoundingClientRect().top ?? 0;
-      setHeight(Math.max(320, Math.floor(window.innerHeight - (top + window.scrollY) - 24)));
+      // Under that bar the page keeps room of its own, and ending where it begins the page stands still.
+      const page = document.querySelector(".tabbar") ? box.current?.closest(".main") : null;
+      const foot = page ? Number.parseFloat(getComputedStyle(page).paddingBottom) : 24;
+      setHeight(Math.max(320, Math.floor(window.innerHeight - (top + window.scrollY) - foot)));
     };
     fit();
     const watch = new ResizeObserver(fit);
@@ -649,6 +654,7 @@ function SheetDesk({
     setTyping({ at: place, text: start, inBar, pointed: null, problem: null });
   };
   const field = () => (typing?.inBar ? bar.current : over.current);
+  useAboveKeyboard(grid, typing !== null && !typing.inBar);
   useLayoutEffect(() => {
     const e = typing?.inBar ? bar.current : over.current;
     if (!typing || !e || caret.current === null) return;

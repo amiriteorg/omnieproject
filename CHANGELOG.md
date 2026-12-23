@@ -6,6 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **On an iPad, a sheet is worked in with a finger.** A tap chooses a cell in Tilbud, Projekter and the other records opened as a sheet, and a second
+  changes it; in Safari neither did anything. The cell being typed in stays over the keyboard. Held upright, a workbook's sheets are no longer
+  under the bar at the foot, the page stands still behind it, and the menu shows every place at once.
 - **An administrator can work in the office too.** Under Indstillinger → Brugere an administrator can also be Ledelse, Økonomi, Projektleder or Salg,
   themselves included, and then makes and approves what that role does. Without one, an administrator only runs the access, as before. The portal's
   database gets one new column first (migration 0010); nobody's role changes by it.
