@@ -1,9 +1,10 @@
 import { type Dec, type InvoiceFlaw, type ProjectStade, parseDecimal, type Subcontract, type SubcontractInvoice } from "@omnie/finance";
 import { type DesktopUi, fill, formatDate, formatDateShort, formatMonth, formatPercent, type Lang } from "@omnie/localization";
 import { type FormEvent, type KeyboardEvent, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { EmptyForRole, EmptyPlace } from "../components/empty-place.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
 import { LookPicker } from "../components/look-button.tsx";
-import { Answer, EMPTY, FIELD, FIELD_LABEL, H3, LINK, PAGE_BODY, PageHead, SELECT, TD, TH } from "../components/page.tsx";
+import { Answer, FIELD, FIELD_LABEL, H3, LINK, PAGE_BODY, PageHead, SELECT, TD, TH } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { ProjectField } from "../components/project-field.tsx";
 import { AddChips, CountTile, LEAD, RINGS, RingTile, useSectionFromTile } from "../components/record-tiles.tsx";
@@ -643,7 +644,11 @@ export function SubcontractsView({
           {rows.length === 0 ? (
             form ? null : (
               <Panel>
-                <p className={EMPTY}>{only !== null ? u.project.none : writes ? u.noneWrite : u.none}</p>
+                {only !== null || writes ? (
+                  <EmptyPlace icon="subcontract" says={only !== null ? u.project.none : u.noneWrite} />
+                ) : (
+                  <EmptyForRole t={t} icon="subcontract" says={u.none} who="run" />
+                )}
               </Panel>
             )
           ) : (

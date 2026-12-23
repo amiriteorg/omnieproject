@@ -58,6 +58,9 @@
 @source "./views/calculation-fields.tsx";
 @source "./views/price-split.tsx";
 @source "./views/offer-panel.tsx";
+@source "./views/not-for-role.tsx";
+@source "./components/empty-place.tsx";
+@source "./components/step-tiles.tsx";
 @source "./views/budgets.tsx";
 @source "./views/budget-editor.tsx";
 @source "./views/project-budget.tsx";

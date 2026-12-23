@@ -1,9 +1,10 @@
 import { type Dec, type PaymentMilestone, parseDecimal, paymentPlanFigures } from "@omnie/finance";
 import { type DesktopUi, fill, type Lang } from "@omnie/localization";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { EmptyForRole, EmptyPlace } from "../components/empty-place.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
 import { LookPicker } from "../components/look-button.tsx";
-import { Answer, EMPTY, LINK, PAGE_BODY, PageHead, TD, TH } from "../components/page.tsx";
+import { Answer, LINK, PAGE_BODY, PageHead, TD, TH } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { ExportButton, Meter } from "../components.tsx";
@@ -381,7 +382,7 @@ export function PaymentPlansView({
     <div className={PAGE_BODY}>
       <PageHead
         title={t.app.paymentPlans}
-        summary={tiles || grid ? null : (summary ?? (records === null ? null : p.note))}
+        summary={tiles || grid ? null : (summary ?? (records === null || rows.length === 0 ? null : p.note))}
         actions={
           records === null ? null : (
             <>
@@ -439,7 +440,11 @@ export function PaymentPlansView({
           ) : null}
           {rows.length === 0 ? (
             <Panel>
-              <p className={EMPTY}>{writes ? p.noneWrite : p.none}</p>
+              {writes ? (
+                <EmptyPlace icon="paymentPlan" says={p.noneWrite} />
+              ) : (
+                <EmptyForRole t={t} icon="paymentPlan" says={p.none} who="run" />
+              )}
             </Panel>
           ) : (
             <>

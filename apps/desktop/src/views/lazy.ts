@@ -41,6 +41,8 @@ export const BudgetsView = worded(() => loaders.budgets().then((m) => m.BudgetsV
 export const PaymentPlansView = worded(() => loaders.paymentPlans().then((m) => m.PaymentPlansView));
 export const StadeView = worded(() => loaders.stade().then((m) => m.StadeView));
 export const TeamHoursView = worded(() => loaders.hours().then((m) => m.TeamHoursView));
+/** Bemanding or Timer, for a role that doesn't read it. */
+export const NotForRole = worded(() => import("./not-for-role.tsx").then((m) => m.NotForRole));
 export const SubcontractsView = worded(() => loaders.subcontracts().then((m) => m.SubcontractsView));
 /** The crew's names, for Gå til, and the person it opens Bemanding on: all the rest of the app takes from the plan
  * (lib/crew-reach.test.ts). None where the plan can't be read. */

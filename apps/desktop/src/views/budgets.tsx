@@ -1,6 +1,7 @@
 import { budgetFromCalculation, type Dec, type ProjectBudget } from "@omnie/finance";
 import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localization";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { EmptyForRole, EmptyPlace } from "../components/empty-place.tsx";
 import { Answer, EMPTY, LINK, PAGE_BODY, PageHead, ROW_LINK, TD, TH } from "../components/page.tsx";
 import { ChartKey, Panel, PanelHead, Reading } from "../components/panel.tsx";
 import { CountTile, LEAD } from "../components/record-tiles.tsx";
@@ -413,7 +414,7 @@ export function BudgetsView({
           ) : null}
           {chains.length === 0 && waitingFor.length > 0 ? null : chains.length === 0 ? (
             <Panel>
-              <p className={EMPTY}>{writes ? b.noneWrite : b.none}</p>
+              {writes ? <EmptyPlace icon="budget" says={b.noneWrite} /> : <EmptyForRole t={t} icon="budget" says={b.none} who="run" />}
             </Panel>
           ) : (
             <Panel className="overflow-x-auto">

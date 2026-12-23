@@ -13,8 +13,9 @@ import {
   useState,
 } from "react";
 import type { Loaded } from "../app.tsx";
+import { EmptyPlace } from "../components/empty-place.tsx";
 import { type MoreAction, MoreMenu } from "../components/more-menu.tsx";
-import { Answer, CHIP, DIALOG, EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT } from "../components/page.tsx";
+import { Answer, CHIP, DIALOG, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT } from "../components/page.tsx";
 import {
   AboutButton,
   AboutText,
@@ -789,9 +790,9 @@ export function CrewView({
           ) : null}
         </p>
         {!plan ? null : people.length === 0 ? (
-          <div className={EMPTY}>
-            <p className="m-0">{t.crew.empty}</p>
-          </div>
+          <Panel>
+            <EmptyPlace icon="crew" says={t.crew.empty} />
+          </Panel>
         ) : (
           <Panel as="div" className="crew">
             {/* One row down to a phone (the QA run of 2026-12-08 found it wrapping at 900px): the trade's field gives way

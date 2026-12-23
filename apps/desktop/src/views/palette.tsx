@@ -64,6 +64,7 @@ export function Palette({
   onRecord,
   calculations = false,
   hours = false,
+  crew = true,
 }: {
   t: FirstUi;
   open: boolean;
@@ -83,6 +84,8 @@ export function Palette({
   calculations?: boolean;
   /** Timer is offered, where the sidebar offers it (module 7). */
   hours?: boolean;
+  /** False where the sidebar leaves Bemanding out. */
+  crew?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -139,7 +142,7 @@ export function Palette({
     ...(calculations ? [{ kind: "place", place: "calculations", label: t.app.calculations, icon: "calculation", key: null } as const] : []),
     { kind: "place", place: "projects", label: t.app.projects, icon: "projects", key: hint(1) },
     { kind: "place", place: "timeline", label: t.app.timeline, icon: "timeline", key: hint(2) },
-    ...(capabilities.editing ? [{ kind: "place", place: "crew", label: t.app.crew, icon: "crew", key: hint(4) } as const] : []),
+    ...(capabilities.editing && crew ? [{ kind: "place", place: "crew", label: t.app.crew, icon: "crew", key: hint(4) } as const] : []),
     {
       kind: "place",
       place: "changeOrders",

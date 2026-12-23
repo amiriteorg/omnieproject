@@ -2,8 +2,9 @@ import { QUOTE_STAGES, type QuoteStage } from "@omnie/finance";
 import { type DesktopUi, fill, formatAmount, formatMonth, formatPercent, type Lang } from "@omnie/localization";
 import { type DragEvent, type KeyboardEvent, type ReactNode, Suspense, useEffect, useState } from "react";
 import { DoneBar } from "../components/done-bar.tsx";
+import { EmptyForRole, EmptyPlace } from "../components/empty-place.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
-import { Answer, EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { Answer, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { ChartKey, KpiStrip, Panel, PanelHead, QuietButton, Reading, Readout } from "../components/panel.tsx";
 import { CountTile } from "../components/record-tiles.tsx";
 import { Segment, Segmented } from "../components/segmented.tsx";
@@ -194,7 +195,7 @@ export function QuotesView({
         <Reading>{q.reading}</Reading>
       ) : sales.length === 0 && fresh.length === 0 ? (
         <Panel>
-          <p className={EMPTY}>{writes ? q.noneWrite : q.none}</p>
+          {writes ? <EmptyPlace icon="quote" says={q.noneWrite} /> : <EmptyForRole t={t} icon="quote" says={q.none} who="sell" />}
         </Panel>
       ) : (
         <>

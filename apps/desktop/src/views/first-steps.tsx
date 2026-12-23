@@ -1,24 +1,28 @@
 import { type FirstUi, fill } from "@omnie/localization";
 import { useEffect, useId, useState } from "react";
-import { Panel, QuietButton } from "../components/panel.tsx";
-import { Icon, type IconName } from "../icons.tsx";
+import { QuietButton } from "../components/panel.tsx";
+import { type Step, StepTiles } from "../components/step-tiles.tsx";
+import { Ring } from "../components/tile.tsx";
+import { unbroken } from "../components.tsx";
+import { useGuide } from "../lib/guide.ts";
 import type { Portfolio } from "../lib/ipc.ts";
+import { mayWrite, recordsHere } from "../lib/records.ts";
 import { recall, remember } from "../lib/remember.ts";
-import { cn } from "../lib/utils.ts";
 import type { PortalSession } from "../lib/web/portal.ts";
 import type { Section } from "./settings.tsx";
 
 // Kom i gang (W7): on the portal, the first steps for someone just invited, at the top of Projekter. Each step is ticked off
 // by what is actually there, never by a click: e-conomic by a connection read for the organization, the Budgetark by one read
-// in this browser, the colleagues by another member or an open invitation. A step the person's role can't take says who can.
+// in this browser, the first offer by one kept, the colleagues by another member or an open invitation. A step the person's
+// role can't take says who can.
 // It goes away when every step is done, or when the person hides it (remembered in this browser, for that person).
 
 /** Where hiding it is remembered: per person, so a shared browser still shows it to the next one. */
 export const hiddenKey = (userId: string) => `omnie.firstSteps.${userId}`;
 
-/** Whether the organization has another member or an open invitation: still asking, or the portal's answer (false when it
- * couldn't be read, so the step stays offered rather than claimed). */
-type Colleagues = "asking" | boolean;
+/** Whether something is there (another member or an open invitation; an offer): still asking, or the portal's answer
+ * (false when it couldn't be read, so the step stays offered rather than claimed). */
+type Found = "asking" | boolean;
 
 export function FirstSteps({
   t,
@@ -38,7 +42,10 @@ export function FirstSteps({
   const key = hiddenKey(session.userId);
   const [hidden, setHidden] = useState(() => recall(key, ["hidden"], "shown") === "hidden");
   const invites = session.role === "organization-admin";
-  const [colleagues, setColleagues] = useState<Colleagues>(invites ? "asking" : false);
+  const [colleagues, setColleagues] = useState<Found>(invites ? "asking" : false);
+  const { quotes: toQuotes } = useGuide();
+  const sells = mayWrite(session.role) && toQuotes !== null;
+  const [offers, setOffers] = useState<Found>(sells ? "asking" : false);
   useEffect(() => {
     if (!invites || hidden) return;
     let alive = true;
@@ -50,18 +57,22 @@ export function FirstSteps({
       alive = false;
     };
   }, [invites, hidden, session.orgId]);
+  useEffect(() => {
+    if (!sells || hidden) return;
+    let alive = true;
+    void recordsHere(session.orgId)
+      .then((records) => records?.quotes())
+      .then((got) => alive && setOffers(got?.ok === true && got.value.quotes.length > 0))
+      .catch(() => alive && setOffers(false));
+    return () => {
+      alive = false;
+    };
+  }, [sells, hidden, session.orgId]);
 
   const org = session.orgName;
   const economic = data.connections.length > 0;
   const budgetark = data.files.read > 0;
-  const steps: readonly {
-    key: string;
-    icon: IconName;
-    name: string;
-    done: boolean;
-    hint: string;
-    action: { label: string; section: Section } | null;
-  }[] = [
+  const steps: readonly Step[] = [
     {
       key: "economic",
       icon: "sources",
@@ -70,17 +81,29 @@ export function FirstSteps({
       hint: economic
         ? fill(t.firstSteps.economicDone, { org })
         : session.admin
-          ? fill(t.firstSteps.economicHint, { org })
-          : fill(t.firstSteps.economicWait, { org }),
-      action: session.admin ? { label: t.firstSteps.economicGo, section: "connect" } : null,
+          ? t.firstSteps.economicHint
+          : unbroken(fill(t.firstSteps.economicWait, { org })),
+      go: session.admin ? () => toSettings("connect") : null,
     },
+    ...(sells
+      ? [
+          {
+            key: "offer",
+            icon: "quote" as const,
+            name: t.firstSteps.offer,
+            done: offers === true,
+            hint: offers === true ? t.firstSteps.offerDone : t.firstSteps.offerHint,
+            go: toQuotes,
+          },
+        ]
+      : []),
     {
       key: "budgetark",
       icon: "folder",
       name: t.firstSteps.budgetark,
       done: budgetark,
       hint: budgetark ? fill(t.firstSteps.budgetarkDone, { count: String(data.files.read) }) : t.firstSteps.budgetarkHint,
-      action: { label: t.firstSteps.budgetarkGo, section: "budgetark" },
+      go: () => toSettings("budgetark"),
     },
     ...(invites
       ? [
@@ -90,14 +113,14 @@ export function FirstSteps({
             name: t.firstSteps.people,
             done: colleagues === true,
             hint: colleagues === true ? fill(t.firstSteps.peopleDone, { org }) : t.firstSteps.peopleHint,
-            action: { label: t.firstSteps.peopleGo, section: "people" as const },
+            go: () => toSettings("people"),
           },
         ]
       : []),
   ];
   const done = steps.filter((s) => s.done).length;
-  // Not while the colleagues are still asked for: it would show, then go, when they turn out to be there.
-  const shown = !hidden && colleagues !== "asking" && done < steps.length;
+  // Not while the colleagues or the offers are still asked for: it would show, then go, when they turn out to be there.
+  const shown = !hidden && colleagues !== "asking" && offers !== "asking" && done < steps.length;
   useEffect(() => onShown(shown), [shown, onShown]);
   if (!shown) return null;
 
@@ -105,43 +128,30 @@ export function FirstSteps({
     remember(key, "hidden");
     setHidden(true);
   };
+  const progress = fill(t.firstSteps.progress, { done: String(done), all: String(steps.length) });
   return (
-    <Panel className="first-steps grid max-w-[760px] gap-4 px-6 pt-5 pb-3" aria-labelledby={titleId}>
-      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
-        <div className="grid gap-1">
-          <h2 id={titleId} className="m-0 font-semibold text-title text-ink tracking-[-0.005em]">
+    <section className="first-steps mb-4 grid gap-4" aria-labelledby={titleId}>
+      <header className="flex items-center gap-3">
+        <Ring
+          percent={(done / steps.length) * 100}
+          stroke={12}
+          className="size-[52px] shrink-0 [--tint-soft:var(--track)] [--tint:var(--accent)]"
+        >
+          <span className="font-semibold text-body text-ink tabular-nums" aria-hidden="true">
+            {done}/{steps.length}
+          </span>
+        </Ring>
+        <div className="grid min-w-0 flex-1 gap-0.5">
+          <h2 id={titleId} className="m-0 font-semibold text-ink text-title tracking-[-0.005em]">
             {fill(t.firstSteps.title, { org })}
           </h2>
-          <p className="m-0 max-w-[68ch] text-body text-ink-3">
-            {t.firstSteps.intro} {fill(t.firstSteps.progress, { done: String(done), all: String(steps.length) })}
-          </p>
+          <p className="sr-only">{progress}</p>
         </div>
         <QuietButton aria-label={t.firstSteps.hideLabel} onClick={hide}>
           {t.firstSteps.hide}
         </QuietButton>
       </header>
-      <ol className="m-0 list-none divide-y divide-border p-0">
-        {steps.map((step) => (
-          <li key={step.key} className={cn("step flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3.5", step.done && "done")}>
-            <div className="flex min-w-0 max-w-[52ch] items-start gap-2.5">
-              <Icon name={step.done ? "check" : step.icon} size={16} className={cn("mt-[2px]", step.done ? "text-good" : "text-ink-2")} />
-              <div className="grid min-w-0 gap-0.5">
-                <p className={cn("m-0 font-medium", step.done ? "text-ink-2" : "text-ink")}>
-                  {step.done ? <span className="sr-only">{t.firstSteps.done}: </span> : null}
-                  {step.name}
-                </p>
-                <p className="m-0 text-body text-ink-3 [overflow-wrap:anywhere]">{step.hint}</p>
-              </div>
-            </div>
-            {!step.done && step.action ? (
-              <QuietButton size="default" onClick={() => step.action && toSettings(step.action.section)}>
-                {step.action.label}
-                <Icon name="forward" size={15} />
-              </QuietButton>
-            ) : null}
-          </li>
-        ))}
-      </ol>
-    </Panel>
+      <StepTiles steps={steps} doneWord={t.firstSteps.done} />
+    </section>
   );
 }

@@ -2,6 +2,7 @@ import { parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatAmount, formatMoney, type Lang } from "@omnie/localization";
 import { Suspense, useMemo, useState } from "react";
 import type { Loaded } from "../app.tsx";
+import { AddFiles, EmptyPlace } from "../components/empty-place.tsx";
 import { FilterTabs } from "../components/filter-tabs.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
 import { LookPicker } from "../components/look-button.tsx";
@@ -239,9 +240,15 @@ export function ChangeOrdersView({
     <>
       {!loaded.data ? null : all === 0 ? (
         // None is said only where every sheet was read, and in full; otherwise the notes say what couldn't be.
-        <p className={EMPTY}>
-          {readInFull(register) ? (anySheet ? t.changeOrders.nothing : t.toFix.noSheets) : t.changeOrders.nothingRead}
-        </p>
+        readInFull(register) && !anySheet ? (
+          <Panel>
+            <EmptyPlace icon="folder" says={t.toFix.noSheets}>
+              <AddFiles t={t} />
+            </EmptyPlace>
+          </Panel>
+        ) : (
+          <p className={EMPTY}>{readInFull(register) ? t.changeOrders.nothing : t.changeOrders.nothingRead}</p>
+        )
       ) : (
         <>
           {says === null ? null : <Answer className={cn("change-orders-say", tiles && "sr-only")}>{says}</Answer>}
@@ -432,7 +439,14 @@ export function ChangeOrdersView({
             projects={records.projects}
             toBudgets={records.toBudgets}
             sender={records.sender}
-            sheets={{ summary: tiles || grid ? null : summary, about: t.changeOrders.note, actions: exportButton, body: listing, numbers }}
+            sheets={{
+              summary: tiles || grid ? null : summary,
+              about: t.changeOrders.note,
+              actions: exportButton,
+              body: listing,
+              numbers,
+              none: loaded.data !== null && all === 0 && !anySheet && readInFull(register),
+            }}
             look={look}
             lookButton={lookButton}
             colours={colours}

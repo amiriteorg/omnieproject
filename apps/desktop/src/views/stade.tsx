@@ -1,6 +1,7 @@
 import { type Dec, type ProjectStade, parseDecimal, STADE_LIMITS } from "@omnie/finance";
 import { type DesktopUi, fill, formatAgo, formatDateTime, formatMonth, formatPercent, type Lang } from "@omnie/localization";
 import { type FormEvent, type KeyboardEvent, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { EmptyForRole, EmptyPlace } from "../components/empty-place.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
 import { LookPicker } from "../components/look-button.tsx";
 import { MoreMenu } from "../components/more-menu.tsx";
@@ -318,7 +319,7 @@ export function StadeView({
     <div className={PAGE_BODY}>
       <PageHead
         title={t.app.stade}
-        summary={tiles || grid ? null : (summary ?? (records === null ? null : s.note))}
+        summary={tiles || grid ? null : (summary ?? (records === null || rows.length === 0 ? null : s.note))}
         actions={
           records === null || rows.length === 0 ? null : (
             <>
@@ -367,7 +368,7 @@ export function StadeView({
           ) : null}
           {rows.length === 0 ? (
             <Panel>
-              <p className={EMPTY}>{writes ? s.noneWrite : s.none}</p>
+              {writes ? <EmptyPlace icon="stade" says={s.noneWrite} /> : <EmptyForRole t={t} icon="stade" says={s.none} who="run" />}
             </Panel>
           ) : (
             <>

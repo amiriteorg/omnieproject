@@ -6,6 +6,11 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **A new firm's first day.** Kom i gang is a ring and a tile for each step, the next one in ink, and "Lav det første tilbud" is one of them. A page with
+  nothing on it says so with its icon and one line, with the way on. Someone whose role only looks on is told who makes the records, and an
+  administrator can invite them from there. Bemanding is no longer offered to a role that can't open it, and that e-conomic isn't connected is said
+  beside figures, not over empty pages.
+- **On a poor connection, the app asks for its look again** where the stylesheet fails to load, instead of standing there without it.
 - **On a phone, what asks for something is seen before it is read.** Every figure has an icon on a disc: red past its day or budget, amber
   for a look, green for done, won or signed, blue for what is on its way. A tile that asks for something is highlighted, and what it says
   is bold. The icon and the word say it too, never the colour alone. No name is cut, down to the smallest phone.
