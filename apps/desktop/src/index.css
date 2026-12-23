@@ -63,6 +63,9 @@
 @source "./views/project-budget.tsx";
 @source "./views/project-tiles.tsx";
 @source "./views/projects-tiles.tsx";
+@source "./views/payment-plans-tiles.tsx";
+@source "./views/stade-tiles.tsx";
+@source "./views/key-figures-tiles.tsx";
 @source "./views/payment-plans.tsx";
 @source "./views/plan-rates.tsx";
 @source "./views/project-stade.tsx";
@@ -1328,7 +1331,7 @@ html:has(.save-bar) {
     clip-path: inset(50%);
   }
   .page-bar:not(.of-record) > .view-actions {
-    gap: 0;
+    gap: 4px;
     margin-left: auto;
   }
   .page-bar:not(.of-record) > .view-actions .pill-primary:has(> svg) {

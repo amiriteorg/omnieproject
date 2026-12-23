@@ -640,6 +640,8 @@ const EN = {
       unsignedUnknownOne: "1 change order waits for a signature",
       left: "{amount} in change orders left to invoice",
     },
+    /** On its tiles and cards, in a word or two. */
+    tiles: { unsigned: "Unsigned", notInvoiced: "Not invoiced", invoiced: "Invoiced", unknown: "Invoiced unknown" },
     unsignedTotal: "Not signed",
     notInvoicedTotal: "Not marked, not invoiced",
     notInvoicedIs: "What is left to invoice of them",
@@ -2738,6 +2740,7 @@ const EN = {
     back: "All budgets",
     stage: { original: "Original budget", revision: "Revision {n}" },
     ready: {
+      tile: "Without a budget",
       title: "Ready for a budget",
       note: "Sold estimates without a budget yet. A budget starts as the estimate's price, and its cost on each budget line.",
       make: "Make budget",
@@ -3145,6 +3148,8 @@ const EN = {
     otherCurrency: "{count} plans in another currency aren't counted",
     otherCurrencyOne: "1 plan in another currency isn't counted",
     caption: "The projects' payment plans",
+    /** On its tiles (views/payment-plans-tiles.tsx). */
+    tiles: { left: "{amount} to invoice", share: "{percent} invoiced", soon: "Next instalment" },
     columns: {
       project: "Project",
       contract: "Agreed",
@@ -3760,7 +3765,7 @@ const EN = {
     cut: "Only the 2,000 newest quotes are shown.",
     add: "New quote",
     stages: { draft: "In progress", sent: "Sent", won: "Won", lost: "Lost" },
-    views: { label: "Show as", list: "List", board: "Board", figures: "Figures" },
+    views: { tiles: "Tiles", label: "Show as", list: "List", board: "Board", figures: "Figures" },
     groups: { due: "Follow up", sent: "With the customer", draft: "In progress", won: "Won", lost: "Lost" },
     says: {
       out: "{amount} out with customers",
@@ -3978,6 +3983,8 @@ const EN = {
       retained: "Retained",
       retainedNote: "Until handover",
     },
+    /** On a firm's tile: how much of its contract is approved, and what is left of it. */
+    tiles: { approved: "{percent} approved", left: "{amount} left", beyond: "{amount} over" },
     decisions: {
       title: "To decide",
       note: "Invoices waiting, the overdue first. Approve what the work justifies in one press, or hold them with a reason.",
@@ -4294,6 +4301,8 @@ const EN = {
     overdue: "Overdue",
     /** The page as a PDF. */
     paper: { title: "Key figures, {date}", months: "Month by month", undecided: "To decide or held" },
+    /** On its tiles (views/key-figures-tiles.tsx): what falls due in the next 30 days. */
+    tiles: { soon: "Next 30 days" },
     inOut: {
       some: "Only the {plans} of {projects} projects that have a payment plan.",
       someBelow: "Only the {plans} of {projects} projects that have a payment plan. All of them are in “{title}” at the bottom.",
@@ -4502,6 +4511,15 @@ const EN = {
       projects: "Projects",
     },
     caption: "The projects' progress",
+    /** On its tiles (views/stade-tiles.tsx). */
+    tiles: {
+      under: "Not invoiced",
+      over: "Ahead",
+      behind: "{amount} behind",
+      ahead: "{amount} ahead",
+      even: "In balance",
+      done: "{percent} done",
+    },
     columns: {
       project: "Project",
       stade: "Progress",

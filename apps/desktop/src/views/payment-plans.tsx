@@ -1,12 +1,14 @@
 import { type Dec, type PaymentMilestone, parseDecimal, paymentPlanFigures } from "@omnie/finance";
 import { type DesktopUi, fill, type Lang } from "@omnie/localization";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { LookButton } from "../components/look-button.tsx";
 import { Answer, EMPTY, LINK, PAGE_BODY, PageHead, TD, TH } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { ExportButton, Meter } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { newId } from "../lib/calculation.ts";
+import { useLook } from "../lib/look.ts";
 import {
   cardInvoiced,
   contractSum,
@@ -34,6 +36,7 @@ import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 import { amount, failureText, Key, money } from "./calculation-editor.tsx";
 import { keptPlanDrafts, type OpenedPlan, PaymentPlanEditor, planDraftKey } from "./payment-plan-editor.tsx";
+import { PaymentPlansTiles } from "./payment-plans-tiles.tsx";
 import { PlanRates } from "./plan-rates.tsx";
 
 // Betalingsplaner (module 5): each project's payment plan, what its contract is, what is planned, invoiced and left to
@@ -132,6 +135,7 @@ export function PaymentPlansView({
   waiting?: boolean;
 }) {
   const p = t.paymentPlans;
+  const [look, setLook] = useLook("payment-plans");
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
   const [list, setList] = useState<List>({ state: "loading" });
   const [opened, setOpenedNow] = useState<{ readonly at: OpenedPlan; readonly n: number } | null>(() =>
@@ -304,6 +308,10 @@ export function PaymentPlansView({
     );
   }
 
+  // Tiles first, once there is a plan to draw.
+  const tiles = look === "tiles" && rows.length > 0;
+  const numbers = projects.map((x) => x.number);
+  const nameOf = (project: string | null) => projects.find((x) => x.number === project)?.name || project || p.editor.headingNew;
   const waitingRows = ready ? waitingForPlan(ready.sold, ready.kept) : [];
   // The totals in the organization's currency (the most plans'); plans in another are said, not added.
   const currencies = new Map<string, number>();
@@ -338,11 +346,36 @@ export function PaymentPlansView({
       </>
     );
 
+  // When each instalment falls, invoiced, to come or overdue, and each month's added up (the second design review of
+  // 2026-12-21: the page had no picture of them).
+  const rates = (
+    <PlanRates
+      t={t}
+      lang={lang}
+      plans={rows.map((r) => ({
+        key: r.key,
+        number: r.project,
+        name: r.project === null ? p.editor.headingNew : (projects.find((x) => x.number === r.project)?.name ?? ""),
+        currency: r.currency,
+        milestones: r.milestones,
+        // One being edited is moved where it is edited; one not saved yet has nothing to move.
+        movable: writes && !r.unsaved,
+      }))}
+      move={moveDue}
+      today={today}
+      currency={main}
+      open={(key) => {
+        const row = rows.find((r) => r.key === key);
+        if (row) open(row.opened);
+      }}
+    />
+  );
+
   return (
     <div className={PAGE_BODY}>
       <PageHead
         title={t.app.paymentPlans}
-        summary={summary ?? (records === null ? null : p.note)}
+        summary={tiles ? null : (summary ?? (records === null ? null : p.note))}
         actions={
           records === null ? null : (
             <>
@@ -369,6 +402,13 @@ export function PaymentPlansView({
                       })),
                     );
                   }}
+                />
+              ) : null}
+              {rows.length > 0 ? (
+                <LookButton
+                  to={tiles ? "list" : "tiles"}
+                  label={tiles ? t.tiles.asList : t.tiles.asTiles}
+                  press={() => setLook(tiles ? "list" : "tiles")}
                 />
               ) : null}
               {writes ? (
@@ -404,148 +444,166 @@ export function PaymentPlansView({
           ) : (
             <>
               {/* The answer first (DESIGN.md): what is left to invoice, and how much of it is overdue. */}
-              {says === null ? null : <Answer className="plans-say">{says}</Answer>}
-              {/* When each instalment falls, invoiced, to come or overdue, and each month's added up (the second design
-                  review of 2026-12-21: the page had no picture of them). */}
-              <PlanRates
-                t={t}
-                lang={lang}
-                plans={rows.map((r) => ({
-                  key: r.key,
-                  number: r.project,
-                  name: r.project === null ? p.editor.headingNew : (projects.find((x) => x.number === r.project)?.name ?? ""),
-                  currency: r.currency,
-                  milestones: r.milestones,
-                  // One being edited is moved where it is edited; one not saved yet has nothing to move.
-                  movable: writes && !r.unsaved,
-                }))}
-                move={moveDue}
-                today={today}
-                currency={main}
-                open={(key) => {
-                  const row = rows.find((r) => r.key === key);
-                  if (row) open(row.opened);
-                }}
-              />
-              <KpiStrip label={p.figures} className="mb-0 grid-cols-3 @max-[900px]/work:grid-cols-3 @max-[560px]/work:grid-cols-1">
-                {(
-                  [
-                    [p.planned, total((r) => r.planned)],
-                    [p.invoiced, total((r) => r.invoiced)],
-                    [p.toInvoice, left],
-                  ] as const
-                ).map(([name, value]) => (
-                  <Key
-                    key={name}
-                    label={name}
-                    value={value ? money(lang, value) : null}
-                    // Said once, on the first: it is true of all three.
-                    note={
-                      name !== p.planned
-                        ? null
-                        : others === 0
-                          ? p.exclVat
-                          : `${p.exclVat} · ${others === 1 ? p.otherCurrencyOne : fill(p.otherCurrency, { count: others })}`
-                    }
-                  />
-                ))}
-              </KpiStrip>
-              <Panel as="div" className="overflow-clip">
-                <table className="payment-plans-table w-full table-fixed border-collapse text-body">
-                  <caption className="sr-only">{p.caption}</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col" className={cn(TH, "w-[24%] pl-4 @max-[520px]/work:w-auto")}>
-                        {p.columns.project}
-                      </th>
-                      <th scope="col" className={cn(TH, "w-[124px] text-right", NOT_ON_A_PHONE)}>
-                        {p.columns.contract}
-                      </th>
-                      <th scope="col" className={cn(TH, "w-[124px] text-right", WIDE_COLUMN)}>
-                        {p.columns.planned}
-                      </th>
-                      <th scope="col" className={cn(TH, "w-[124px] text-right", WIDE_COLUMN)}>
-                        {p.columns.invoiced}
-                      </th>
-                      {/* On a phone 100px: "1.051.900" needs 76, and the room is Næste rate's, under the project's name. */}
-                      <th scope="col" className={cn(TH, "w-[124px] text-right @max-[520px]/work:w-[100px]")}>
-                        {p.columns.toInvoice}
-                      </th>
-                      <th scope="col" className={cn(TH, NOT_ON_A_PHONE)}>
-                        {p.columns.next}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="[&>tr+tr>*]:border-border [&>tr+tr>*]:border-t">
-                    {rows.map((row) => (
-                      // The whole row opens the plan; the project stays the button the keyboard and a screen reader use.
-                      <tr key={row.key} onClick={() => open(row.opened)} className="cursor-pointer hover:bg-hover">
-                        <th scope="row" className={cn(TD, "pl-4 text-left font-normal")}>
-                          <button
-                            type="button"
-                            className="row-link cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
-                            onClick={(ev) => {
-                              ev.stopPropagation();
-                              open(row.opened);
-                            }}
-                          >
-                            {row.project === null ? p.editor.headingNew : label(row.project)}
-                          </button>
-                          {row.unsaved ? <span className="block text-note text-ink-3">{p.notSaved}</span> : null}
-                          <span className={cn("plan-next-phone mt-1.5 text-note", ON_A_PHONE)}>
-                            <NextRate t={t} lang={lang} next={row.next} today={today} />
-                          </span>
-                        </th>
-                        <td className={cn(TD, "text-right tabular-nums", NOT_ON_A_PHONE, row.contract === null ? "text-ink-3" : undefined)}>
-                          {row.contract === null ? p.unknown : amount(lang, row.contract)}
-                        </td>
-                        <td className={cn(TD, "text-right tabular-nums", WIDE_COLUMN)}>
-                          {amount(lang, row.planned)}
-                          {row.offContract === null ? null : (
-                            <span className="plan-off-contract flex items-center justify-end gap-1 text-note text-warn">
-                              <Icon name="attention" size={13} />
-                              {fill(
-                                row.offContract.gt(0)
-                                  ? row.stated
-                                    ? p.offAgreedShort
-                                    : p.offContractShort
-                                  : row.stated
-                                    ? p.offAgreedBeyond
-                                    : p.offContractBeyond,
-                                {
-                                  amount: amount(lang, row.offContract.abs()),
-                                },
-                              )}
-                            </span>
-                          )}
-                        </td>
-                        <td className={cn(TD, "plan-invoiced text-right tabular-nums", WIDE_COLUMN)}>
-                          {amount(lang, row.invoiced)}
-                          {/* How far the plan is invoiced, drawn: invoiced of planned, in invoicing's colour as in Ind og
-                              ud, and its percent (the review of 2026-12-21: the one money place with no picture). */}
-                          <span className="mt-1.5 block">
-                            <Meter lang={lang} part={known(row.invoiced)} whole={known(row.planned)} tone="invoiced" />
-                          </span>
-                          {row.economic === null ? null : (
-                            // Marked by its icon too, as Planlagt's is: amber alone said nothing to some (the audit of 2026-12-21).
-                            <span className="payment-plan-economic flex items-center justify-end gap-1 text-note text-warn">
-                              <Icon name="attention" size={13} />
-                              {fill(p.economic.differs, { amount: amount(lang, parseDecimal(row.economic)) })}
-                            </span>
-                          )}
-                        </td>
-                        <td className={cn(TD, "text-right tabular-nums")}>{amount(lang, row.toInvoice)}</td>
-                        <td className={cn(TD, "plan-next", NOT_ON_A_PHONE)}>
-                          <NextRate t={t} lang={lang} next={row.next} today={today} />
-                        </td>
-                      </tr>
+              {says === null ? null : <Answer className={cn("plans-say", tiles && "sr-only")}>{says}</Answer>}
+              {tiles ? (
+                <PaymentPlansTiles
+                  t={t}
+                  lang={lang}
+                  plans={rows.map((r) => ({
+                    ...r,
+                    name: nameOf(r.project),
+                    look: r.unsaved ? p.notSaved : r.offContract !== null || r.economic !== null ? t.stade.lookOne : null,
+                    open: () => open(r.opened),
+                  }))}
+                  without={
+                    writes
+                      ? waitingRows.map((s) => ({
+                          key: s.head.id,
+                          name: nameOf(s.head.project),
+                          title: s.head.title,
+                          make: () => make(s, s.head.project),
+                        }))
+                      : []
+                  }
+                  numbers={numbers}
+                  currency={main}
+                  today={today}
+                >
+                  {rates}
+                </PaymentPlansTiles>
+              ) : (
+                rates
+              )}
+              {tiles ? null : (
+                <>
+                  <KpiStrip label={p.figures} className="mb-0 grid-cols-3 @max-[900px]/work:grid-cols-3 @max-[560px]/work:grid-cols-1">
+                    {(
+                      [
+                        [p.planned, total((r) => r.planned)],
+                        [p.invoiced, total((r) => r.invoiced)],
+                        [p.toInvoice, left],
+                      ] as const
+                    ).map(([name, value]) => (
+                      <Key
+                        key={name}
+                        label={name}
+                        value={value ? money(lang, value) : null}
+                        // Said once, on the first: it is true of all three.
+                        note={
+                          name !== p.planned
+                            ? null
+                            : others === 0
+                              ? p.exclVat
+                              : `${p.exclVat} · ${others === 1 ? p.otherCurrencyOne : fill(p.otherCurrency, { count: others })}`
+                        }
+                      />
                     ))}
-                  </tbody>
-                </table>
-              </Panel>
+                  </KpiStrip>
+                  <Panel as="div" className="overflow-clip">
+                    <table className="payment-plans-table w-full table-fixed border-collapse text-body">
+                      <caption className="sr-only">{p.caption}</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col" className={cn(TH, "w-[24%] pl-4 @max-[520px]/work:w-auto")}>
+                            {p.columns.project}
+                          </th>
+                          <th scope="col" className={cn(TH, "w-[124px] text-right", NOT_ON_A_PHONE)}>
+                            {p.columns.contract}
+                          </th>
+                          <th scope="col" className={cn(TH, "w-[124px] text-right", WIDE_COLUMN)}>
+                            {p.columns.planned}
+                          </th>
+                          <th scope="col" className={cn(TH, "w-[124px] text-right", WIDE_COLUMN)}>
+                            {p.columns.invoiced}
+                          </th>
+                          {/* On a phone 100px: "1.051.900" needs 76, and the room is Næste rate's, under the project's name. */}
+                          <th scope="col" className={cn(TH, "w-[124px] text-right @max-[520px]/work:w-[100px]")}>
+                            {p.columns.toInvoice}
+                          </th>
+                          <th scope="col" className={cn(TH, NOT_ON_A_PHONE)}>
+                            {p.columns.next}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="[&>tr+tr>*]:border-border [&>tr+tr>*]:border-t">
+                        {rows.map((row) => (
+                          // The whole row opens the plan; the project stays the button the keyboard and a screen reader use.
+                          <tr key={row.key} onClick={() => open(row.opened)} className="cursor-pointer hover:bg-hover">
+                            <th scope="row" className={cn(TD, "pl-4 text-left font-normal")}>
+                              <button
+                                type="button"
+                                className="row-link cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
+                                onClick={(ev) => {
+                                  ev.stopPropagation();
+                                  open(row.opened);
+                                }}
+                              >
+                                {row.project === null ? p.editor.headingNew : label(row.project)}
+                              </button>
+                              {row.unsaved ? <span className="block text-note text-ink-3">{p.notSaved}</span> : null}
+                              <span className={cn("plan-next-phone mt-1.5 text-note", ON_A_PHONE)}>
+                                <NextRate t={t} lang={lang} next={row.next} today={today} />
+                              </span>
+                            </th>
+                            <td
+                              className={cn(
+                                TD,
+                                "text-right tabular-nums",
+                                NOT_ON_A_PHONE,
+                                row.contract === null ? "text-ink-3" : undefined,
+                              )}
+                            >
+                              {row.contract === null ? p.unknown : amount(lang, row.contract)}
+                            </td>
+                            <td className={cn(TD, "text-right tabular-nums", WIDE_COLUMN)}>
+                              {amount(lang, row.planned)}
+                              {row.offContract === null ? null : (
+                                <span className="plan-off-contract flex items-center justify-end gap-1 text-note text-warn">
+                                  <Icon name="attention" size={13} />
+                                  {fill(
+                                    row.offContract.gt(0)
+                                      ? row.stated
+                                        ? p.offAgreedShort
+                                        : p.offContractShort
+                                      : row.stated
+                                        ? p.offAgreedBeyond
+                                        : p.offContractBeyond,
+                                    {
+                                      amount: amount(lang, row.offContract.abs()),
+                                    },
+                                  )}
+                                </span>
+                              )}
+                            </td>
+                            <td className={cn(TD, "plan-invoiced text-right tabular-nums", WIDE_COLUMN)}>
+                              {amount(lang, row.invoiced)}
+                              {/* How far the plan is invoiced, drawn: invoiced of planned, in invoicing's colour as in Ind og
+                              ud, and its percent (the review of 2026-12-21: the one money place with no picture). */}
+                              <span className="mt-1.5 block">
+                                <Meter lang={lang} part={known(row.invoiced)} whole={known(row.planned)} tone="invoiced" />
+                              </span>
+                              {row.economic === null ? null : (
+                                // Marked by its icon too, as Planlagt's is: amber alone said nothing to some (the audit of 2026-12-21).
+                                <span className="payment-plan-economic flex items-center justify-end gap-1 text-note text-warn">
+                                  <Icon name="attention" size={13} />
+                                  {fill(p.economic.differs, { amount: amount(lang, parseDecimal(row.economic)) })}
+                                </span>
+                              )}
+                            </td>
+                            <td className={cn(TD, "text-right tabular-nums")}>{amount(lang, row.toInvoice)}</td>
+                            <td className={cn(TD, "plan-next", NOT_ON_A_PHONE)}>
+                              <NextRate t={t} lang={lang} next={row.next} today={today} />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </Panel>
+                </>
+              )}
             </>
           )}
-          {waitingRows.length > 0 ? (
+          {waitingRows.length > 0 && !tiles ? (
             <Panel aria-labelledby="payment-plans-waiting" className="payment-plans-waiting">
               <PanelHead id="payment-plans-waiting" title={p.waiting.title} info={p.waiting.note} />
               <ul className="m-0 mt-3 grid list-none gap-0 p-0">

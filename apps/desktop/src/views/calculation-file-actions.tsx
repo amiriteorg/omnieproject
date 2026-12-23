@@ -98,7 +98,8 @@ export function ImportButton({ label, onFile, disabled }: { label: string; onFil
     <>
       <QuietButton onClick={() => input.current?.click()} disabled={disabled}>
         <Icon name="import" />
-        {label}
+        {/* On a phone its sign alone, so the bar stays on one line. */}
+        <span className="max-[600px]:sr-only">{label}</span>
       </QuietButton>
       <input
         ref={input}

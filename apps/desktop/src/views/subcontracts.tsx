@@ -1,9 +1,13 @@
 import { type Dec, type InvoiceFlaw, type ProjectStade, parseDecimal, type Subcontract, type SubcontractInvoice } from "@omnie/finance";
-import { type DesktopUi, fill, formatDate, formatDateShort, formatMonth, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatDate, formatDateShort, formatMonth, formatPercent, type Lang } from "@omnie/localization";
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { LookButton } from "../components/look-button.tsx";
 import { Answer, EMPTY, FIELD, FIELD_LABEL, H3, LINK, PAGE_BODY, PageHead, SELECT, TD, TH } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { ProjectField } from "../components/project-field.tsx";
+import { AddChips, CountTile, LEAD, RINGS, RingTile, useSectionFromTile } from "../components/record-tiles.tsx";
+import { bringTo } from "../components/section-bar.tsx";
+import { tint } from "../components/tile.tsx";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -17,8 +21,11 @@ import { ExportButton } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { amountForInput, parseTypedNumber } from "../lib/adjust.ts";
 import { forReading } from "../lib/calculation.ts";
+import { headlineAmount, headlineMoney } from "../lib/finances.ts";
 import { glide } from "../lib/glide.ts";
+import { useLook } from "../lib/look.ts";
 import { copenhagenDay } from "../lib/my-hours.ts";
+import { projectColours } from "../lib/project-colours.ts";
 import { mayApprove, mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import {
   addDays,
@@ -167,6 +174,10 @@ export function SubcontractsView({
   toStade?: ((project: string) => void) | null;
 }) {
   const u = t.subcontracts;
+  const [look, setLook] = useLook("subcontracts");
+  // A firm's tile leads to its row in the list, open; Back leads to the tiles again.
+  const section = useSectionFromTile();
+  const [fromTile, setFromTile] = useState<string | null>(null);
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
   const [read, setRead] = useState<Read>({ state: "loading" });
   const [form, setForm] = useState<Form | null>(written && { kind: "invoice", firm: written.firm });
@@ -378,6 +389,17 @@ export function SubcontractsView({
         ].join(" · ")
       : null;
 
+  // Tiles first, for every firm; one asked for from another place, or narrowed to, is the list's.
+  const tiles = look === "tiles" && section.at === null && rows.length > 0 && only === null && picked === null && found === null;
+  const colours = projectColours(projects.map((p) => p.number));
+  const shownFirm = section.at !== null && fromTile !== null ? { firm: fromTile, bill: null } : found;
+  const toTiles = () => {
+    setOnly(null);
+    setChosen(null);
+    setFound(null);
+    if (section.at !== null) section.back();
+    setLook("tiles");
+  };
   // An invoice to decide, waiting or held: one line, its actions on it.
   const line = (d: Decision) => (
     <DecisionLine
@@ -387,6 +409,7 @@ export function SubcontractsView({
       d={d}
       today={today}
       project={projectText(d.row.firm.head.project)}
+      colour={tiles ? (colours.get(d.row.firm.head.project ?? "") ?? null) : undefined}
       writes={writes}
       approves={approves}
       busy={busy}
@@ -486,11 +509,11 @@ export function SubcontractsView({
     <div className={cn(PAGE_BODY, "subcontracts")}>
       <PageHead
         title={u.title}
-        summary={summary}
+        summary={tiles ? null : summary}
         actions={
           records === null || !ready ? null : (
             <div className="flex flex-wrap items-center gap-2">
-              {writes ? (
+              {writes && !tiles ? (
                 <QuietButton onClick={() => openForm({ kind: "firm", edit: null })}>
                   <Icon name="plus" />
                   {u.addFirm}
@@ -506,6 +529,13 @@ export function SubcontractsView({
                     const { subcontractsReport } = await import("../lib/subcontracts.ts");
                     return subcontractsReport(u, rows, names);
                   }}
+                />
+              ) : null}
+              {rows.length > 0 ? (
+                <LookButton
+                  to={tiles ? "list" : "tiles"}
+                  label={tiles ? t.tiles.asList : t.tiles.asTiles}
+                  press={() => (tiles ? setLook("list") : toTiles())}
                 />
               ) : null}
               {writes && rows.length > 0 ? (
@@ -536,7 +566,7 @@ export function SubcontractsView({
           {/* The answer first (DESIGN.md, place 6): the invoices waiting for a decision, their sum and how many are
               overdue; a firm chosen, its own. */}
           {rows.length > 0 ? (
-            <Answer live className="ue-says-text">
+            <Answer live className={cn("ue-says-text", tiles && "sr-only")}>
               {subcontractsSays(t, lang, sums, shown.length, picked?.firm.body.name)}
             </Answer>
           ) : null}
@@ -611,9 +641,35 @@ export function SubcontractsView({
             )
           ) : (
             <>
-              {filter}
-              <Panel aria-labelledby="ue-decisions" className="ue-decisions">
-                <PanelHead id="ue-decisions" title={u.decisions.title} info={u.decisions.note} />
+              {tiles ? (
+                <div className={cn("tiles ue-lead", LEAD)}>
+                  <CountTile
+                    name={u.kpi.waiting}
+                    icon="check"
+                    dark={sums.waitingCount > 0}
+                    go={() => bringTo(document.getElementById("ue-decisions"), "start")}
+                    marks={waitingNow.map((d) => colours.get(d.row.firm.head.project ?? ""))}
+                    className="col-span-2"
+                  >
+                    {headlineMoney(lang, sums.waiting)}
+                  </CountTile>
+                  <CountTile name={u.kpi.beyond} icon="attention">
+                    {headlineMoney(lang, sums.beyond)}
+                  </CountTile>
+                  <CountTile name={u.kpi.retained} icon="closed">
+                    {headlineMoney(lang, sums.retained)}
+                  </CountTile>
+                </div>
+              ) : (
+                filter
+              )}
+              <Panel aria-labelledby="ue-decisions" className="ue-decisions overflow-clip">
+                <PanelHead
+                  id="ue-decisions"
+                  title={u.decisions.title}
+                  info={tiles ? undefined : u.decisions.note}
+                  className={tiles ? "sr-only" : ""}
+                />
                 {/* A press in the list is said here, not in a line over it: nothing may move under the next press. */}
                 <p className="ue-heard sr-only" role="status">
                   {heard}
@@ -632,7 +688,9 @@ export function SubcontractsView({
                         )}
                   </p>
                 ) : (
-                  <ul className="ue-waiting m-0 mt-3 grid list-none gap-0 p-0">{withMade(waitingNow, made).map(line)}</ul>
+                  <ul className={cn("ue-waiting m-0 grid list-none gap-0 p-0", tiles ? "[&>li:first-child]:border-t-0" : "mt-3")}>
+                    {withMade(waitingNow, made).map(line)}
+                  </ul>
                 )}
                 {heldNow.length > 0 ? (
                   <>
@@ -641,51 +699,94 @@ export function SubcontractsView({
                   </>
                 ) : null}
               </Panel>
-              <KpiStrip label={u.figures} className="mb-0">
-                <Key
-                  label={u.kpi.waiting}
-                  value={money(lang, sums.waiting)}
-                  note={[
-                    sums.waitingCount === 1 ? u.kpi.waitingNoteOne : fill(u.kpi.waitingNote, { count: sums.waitingCount }),
-                    ...(sums.overdue === 1
-                      ? [u.kpi.overdueNoteOne]
-                      : sums.overdue > 1
-                        ? [fill(u.kpi.overdueNote, { count: sums.overdue })]
-                        : []),
-                  ].join(" · ")}
-                />
-                <Key
-                  label={u.kpi.beyond}
-                  value={money(lang, sums.beyond)}
-                  note={sums.beyondCount > 0 ? u.kpi.beyondNote : u.kpi.beyondNone}
-                />
-                <Key
-                  label={u.kpi.held}
-                  value={money(lang, sums.held)}
-                  note={
-                    sums.heldCount === 0
-                      ? u.kpi.heldNone
-                      : sums.heldCount === 1
-                        ? u.kpi.heldNoteOne
-                        : fill(u.kpi.heldNote, { count: sums.heldCount })
-                  }
-                />
-                <Key label={u.kpi.retained} value={money(lang, sums.retained)} note={`${u.kpi.retainedNote} · ${u.exclVat}`} />
-              </KpiStrip>
-              <FirmsChart t={t} lang={lang} rows={rows} chosen={picked?.firm.head.id ?? null} choose={choose} />
-              <FirmsTable
-                key={found?.firm}
-                t={t}
-                lang={lang}
-                rows={rows}
-                chosen={picked?.firm.head.id ?? null}
-                found={found}
-                today={today}
-                projectText={projectText}
-                writes={writes}
-                edit={(row) => openForm({ kind: "firm", edit: row })}
-                invoice={(row, from) => openForm({ kind: "invoice", firm: row.firm.head.id, from: from ?? null })}
-              />
+              {tiles ? (
+                <>
+                  <ul className={cn("tiles ue-rings", RINGS)}>
+                    {rows.map((r) => {
+                      const { contract, approved, left } = r.figures;
+                      const part = contract.gt(0) ? Number(approved.div(contract).times(100).toFixed(1)) : null;
+                      const percent = part === null ? null : formatPercent(lang, String(part), 0);
+                      return (
+                        <RingTile
+                          key={r.firm.head.id}
+                          name={r.firm.body.name}
+                          colour={colours.get(r.firm.head.project ?? "")}
+                          percent={part}
+                          over
+                          centre={percent ?? "–"}
+                          said={[projectText(r.firm.head.project), percent === null ? null : fill(u.tiles.approved, { percent })]
+                            .filter(Boolean)
+                            .join(", ")}
+                          line={
+                            left.isNegative() ? (
+                              <span className="text-bad">{fill(u.tiles.beyond, { amount: headlineAmount(lang, left.abs(), left) })}</span>
+                            ) : (
+                              fill(u.tiles.left, { amount: headlineAmount(lang, left, left) })
+                            )
+                          }
+                          go={() => {
+                            setFromTile(r.firm.head.id);
+                            section.to("ue-firms");
+                          }}
+                        />
+                      );
+                    })}
+                  </ul>
+                  <AddChips
+                    chips={
+                      writes ? [{ key: "firm", name: u.addFirm, said: u.addFirm, make: () => openForm({ kind: "firm", edit: null }) }] : []
+                    }
+                  />
+                </>
+              ) : (
+                <>
+                  <KpiStrip label={u.figures} className="mb-0">
+                    <Key
+                      label={u.kpi.waiting}
+                      value={money(lang, sums.waiting)}
+                      note={[
+                        sums.waitingCount === 1 ? u.kpi.waitingNoteOne : fill(u.kpi.waitingNote, { count: sums.waitingCount }),
+                        ...(sums.overdue === 1
+                          ? [u.kpi.overdueNoteOne]
+                          : sums.overdue > 1
+                            ? [fill(u.kpi.overdueNote, { count: sums.overdue })]
+                            : []),
+                      ].join(" · ")}
+                    />
+                    <Key
+                      label={u.kpi.beyond}
+                      value={money(lang, sums.beyond)}
+                      note={sums.beyondCount > 0 ? u.kpi.beyondNote : u.kpi.beyondNone}
+                    />
+                    <Key
+                      label={u.kpi.held}
+                      value={money(lang, sums.held)}
+                      note={
+                        sums.heldCount === 0
+                          ? u.kpi.heldNone
+                          : sums.heldCount === 1
+                            ? u.kpi.heldNoteOne
+                            : fill(u.kpi.heldNote, { count: sums.heldCount })
+                      }
+                    />
+                    <Key label={u.kpi.retained} value={money(lang, sums.retained)} note={`${u.kpi.retainedNote} · ${u.exclVat}`} />
+                  </KpiStrip>
+                  <FirmsChart t={t} lang={lang} rows={rows} chosen={picked?.firm.head.id ?? null} choose={choose} />
+                  <FirmsTable
+                    key={shownFirm?.firm}
+                    t={t}
+                    lang={lang}
+                    rows={rows}
+                    chosen={picked?.firm.head.id ?? null}
+                    found={shownFirm}
+                    today={today}
+                    projectText={projectText}
+                    writes={writes}
+                    edit={(row) => openForm({ kind: "firm", edit: row })}
+                    invoice={(row, from) => openForm({ kind: "invoice", firm: row.firm.head.id, from: from ?? null })}
+                  />
+                </>
+              )}
             </>
           )}
         </div>
@@ -736,7 +837,8 @@ function WorkMeter({
 }: {
   lang: Lang;
   d: Decision;
-  words: { justified: string; invoiced: string; invoicedBefore: string };
+  /** Said beside the bars; null where the bars speak alone. */
+  words: { justified: string; invoiced: string; invoicedBefore: string } | null;
 }) {
   const { figures } = d;
   const justified = figures.justified;
@@ -759,7 +861,7 @@ function WorkMeter({
       <span className={BAR}>
         <span className={cn(PART, "left-0 bg-series-earned forced-colors:bg-[CanvasText]")} style={{ width: `${at(justified)}%` }} />
       </span>
-      <span className="text-ink-3">{fill(words.justified, { amount: kroner(lang, justified) })}</span>
+      <span className="text-ink-3">{words ? fill(words.justified, { amount: kroner(lang, justified) }) : null}</span>
       <span className={BAR}>
         {before.gt(0) ? (
           <span className={cn(PART, "left-0 rounded-[3px] [--part:var(--series-cost)]", OPEN_PART)} style={{ width: `${at(before)}%` }} />
@@ -782,9 +884,11 @@ function WorkMeter({
         ) : null}
       </span>
       <span className="text-ink-3">
-        {before.gt(0)
-          ? fill(words.invoicedBefore, { amount: kroner(lang, invoiced), before: kroner(lang, before) })
-          : fill(words.invoiced, { amount: kroner(lang, invoiced) })}
+        {!words
+          ? null
+          : before.gt(0)
+            ? fill(words.invoicedBefore, { amount: kroner(lang, invoiced), before: kroner(lang, before) })
+            : fill(words.invoiced, { amount: kroner(lang, invoiced) })}
       </span>
     </div>
   );
@@ -828,6 +932,7 @@ function DecisionLine({
   d,
   today,
   project,
+  colour,
   writes,
   approves,
   busy,
@@ -845,6 +950,8 @@ function DecisionLine({
   d: Decision;
   today: string;
   project: string;
+  /** Among the tiles: its project's mark, and as few words as decide it. Undefined in the list. */
+  colour: number | null | undefined;
   writes: boolean;
   approves: boolean;
   busy: boolean;
@@ -861,6 +968,7 @@ function DecisionLine({
 }) {
   const u = t.subcontracts;
   const { bill, figures, row } = d;
+  const brief = colour !== undefined;
   const [open, setOpen] = useState<"hold" | "assess" | null>(null);
   // Left with Escape or Annullér, the keyboard goes back to the button that opened the field.
   const back = useRef<HTMLElement | null>(null);
@@ -884,10 +992,26 @@ function DecisionLine({
     >
       <div className="grid min-w-[16rem] flex-1 gap-1">
         <span className="font-medium text-body text-ink">
-          {row.firm.body.name} <span className="font-normal text-ink-3">· {project}</span>
+          {brief ? (
+            <span
+              aria-hidden="true"
+              style={tint(colour ?? undefined)}
+              className="mr-2 inline-block size-[10px] rounded-full bg-[var(--tint,var(--fill))]"
+            />
+          ) : null}
+          {row.firm.body.name}{" "}
+          {brief ? (
+            // Its colour and number; the name is on its tip and for a screen reader.
+            <span className="font-normal text-ink-3 tabular-nums" title={project}>
+              · <span aria-hidden="true">{row.firm.head.project ?? "–"}</span>
+              <span className="sr-only">{project}</span>
+            </span>
+          ) : (
+            <span className="font-normal text-ink-3">· {project}</span>
+          )}
         </span>
         <span className="text-note text-ink-3 tabular-nums">
-          {fill(u.invoiceLine, { number: bill.body.number, date: formatDate(lang, bill.body.date) })}
+          {brief ? bill.body.number : fill(u.invoiceLine, { number: bill.body.number, date: formatDate(lang, bill.body.date) })}
           {due ? (
             <>
               {" · "}
@@ -924,13 +1048,15 @@ function DecisionLine({
                 </>
               ) : null}
             </span>
-            <span aria-hidden="true" className="text-note text-ink-2">
-              {judgedDrawn}
-            </span>
+            {brief ? null : (
+              <span aria-hidden="true" className="text-note text-ink-2">
+                {judgedDrawn}
+              </span>
+            )}
             <WorkMeter
               lang={lang}
               d={d}
-              words={{ justified: u.meterJustified, invoiced: u.meterInvoiced, invoicedBefore: u.meterInvoicedBefore }}
+              words={brief ? null : { justified: u.meterJustified, invoiced: u.meterInvoiced, invoicedBefore: u.meterInvoicedBefore }}
             />
           </div>
         ) : null}
@@ -1325,7 +1451,7 @@ function FirmsTable({
   const u = t.subcontracts;
   const [shown, setShown] = useState<string | null>(found?.firm ?? null);
   return (
-    <Panel as="div" className="ue-firms overflow-clip">
+    <Panel as="div" id="ue-firms" className="ue-firms scroll-mt-20 overflow-clip">
       {/* The open row spans all seven columns, so a column a narrow window hides is still there; the widths below give
           every shown column its share, leaving none to the hidden ones (money 7: Godkendt was 17px wide at 320px). */}
       <table className="w-full table-fixed border-collapse text-body">

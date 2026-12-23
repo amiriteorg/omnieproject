@@ -54,7 +54,7 @@ export function Tile({
       </button>
     );
   return (
-    <section className={cn(TILE, className)}>
+    <section className={cn(TILE, dark && "bg-primary text-primary-foreground", className)}>
       {go ? (
         <div className="flex items-start justify-between gap-2">
           {head}

@@ -1,9 +1,12 @@
-import { type DesktopUi, fill, formatMoney, type Lang } from "@omnie/localization";
+import { parseDecimal } from "@omnie/finance";
+import { type DesktopUi, fill, formatAmount, formatMoney, type Lang } from "@omnie/localization";
 import { Suspense, useMemo, useState } from "react";
 import type { Loaded } from "../app.tsx";
 import { FilterTabs } from "../components/filter-tabs.tsx";
+import { LookButton } from "../components/look-button.tsx";
 import { Answer, EMPTY, PAGE_BODY, PageHead, TD, TH } from "../components/page.tsx";
 import { KpiStrip, PANEL_FOOT, Panel, Reading } from "../components/panel.tsx";
+import { CARDS, CardTile, CountTile, LEAD } from "../components/record-tiles.tsx";
 import { ExportButton, Kpi, Money } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import {
@@ -19,7 +22,10 @@ import {
   type Total,
   totals,
 } from "../lib/change-orders.ts";
+import { headlineMoney } from "../lib/finances.ts";
 import type { SheetValue } from "../lib/ipc.ts";
+import { useLook } from "../lib/look.ts";
+import { projectColours } from "../lib/project-colours.ts";
 import { cn } from "../lib/utils.ts";
 // A type only: the project's page's way to Budgetter.
 import type { ToBudgets } from "./project-budget.tsx";
@@ -108,6 +114,13 @@ function Figures({ t, lang, total }: { t: DesktopUi; lang: Lang; total: ReturnTy
   );
 }
 
+/** Whether it is invoiced, in a word or two: the list's own column says it in full. */
+function invoicedShort(t: DesktopUi, lang: Lang, e: Register["entries"][number]): string {
+  const w = t.changeOrders.tiles;
+  const { state } = e.invoiced;
+  return state === "yes" ? w.invoiced : state === "no" ? w.notInvoiced : state === "unknown" ? w.unknown : invoicedText(t, lang, e);
+}
+
 export function ChangeOrdersView({
   t,
   lang,
@@ -143,6 +156,8 @@ export function ChangeOrdersView({
   const files = loaded.data?.files.problems.length ?? 0;
   const notes = registerNotes(t, register, files);
   const [chosen, setChosen] = useState<Filter>("all");
+  const [look, setLook] = useLook("change-orders");
+  const colours = useMemo(() => projectColours((projects ?? []).map((p) => p.number)), [projects]);
   const counts = useMemo(() => {
     const count = (f: Filter) => register.entries.filter((e) => inFilter(f, e)).length;
     return { all: count("all"), unsigned: count("unsigned"), "not-invoiced": count("not-invoiced") } satisfies Record<Filter, number>;
@@ -175,6 +190,29 @@ export function ChangeOrdersView({
   );
   const anySheet = (projects ?? []).some((p) => p.plan !== null);
 
+  const tiles = look === "tiles";
+  const lookButton = (
+    <LookButton
+      to={tiles ? "list" : "tiles"}
+      label={tiles ? t.tiles.asList : t.tiles.asTiles}
+      press={() => setLook(tiles ? "list" : "tiles")}
+    />
+  );
+  /** A lead tile: what is in a filter, as an amount, pressed to show only that; its count where the amount isn't known. */
+  const lead = (of: Exclude<Filter, "all">, figure: Total, dark: boolean) =>
+    counts[of] === 0 ? null : (
+      <CountTile
+        name={of === "unsigned" ? t.changeOrders.tiles.unsigned : t.changeOrders.tiles.notInvoiced}
+        icon={of === "unsigned" ? "signature" : "pending"}
+        dark={dark}
+        pressed={filter === of}
+        go={() => setChosen(filter === of ? "all" : of)}
+        marks={register.entries.filter((e) => inFilter(of, e)).map((e) => colours.get(e.row.number))}
+        className={cn("col-span-2", dark && filter === of && "outline-2 outline-ink outline-offset-2 outline-solid")}
+      >
+        {figure.amount.state === "known" ? headlineMoney(lang, parseDecimal(figure.amount.amount)) : counts[of]}
+      </CountTile>
+    );
   const exportButton =
     all > 0 ? (
       // The change orders as shown: the filter applies.
@@ -205,93 +243,146 @@ export function ChangeOrdersView({
         </p>
       ) : (
         <>
-          {says === null ? null : <Answer className="change-orders-say">{says}</Answer>}
-          <Panel as="div" className="change-order-list overflow-clip">
-            <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b py-2 pr-2 pl-[16px]">
-              <FilterTabs label={t.filter.label} tabs={tabs} counts={counts} chosen={filter} choose={setChosen} />
-            </div>
-            {/* A fixed layout, always its panel's width: the project and the amounts have widths of their own, the
-                  change order's text the rest; long words break rather than push it wider. */}
-            <table className="change-order-table w-full table-fixed border-collapse text-body">
-              <caption className="sr-only">{t.changeOrders.caption}</caption>
-              <thead>
-                <tr>
-                  <th scope="col" className={cn(TH, "change-project w-[20%] pl-4")}>
-                    {t.changeOrders.project}
-                  </th>
-                  <th scope="col" className={cn(TH, "change-head")}>
-                    {t.changeOrders.change}
-                  </th>
-                  <th scope="col" className={cn(TH, "w-[136px] text-right")}>
-                    {t.changeOrders.amount}
-                  </th>
-                  <th scope="col" className={cn(TH, "w-[100px] @min-[900px]/work:w-[136px]")}>
-                    {t.changeOrders.signed}
-                  </th>
-                  <th scope="col" className={cn(TH, "w-[19%] @min-[900px]/work:w-[13%]")}>
-                    {t.changeOrders.invoiced}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="[&>tr+tr>*]:border-border [&>tr+tr>*]:border-t">
+          {says === null ? null : <Answer className={cn("change-orders-say", tiles && "sr-only")}>{says}</Answer>}
+          {tiles ? (
+            <div className="grid gap-2.5 @min-[860px]/work:gap-4">
+              {counts.unsigned + counts["not-invoiced"] > 0 ? (
+                <div className={cn("tiles change-lead", LEAD)}>
+                  {lead("unsigned", total.unsigned, true)}
+                  {lead("not-invoiced", total.notInvoiced, counts.unsigned === 0)}
+                </div>
+              ) : null}
+              <ul className={cn("tiles change-cards", CARDS)}>
                 {shown.map((e) => {
                   const why = amountWhy(t, e.order.amount);
+                  const unsigned = !e.order.signed;
                   return (
-                    // The whole row opens the project, as a row of Projekter does; its name stays the button the
-                    // keyboard and a screen reader use (the QA run of 2026-12-18 found the row doing nothing).
-                    <tr
+                    <CardTile
                       key={`${e.row.key} ${e.order.cell}`}
-                      onClick={() => open(e.row.key)}
-                      className={`need-${e.need} cursor-pointer hover:bg-hover`}
-                    >
-                      <td className={cn(TD, "pl-4")}>
-                        <button
-                          type="button"
-                          className="row-link cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
-                          onClick={() => open(e.row.key)}
-                        >
-                          <span className="number mr-1 text-ink-3 tabular-nums">{e.row.number}</span> {e.row.name}
-                        </button>
-                      </td>
-                      <th scope="row" className={cn(TD, "text-left font-normal")}>
-                        <span className="change-label block">{e.order.label}</span>
-                        <span className="change-cell block text-note text-ink-3">{fill(t.project.cell, { cell: e.order.cell })}</span>
-                      </th>
-                      <td className={cn(TD, "change-amount text-right tabular-nums")}>
-                        {why === null && e.order.amount.state === "amount" ? (
-                          e.order.amount.amount.startsWith("-") ? (
-                            // A deduction in red, written whole with a true minus: in its own span the sign alone is a
-                            // text a contrast check can't judge.
-                            <span className="neg text-bad">{formatMoney(lang, e.order.amount.amount, "DKK").replace(/^-/, "\u2212")}</span>
-                          ) : (
-                            <Money lang={lang} amount={e.order.amount.amount} />
-                          )
+                      name={e.row.name || e.row.number}
+                      colour={colours.get(e.row.number)}
+                      amount={
+                        why === null && e.order.amount.state === "amount" ? (
+                          <span className={cn(e.order.amount.amount.startsWith("-") && "text-bad")}>
+                            {formatAmount(lang, e.order.amount.amount)
+                              .replace(/^-/, "\u2212")
+                              .replace(/[,.]00$/, "")}
+                          </span>
                         ) : (
-                          <span className="missing text-ink-3">{why}</span>
-                        )}
-                      </td>
-                      <td
-                        className={cn(TD, "change-signed", e.order.signed ? "text-ink-3" : "font-medium text-warn")}
-                        data-label={t.changeOrders.signed}
-                      >
-                        {/* The one thing to act on in the list, marked as such: the pen, in amber. */}
-                        {e.order.signed ? null : <Icon name="signature" size={15} className="mr-1.5 inline align-[-3px]" />}
-                        {signedText(t, e)}
-                      </td>
-                      <td
-                        className={cn(TD, "change-invoiced", e.invoiced.state === "unknown" ? "text-ink-3" : undefined)}
-                        data-label={t.changeOrders.invoiced}
-                      >
-                        {invoicedText(t, lang, e)}
-                      </td>
-                    </tr>
+                          "–"
+                        )
+                      }
+                      // The state under it says it is unsigned: not twice.
+                      what={unsigned ? e.order.label.replace(/\s*\([^()]*underskr[^()]*\)\s*$/iu, "") : e.order.label}
+                      state={
+                        why !== null ? (
+                          why
+                        ) : (
+                          <>
+                            {unsigned ? <Icon name="signature" size={15} className="text-warn" /> : null}
+                            {!unsigned && e.invoiced.state === "yes" ? <Icon name="check" size={15} className="text-good" /> : null}
+                            {unsigned ? t.changeOrders.tiles.unsigned : invoicedShort(t, lang, e)}
+                          </>
+                        )
+                      }
+                      go={() => open(e.row.key)}
+                    />
                   );
                 })}
-              </tbody>
-            </table>
-          </Panel>
-          {/* After the list: the answer has said what matters of them. */}
-          <Figures t={t} lang={lang} total={total} />
+              </ul>
+            </div>
+          ) : (
+            <>
+              <Panel as="div" className="change-order-list overflow-clip">
+                <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b py-2 pr-2 pl-[16px]">
+                  <FilterTabs label={t.filter.label} tabs={tabs} counts={counts} chosen={filter} choose={setChosen} />
+                </div>
+                {/* A fixed layout, always its panel's width: the project and the amounts have widths of their own, the
+                  change order's text the rest; long words break rather than push it wider. */}
+                <table className="change-order-table w-full table-fixed border-collapse text-body">
+                  <caption className="sr-only">{t.changeOrders.caption}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col" className={cn(TH, "change-project w-[20%] pl-4")}>
+                        {t.changeOrders.project}
+                      </th>
+                      <th scope="col" className={cn(TH, "change-head")}>
+                        {t.changeOrders.change}
+                      </th>
+                      <th scope="col" className={cn(TH, "w-[136px] text-right")}>
+                        {t.changeOrders.amount}
+                      </th>
+                      <th scope="col" className={cn(TH, "w-[100px] @min-[900px]/work:w-[136px]")}>
+                        {t.changeOrders.signed}
+                      </th>
+                      <th scope="col" className={cn(TH, "w-[19%] @min-[900px]/work:w-[13%]")}>
+                        {t.changeOrders.invoiced}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="[&>tr+tr>*]:border-border [&>tr+tr>*]:border-t">
+                    {shown.map((e) => {
+                      const why = amountWhy(t, e.order.amount);
+                      return (
+                        // The whole row opens the project, as a row of Projekter does; its name stays the button the
+                        // keyboard and a screen reader use (the QA run of 2026-12-18 found the row doing nothing).
+                        <tr
+                          key={`${e.row.key} ${e.order.cell}`}
+                          onClick={() => open(e.row.key)}
+                          className={`need-${e.need} cursor-pointer hover:bg-hover`}
+                        >
+                          <td className={cn(TD, "pl-4")}>
+                            <button
+                              type="button"
+                              className="row-link cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
+                              onClick={() => open(e.row.key)}
+                            >
+                              <span className="number mr-1 text-ink-3 tabular-nums">{e.row.number}</span> {e.row.name}
+                            </button>
+                          </td>
+                          <th scope="row" className={cn(TD, "text-left font-normal")}>
+                            <span className="change-label block">{e.order.label}</span>
+                            <span className="change-cell block text-note text-ink-3">{fill(t.project.cell, { cell: e.order.cell })}</span>
+                          </th>
+                          <td className={cn(TD, "change-amount text-right tabular-nums")}>
+                            {why === null && e.order.amount.state === "amount" ? (
+                              e.order.amount.amount.startsWith("-") ? (
+                                // A deduction in red, written whole with a true minus: in its own span the sign alone is a
+                                // text a contrast check can't judge.
+                                <span className="neg text-bad">
+                                  {formatMoney(lang, e.order.amount.amount, "DKK").replace(/^-/, "\u2212")}
+                                </span>
+                              ) : (
+                                <Money lang={lang} amount={e.order.amount.amount} />
+                              )
+                            ) : (
+                              <span className="missing text-ink-3">{why}</span>
+                            )}
+                          </td>
+                          <td
+                            className={cn(TD, "change-signed", e.order.signed ? "text-ink-3" : "font-medium text-warn")}
+                            data-label={t.changeOrders.signed}
+                          >
+                            {/* The one thing to act on in the list, marked as such: the pen, in amber. */}
+                            {e.order.signed ? null : <Icon name="signature" size={15} className="mr-1.5 inline align-[-3px]" />}
+                            {signedText(t, e)}
+                          </td>
+                          <td
+                            className={cn(TD, "change-invoiced", e.invoiced.state === "unknown" ? "text-ink-3" : undefined)}
+                            data-label={t.changeOrders.invoiced}
+                          >
+                            {invoicedText(t, lang, e)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </Panel>
+              {/* After the list: the answer has said what matters of them. */}
+              <Figures t={t} lang={lang} total={total} />
+            </>
+          )}
         </>
       )}
       {loaded.data && notes.length > 0 ? (
@@ -324,7 +415,10 @@ export function ChangeOrdersView({
             projects={records.projects}
             toBudgets={records.toBudgets}
             sender={records.sender}
-            sheets={{ summary, about: t.changeOrders.note, actions: exportButton, body: listing, numbers }}
+            sheets={{ summary: tiles ? null : summary, about: t.changeOrders.note, actions: exportButton, body: listing, numbers }}
+            tiles={tiles}
+            lookButton={lookButton}
+            colours={colours}
           />
         </Suspense>
       </section>
@@ -333,7 +427,17 @@ export function ChangeOrdersView({
   return (
     <section className="view change-orders">
       <div className={PAGE_BODY}>
-        <PageHead title={t.app.changeOrders} summary={summary} info={t.changeOrders.note} actions={exportButton} />
+        <PageHead
+          title={t.app.changeOrders}
+          summary={tiles ? null : summary}
+          info={t.changeOrders.note}
+          actions={
+            <>
+              {exportButton}
+              {all > 0 ? lookButton : null}
+            </>
+          }
+        />
         {listing}
       </div>
     </section>
