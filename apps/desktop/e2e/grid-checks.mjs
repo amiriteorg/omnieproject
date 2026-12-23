@@ -1,0 +1,338 @@
+// What a computer opens a place's records in (the owner, 2026-12-23: "a more advanced interface and with a near native excel /
+// and linear/notion inspired approach on the desktop/laptop web version"; components/grid.tsx): moved in with the arrows,
+// added up at its foot, changed by typing, pasted into and taken back, sorted, filtered and grouped from its head, and seen the
+// way it was left. A phone never gets one. Needs the demo build, for its records:
+//
+//   bunx vite --mode demo --port 4810 --strictPort     (in apps/desktop)
+//   node apps/desktop/e2e/grid-checks.mjs http://127.0.0.1:4810/
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { launch } from "./browser.mjs";
+
+const url = process.argv[2] ?? "http://127.0.0.1:4810/";
+const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+const browser = await launch({ folded: true, grid: true });
+const results = [];
+const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+const errors = [];
+const flat = (s) => (s ?? "").replace(/\s+/g, " ").trim();
+const DESK = { viewport: { width: 1440, height: 900 } };
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+const PLACES = ["projekter", "tilbud", "betalingsplaner", "stade", "kalkulationer", "tillaeg"];
+
+const open = async (place, options = DESK, { theme = "light", lang } = {}) => {
+  const context = await browser.newContext(options);
+  await context.addInitScript(
+    ([t, l]) => {
+      try {
+        localStorage.setItem("omnie.theme.chosen", t);
+        if (l) localStorage.setItem("omnie.lang", l);
+      } catch {}
+    },
+    [theme, lang],
+  );
+  const pg = await context.newPage();
+  pg.on("pageerror", (e) => errors.push(`${place}: ${e}`));
+  await go(pg, place);
+  return pg;
+};
+const go = async (pg, place) => {
+  await pg.goto("about:blank");
+  await pg.goto(`${url}#/${place}`);
+  await pg.locator("main h1").waitFor();
+  await pg.waitForTimeout(700);
+};
+const grid = (pg) => pg.locator("[role=grid]");
+const names = (pg) => pg.locator(".grid-row").evaluateAll((l) => l.map((r) => r.dataset.row));
+const foot = async (pg) => flat(await pg.locator(".grid-foot").innerText());
+/** The cell the arrows are on: its column, and what it says. */
+const here = (pg) =>
+  pg.evaluate(() => {
+    const cell = document.getElementById(document.querySelector("[role=grid]").getAttribute("aria-activedescendant"));
+    return {
+      field: cell?.dataset.field ?? null,
+      row: cell?.closest("[data-row]")?.dataset.row ?? null,
+      text: (cell?.innerText ?? "").replace(/\s+/g, " ").trim(),
+    };
+  });
+const cell = (pg, row, field) => pg.locator(`.grid-row[data-row="${row}"] [data-field="${field}"]`);
+const said = async (pg, row, field) => flat(await cell(pg, row, field).innerText());
+const head = (pg, key) => pg.locator(`.grid-head[data-key="${key}"] button`).first();
+const audit = async (pg) => {
+  await pg.addScriptTag({ content: axe });
+  return pg.evaluate(async () => {
+    const r = await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] });
+    return r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`);
+  });
+};
+
+// ── Where it is, and where it isn't ─────────────────────────────────────────────────────────────────────────────────
+{
+  const pg = await open("projekter");
+  const without = [];
+  const wide = [];
+  for (const place of PLACES) {
+    await go(pg, place);
+    if ((await grid(pg).count()) !== 1 || (await pg.locator(".grid-row").count()) < 4) without.push(place);
+    const over = await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    if (over > 0) wide.push(`${place} ${over}`);
+  }
+  check("a computer opens each place's records as a sheet", without.length === 0, without.join(", "));
+  check("what is wider than the window scrolls in the sheet, never the page", wide.length === 0, wide.join(", "));
+  await pg.context().close();
+
+  const phone = await open("projekter", PHONE);
+  const got = [];
+  for (const place of PLACES) {
+    await go(phone, place);
+    if ((await grid(phone).count()) > 0 || (await phone.locator("[data-look=grid]").count()) > 0) got.push(place);
+  }
+  check("a phone opens on its tiles and is offered no sheet", got.length === 0, got.join(", "));
+  await phone.context().close();
+}
+
+// ── Moved in as a sheet is ──────────────────────────────────────────────────────────────────────────────────────────
+{
+  const pg = await open("projekter");
+  await grid(pg).focus();
+  const first = await here(pg);
+  await pg.keyboard.press("ArrowDown");
+  await pg.keyboard.press("ArrowRight");
+  const moved = await here(pg);
+  check(
+    "the arrows move one cell at a time, and a screen reader is told which",
+    first.row !== null && moved.row !== first.row && moved.field === "name" && moved.text === moved.row,
+    JSON.stringify([first, moved]),
+  );
+  await pg.keyboard.press("Meta+ArrowDown");
+  await pg.keyboard.press("Meta+ArrowRight");
+  const end = await here(pg);
+  const rows = await names(pg);
+  check("⌘ and an arrow go to the edge, as in Excel", end.row === rows.at(-1) && end.row !== null, JSON.stringify(end));
+  await pg.keyboard.press("Meta+Home");
+  await pg.keyboard.press("Enter");
+  await pg.waitForTimeout(400);
+  check("Enter on a cell that can't be changed opens its project", /#\/projekter\/\d+/.test(await pg.evaluate(() => location.hash)));
+  await pg.goBack();
+  await grid(pg).waitFor();
+
+  // What is chosen is added up at the foot, exactly.
+  const field = "spent";
+  const shown = await names(pg);
+  await cell(pg, shown[0], field).click();
+  await cell(pg, shown[2], field).click({ modifiers: ["Shift"] });
+  const three = await Promise.all(shown.slice(0, 3).map((r) => said(pg, r, field)));
+  const sum = three.reduce((a, x) => a + Number(x.replace(/\./g, "")), 0);
+  const line = await foot(pg);
+  check(
+    "three cells chosen say their average, count and sum at the foot",
+    line.includes("Antal 3") && line.includes("Gns.") && line.includes(`Sum ${sum.toLocaleString("da-DK")}`),
+    `${three.join(" + ")} → ${line}`,
+  );
+  await pg.keyboard.press("Escape");
+  check("and Escape lets go of them", !(await foot(pg)).includes("Sum"), await foot(pg));
+  await pg.context().close();
+}
+
+// ── Sorted, filtered and grouped from its head ──────────────────────────────────────────────────────────────────────
+{
+  const pg = await open("projekter");
+  const before = await names(pg);
+  await head(pg, "name").click();
+  await pg.getByRole("button", { name: "A til Å" }).click();
+  await pg.waitForTimeout(200);
+  const sorted = await names(pg);
+  check(
+    "a column's head sorts by it",
+    sorted.join() === [...before].sort(new Intl.Collator("da", { numeric: true }).compare).join() && sorted.join() !== before.join(),
+    sorted.join(", "),
+  );
+  check("and says so to a screen reader", (await pg.locator('.grid-head[data-key="name"]').getAttribute("aria-sort")) === "ascending");
+
+  await head(pg, "status").click();
+  const over = pg.getByRole("button", { name: "Kun Over budget" });
+  await over.locator("xpath=..").hover();
+  await over.click();
+  await pg.keyboard.press("Escape");
+  await pg.waitForTimeout(200);
+  const left = await names(pg);
+  check(
+    "a filter leaves the rows that say it, and is said as a chip with how many are left",
+    left.length === 2 && /2 af 8 rækker/.test(await foot(pg)) && (await pg.locator(".grid-filters li").count()) === 1,
+    `${left.join(", ")}; ${await foot(pg)}`,
+  );
+  await pg.locator(".grid-filters button").click();
+  check("the chip takes it off again", (await names(pg)).length === 8);
+
+  await pg.locator(".grid-tool").first().click();
+  await pg.getByRole("button", { name: "Fase", exact: true }).click();
+  await pg.waitForTimeout(200);
+  const groups = await pg.locator(".grid-group").count();
+  const all = (await names(pg)).length;
+  await pg.locator(".grid-group").first().click();
+  const fewer = (await names(pg)).length;
+  check("grouped, each group has its own line, and folds", groups > 1 && all === 8 && fewer < 8, `${groups}, ${all}, ${fewer}`);
+
+  // Kept as it was left, and as a view with a name.
+  await pg.locator(".grid-tool").last().click();
+  await pg.getByRole("textbox", { name: "Navn på visningen" }).fill("Efter fase");
+  await pg.keyboard.press("Enter");
+  await pg.reload();
+  await grid(pg).waitFor();
+  const kept = await pg.locator(".grid-group").count();
+  await pg.locator(".grid-tool").last().click();
+  await pg.getByRole("button", { name: "Standard", exact: true }).click();
+  const plain = await pg.locator(".grid-group").count();
+  await pg.locator(".grid-tool").last().click();
+  await pg.getByRole("button", { name: "Efter fase", exact: true }).click();
+  check(
+    "it opens the way it was left, and a view with a name is a press away",
+    kept === groups && plain === 0 && (await pg.locator(".grid-group").count()) === groups,
+    `${kept}, ${plain}`,
+  );
+
+  // A name is never kept on the computer.
+  await pg.locator(".grid-tool").last().click();
+  await pg.getByRole("button", { name: "Standard", exact: true }).click();
+  await head(pg, "name").click();
+  await pg.getByRole("searchbox", { name: "Søg", exact: true }).fill("Strandvejen");
+  await pg.keyboard.press("Enter");
+  await pg.waitForTimeout(200);
+  const one = await names(pg);
+  const stored = await pg.evaluate(() => JSON.stringify({ ...localStorage }));
+  check(
+    "a word and Enter narrows to it, and the name is kept nowhere",
+    one.join() === "Strandvejen 12" && !stored.includes("Strandvejen"),
+    `${one.join()}; ${stored}`,
+  );
+  await pg.context().close();
+}
+
+// ── Its columns ─────────────────────────────────────────────────────────────────────────────────────────────────────
+{
+  const pg = await open("projekter");
+  const keys = () => pg.locator(".grid-head").evaluateAll((l) => l.map((h) => h.dataset.key));
+  const first = await keys();
+  await head(pg, first[3]).click();
+  await pg.getByRole("button", { name: "Skjul kolonne" }).click();
+  const hidden = await keys();
+  await head(pg, hidden[3]).click();
+  await pg.getByRole("button", { name: "Flyt til højre" }).click();
+  const moved = await keys();
+  check(
+    "a column is hidden, and moved, from its head",
+    !hidden.includes(first[3]) && moved[4] === hidden[3] && moved[3] === hidden[4],
+    `${first} → ${hidden} → ${moved}`,
+  );
+  await pg.keyboard.press("Escape");
+  await pg.locator(".grid-tool").nth(1).click();
+  await pg.getByRole("button", { name: "Vis alle" }).click();
+  check("and brought back", (await keys()).length === first.length);
+  await pg.context().close();
+}
+
+// ── Changed as a sheet is ───────────────────────────────────────────────────────────────────────────────────────────
+{
+  const pg = await open("tilbud");
+  await pg.evaluate(() => {
+    // The page's own copy and paste, without the computer's clipboard.
+    window.pasted = (text) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", text);
+      const at = document.querySelector("[role=grid]");
+      at.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    };
+    window.copied = () => {
+      const data = new DataTransfer();
+      const at = document.querySelector("[role=grid]");
+      at.dispatchEvent(new ClipboardEvent("copy", { clipboardData: data, bubbles: true, cancelable: true }));
+      return data.getData("text/plain");
+    };
+  });
+  const [row, next] = ["Ahornvej 12", "Bakkevej 33"];
+
+  // A day written.
+  const day = await said(pg, row, "followUp");
+  await cell(pg, row, "followUp").click();
+  await pg.keyboard.press("F2");
+  await pg.locator("[role=grid] input[type=date]").fill("2027-01-08");
+  await pg.keyboard.press("Enter");
+  await pg.waitForTimeout(300);
+  const changed = await said(pg, row, "followUp");
+  check("a day is written in its cell, and the arrows are the grid's again", changed === "08.01.2027", `${day} → ${changed}`);
+  await pg.keyboard.press("Meta+z");
+  await pg.waitForTimeout(300);
+  check("⌘Z takes it back", (await said(pg, row, "followUp")) === day, await said(pg, row, "followUp"));
+
+  // A choice, by its first letter.
+  const from = await said(pg, row, "source");
+  await cell(pg, row, "source").click();
+  await pg.keyboard.press("u");
+  await pg.keyboard.press("Enter");
+  await pg.waitForTimeout(300);
+  check(
+    "a choice is taken by its first letter and Enter",
+    (await said(pg, row, "source")) === "Udbud" && from !== "Udbud",
+    `${from} → ${await said(pg, row, "source")}`,
+  );
+  await pg.keyboard.press("Meta+z");
+  await pg.waitForTimeout(300);
+
+  // A block copied, and pasted over the row under it; one ⌘Z for all of it.
+  await cell(pg, row, "followUp").click();
+  const text = await pg.evaluate(() => window.copied());
+  check("a day is copied as Excel reads one in any language", /^\d{4}-\d\d-\d\d$/.test(text), text);
+  const were = [await said(pg, row, "followUp"), await said(pg, next, "followUp")];
+  await pg.evaluate(() => window.pasted("08-02-2027\n09-02-2027"));
+  await pg.waitForTimeout(500);
+  const block = [await said(pg, row, "followUp"), await said(pg, next, "followUp")];
+  check(
+    "two cells from Excel are pasted down, and said",
+    block.join() === "08.02.2027,09.02.2027" && (await foot(pg)).includes("2 celler ændret"),
+    `${were} → ${block}; ${await foot(pg)}`,
+  );
+  await pg.keyboard.press("Meta+z");
+  await pg.waitForTimeout(500);
+  const back = [await said(pg, row, "followUp"), await said(pg, next, "followUp")];
+  check("one ⌘Z takes both back", back.join() === were.join(), back.join());
+
+  await cell(pg, row, "followUp").click();
+  await pg.evaluate(() => window.pasted("i morgen"));
+  await pg.waitForTimeout(200);
+  check(
+    "what can't be read is said, and changes nothing",
+    (await said(pg, row, "followUp")) === were[0] && (await foot(pg)).includes("»i morgen«"),
+    await foot(pg),
+  );
+  await cell(pg, row, "price").click();
+  await pg.keyboard.press("7");
+  check("and a figure from elsewhere isn't typed over", (await foot(pg)).includes("kan ikke ændres her"), await foot(pg));
+  await pg.context().close();
+}
+
+// ── Seen, and heard ─────────────────────────────────────────────────────────────────────────────────────────────────
+for (const [name, options, how] of [
+  ["light", DESK, { theme: "light" }],
+  ["dark", DESK, { theme: "dark" }],
+  ["English, on a small laptop", { viewport: { width: 1024, height: 700 } }, { lang: "en" }],
+]) {
+  const pg = await open("projekter", options, how);
+  const wrong = [];
+  const danish = [];
+  for (const place of PLACES) {
+    await go(pg, place);
+    wrong.push(...(await audit(pg)).map((v) => `${place} ${v}`));
+    if (how.lang === "en") {
+      const words = await pg.locator(".grid-head, .grid-tools, .grid-foot").allInnerTexts();
+      if (/[æøå]|\bkr\./i.test(words.join(" "))) danish.push(`${place}: ${words.join(" ")}`);
+    }
+  }
+  check(`no accessibility violations on the sheets, ${name}`, wrong.length === 0, wrong.join(" | "));
+  if (how.lang === "en") check("and an English sheet says nothing in Danish", danish.length === 0, danish.join(" | "));
+  await pg.context().close();
+}
+
+check("no page errors", errors.length === 0, errors.join(" | "));
+console.log(results.join("\n"));
+await browser.close();
+process.exit(results.some((r) => r.startsWith("FAIL")) ? 1 : 0);

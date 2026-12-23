@@ -67,12 +67,21 @@ const LEFT_AS_LISTS = {
   "omnie.menu": "open",
 };
 
+/** What one has who has chosen the tiles wherever a computer opens on the grid instead. */
+const LEFT_AS_TILES = {
+  ...Object.fromEntries(
+    ["projects", "payment-plans", "stade", "change-orders", "calculations"].map((place) => [`omnie.look.${place}`, "tiles"]),
+  ),
+  "omnie.quotes.view": "tiles",
+};
+
 /** The browser, its pages and contexts on [`NOW`], each telling the page it is on a Mac. `morning`: Omnie not opened yet
  * that day. `folded`: a project's page as it first is, its sections folded; the other checks read those sections, so they
- * are a person who has opened them all. `tiles`: Projekter and a project as they first are, tiles, and the menu a rail of
- * icons (tiles-checks.mjs, frame-checks.mjs); the other checks are a person who has chosen the list, all of a project on one
+ * are a person who has opened them all. `grid`: nothing chosen yet, so a computer opens on its grids (grid-checks.mjs).
+ * `tiles`: every place as tiles, as a phone first has them, and the menu a rail of icons (tiles-checks.mjs, frame-checks.mjs);
+ * the other checks are a person who has chosen the list, all of a project on one
  * page, and the menu unfolded, whose figures they read. */
-export async function launch({ morning = false, folded = false, tiles = false } = {}) {
+export async function launch({ morning = false, folded = false, tiles = false, grid = false } = {}) {
   const agent = ENGINE === "webkit" ? SAFARI_MAC_AGENT : MAC_AGENT;
   const browser =
     ENGINE === "webkit"
@@ -99,12 +108,15 @@ export async function launch({ morning = false, folded = false, tiles = false } 
           if (localStorage.getItem("omnie.project.open") === null) localStorage.setItem("omnie.project.open", open);
         } catch {}
       }, ALL_OPEN);
-    if (!tiles)
-      await target.addInitScript((kept) => {
-        try {
-          for (const [key, value] of Object.entries(kept)) if (localStorage.getItem(key) === null) localStorage.setItem(key, value);
-        } catch {}
-      }, LEFT_AS_LISTS);
+    if (!grid)
+      await target.addInitScript(
+        (kept) => {
+          try {
+            for (const [key, value] of Object.entries(kept)) if (localStorage.getItem(key) === null) localStorage.setItem(key, value);
+          } catch {}
+        },
+        tiles ? LEFT_AS_TILES : LEFT_AS_LISTS,
+      );
     return target;
   };
   const newPage = browser.newPage.bind(browser);

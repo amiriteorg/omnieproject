@@ -1,8 +1,9 @@
 import { type Dec, type OfferText, parseDecimal, type QuoteStage } from "@omnie/finance";
 import { type DesktopUi, fill, formatDateTime, type Lang } from "@omnie/localization";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
 import { DropHint, useFileDrop } from "../components/file-pick.tsx";
-import { LookButton } from "../components/look-button.tsx";
+import { GridComing } from "../components/grid-coming.tsx";
+import { LookPicker } from "../components/look-button.tsx";
 import { Answer, EMPTY, LINK, PAGE_BODY, PageHead, ROW_LINK, TD, TH } from "../components/page.tsx";
 import { Panel, Reading } from "../components/panel.tsx";
 import { CARDS, CardTile, CountTile, LEAD } from "../components/record-tiles.tsx";
@@ -21,6 +22,10 @@ import { cn } from "../lib/utils.ts";
 import { amount, CalculationEditor, failureText, KIND, keptDrafts, type Opened, type Working } from "./calculation-editor.tsx";
 import { ImportButton, readCalculationFile } from "./calculation-file-actions.tsx";
 import { StageMark } from "./quote-card.tsx";
+import { retryable } from "./retryable.ts";
+
+/** The grid, loaded when it is shown: a phone never asks for it. */
+const CalculationsGrid = retryable(() => import("./calculations-grid.tsx").then((m) => ({ default: m.CalculationsGrid })));
 
 // Kalkulationer (module 1): the organization's sales calculations, newest first, and one opened to work on. Kept in the
 // organization's store on the portal (ADR-0010), or the demo's invented ones in the page's memory; the desktop app has
@@ -78,7 +83,7 @@ export function CalculationsView({
   waiting?: boolean;
 }) {
   const c = t.calculation;
-  const [look, setLook] = useLook("calculations");
+  const [look, setLook] = useLook("calculations", true);
   /** The stage shown among the tiles; every one while none is chosen. */
   const [stage, setStage] = useState<QuoteStage | null>(null);
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
@@ -241,6 +246,7 @@ export function CalculationsView({
     );
   };
   const tiles = look === "tiles" && ready !== null && ready.records.length > 0;
+  const grid = look === "grid" && ready !== null && ready.records.length > 0;
   const stageOf = (r: RecordHead): QuoteStage => ready?.sales.get(r.id)?.stage ?? "draft";
   const inStage = (at: QuoteStage) => (ready?.records ?? []).filter((r) => stageOf(r) === at);
   const colours = projectColours(projects.map((p) => p.number));
@@ -255,7 +261,7 @@ export function CalculationsView({
       <PageHead
         title={c.title}
         summary={
-          ready && ready.records.length > 0 && !tiles
+          ready && ready.records.length > 0 && !tiles && !grid
             ? [
                 ready.records.length === 1 ? c.countOne : fill(c.count, { count: ready.records.length }),
                 ...(drafts > 0 ? [fill(c.drafts, { count: drafts })] : []),
@@ -265,13 +271,7 @@ export function CalculationsView({
         actions={
           mayWrite(role) || (ready && ready.records.length > 0) ? (
             <>
-              {ready && ready.records.length > 0 ? (
-                <LookButton
-                  to={tiles ? "list" : "tiles"}
-                  label={tiles ? t.tiles.asList : t.tiles.asTiles}
-                  press={() => setLook(tiles ? "list" : "tiles")}
-                />
-              ) : null}
+              {ready && ready.records.length > 0 ? <LookPicker t={t} look={look} set={setLook} /> : null}
               {mayWrite(role) ? (
                 <>
                   <ImportButton label={c.file.newFromFile} onFile={(file) => void fromFile(file)} />
@@ -378,6 +378,46 @@ export function CalculationsView({
                 })}
               </ul>
             </div>
+          ) : grid ? (
+            <Suspense fallback={<GridComing />}>
+              <CalculationsGrid
+                t={t}
+                lang={lang}
+                numbers={projects.map((p) => p.number)}
+                lines={[
+                  ...fresh.map((d) => ({
+                    key: d.opened.kind === "new" ? d.opened.key : "",
+                    title: d.working.title.trim() || c.newTitle,
+                    project: projects.find((x) => x.number === d.working.project) ?? null,
+                    price: null,
+                    about: null,
+                    stage: "draft" as const,
+                    state: c.newDraft,
+                    saved: null,
+                    by: null,
+                    unsaved: true,
+                    open: () => open(d.opened),
+                  })),
+                  ...list.records.map((r) => {
+                    const at = list.sales.get(r.id)?.price ?? null;
+                    return {
+                      key: r.id,
+                      title: r.title,
+                      project:
+                        r.project === null ? null : (projects.find((x) => x.number === r.project) ?? { number: r.project, name: "" }),
+                      price: at?.currency === "DKK" ? at.amount : null,
+                      about: at !== null && at.currency !== "DKK" ? `${at.amount} ${at.currency}` : null,
+                      stage: stageOf(r),
+                      state: stateOf(r),
+                      saved: r.updatedAt.slice(0, 10),
+                      by: list.names[r.updatedBy] ?? null,
+                      unsaved: kept.has(r.id),
+                      open: () => open({ kind: "stored", id: r.id }),
+                    };
+                  }),
+                ]}
+              />
+            </Suspense>
           ) : (
             <Panel className="overflow-x-auto">
               <table className="calculations w-full border-collapse text-body">

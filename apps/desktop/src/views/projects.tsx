@@ -3,8 +3,9 @@ import { Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState 
 import { flushSync } from "react-dom";
 import type { Loaded } from "../app.tsx";
 import { FilterTabs } from "../components/filter-tabs.tsx";
+import { GridComing } from "../components/grid-coming.tsx";
 import { LoadBoundary } from "../components/load-boundary.tsx";
-import { LookButton } from "../components/look-button.tsx";
+import { LookPicker } from "../components/look-button.tsx";
 import { Answer, EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, PANEL_FOOT, Panel, QuietButton, Reading, useLate } from "../components/panel.tsx";
 import { Mark, Ring } from "../components/shell/mark.tsx";
@@ -52,6 +53,8 @@ import { worded } from "./worded.ts";
 // The phase filter (with the select it draws) and the question panel load when they are shown, not with the list: neither
 // is on the first screen, whose JavaScript is budgeted (ADR-0009 decision 6).
 const AskPanel = worded(() => import("./ask.tsx").then((m) => m.AskPanel));
+/** The grid and its words load when it is shown: a phone never asks for them. */
+const ProjectsGrid = worded(() => import("./projects-grid.tsx").then((m) => m.ProjectsGrid));
 const PhaseFilterSelect = worded(() => import("./phase-filter.tsx").then((m) => m.PhaseFilterSelect));
 // Afslut måned's dialog loads when it is first asked for: it is no part of the first screen either.
 const CloseMonthDialog = worded(() => import("./close-month.tsx").then((m) => m.CloseMonthDialog));
@@ -437,10 +440,11 @@ export function ProjectsView({
   };
   const phasesShown = phasing.ready && phasing.problem === null;
   // As tiles or as the list (lib/look.ts). The phase is filtered by on the list, where it is seen.
-  const [look, setLook] = useLook("projects");
+  const [look, setLook] = useLook("projects", true);
   const tiles = look === "tiles";
+  const list = look === "list";
   const [finding, setFinding] = useState(false);
-  const phaseFilter: PhaseFilter = phasesShown && !tiles ? chosenPhase : "all";
+  const phaseFilter: PhaseFilter = phasesShown && list ? chosenPhase : "all";
   const [asking, setAsking] = useState(false);
   // Whether Kom i gang is shown: the empty list's own guide then stays away, so the page doesn't say it twice.
   const [stepsShown, setStepsShown] = useState(false);
@@ -711,8 +715,8 @@ export function ProjectsView({
               ) : null}
               {projects.length > 0 && loaded.data ? (
                 // The projects as shown: the filter and the search apply.
-                <span className={tiles ? "flex items-center gap-1 max-[900px]:hidden" : "contents"}>
-                  {tiles && closeOffered ? closeAMonth : null}
+                <span className={list ? "contents" : "flex items-center gap-1 max-[900px]:hidden"}>
+                  {!list && closeOffered ? closeAMonth : null}
                   <ExportButton
                     below
                     t={t}
@@ -740,13 +744,7 @@ export function ProjectsView({
                   {t.ai.ask}
                 </QuietButton>
               ) : null}
-              {projects.length > 0 ? (
-                <LookButton
-                  to={tiles ? "list" : "tiles"}
-                  label={tiles ? t.tiles.asList : t.tiles.asTiles}
-                  press={() => setLook(tiles ? "list" : "tiles")}
-                />
-              ) : null}
+              {projects.length > 0 ? <LookPicker t={t} look={look} set={setLook} /> : null}
             </>
           }
         />
@@ -776,7 +774,7 @@ export function ProjectsView({
             {says}
           </Answer>
         ) : null}
-        {loaded.data && projects.length > 0 && !tiles ? (
+        {loaded.data && projects.length > 0 && list ? (
           <PortfolioFigures t={t} lang={lang} totals={loaded.data.totals} rows={projects} />
         ) : null}
         {/* "No projects yet" only when the list was read: a read that failed has its own banner, not an empty list. While
@@ -826,6 +824,29 @@ export function ProjectsView({
               open={open}
             />
           </>
+        ) : look === "grid" ? (
+          <LoadBoundary t={t} resetKey="projects-grid">
+            <Suspense fallback={<GridComing />}>
+              <ProjectsGrid
+                t={t}
+                lang={lang}
+                projects={projects}
+                shown={shown}
+                phasing={phasing}
+                open={open}
+                tools={
+                  <FilterTabs
+                    label={t.filter.label}
+                    tabs={tabs.map((tab) => (tab.key === "all" ? tab : { ...tab, icon: FILTER_ICON[tab.key], tone: TAB_TONE[tab.key] }))}
+                    counts={counts}
+                    chosen={filter}
+                    choose={choose}
+                    back
+                  />
+                }
+              />
+            </Suspense>
+          </LoadBoundary>
         ) : (
           <Panel as="div" className="list panel overflow-clip">
             <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b py-2 pr-2 pl-[16px]">

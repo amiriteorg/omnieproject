@@ -3,7 +3,8 @@ import { type DesktopUi, fill, formatAmount, formatMoney, type Lang } from "@omn
 import { Suspense, useMemo, useState } from "react";
 import type { Loaded } from "../app.tsx";
 import { FilterTabs } from "../components/filter-tabs.tsx";
-import { LookButton } from "../components/look-button.tsx";
+import { GridComing } from "../components/grid-coming.tsx";
+import { LookPicker } from "../components/look-button.tsx";
 import { Answer, EMPTY, PAGE_BODY, PageHead, TD, TH } from "../components/page.tsx";
 import { KpiStrip, PANEL_FOOT, Panel, Reading } from "../components/panel.tsx";
 import { CARDS, CardTile, CountTile, LEAD } from "../components/record-tiles.tsx";
@@ -35,6 +36,9 @@ import { Note } from "./to-fix.tsx";
 // Where the organization's records can be had (the web build and the demo), the change orders kept in Omnie lead the page
 // (module 4, change-order-records.tsx), loaded only there: the desktop's chunk doesn't carry them.
 const ChangeOrderRecordsPage = retryable(() => import("./change-order-records.tsx").then((m) => ({ default: m.ChangeOrderRecordsPage })));
+
+/** The grid, loaded when it is shown: a phone never asks for it. */
+const ChangeSheetsGrid = retryable(() => import("./change-orders-grid.tsx").then((m) => ({ default: m.ChangeSheetsGrid })));
 
 // Tillæg: every change order the Budgetarks hold, across the projects, what needs attention first: the ones marked
 // unsigned, then the others not invoiced in full (lib/change-orders.ts). A project's name opens its page. Read from the
@@ -156,7 +160,7 @@ export function ChangeOrdersView({
   const files = loaded.data?.files.problems.length ?? 0;
   const notes = registerNotes(t, register, files);
   const [chosen, setChosen] = useState<Filter>("all");
-  const [look, setLook] = useLook("change-orders");
+  const [look, setLook] = useLook("change-orders", true);
   const colours = useMemo(() => projectColours((projects ?? []).map((p) => p.number)), [projects]);
   const counts = useMemo(() => {
     const count = (f: Filter) => register.entries.filter((e) => inFilter(f, e)).length;
@@ -191,13 +195,8 @@ export function ChangeOrdersView({
   const anySheet = (projects ?? []).some((p) => p.plan !== null);
 
   const tiles = look === "tiles";
-  const lookButton = (
-    <LookButton
-      to={tiles ? "list" : "tiles"}
-      label={tiles ? t.tiles.asList : t.tiles.asTiles}
-      press={() => setLook(tiles ? "list" : "tiles")}
-    />
-  );
+  const grid = look === "grid";
+  const lookButton = <LookPicker t={t} look={look} set={setLook} />;
   /** A lead tile: what is in a filter, as an amount, pressed to show only that; its count where the amount isn't known. */
   const lead = (of: Exclude<Filter, "all">, figure: Total, dark: boolean) =>
     counts[of] === 0 ? null : (
@@ -291,6 +290,20 @@ export function ChangeOrdersView({
                 })}
               </ul>
             </div>
+          ) : grid ? (
+            <Suspense fallback={<GridComing />}>
+              <ChangeSheetsGrid
+                t={t}
+                lang={lang}
+                entries={shown}
+                all={all}
+                colours={colours}
+                invoiced={(e) => invoicedShort(t, lang, e)}
+                why={(e) => amountWhy(t, e.order.amount)}
+                open={open}
+                tools={<FilterTabs label={t.filter.label} tabs={tabs} counts={counts} chosen={filter} choose={setChosen} />}
+              />
+            </Suspense>
           ) : (
             <>
               <Panel as="div" className="change-order-list overflow-clip">
@@ -415,8 +428,8 @@ export function ChangeOrdersView({
             projects={records.projects}
             toBudgets={records.toBudgets}
             sender={records.sender}
-            sheets={{ summary: tiles ? null : summary, about: t.changeOrders.note, actions: exportButton, body: listing, numbers }}
-            tiles={tiles}
+            sheets={{ summary: tiles || grid ? null : summary, about: t.changeOrders.note, actions: exportButton, body: listing, numbers }}
+            look={look}
             lookButton={lookButton}
             colours={colours}
           />
@@ -429,7 +442,7 @@ export function ChangeOrdersView({
       <div className={PAGE_BODY}>
         <PageHead
           title={t.app.changeOrders}
-          summary={tiles ? null : summary}
+          summary={tiles || grid ? null : summary}
           info={t.changeOrders.note}
           actions={
             <>

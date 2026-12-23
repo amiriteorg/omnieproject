@@ -1,7 +1,8 @@
 import { type ChangeOrderTotal, changeOrderFigures, changeOrderTotals, type Dec } from "@omnie/finance";
 import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localization";
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
+import { type ReactNode, Suspense, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { FilterTabs } from "../components/filter-tabs.tsx";
+import { GridComing } from "../components/grid-coming.tsx";
 import { Answer, LINK, PAGE_BODY, PageHead, TD, TH } from "../components/page.tsx";
 import { AboutButton, AboutText, KpiStrip, Panel, Reading, useAbout } from "../components/panel.tsx";
 import { CARDS, CardTile, CountTile, LEAD } from "../components/record-tiles.tsx";
@@ -21,6 +22,7 @@ import {
   statusOf,
 } from "../lib/change-order.ts";
 import { headlineMoney } from "../lib/finances.ts";
+import type { Look } from "../lib/look.ts";
 import { useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
@@ -28,6 +30,10 @@ import { amount, failureText, Key, money } from "./calculation-editor.tsx";
 import { ChangeOrderEditor, changeOrderDraftKey, keptChangeOrderDrafts, type OpenedChangeOrder } from "./change-order-editor.tsx";
 // A type only, gone from the built page: Budgetter's chunk loads when it is opened.
 import type { ToBudgets } from "./project-budget.tsx";
+import { retryable } from "./retryable.ts";
+
+/** The grid, loaded when it is shown: a phone never asks for it. */
+const ChangeRecordsGrid = retryable(() => import("./change-orders-grid.tsx").then((m) => ({ default: m.ChangeRecordsGrid })));
 
 // Aftalesedler (module 4), on Tillæg above what the Budgetarks say: each project's change orders as the organization keeps
 // them, what each brings in and costs and where it stands, what is signed (sold, FIN-007) and what waits for the customer
@@ -87,7 +93,7 @@ export function ChangeOrderRecordsPage({
   sheets,
   toBudgets = null,
   sender,
-  tiles,
+  look,
   lookButton,
   colours,
 }: {
@@ -105,7 +111,7 @@ export function ChangeOrderRecordsPage({
   /** The organization's name: who a change order is from. */
   sender: string;
   /** Shown as tiles, pictures first, and the button to the other look (views/change-orders.tsx chooses for both lists). */
-  tiles: boolean;
+  look: Look;
   lookButton: ReactNode;
   /** Each project's colour, by its number. */
   colours: ReadonlyMap<string, number>;
@@ -240,6 +246,8 @@ export function ChangeOrderRecordsPage({
     );
   }
 
+  const tiles = look === "tiles";
+  const grid = look === "grid";
   const counts = {
     all: rows.length,
     pending: rows.filter((x) => inChangeOrderFilter("pending", x.status)).length,
@@ -279,7 +287,7 @@ export function ChangeOrderRecordsPage({
         title={t.app.changeOrders}
         // The change orders' summary, the Budgetarks' under their own heading; where there are none, or the organization's
         // can't be had, the page is the Budgetarks' alone, their export and their ⓘ with it.
-        summary={sheetsOnly ? sheets.summary : tiles ? null : summary}
+        summary={sheetsOnly ? sheets.summary : tiles || grid ? null : summary}
         info={sheetsOnly && !tiles ? sheets.about : undefined}
         actions={
           <>
@@ -361,6 +369,23 @@ export function ChangeOrderRecordsPage({
                     ))}
                   </ul>
                 </>
+              ) : grid ? (
+                <Suspense fallback={<GridComing />}>
+                  <ChangeRecordsGrid
+                    t={t}
+                    lang={lang}
+                    all={rows.length}
+                    colours={colours}
+                    tools={<FilterTabs label={t.filter.label} tabs={tabs} counts={counts} chosen={filter} choose={setChosen} />}
+                    rows={shown.map((x) => ({
+                      ...x,
+                      name: projects.find((p) => p.number === x.project)?.name || x.project || "–",
+                      order: x.number.trim() || r.editor.headingNew,
+                      what: x.description.split("\n")[0]?.trim() || null,
+                      open: () => open(x.opened),
+                    }))}
+                  />
+                </Suspense>
               ) : (
                 <>
                   <Totals t={t} lang={lang} signed={totals.signed} pending={totals.pending} />

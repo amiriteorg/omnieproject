@@ -86,6 +86,12 @@ const PATHS = {
   sortRising: "M7 5v14m-3-3 3 3 3-3M13.500 6h2.500M13.500 12H18M13.500 18h7",
   sortFalling: "M7 5v14m-3-3 3 3 3-3M13.500 6h7M13.500 12H18M13.500 18h2.500",
   // A funnel: only some of a list's rows let through.
+  /** A place as a spreadsheet: rows, columns and a head. */
+  grid: "M4 4.500h16v15H4Zm0 5h16m-16 5h16M10 4.500v15",
+  columns: "M4 4.500h16v15H4Zm5.300 0v15m5.400-15v15",
+  group: "M4 5h16M8.500 9.700h11.500M8.500 14.300h11.500M4 19h16",
+  hide: "M4 4l16 16M9.900 5.800A9.700 9.700 0 0 1 12 5.500c5 0 8.200 4 9.300 6.500a13 13 0 0 1-2.700 3.700M6.400 7.700A12.600 12.600 0 0 0 2.700 12c1.100 2.500 4.300 6.500 9.300 6.500a9.600 9.600 0 0 0 4.200-1",
+  views: "M7 4h10v16l-5-4-5 4Z",
   filter: "M4 5.500h16l-6 7v6l-4-2v-4Z",
   // A sheet's charts: what each kind looks like at a glance.
   chartColumn: "M4 20h16M7 17v-6m5 6V5m5 12V9",

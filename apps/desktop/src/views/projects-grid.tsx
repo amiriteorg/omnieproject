@@ -1,0 +1,188 @@
+import { type DesktopUi, fill, type Lang } from "@omnie/localization";
+import { type ReactNode, useMemo, useRef } from "react";
+import { DoneBar } from "../components/done-bar.tsx";
+import { Grid, type GridColumn } from "../components/grid.tsx";
+import { ShareCell } from "../components/share-cell.tsx";
+import { type ChipTone, StateChip } from "../components/state-chip.tsx";
+import { Months, Tile } from "../components/tile.tsx";
+import { useDone } from "../components/use-done.ts";
+import { STATUS_ICON } from "../components.tsx";
+import { currentMonth } from "../lib/finances.ts";
+import { forecast } from "../lib/forecast.ts";
+import type { Figure, ProjectRow, Status } from "../lib/ipc.ts";
+import { currentPhase, localToday, PHASES, type Phase, phaseName } from "../lib/phases.ts";
+import { monthPoints, percentOf } from "../lib/pictures.ts";
+import { portfolioMonths } from "../lib/portfolio-months.ts";
+import { problemText } from "../lib/problems.ts";
+import { projectColours } from "../lib/project-colours.ts";
+import { STATUS_ORDER } from "../lib/sort.ts";
+import { projectColumns } from "./grid-columns.tsx";
+import type { Phasing } from "./phase.tsx";
+
+// Projekter on a computer (components/grid.tsx): every project a row, its figures beside each other as in the Budgetark they
+// come from, and its phase changed where it stands. Under it, all of them together through the months.
+
+export const STATUS_CHIP: Readonly<Record<Status, ChipTone>> = {
+  "over-budget": "bad",
+  "needs-attention": "warn",
+  "on-track": "good",
+  "economic-not-read": "plain",
+  "no-budgetark": "plain",
+  "not-in-economic": "plain",
+  closed: "plain",
+};
+
+const amountOf = (f: Figure) => (f.state === "known" ? f.amount : null);
+const below = (f: Figure) => (f.state === "known" && f.amount.startsWith("-") ? "bad" : null);
+
+export function ProjectsGrid({
+  t,
+  lang,
+  projects,
+  shown,
+  tools,
+  phasing,
+  open,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  projects: readonly ProjectRow[];
+  /** Those the tab and the search leave. */
+  shown: readonly ProjectRow[];
+  tools: ReactNode;
+  phasing: Phasing;
+  open: (key: string) => void;
+}) {
+  const w = t.grid.projects;
+  const colours = useMemo(() => projectColours(projects.map((p) => p.number)), [projects]);
+  const months = useMemo(() => monthPoints(portfolioMonths(projects).finances, currentMonth(new Date())), [projects]);
+  const { hand, say } = useDone();
+  const takeBack = useRef(phasing.undo);
+  takeBack.current = phasing.undo;
+  const setPhase = useRef(phasing.set);
+  setPhase.current = phasing.set;
+
+  const phasesKnown = phasing.ready && phasing.problem === null;
+  const columns = useMemo((): GridColumn<ProjectRow>[] => {
+    const ends = new Map(projects.map((p) => [p.key, forecast(p.plan, p.costToDate, p.commitments)]));
+    const money = (
+      key: string,
+      name: string,
+      pick: (p: ProjectRow) => Figure,
+      more: Partial<GridColumn<ProjectRow>> = {},
+    ): GridColumn<ProjectRow> => ({
+      key,
+      name,
+      kind: "amount",
+      width: 112,
+      value: (p) => amountOf(pick(p)),
+      tone: (p) => below(pick(p)),
+      // Where it is from, or why there is none.
+      about: (p) => {
+        const f = pick(p);
+        return f.state === "missing" ? t.missing[f.reason] : t.source[f.source];
+      },
+      ...more,
+    });
+    return [
+      ...projectColumns<ProjectRow>(t, (p) => ({ number: p.number, name: p.name || p.number }), colours),
+      {
+        key: "status",
+        name: t.columns.status,
+        kind: "choice",
+        width: 158,
+        options: (Object.keys(STATUS_ORDER) as Status[])
+          .sort((a, b) => STATUS_ORDER[a] - STATUS_ORDER[b])
+          .map((key) => ({ key, name: t.status[key] })),
+        value: (p) => p.status,
+        cell: (p) => (
+          <StateChip tone={STATUS_CHIP[p.status]} icon={STATUS_ICON[p.status]} className="-ml-1">
+            {t.status[p.status]}
+          </StateChip>
+        ),
+        about: (p) => (p.plan?.problems[0] ? problemText(lang, p.plan.problems[0]) : null),
+      },
+      ...(phasesKnown
+        ? [
+            {
+              key: "phase",
+              name: t.phases.column,
+              kind: "choice",
+              width: 128,
+              options: PHASES.map((key) => ({ key, name: phaseName(lang, key) })),
+              value: (p) => currentPhase(phasing.changes, p.number)?.phase ?? null,
+              edit: {
+                may: () => true,
+                save: async (p, phase) => {
+                  if (phase === null) return null;
+                  const wrong = await setPhase.current(p.number, p.name, phase as Phase, localToday());
+                  if (wrong !== null) return t.phases.notRead;
+                  say(fill(t.grid.changed, { name: p.name || p.number, value: phaseName(lang, phase as Phase) }), async () =>
+                    (await takeBack.current()) === null ? t.phases.undone : t.phases.notRead,
+                  );
+                  return null;
+                },
+              },
+            } satisfies GridColumn<ProjectRow>,
+          ]
+        : []),
+      money("revenue", t.columns.revenue, (p) => p.revenue),
+      money("budget", w.budget, (p) => p.costBudget),
+      money("spent", w.spent, (p) => p.costToDate, { width: 104 }),
+      {
+        key: "used",
+        name: w.used,
+        kind: "percent",
+        width: 148,
+        value: (p) => {
+          const used = percentOf(p.costToDate, p.costBudget);
+          return used === null ? null : String(used);
+        },
+        cell: (p) => {
+          const used = percentOf(p.costToDate, p.costBudget);
+          return <ShareCell percent={used} said={used === null ? "" : `${Math.round(used)} %`} colour={colours.get(p.number)} />;
+        },
+      },
+      money("left", w.left, (p) => p.budgetLeft),
+      money("invoiced", t.columns.invoiced, (p) => p.invoiced),
+      money("toInvoice", w.toInvoice, (p) => p.leftToInvoice, { tone: undefined }),
+      money("result", w.result, (p) => ends.get(p.key)?.result ?? { state: "missing", reason: "incomplete" }, { width: 118 }),
+      {
+        key: "margin",
+        name: w.margin,
+        kind: "percent",
+        width: 76,
+        value: (p) => ends.get(p.key)?.ratio ?? null,
+        tone: (p) => (ends.get(p.key)?.ratio?.startsWith("-") ? "bad" : null),
+      },
+    ];
+  }, [t, lang, w, projects, colours, phasing.changes, phasesKnown, say]);
+
+  return (
+    <>
+      <Grid
+        t={t}
+        lang={lang}
+        place="projects"
+        label={t.app.projects}
+        columns={columns}
+        kept={2}
+        rows={shown}
+        all={projects.length}
+        rowKey={(p) => p.key}
+        rowName={(p) => p.name || p.number}
+        open={(p) => open(p.key)}
+        plain={{ sort: { key: "status", descending: false } }}
+        tools={tools}
+      />
+      {months.length > 1 ? (
+        <div className="tiles mt-4">
+          <Tile name={t.tiles.everyProject} className="tile-months every min-h-[260px]">
+            <Months t={t} lang={lang} points={months} tall />
+          </Tile>
+        </div>
+      ) : null}
+      <DoneBar t={t} hand={hand} />
+    </>
+  );
+}

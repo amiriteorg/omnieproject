@@ -6,6 +6,11 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **On a computer, the records open as a sheet.** Projekter, Tilbud, Betalingsplaner, Stade, Kalkulationer and Tillæg are worked in as
+  Excel is: the arrows move from cell to cell, Shift or a drag chooses several and the foot says their average, count and sum, F2 or
+  typing changes what can be changed, and a block is copied to and pasted from Excel, with one ⌘Z for all of it. A column's head sorts,
+  filters, groups, moves and hides it, and a view set that way can be given a name. States are chips with an icon, shares are bars in the
+  project's colour, and what is wrong is red on its own cell. The tiles are one press away. A phone opens on them as before.
 - **A new look: pictures first.** Projekter opens on a ring for each project in its own colour, how much of its budget is used, red where
   it is past it. A project opens on tiles: its DG on a gauge, the next instalment, what is invoiced, the line furthest over budget, who is
   on it, and its months with a line to drag through them. A tile leads to its figures, on a page of their own with its own address. The

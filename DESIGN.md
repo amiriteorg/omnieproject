@@ -352,6 +352,19 @@ not a house style, and an instrument earns its place by answering faster than th
 - What opens over the page is a solid pane with a thin edge.
 - Inter, tabular figures, solid ink titles; six sizes and no others.
 
+**A computer opens the records as a sheet** (the owner, 2026-12-23: "with a more advanced interface and with a near native excel / and
+linear/notion inspired approach on the desktop/laptop web version", and on a phone colour, bold, size and icons). `components/grid.tsx`
+draws it, `lib/grid.ts` holds what it does, and each place says only its columns (`views/*-grid.tsx`). Its rules:
+1. **Where:** a window of 1000px or more with a mouse or trackpad, until the person chooses otherwise. Never under 900px. There the sheet
+   takes the list's place in the picker; who had the list chosen keeps it.
+2. **What Excel people know works:** arrows, ⌘ with an arrow, Shift, F2, typing, Enter, Ctrl+D, copy, paste, ⌘Z. Enter on a cell that
+   can't be changed opens the record, and ⌘Enter always does.
+3. **The foot is Excel's status bar:** the chosen cell to the øre and where it is from; for several, average, least, most, count, sum.
+4. **What stands out:** the name and the one figure a place is about are semibold, and the rest is regular. A state is a chip with an icon
+   and a word. A figure is red only where being under 0 is worse, on a tint of its cell. A share is a bar in the project's colour.
+5. **A total says what it leaves out:** "7/8" before it where a row has no figure. A missing figure is an empty cell, never 0.
+6. **Never kept on the computer:** a name. Sorting, columns and filters on states and amounts are; a filter on names goes with the page.
+
 ## Colors
 
 Black, white and greys, one blue, two status hues. Each token is defined for light (`:root`, `:root[data-theme="light"]`)

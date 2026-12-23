@@ -25,6 +25,8 @@ const WEB_BUILD_ONLY = [
   "fold-checks.mjs",
   // Projekter and a project as they first open, tiles, and a phone's bar of places.
   "tiles-checks.mjs",
+  // The records as a sheet, on a computer.
+  "grid-checks.mjs",
   // Every page measured against the others.
   "consistent-checks.mjs",
   "frame-checks.mjs",

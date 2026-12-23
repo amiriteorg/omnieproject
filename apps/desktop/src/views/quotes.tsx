@@ -1,6 +1,8 @@
 import { QUOTE_STAGES, type QuoteStage } from "@omnie/finance";
 import { type DesktopUi, fill, formatAmount, formatMonth, formatPercent, type Lang } from "@omnie/localization";
-import { type DragEvent, type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
+import { type DragEvent, type KeyboardEvent, type ReactNode, Suspense, useEffect, useState } from "react";
+import { DoneBar } from "../components/done-bar.tsx";
+import { GridComing } from "../components/grid-coming.tsx";
 import { Answer, EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { ChartKey, KpiStrip, Panel, PanelHead, QuietButton, Reading, Readout } from "../components/panel.tsx";
 import { CountTile } from "../components/record-tiles.tsx";
@@ -9,13 +11,16 @@ import { Button } from "../components/ui/button.tsx";
 import { ExportButton, KPI_NOTE } from "../components.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { position, type Scale, scaleFor } from "../lib/chart.ts";
+import { useCompact } from "../lib/compact.ts";
 import { headlineAmount, headlineMoney } from "../lib/finances.ts";
+import { gridFirst, shownLook, useListed } from "../lib/look.ts";
 import { localToday } from "../lib/phases.ts";
 import { figuresOf, inStage, monthsOf, quotesReport, reasonsOf, type Sale, type SalesMonth, sourcesOf, totalOf } from "../lib/quotes.ts";
 import { mayApprove, mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 import { amount, draftKey, failureText, keptDrafts } from "./calculation-editor.tsx";
-import { DoneBar, QuoteActs, QuoteFields, QuoteLine, QuoteTo, type SalesHand, StageMark, useSales, WhyLost } from "./quote-card.tsx";
+import { QuoteActs, QuoteFields, QuoteLine, QuoteTo, type SalesHand, StageMark, useSales, WhyLost } from "./quote-card.tsx";
+import { retryable } from "./retryable.ts";
 import {
   BOTTOM,
   barPath,
@@ -32,26 +37,31 @@ import {
   useWidth,
 } from "./stade-chart.tsx";
 
+/** The grid, loaded when it is shown: a phone never asks for it. */
+const QuotesGrid = retryable(() => import("./quotes-grid.tsx").then((m) => ({ default: m.QuotesGrid })));
+
 // Tilbud: the sales pipeline (the owner, 2026-12-22: "way nicer sales experience", and "my eyes dont know where to go").
 // One sentence, then every quote in one line where it stands, moved by a press or by dragging it over. The same quotes as a
 // board, or as figures: what was won and lost, why, and where the jobs come from. A quote is a calculation and opens it;
 // nothing is typed twice. On a phone the board's four stages are one at a time.
 
-/** The ways to see the quotes: where each stands as a tile, with one stage's quotes under them; every one in a list; a
- * board; or the year's figures; the last one chosen is remembered on this device. */
-const VIEWS = ["tiles", "list", "board", "figures"] as const;
+/** The ways to see the quotes: a grid worked in as a sheet is, where there is room for one; where each
+ * stands as a tile, with one stage's quotes under them; every one in a list; a board; or the year's figures; the last one chosen
+ * is remembered on this device. */
+const VIEWS = ["grid", "tiles", "list", "board", "figures"] as const;
 type View = (typeof VIEWS)[number];
-const VIEW_ICON = { tiles: "tiles", list: "projects", board: "chartColumn", figures: "keyFigures" } as const satisfies Record<
+const VIEW_ICON = { grid: "grid", tiles: "tiles", list: "projects", board: "chartColumn", figures: "keyFigures" } as const satisfies Record<
   View,
   IconName
 >;
 const VIEW_KEY = "omnie.quotes.view";
 function viewAsLeft(): View {
+  const first = gridFirst() ? "grid" : "tiles";
   try {
     const kept = localStorage.getItem(VIEW_KEY);
-    return VIEWS.find((v) => v === kept) ?? "tiles";
+    return VIEWS.find((v) => v === kept) ?? first;
   } catch {
-    return "tiles";
+    return first;
   }
 }
 
@@ -106,7 +116,10 @@ export function QuotesView({
   /** The quote dragged, and the stage it is over. */
   const [dragged, setDragged] = useState<string | null>(null);
   const [over, setOver] = useState<Group | null>(null);
-  const [view, setView] = useState<View>(viewAsLeft);
+  const [chosenView, setView] = useState<View>(viewAsLeft);
+  const compact = useCompact();
+  const view: View = chosenView === "grid" && compact ? "tiles" : chosenView;
+  const listed = useListed(view);
   const show = (next: View) => {
     setView(next);
     try {
@@ -148,7 +161,7 @@ export function QuotesView({
             {sales.length > 0 ? (
               <>
                 <Segmented label={q.views.label}>
-                  {VIEWS.map((v) => (
+                  {VIEWS.filter((v) => shownLook(v, listed, compact)).map((v) => (
                     <Segment key={v} pressed={view === v} aria-label={q.views[v]} title={q.views[v]} onClick={() => show(v)}>
                       <Icon name={VIEW_ICON[v]} size={16} />
                     </Segment>
@@ -199,6 +212,11 @@ export function QuotesView({
               ))}
             </ul>
           ) : null}
+          {view === "grid" ? (
+            <Suspense fallback={<GridComing />}>
+              <QuotesGrid t={t} lang={lang} sales={sales} hand={hand} writes={writes} open={open} />
+            </Suspense>
+          ) : null}
           {view === "tiles" && at !== null ? (
             <StageTiles t={t} lang={lang} sales={sales} at={at} choose={setGroup} drag={dragOver} />
           ) : null}
@@ -214,7 +232,7 @@ export function QuotesView({
               drag={dragOver}
               only={view === "tiles" ? at : null}
             />
-          ) : view === "board" ? (
+          ) : view === "grid" ? null : view === "board" ? (
             <>
               {/* Where there is room for one stage at a time: the four as tabs. */}
               <div role="tablist" aria-label={q.title} className="mb-3 hidden grid-cols-4 gap-1.5 @max-[620px]/work:grid">
