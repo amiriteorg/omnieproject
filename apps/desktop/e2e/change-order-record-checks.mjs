@@ -108,7 +108,7 @@ async function approvedBudget(pg) {
   const head = await pg.locator(".view-head").first().innerText();
   check(
     "Tillæg: no change orders yet, the button to write one, and the Budgetarks' change orders the page's own, their summary and export in the bar",
-    (await pg.getByText("Ingen aftalesedler endnu. Skriv den første med Ny aftaleseddel.").count()) === 1 &&
+    (await pg.getByText("Ingen skrevet i Omnie endnu.").count()) === 1 &&
       (await pg.getByRole("heading", { name: "I Budgetarkene", level: 2 }).count()) === 1 &&
       (await pg.locator("table.change-order-table tbody tr").count()) > 0 &&
       (await pg.getByRole("button", { name: /^Eksportér/ }).count()) === 1 &&
@@ -479,7 +479,7 @@ async function approvedBudget(pg) {
   const editor = await pg.locator(".change-order-editor").innerText();
   check(
     "in English",
-    list.includes("No change orders yet") &&
+    list.includes("None written in Omnie yet") &&
       (await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: change order 1" }).count()) === 1 &&
       editor.includes("Price to the customer") &&
       editor.includes("Nothing to look at."),

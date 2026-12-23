@@ -3073,6 +3073,7 @@ const EN = {
     unreadableOne: "1 change order can't be read and is left out.",
     none: "No change orders yet.",
     noneWrite: "No change orders yet. Write the first with New change order.",
+    noneHere: "None written in Omnie yet.",
     add: "New change order",
     figures: "Change orders in total",
     signedTotal: "Signed",
