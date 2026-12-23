@@ -1,5 +1,5 @@
 import { parseDecimal } from "@omnie/finance";
-import { type DesktopUi, fill, formatMonth, type Lang } from "@omnie/localization";
+import { type FirstUi, fill, formatMonth, type Lang } from "@omnie/localization";
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useRef, useState } from "react";
 import { Icon } from "@/icons.tsx";
 import { headlineAmount, headlineMoney } from "@/lib/finances.ts";
@@ -154,7 +154,7 @@ export function TwoBars({ budget, spent }: { budget: number; spent: number }) {
 
 /** What is spent and what is invoiced, month by month as they add up, with a line to drag through them: the amounts follow
  * it (the owner's choice of 2026-12-23). By keyboard it is a slider: the arrows a month at a time, Home and End. */
-export function Months({ t, lang, points, tall = false }: { t: DesktopUi; lang: Lang; points: readonly MonthPoint[]; tall?: boolean }) {
+export function Months({ t, lang, points, tall = false }: { t: FirstUi; lang: Lang; points: readonly MonthPoint[]; tall?: boolean }) {
   const last = points.length - 1;
   const [held, setHeld] = useState<string | null>(null);
   const found = points.findIndex((p) => p.month === held);

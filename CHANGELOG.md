@@ -12,6 +12,8 @@ repository on GitHub starts its own numbering.
   list with every column, and all of a project on one page (_Alt_), are one press away and stay chosen.
 - **I dag** opens on what can be done now: what can be invoiced, how many wait to be approved, how many to follow up.
   On a phone a tile shows its list right under it, one at a time, so nothing is said twice: 38 words where it had 112.
+- **Omnie opens with a third less to fetch:** 194 kB of JavaScript where it was 293, under its budget of 200.
+  What Projekter doesn't say or show comes once it is drawn.
 - **On a phone** the places most used are in a bar under the thumb, the menu comes up from the foot, and a page's name is always whole.
   Projekter's first screen has 41 words, where it had 226.
 - **On a computer** the menu is a rail of icons until it is unfolded, and every section is a white tile on a quiet ground, in both themes.

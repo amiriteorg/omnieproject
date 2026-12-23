@@ -1,4 +1,4 @@
-import { type DesktopUi, fill } from "@omnie/localization";
+import { type FirstUi, fill } from "@omnie/localization";
 import { useEffect, useRef, useState } from "react";
 import { LINK } from "./page.tsx";
 
@@ -14,7 +14,7 @@ const AGAIN_MS = 5 * 60 * 1000;
  * gone) means none is this person's to decide. */
 const PASSING: ReadonlySet<unknown> = new Set(["network", "rate-limited", "unexpected"]);
 
-export function ConsentNotice({ t, inSettings, open }: { t: DesktopUi; inSettings: boolean; open: () => void }) {
+export function ConsentNotice({ t, inSettings, open }: { t: FirstUi; inSettings: boolean; open: () => void }) {
   const [count, setCount] = useState(0);
   // Only the newest read counts: an older one answering later is dropped.
   const round = useRef(0);

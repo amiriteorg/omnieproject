@@ -1,19 +1,9 @@
-import { type DesktopUi, fill, formatAgo, type Lang } from "@omnie/localization";
-import { Children, type ReactNode, useEffect, useRef } from "react";
+import { type FirstUi, fill, formatAgo, type Lang } from "@omnie/localization";
+import { Children, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { Loaded } from "@/app.tsx";
 import { Segment, Segmented } from "@/components/segmented.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuShortcut,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.tsx";
 import { Kbd } from "@/components/ui/kbd.tsx";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
 import { UpdateNotice, type Updater } from "@/components/update.tsx";
 import { unbroken } from "@/components.tsx";
 import { Icon, type IconName } from "@/icons.tsx";
@@ -145,7 +135,7 @@ function Group({ label, folded, children }: { label: string; folded: boolean; ch
   );
 }
 
-function ReadCard({ t, lang, loaded, folded }: { t: DesktopUi; lang: Lang; loaded: Loaded; folded: boolean }) {
+function ReadCard({ t, lang, loaded, folded }: { t: FirstUi; lang: Lang; loaded: Loaded; folded: boolean }) {
   const data = loaded.data;
   const problem = data?.readProblem ?? data?.liveProblem ?? null;
   const again = (
@@ -211,7 +201,7 @@ export function Sidebar({
   seeAsFitter,
   at,
 }: {
-  t: DesktopUi;
+  t: FirstUi;
   lang: Lang;
   setLang: (lang: Lang) => void;
   theme: Theme;
@@ -251,6 +241,38 @@ export function Sidebar({
   // Gone somewhere from the menu, the keyboard starts there (the page's heading, or the section's), not back on the
   // menu's button.
   const went = useRef<string | null>(null);
+  // The menu and the theme's tips (menus.tsx) come once the page is drawn, or at once when the menu is pressed before that.
+  const [menus, setMenus] = useState<typeof import("./menus.tsx") | null>(null);
+  const [menu, setMenu] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const themes = useRef<HTMLDivElement>(null);
+  // A tip is put around its segment, which is drawn anew: not while the keyboard is on it, which would lose its place.
+  const [tips, setTips] = useState(false);
+  const askMenus = useCallback(
+    () =>
+      import("./menus.tsx").then((m) => {
+        setMenus(m);
+        if (!themes.current?.contains(document.activeElement)) setTips(true);
+      }),
+    [],
+  );
+  useEffect(() => {
+    const ask = () => void askMenus().catch(() => {});
+    if (typeof requestIdleCallback !== "function") {
+      const timer = setTimeout(ask, 500);
+      return () => clearTimeout(timer);
+    }
+    const idle = requestIdleCallback(ask, { timeout: 2000 });
+    return () => cancelIdleCallback(idle);
+  }, [askMenus]);
+  const openMenu = () => {
+    setMenu(true);
+    if (menus) return;
+    askMenus().catch(() => {
+      setMenu(false);
+      window.alert(t.app.loadFailed);
+    });
+  };
   const goFromMenu = (to: Place, section?: Section) => {
     went.current = section ? `#settings-${section} h2` : "main h1";
     go(to, section);
@@ -281,92 +303,57 @@ export function Sidebar({
       )}
     >
       <div className={cn("flex flex-none items-center gap-0.5", folded && "flex-col gap-1.5")}>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              className={cn(
-                "h-auto min-w-0 flex-1 justify-start gap-2 px-1.5 py-1.5 text-left hover:bg-hover dark:hover:bg-hover",
-                folded && "justify-center px-0",
-              )}
-            >
-              <Mark className="size-[24px]" />
-              {/* The mark stands for the word, which only a screen reader is given. */}
-              <span className="sr-only">Omnie</span>
-              <span
-                className={folded ? "sr-only" : "min-w-0 flex-1 truncate font-semibold text-body tracking-[-0.012em]"}
-                title={org ?? undefined}
-              >
-                <span aria-hidden="true">{org ? shortName(org) : null}</span>
-                <span className="sr-only">{org}</span>
-              </span>
-              {/* Only where there is room for the company's name too. */}
-              {drawer ? <Icon name="sortBoth" size={14} className="text-ink-3" /> : null}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="start"
-            className="w-56"
-            onCloseAutoFocus={(e) => {
-              const target = went.current;
-              went.current = null;
-              if (!target) return;
+        <div className="relative flex min-w-0 flex-1">
+          <Button
+            ref={menuButton}
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={menu && menus !== null}
+            onClick={openMenu}
+            onKeyDown={(e) => {
+              if (e.key !== "ArrowDown") return;
               e.preventDefault();
-              document.querySelector<HTMLElement>(target)?.focus();
+              openMenu();
             }}
+            variant="ghost"
+            className={cn(
+              "h-auto min-w-0 flex-1 justify-start gap-2 px-1.5 py-1.5 text-left hover:bg-hover dark:hover:bg-hover",
+              folded && "justify-center px-0",
+            )}
           >
-            <DropdownMenuItem onSelect={() => goFromMenu("settings")}>
-              <Icon name="settings" />
-              {t.app.settings}
-              <DropdownMenuShortcut>{SETTINGS_HINT}</DropdownMenuShortcut>
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => goFromMenu("sources")}>
-              <Icon name="sources" />
-              {t.app.sources}
-              <DropdownMenuShortcut>{hint(SOURCES_AT)}</DropdownMenuShortcut>
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={loaded.loading} onSelect={() => void loaded.reload()}>
-              <Icon name="refresh" />
-              {t.app.readEconomic}
-            </DropdownMenuItem>
-            {organizations.length > 0 ? (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel className="font-normal text-note text-ink-3">{t.app.organizations}</DropdownMenuLabel>
-                {organizations.map((o) => (
-                  <DropdownMenuItem
-                    key={o.id}
-                    onSelect={() => {
-                      void import("@/lib/web/portal.ts")
-                        .then((portal) => portal.switchOrganization(o.id))
-                        // Everything on the page is the active organization's: it is loaded again for the new one.
-                        .then(() => window.location.assign("/"))
-                        .catch(() => window.alert(t.app.switchFailed));
-                    }}
-                  >
-                    <Icon name="forward" />
-                    <span className="truncate">{fill(t.app.switchOrganization, { name: o.name })}</span>
-                  </DropdownMenuItem>
-                ))}
-              </>
-            ) : null}
-            {seeAsFitter ? (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={seeAsFitter}>
-                  <Icon name="people" />
-                  {t.myHours.asFitter}
-                </DropdownMenuItem>
-              </>
-            ) : null}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => goFromMenu("settings", "about")}>
-              <Mark className="size-4" />
-              {t.settings.about}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+            <Mark className="size-[24px]" />
+            {/* The mark stands for the word, which only a screen reader is given. */}
+            <span className="sr-only">Omnie</span>
+            <span
+              className={folded ? "sr-only" : "min-w-0 flex-1 truncate font-semibold text-body tracking-[-0.012em]"}
+              title={org ?? undefined}
+            >
+              <span aria-hidden="true">{org ? shortName(org) : null}</span>
+              <span className="sr-only">{org}</span>
+            </span>
+            {/* Only where there is room for the company's name too. */}
+            {drawer ? <Icon name="sortBoth" size={14} className="text-ink-3" /> : null}
+          </Button>
+          {menus ? (
+            <menus.OrgMenu
+              t={t}
+              name={org ? `Omnie ${org}` : "Omnie"}
+              open={menu}
+              close={() => setMenu(false)}
+              back={() => {
+                const target = went.current;
+                went.current = null;
+                (target ? document.querySelector<HTMLElement>(target) : menuButton.current)?.focus();
+              }}
+              go={goFromMenu}
+              sources={hint(SOURCES_AT)}
+              reading={loaded.loading}
+              read={() => void loaded.reload()}
+              organizations={organizations}
+              seeAsFitter={seeAsFitter}
+            />
+          ) : null}
+        </div>
         {drawer ? null : (
           <Button
             type="button"
@@ -617,28 +604,37 @@ export function Sidebar({
               </Segment>
             ))}
           </Segmented>
-          <Segmented label={t.app.appearance}>
-            {(
-              [
-                ["dark", "moon", t.app.dark],
-                ["light", "sun", t.app.light],
-              ] as const
-            ).map(([th, icon, word]) => (
-              <Tooltip key={th}>
-                <TooltipTrigger asChild>
-                  <Segment pressed={theme === th} onClick={() => setTheme(th)}>
+          <div ref={themes} className="contents">
+            <Segmented label={t.app.appearance}>
+              {(
+                [
+                  ["dark", "moon", t.app.dark],
+                  ["light", "sun", t.app.light],
+                ] as const
+              ).map(([th, icon, word]) => {
+                const segment = (
+                  <Segment
+                    key={th}
+                    pressed={theme === th}
+                    onClick={() => setTheme(th)}
+                    onBlur={(e) => {
+                      if (!themes.current?.contains(e.relatedTarget)) setTips(true);
+                    }}
+                  >
                     <Icon name={icon} size={14} />
                     <span className="sr-only">{word}</span>
                   </Segment>
-                </TooltipTrigger>
-                {/* Above its own segment, compact (as the system's own tips are), so it fits between the segments and the
-                    e-conomic card's Læs igen without covering it. */}
-                <TooltipContent side="top" sideOffset={3} className="px-2 py-0 leading-4">
-                  {word}
-                </TooltipContent>
-              </Tooltip>
-            ))}
-          </Segmented>
+                );
+                return menus && tips ? (
+                  <menus.Tip key={th} word={word}>
+                    {segment}
+                  </menus.Tip>
+                ) : (
+                  segment
+                );
+              })}
+            </Segmented>
+          </div>
         </div>
       </div>
     </aside>

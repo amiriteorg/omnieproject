@@ -1,5 +1,5 @@
 import { parseDecimal } from "@omnie/finance";
-import { type DesktopUi, fill, type Lang } from "@omnie/localization";
+import { type FirstUi, fill, type Lang } from "@omnie/localization";
 import { headlineMoney } from "./finances.ts";
 import type { ProjectRow, Status } from "./ipc.ts";
 import { decimal } from "./portfolio-months.ts";
@@ -88,7 +88,7 @@ function sumLeft(rows: readonly ProjectRow[], pick: (left: bigint) => bigint | n
 }
 
 /** The sentence, in the person's language, with its amounts short (headlineMoney); the exact ones are in the figures under it. */
-export function projectsSaysText(t: DesktopUi, lang: Lang, says: ProjectsSays): string {
+export function projectsSaysText(t: FirstUi, lang: Lang, says: ProjectsSays): string {
   const s = t.listSays;
   const kr = (amount: string) => headlineMoney(lang, parseDecimal(amount));
   switch (says.kind) {

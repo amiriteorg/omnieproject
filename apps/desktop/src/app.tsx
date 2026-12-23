@@ -1,4 +1,4 @@
-import { DEFAULT_LANG, fill, formatMoney, type Lang, loadDesktopUi, loadedDesktopUi, readyDesktopUi } from "@omnie/localization";
+import { DEFAULT_LANG, firstDesktopUi, hasFirstDesktopUi, type Lang, loadDesktopUi } from "@omnie/localization";
 import { type ReactNode, Suspense, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ConsentNotice } from "./components/consent-notice.tsx";
 import { LoadBoundary, LoadFailed } from "./components/load-boundary.tsx";
@@ -6,7 +6,6 @@ import { LINK, TrailWord } from "./components/page.tsx";
 import { AboutWord } from "./components/panel.tsx";
 import { type Place, Sidebar, type Theme } from "./components/shell/sidebar.tsx";
 import { TabBar, TopBar } from "./components/shell/topbar.tsx";
-import { TooltipProvider } from "./components/ui/tooltip.tsx";
 import { useUpdater } from "./components/update.tsx";
 import { errorText, withoutTryAgain } from "./components.tsx";
 import { addressOf, atAddress } from "./lib/address.ts";
@@ -54,6 +53,7 @@ import {
   TimelineView,
   TodayView,
   ToFixView,
+  UnreadBanners,
   WorkbooksView,
   warm,
   warmWhenIdle,
@@ -258,7 +258,7 @@ export function App() {
   // The stored language, which main.tsx has loaded before the first render; Danish, which the app carries, if it couldn't be.
   const [lang, setLang] = useState<Lang>(() => {
     const stored = storedLang();
-    return loadedDesktopUi(stored) ? stored : DEFAULT_LANG;
+    return hasFirstDesktopUi(stored) ? stored : DEFAULT_LANG;
   });
   // A language is chosen once its catalogue is here (English is loaded on demand), so the interface changes in one render,
   // with no reload; two choices in a row end on the later one. A catalogue that can't load leaves the language as it is.
@@ -416,7 +416,7 @@ export function App() {
   const phasing = usePhases();
   // Updates: a quiet check at launch, at most once a day (components/update.tsx).
   const updater = useUpdater();
-  const t = readyDesktopUi(lang);
+  const t = firstDesktopUi(lang);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -784,12 +784,6 @@ export function App() {
               {problem}
             </p>
           ) : null}
-          {/* Edits that can't be read: the sheets' own figures are shown, and said to be. */}
-          {editing.problem ? (
-            <p className="banner warning" role="status">
-              {t.adjust.unreadableBanner}
-            </p>
-          ) : null}
           {/* The web build the portal serves: recoveries waiting for the organization's consent, for its administrator (W3c). The
             plain web build (no portal: "not-in-web") asks the portal nothing, and neither does a page whose person is signed out. */}
           {capabilities.browserStorage &&
@@ -798,53 +792,32 @@ export function App() {
           loaded.data.liveProblem !== "signed-out" ? (
             <ConsentNotice t={t} inSettings={view.kind === "settings"} open={() => go("settings", portalAdmin ? "people" : "general")} />
           ) : null}
-          {/* Commitments that can't be read: the forecasts are missing, each saying why, and this says so once. */}
-          {committing.problem ? (
-            <p className="banner warning" role="status">
-              {t.commitments.unreadableBanner}
-            </p>
-          ) : null}
-          {orphans.count > 0 ? (
-            <p className="banner warning commitments-orphans" role="status">
-              {fill(orphans.count === 1 ? t.commitments.orphansBannerOne : t.commitments.orphansBanner, {
-                count: orphans.count,
-                amount: orphans.total === null ? "–" : formatMoney(lang, orphans.total, "DKK"),
-              })}{" "}
-              {view.kind === "settings" ? null : (
-                <button type="button" className={LINK} onClick={() => go("settings", "budgetark")}>
-                  {t.commitments.orphansShow}
-                </button>
-              )}
-            </p>
-          ) : null}
-          {renumbered.map((o) => (
-            <p key={o.key} className="banner warning commitments-renumbered-banner" role="status">
-              {fill(o.count === 1 ? t.commitments.renumberedBannerOne : t.commitments.renumberedBanner, {
-                count: o.count,
-                amount: o.total === null ? "–" : formatMoney(lang, o.total, "DKK"),
-                before: o.key.slice(5),
-                now: o.now,
-              })}{" "}
-              {view.kind === "project" && view.key === o.to ? null : (
-                <button type="button" className={LINK} onClick={() => setView({ kind: "project", key: o.to, from: listPlace })}>
-                  {fill(t.commitments.toProject, { now: o.now })}
-                </button>
-              )}
-            </p>
-          ))}
-          {/* Months' closes that can't be read, each file by name: left as they are; the other months are used. */}
-          {closing.unreadable.length > 0 ? (
-            <p className="banner warning closes-unreadable" role="status">
-              {closing.unreadable.length === 1
-                ? fill(t.closes.unreadableOne, { file: closing.unreadable[0] ?? "" })
-                : fill(t.closes.unreadableMany, { count: closing.unreadable.length, files: closing.unreadable.join(", ") })}
-            </p>
-          ) : null}
-          {/* Phases that can't be read: none is shown or guessed, and the file is left as it is. */}
-          {phasing.problem ? (
-            <p className="banner warning" role="status">
-              {t.phases.unreadableBanner}
-            </p>
+          {/* What of the person's own work can't be read or placed, on every place: the rare case, so its words load with it. */}
+          {editing.problem ||
+          committing.problem ||
+          orphans.count > 0 ||
+          renumbered.length > 0 ||
+          closing.unreadable.length > 0 ||
+          phasing.problem ? (
+            <LoadBoundary t={t} resetKey="unread" compact>
+              <Suspense fallback={null}>
+                <UnreadBanners
+                  t={t}
+                  lang={lang}
+                  edits={editing.problem !== null}
+                  commitments={committing.problem !== null}
+                  orphans={orphans}
+                  showOrphans={view.kind === "settings" ? null : () => go("settings", "budgetark")}
+                  renumbered={renumbered.map((o) => ({
+                    ...o,
+                    open:
+                      view.kind === "project" && view.key === o.to ? null : () => setView({ kind: "project", key: o.to, from: listPlace }),
+                  }))}
+                  closes={closing.unreadable}
+                  phases={phasing.problem !== null}
+                />
+              </Suspense>
+            </LoadBoundary>
           ) : null}
           <LoadBoundary t={t} resetKey={JSON.stringify(view)} reloads>
             <Suspense fallback={<Loading text={t.app.loading} />}>
@@ -1149,13 +1122,11 @@ export function App() {
   );
 }
 
-/** What every page's pieces read from above: the tooltips' delay, the word the ⓘ beside a title says, and what the way back is called. */
+/** What every page's pieces read from above: the word the ⓘ beside a title says, and what the way back is called. */
 function Above({ about, trail, children }: { about: string; trail: string; children: ReactNode }) {
   return (
-    <TooltipProvider delayDuration={400}>
-      <AboutWord.Provider value={about}>
-        <TrailWord.Provider value={trail}>{children}</TrailWord.Provider>
-      </AboutWord.Provider>
-    </TooltipProvider>
+    <AboutWord.Provider value={about}>
+      <TrailWord.Provider value={trail}>{children}</TrailWord.Provider>
+    </AboutWord.Provider>
   );
 }

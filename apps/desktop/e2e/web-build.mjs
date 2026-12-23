@@ -35,13 +35,15 @@ const webScreen = firstScreen("dist-web");
 const desktopScreen = firstScreen("dist");
 console.log(describe("web first screen", webScreen));
 console.log(describe("desktop first screen", desktopScreen));
-// One language at a time (desktop-lang.ts): the first screen carries Danish and not the English desktop catalogue, which is a chunk of its
-// own that loads when English is chosen. The English marker is checked in that chunk, so a changed sentence fails here
+// One language at a time, and no more of it than is said (desktop-lang.ts): the first screen carries its own Danish, not the rest of
+// it nor the English desktop catalogue, each a chunk of its own. The English marker is checked in that chunk, so a changed sentence fails here
 // rather than leaving this check empty.
 const DA_MARK = "Siden kunne ikke indlæses.";
+const DA_REST_MARK = "Læser, hvad der venter…";
 const EN_MARK = "The page couldn't be loaded.";
 const languages = (name, dirName, screen) => {
   const en = readdirSync(`${dirName}/assets`).filter((f) => /^desktop-en-[\w-]{8}\.js$/.test(f));
+  const da = readdirSync(`${dirName}/assets`).filter((f) => /^desktop-da-[\w-]{8}\.js$/.test(f));
   const text = (files) => files.map((f) => readFileSync(join(dirName, f.file ?? `assets/${f}`), "utf8")).join("\n");
   const first = text(screen.files);
   return [
@@ -50,6 +52,10 @@ const languages = (name, dirName, screen) => {
       en.length === 1 && text(en).includes(EN_MARK),
     ],
     [`the ${name} first screen carries Danish, the default language`, first.includes(DA_MARK)],
+    [
+      `the ${name} build has the rest of the Danish as a chunk of its own, not on the first screen`,
+      !first.includes(DA_REST_MARK) && da.length === 1 && text(da).includes(DA_REST_MARK),
+    ],
     [
       `the ${name} first screen does not include the English desktop catalogue (the small English phase and problem names of shared.ts are in it by design)`,
       !first.includes(EN_MARK) && !screen.files.some((f) => /desktop-en-/.test(f.file)),

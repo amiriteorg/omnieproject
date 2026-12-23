@@ -8,7 +8,17 @@ import {
   paymentPlanFigures,
   percentOf,
 } from "@omnie/finance";
-import { type DesktopUi, fill, formatDate, formatMoney, formatMonth, formatPercent, type Lang, TIME_ZONE } from "@omnie/localization";
+import {
+  type DesktopUi,
+  type FirstUi,
+  fill,
+  formatDate,
+  formatMoney,
+  formatMonth,
+  formatPercent,
+  type Lang,
+  TIME_ZONE,
+} from "@omnie/localization";
 import { type Entry, invoicedText, signedText } from "./change-orders.ts";
 import { columnsOf } from "./finances.ts";
 import type { CostFigures, CostLine, Figure, Finances, MonthFigures, ProjectRow, SheetValue, UnplacedEdit } from "./ipc.ts";
@@ -524,7 +534,7 @@ export function portfolioReport(
 /** What an export of the list as shown says under its rows when that is only some of the projects: which filter,
  * which search, how many of how many. Nothing when it is every project, whatever the filter or search. */
 export function onlySome(
-  t: DesktopUi,
+  t: FirstUi,
   shown: { readonly filter: string | null; readonly query: string; readonly shown: number; readonly all: number },
 ): string[] {
   const query = shown.query.trim();

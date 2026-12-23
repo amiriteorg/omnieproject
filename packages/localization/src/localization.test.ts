@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { CATALOGUES } from "./catalogue.ts";
 import { DESKTOP_UI } from "./desktop.ts";
-import { createDesktopLoader, loadDesktopUi, loadedDesktopUi, readyDesktopUi } from "./desktop-lang.ts";
+import {
+  createDesktopLoader,
+  firstDesktopUi,
+  hasFirstDesktopUi,
+  loadDesktopUi,
+  loadedDesktopUi,
+  loadFirstDesktopUi,
+  readyDesktopUi,
+} from "./desktop-lang.ts";
 import {
   formatDate,
   formatDateTime,
@@ -144,11 +152,25 @@ describe("catalogues", () => {
     for (const [key, value] of leaves(DESKTOP_UI.en)) expect(value, `en:${key}`).not.toMatch(/\bkr\./);
   });
 
-  it("loads the desktop's languages one at a time: Danish is there, English arrives when asked for", async () => {
+  it("loads the desktop's languages one at a time: the first screen's Danish is there, the rest and English arrive when asked for", async () => {
+    expect(hasFirstDesktopUi("da")).toBe(true);
+    expect(hasFirstDesktopUi("en")).toBe(false);
+    const first = firstDesktopUi("da");
+    expect(await loadFirstDesktopUi("da")).toBe(first);
+    expect(await loadDesktopUi("da")).toBe(DESKTOP_UI.da);
     expect(loadedDesktopUi("da")).toBe(DESKTOP_UI.da);
+    // The same object after as before, so what is drawn from it isn't worked out again.
+    expect(firstDesktopUi("da")).toBe(first);
+    // What it says is what the whole catalogue says, sentence for sentence.
+    const whole = new Map(leaves(DESKTOP_UI.da));
+    for (const [key, value] of leaves(first)) expect(value, key).toBe(whole.get(key));
+    // Not yet here, English falls back on the Danish the app carries.
+    expect(firstDesktopUi("en")).toBe(first);
     expect(await loadDesktopUi("en")).toBe(DESKTOP_UI.en);
     expect(loadedDesktopUi("en")).toBe(DESKTOP_UI.en);
     expect(readyDesktopUi("en")).toBe(DESKTOP_UI.en);
+    expect(hasFirstDesktopUi("en")).toBe(true);
+    expect(firstDesktopUi("en")).toBe(DESKTOP_UI.en);
   });
 
   it("forgets a failed load of a language and loads it on the next ask", async () => {

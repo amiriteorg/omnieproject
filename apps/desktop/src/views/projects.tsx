@@ -1,4 +1,4 @@
-import { type DesktopUi, fill, formatAmount, formatMoney, formatMonth, formatPercent, type Lang } from "@omnie/localization";
+import { type FirstUi, fill, formatAmount, formatMoney, formatMonth, formatPercent, type Lang, loadDesktopUi } from "@omnie/localization";
 import { Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Loaded } from "../app.tsx";
@@ -46,15 +46,15 @@ import type { Committing } from "./commitments.tsx";
 import { FirstSteps } from "./first-steps.tsx";
 import { exportPhaseOf, PhaseText, type Phasing, phaseFilterLabel } from "./phase.tsx";
 import { ProjectsTiles } from "./projects-tiles.tsx";
-import { retryable } from "./retryable.ts";
 import type { Section } from "./settings.tsx";
+import { worded } from "./worded.ts";
 
 // The phase filter (with the select it draws) and the question panel load when they are shown, not with the list: neither
 // is on the first screen, whose JavaScript is budgeted (ADR-0009 decision 6).
-const AskPanel = retryable(() => import("./ask.tsx").then((m) => ({ default: m.AskPanel })));
-const PhaseFilterSelect = retryable(() => import("./phase-filter.tsx").then((m) => ({ default: m.PhaseFilterSelect })));
+const AskPanel = worded(() => import("./ask.tsx").then((m) => m.AskPanel));
+const PhaseFilterSelect = worded(() => import("./phase-filter.tsx").then((m) => m.PhaseFilterSelect));
 // Afslut måned's dialog loads when it is first asked for: it is no part of the first screen either.
-const CloseMonthDialog = retryable(() => import("./close-month.tsx").then((m) => ({ default: m.CloseMonthDialog })));
+const CloseMonthDialog = worded(() => import("./close-month.tsx").then((m) => m.CloseMonthDialog));
 
 // Projekter: the portfolio's key figures, then one list of every project, by status (the worst first) unless another
 // order is chosen, that can be narrowed to the projects with a problem. Each row reads its budget in one bar: spent
@@ -108,7 +108,7 @@ const CELL_BAR =
   "bar-cell min-w-0 whitespace-normal px-3 py-3 align-middle [&_.bar-figures]:flex-wrap [&_.bar-figures]:gap-y-0.5 [&_.bar-figures>span]:whitespace-normal [&_.tag]:inline-block [&_.tag]:whitespace-nowrap @max-[820px]/work:[&_.of]:hidden";
 
 /** The list while its first read runs: the key figures' and the rows' places, still, and what is being read. */
-function ListLoading({ t }: { t: DesktopUi }) {
+function ListLoading({ t }: { t: FirstUi }) {
   return (
     <div className="list-loading grid gap-4" aria-busy="true">
       <Reading>{t.list.loading}</Reading>
@@ -145,7 +145,7 @@ function ListLoading({ t }: { t: DesktopUi }) {
 
 /** The list read, and empty: what Omnie needs to find projects (a Budgetark folder, Omnie Connect, or both), each with
  * the way to its section in Indstillinger. The hook beside it, as beside every empty place. */
-function FirstRun({ t, data, toSettings }: { t: DesktopUi; data: Portfolio; toSettings: (section: Section) => void }) {
+function FirstRun({ t, data, toSettings }: { t: FirstUi; data: Portfolio; toSettings: (section: Section) => void }) {
   const titleId = useId();
   const folder = data.budgetFolder;
   const connect = data.liveProblem !== "not-configured";
@@ -222,12 +222,12 @@ const FILTER_ICON: Readonly<Record<Exclude<Filter, "all">, IconName>> = {
 // The portfolio added up. Each figure says how many projects it covers and where their figures come from, so
 // a total is never read as all of them, nor as one source's, when it isn't.
 /** How many of the projects a total covers have budget edits made in Omnie in it, where any have. */
-function editedNote(t: DesktopUi, rows: readonly ProjectRow[]): string[] {
+function editedNote(t: FirstUi, rows: readonly ProjectRow[]): string[] {
   const count = adjustedCount(rows);
   return count === 0 ? [] : [count === 1 ? t.adjust.projectsOne : fill(t.adjust.projects, { count })];
 }
 
-function PortfolioFigures({ t, lang, totals, rows }: { t: DesktopUi; lang: Lang; totals: Totals; rows: readonly ProjectRow[] }) {
+function PortfolioFigures({ t, lang, totals, rows }: { t: FirstUi; lang: Lang; totals: Totals; rows: readonly ProjectRow[] }) {
   // What a total covers, and how many of those projects rest on a Budgetark that needs attention: drawn as the attention
   // icon and the count (the Kræver handling filter's), said in full to a screen reader and in the tooltip.
   const covers = (count: number, counted: readonly ProjectRow[] = [], after?: string): ShortNote => {
@@ -379,7 +379,7 @@ export function ProjectsView({
   closeShown,
   session = null,
 }: {
-  t: DesktopUi;
+  t: FirstUi;
   lang: Lang;
   loaded: Loaded;
   open: (key: string) => void;
@@ -719,10 +719,10 @@ export function ProjectsView({
                     lang={lang}
                     words={() => [t.export.projects]}
                     report={async () => {
-                      // The export's code loads when it is asked for, not with the list.
-                      const { onlySome, portfolioReport } = await import("../lib/export.ts");
+                      // The export's code and words load when it is asked for, not with the list.
+                      const [{ onlySome, portfolioReport }, words] = await Promise.all([import("../lib/export.ts"), loadDesktopUi(lang)]);
                       return portfolioReport(
-                        t,
+                        words,
                         shown,
                         loaded.data?.retrievedAt ?? null,
                         shownOnly(onlySome),
@@ -1122,6 +1122,7 @@ export function ProjectsView({
           <Suspense fallback={null}>
             <AskPanel
               t={t}
+              lang={lang}
               close={() => {
                 setAsking(false);
                 askButton.current?.focus();

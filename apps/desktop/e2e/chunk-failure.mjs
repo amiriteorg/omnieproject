@@ -179,5 +179,30 @@ export async function chunkFailureChecks(context, url, check, { languageChunk = 
       check(`no page errors from it (${what})`, errors.length === 0, errors.join(" | "));
       await pg.close();
     }
+
+    // 5. The rest of the Danish, a chunk that comes with the first place opened (packages/localization desktop-lang.ts): the first
+    // screen is said without it; a place that needs it says it couldn't be loaded, as for its own file, and opens once it is back.
+    {
+      const rest = /\/assets\/desktop-da-[\w-]{8}\.js(\?|$)/;
+      const { pg, state } = await refusing(context, rest, { stamped: true });
+      await pg.goto(url);
+      const places = pg.locator(".places");
+      await places.getByRole("button", { name: "Projekter" }).waitFor();
+      await until(() => state.refused > 0, 30_000);
+      const words = await pg.locator("main").innerText();
+      check(
+        "without the rest of the Danish the first screen is whole, and says nothing is wrong",
+        state.refused > 0 && !words.includes("undefined") && (await failed(pg).count()) === 0,
+        `${state.refused} requests`,
+      );
+      await places.getByRole("button", { name: "Tidslinje" }).click();
+      check("a place that needs it says it couldn't be loaded", await shown(failed(pg), 15_000));
+      await pg.unroute(rest);
+      await places.getByRole("button", { name: /Fejl i Budgetark/ }).click();
+      await pg.getByRole("heading", { name: "Fejl i Budgetark", level: 1 }).waitFor({ timeout: 15_000 });
+      check("and places open once it is back", (await failed(pg).count()) === 0);
+      check("no page errors from it", state.errors.length === 0, state.errors.join(" | "));
+      await pg.close();
+    }
   }
 }
