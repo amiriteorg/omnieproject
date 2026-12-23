@@ -197,6 +197,7 @@ export function Sidebar({
   clients = false,
   calculations = false,
   hours = false,
+  crew = true,
   organizations = [],
   seeAsFitter,
   at,
@@ -230,6 +231,8 @@ export function Sidebar({
   calculations?: boolean;
   /** Where the person reads everyone's timesheets (module 7): Timer is offered. */
   hours?: boolean;
+  /** False where the person's role doesn't read the crew plan: Bemanding is left out. */
+  crew?: boolean;
   /** On the portal, the person's other organizations: the menu offers to switch to each, which loads the page again for it. */
   organizations?: readonly { readonly id: string; readonly name: string }[];
   /** The demo: the menu offers to see it as one of its fitters, whose page is Mine timer (module 7). */
@@ -456,7 +459,7 @@ export function Sidebar({
               onClick={() => go("timeline")}
               warm={() => warm("timeline")}
             />
-            {capabilities.editing ? (
+            {capabilities.editing && crew ? (
               <NavItem
                 folded={folded}
                 icon="crew"

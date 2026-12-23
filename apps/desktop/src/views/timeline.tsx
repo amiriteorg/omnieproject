@@ -1,6 +1,7 @@
 import { type DesktopUi, fill, formatMonth, formatPercent, type Lang, LOCALES } from "@omnie/localization";
 import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Loaded } from "../app.tsx";
+import { AddFiles, EmptyPlace } from "../components/empty-place.tsx";
 import { Answer, CHIP, EMPTY, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { ChartKey, PANEL_FOOT, Panel, PRESSED, QuietButton } from "../components/panel.tsx";
 import { ExportButton, Meter, STATUS_ICON, STATUS_TONE, usedPercent } from "../components.tsx";
@@ -457,7 +458,11 @@ export function TimelineView({
               <Notes t={t} timeline={timeline} />
             </div>
           ) : (
-            <p className={EMPTY}>{t.timeline.empty}</p>
+            <Panel>
+              <EmptyPlace icon="timeline" says={t.timeline.empty}>
+                <AddFiles t={t} />
+              </EmptyPlace>
+            </Panel>
           )
         ) : (
           <>

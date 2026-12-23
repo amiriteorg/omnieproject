@@ -8,7 +8,8 @@ import { LoadBoundary } from "../components/load-boundary.tsx";
 import { LookPicker } from "../components/look-button.tsx";
 import { Answer, EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, PANEL_FOOT, Panel, QuietButton, Reading, useLate } from "../components/panel.tsx";
-import { Mark, Ring } from "../components/shell/mark.tsx";
+import { Ring } from "../components/shell/mark.tsx";
+import { type Step, StepTiles } from "../components/step-tiles.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Skeleton } from "../components/ui/skeleton.tsx";
@@ -164,14 +165,14 @@ function FirstRun({ t, data, toSettings }: { t: FirstUi; data: Portfolio; toSett
           : data.connections.some((c) => c.problem !== null)
             ? t.sources.economicNeedsCare
             : t.list.emptyConnectNone;
-  const needs = [
+  const needs: readonly Step[] = [
     {
       key: "folder",
       icon: "folder",
       name: t.list.emptyFolder,
       hint: folder ? fill(t.list.emptyFolderNone, { folder }) : t.list.emptyFolderHint,
       action: folder ? t.list.emptyFolderChange : t.list.emptyFolderChoose,
-      section: "budgetark",
+      go: () => toSettings("budgetark"),
     },
     {
       key: "connect",
@@ -179,38 +180,19 @@ function FirstRun({ t, data, toSettings }: { t: FirstUi; data: Portfolio; toSett
       name: t.list.emptyConnect,
       hint: connectHint,
       action: connect ? t.list.emptyConnectOpen : t.list.emptyConnectSetUp,
-      section: "connect",
+      go: () => toSettings("connect"),
     },
-  ] as const;
+  ];
   return (
-    <Panel className="first-run grid max-w-[760px] gap-4 px-6 pt-5 pb-3" aria-labelledby={titleId}>
-      <header className="flex items-start gap-3">
-        <Mark className="mt-[2px] size-[18px]" />
-        <div className="grid gap-1">
-          <h2 id={titleId} className="m-0 font-semibold text-title text-ink tracking-[-0.005em]">
-            {t.list.empty}
-          </h2>
-          <p className="m-0 max-w-[68ch] text-body text-ink-3">{t.list.emptyIntro}</p>
-        </div>
+    <section className="first-run grid gap-4" aria-labelledby={titleId}>
+      <header className="grid gap-0.5">
+        <h2 id={titleId} className="m-0 font-semibold text-ink text-title tracking-[-0.005em]">
+          {t.list.empty}
+        </h2>
+        <p className="m-0 max-w-[68ch] text-body text-ink-3">{t.list.emptyIntro}</p>
       </header>
-      <ul className="m-0 list-none divide-y divide-border p-0">
-        {needs.map((need) => (
-          <li key={need.key} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3.5">
-            <div className="flex min-w-0 max-w-[52ch] items-start gap-2.5">
-              <Icon name={need.icon} size={16} className="mt-[2px] text-ink-2" />
-              <div className="grid min-w-0 gap-0.5">
-                <p className="m-0 font-medium text-ink">{need.name}</p>
-                <p className="m-0 text-body text-ink-3 [overflow-wrap:anywhere]">{need.hint}</p>
-              </div>
-            </div>
-            <QuietButton size="default" onClick={() => toSettings(need.section)}>
-              {need.action}
-              <Icon name="forward" size={15} />
-            </QuietButton>
-          </li>
-        ))}
-      </ul>
-    </Panel>
+      <StepTiles steps={needs} />
+    </section>
   );
 }
 

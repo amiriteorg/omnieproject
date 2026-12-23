@@ -14,6 +14,7 @@ import { keepClearOfBar } from "./lib/clear-of-bar.ts";
 import { canClose } from "./lib/closes.ts";
 import { commitmentsTotal, moveState, orphanCommitments, withCommitments } from "./lib/commitments.ts";
 import { useCompact } from "./lib/compact.ts";
+import { type Guide, GuideContext } from "./lib/guide.ts";
 import { api, capabilities, errorCode, isRecordFile, onExternalChange, type Portfolio } from "./lib/ipc.ts";
 import { keyAction } from "./lib/keys.ts";
 import { createLangChooser, hasStoredLang, rememberLang, startedWithoutStoredLang, storedLang } from "./lib/lang.ts";
@@ -22,7 +23,7 @@ import type { PaletteRecord } from "./lib/palette.ts";
 import { localToday } from "./lib/phases.ts";
 import { MAC } from "./lib/platform.ts";
 import type { Part } from "./lib/project-parts.ts";
-import { actInDemo, DEMO_FITTER, mayWrite, recordsHere, TIMESHEET_READERS } from "./lib/records.ts";
+import { actInDemo, CREW_PLAN_ROLES, DEMO_FITTER, mayWrite, recordsHere, TIMESHEET_READERS } from "./lib/records.ts";
 import { recall, remember } from "./lib/remember.ts";
 import { startPlace } from "./lib/start-place.ts";
 import { sheetsToFix } from "./lib/to-fix.ts";
@@ -42,6 +43,7 @@ import {
   crewNames,
   FitterApp,
   KeyFiguresView,
+  NotForRole,
   PaymentPlansView,
   ProjectView,
   QuotesView,
@@ -519,7 +521,8 @@ export function App() {
       const found = records && (await (await import("./lib/own-budgets.ts")).readOwnBudgets(records, listed));
       // Not to be read this time: the list keeps what it had.
       if (!gone && found) setOwnBudgets((had) => (JSON.stringify(had) === JSON.stringify(found) ? had : found));
-    })();
+      // Nor where its code can't be loaded (the page left while it was, a connection lost).
+    })().catch(() => {});
     return () => {
       gone = true;
     };
@@ -533,6 +536,8 @@ export function App() {
   }, [view, portalAsked, calculations, loaded.data, setView]);
   // Timer (module 7), for who in the office reads everyone's hours.
   const hours = calculations && recordsRole !== null && TIMESHEET_READERS.includes(recordsRole);
+  // Bemanding, but for a role the portal is known to refuse the crew plan (an administrator, an auditor).
+  const crew = recordsRole === null || (CREW_PLAN_ROLES.read as readonly string[]).includes(recordsRole);
   // The person's other organizations, to switch to from the menu.
   const otherOrganizations = portalSession ? portalSession.organizations.filter((o) => o.id !== portalSession.orgId) : [];
   useEffect(() => {
@@ -566,11 +571,15 @@ export function App() {
   }, [drawer]);
   // What the heading focus below is keyed on: the place, or the settings' section.
   const shown = view.kind === "project" ? null : view.kind === "settings" && view.section ? `settings:${view.section}` : view.kind;
-  const problem = loaded.data?.liveProblem
-    ? (t.liveProblem[loaded.data.liveProblem] ?? t.sources.economicNotRead)
-    : loaded.data?.readProblem
-      ? (t.readProblem[loaded.data.readProblem] ?? t.sources.economicNotRead)
-      : null;
+  // e-conomic not connected is said beside figures that lack it, not over a page with none: Kom i gang and Datakilder say it.
+  const unconnected = loaded.data?.liveProblem === "not-connected" && loaded.data.projects.length === 0;
+  const problem = unconnected
+    ? null
+    : loaded.data?.liveProblem
+      ? (t.liveProblem[loaded.data.liveProblem] ?? t.sources.economicNotRead)
+      : loaded.data?.readProblem
+        ? (t.readProblem[loaded.data.readProblem] ?? t.sources.economicNotRead)
+        : null;
   // How many Budgetarks have something to fix, beside Til rettelse.
   const toFix = useMemo(() => sheetsToFix(t, lang, loaded.data?.projects ?? []).length, [t, lang, loaded.data]);
 
@@ -668,6 +677,11 @@ export function App() {
   const closeOffered =
     loaded.data !== null && capabilities.editing && closing.ready && !closing.busy && canClose(editing, committing.unknown);
 
+  const guide: Guide = {
+    invite: portalAdmin ? () => go("settings", "people") : null,
+    files: () => go("settings", "budgetark"),
+    quotes: calculations ? () => go("quotes") : null,
+  };
   // A fitter (module 7): their own page, laid out for a phone, in place of the office's places.
   if (recordsRole === "fitter") {
     return (
@@ -737,6 +751,7 @@ export function App() {
           clients={portalOperator}
           calculations={calculations}
           hours={hours}
+          crew={crew}
           organizations={otherOrganizations}
           seeAsFitter={capabilities.demo ? () => seeDemoAs("fitter") : undefined}
           at={view.kind === "settings" ? view.section : undefined}
@@ -821,264 +836,270 @@ export function App() {
               </Suspense>
             </LoadBoundary>
           ) : null}
-          <LoadBoundary t={t} resetKey={JSON.stringify(view)} reloads>
-            <Suspense fallback={<Loading text={t.app.loading} />}>
-              {view.kind === "settings" ? (
-                <SettingsView
-                  t={t}
-                  loaded={loaded}
-                  lang={lang}
-                  setLang={chooseLang}
-                  theme={theme}
-                  setTheme={chooseTheme}
-                  section={view.section}
-                  people={portalAdmin}
-                  clients={portalOperator}
-                  agents={!capabilities.demo && portalSession?.agents === true}
-                  // Arbejdsgang, where the organization's records can be had: the demo, or the portal for the office once
-                  // the session is known.
-                  workflow={
-                    calculations && (capabilities.demo || portalAsked)
-                      ? { orgId: capabilities.demo ? null : (portalSession?.orgId ?? null), role: recordsRole }
-                      : null
-                  }
-                  toSources={() => go("sources")}
-                  editing={editing}
-                  committing={committing}
-                  updater={updater}
+          <GuideContext.Provider value={guide}>
+            <LoadBoundary t={t} resetKey={JSON.stringify(view)} reloads>
+              <Suspense fallback={<Loading text={t.app.loading} />}>
+                {view.kind === "settings" ? (
+                  <SettingsView
+                    t={t}
+                    loaded={loaded}
+                    lang={lang}
+                    setLang={chooseLang}
+                    theme={theme}
+                    setTheme={chooseTheme}
+                    section={view.section}
+                    people={portalAdmin}
+                    clients={portalOperator}
+                    agents={!capabilities.demo && portalSession?.agents === true}
+                    // Arbejdsgang, where the organization's records can be had: the demo, or the portal for the office once
+                    // the session is known.
+                    workflow={
+                      calculations && (capabilities.demo || portalAsked)
+                        ? { orgId: capabilities.demo ? null : (portalSession?.orgId ?? null), role: recordsRole }
+                        : null
+                    }
+                    toSources={() => go("sources")}
+                    editing={editing}
+                    committing={committing}
+                    updater={updater}
+                  />
+                ) : view.kind === "sources" ? (
+                  <SourcesView t={t} lang={lang} loaded={loaded} toSettings={(section) => go("settings", section)} />
+                ) : view.kind === "project" && project && loaded.data ? (
+                  <ProjectView
+                    // A page per project: going to another one (Gå til, a re-read) starts it afresh, its question and
+                    // preview included, never one about the project before under the new one's name.
+                    key={project.key}
+                    t={t}
+                    lang={lang}
+                    row={project}
+                    data={loaded.data}
+                    loading={loaded.loading}
+                    reload={loaded.reload}
+                    parent={
+                      view.from === "timeline"
+                        ? t.app.timeline
+                        : view.from === "keyFigures"
+                          ? t.app.keyFigures
+                          : view.from === "toFix"
+                            ? t.app.toFix
+                            : view.from === "crew"
+                              ? t.app.crew
+                              : view.from === "changeOrders"
+                                ? t.app.changeOrders
+                                : t.app.projects
+                    }
+                    back={() => setView({ kind: view.from })}
+                    part={view.part ?? null}
+                    // At once, not in a transition: what is led to in a part is then on the page to be scrolled to.
+                    toPart={(part) =>
+                      setView({ kind: "project", key: project.key, from: view.from, ...(part ? { part } : {}) }, false, true)
+                    }
+                    toProject={(key) => setView({ kind: "project", key, from: view.from, ...(view.part ? { part: view.part } : {}) })}
+                    toCrew={() => setView({ kind: "crew" })}
+                    editing={editing}
+                    phasing={phasing}
+                    committing={committing}
+                    closing={closing}
+                    budgets={{
+                      orgId: capabilities.demo ? null : (portalSession?.orgId ?? null),
+                      waiting: !capabilities.demo && !portalAsked,
+                      role: recordsRole,
+                      toBudgets,
+                    }}
+                    toPaymentPlans={toPaymentPlans}
+                    toStade={toStade}
+                    toSubcontracts={toSubcontracts}
+                    toHours={hours ? () => go("hours") : null}
+                  />
+                ) : (place === "crew" && !crew) || (place === "hours" && recordsRole !== null && !hours) ? (
+                  <NotForRole t={t} lang={lang} place={place} />
+                ) : place === "crew" ? (
+                  <CrewView
+                    key={recordAsked}
+                    t={t}
+                    lang={lang}
+                    loaded={loaded}
+                    open={(key) => setView({ kind: "project", key, from: "crew" })}
+                    of={{
+                      orgId: capabilities.demo ? null : (portalSession?.orgId ?? null),
+                      waiting: !capabilities.demo && !portalAsked,
+                      role: recordsRole,
+                    }}
+                  />
+                ) : place === "workbooks" ? (
+                  <WorkbooksView
+                    t={t}
+                    lang={lang}
+                    owner={portalSession ? `${portalSession.orgId}/${portalSession.userId}` : null}
+                    waiting={!capabilities.demo && !portalAsked}
+                    orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
+                    role={recordsRole}
+                  />
+                ) : place === "quotes" ? (
+                  <QuotesView
+                    t={t}
+                    lang={lang}
+                    orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
+                    waiting={!capabilities.demo && !portalAsked}
+                    role={recordsRole}
+                    open={toCalculation}
+                    add={() => toCalculation("new")}
+                  />
+                ) : place === "calculations" ? (
+                  <CalculationsView
+                    key={calculationsAsked}
+                    t={t}
+                    lang={lang}
+                    orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
+                    waiting={!capabilities.demo && !portalAsked}
+                    role={recordsRole}
+                    projects={loaded.data?.projects ?? []}
+                    sender={portalSession?.orgName ?? loaded.data?.organizationName ?? ""}
+                    toBudgets={toBudgets}
+                  />
+                ) : place === "budgets" ? (
+                  <BudgetsView
+                    t={t}
+                    lang={lang}
+                    orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
+                    waiting={!capabilities.demo && !portalAsked}
+                    role={recordsRole}
+                    projects={loaded.data?.projects ?? []}
+                  />
+                ) : place === "stade" ? (
+                  <StadeView
+                    t={t}
+                    lang={lang}
+                    orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
+                    waiting={!capabilities.demo && !portalAsked}
+                    role={recordsRole}
+                    projects={loaded.data?.projects ?? []}
+                    connections={loaded.data?.connections ?? []}
+                    toPaymentPlans={toPaymentPlans}
+                  />
+                ) : place === "hours" ? (
+                  <TeamHoursView
+                    t={t}
+                    lang={lang}
+                    orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
+                    waiting={!capabilities.demo && !portalAsked}
+                    role={recordsRole}
+                    projects={loaded.data?.projects ?? []}
+                  />
+                ) : place === "subcontracts" ? (
+                  <SubcontractsView
+                    key={recordAsked}
+                    t={t}
+                    lang={lang}
+                    orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
+                    waiting={!capabilities.demo && !portalAsked}
+                    role={recordsRole}
+                    projects={loaded.data?.projects ?? []}
+                    toStade={toStade}
+                  />
+                ) : place === "paymentPlans" ? (
+                  <PaymentPlansView
+                    t={t}
+                    lang={lang}
+                    orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
+                    waiting={!capabilities.demo && !portalAsked}
+                    role={recordsRole}
+                    projects={loaded.data?.projects ?? []}
+                    connections={loaded.data?.connections ?? []}
+                  />
+                ) : place === "changeOrders" ? (
+                  <ChangeOrdersView
+                    t={t}
+                    lang={lang}
+                    loaded={loaded}
+                    open={(key) => setView({ kind: "project", key, from: "changeOrders" })}
+                    toSources={() => go("sources")}
+                    // The organization's change orders (module 4) where its records can be had, as Kalkulationer's are.
+                    records={
+                      calculations
+                        ? {
+                            orgId: capabilities.demo ? null : (portalSession?.orgId ?? null),
+                            waiting: !capabilities.demo && !portalAsked,
+                            role: recordsRole,
+                            projects: loaded.data?.projects ?? [],
+                            toBudgets,
+                            sender: portalSession?.orgName ?? loaded.data?.organizationName ?? "",
+                          }
+                        : null
+                    }
+                  />
+                ) : place === "toFix" ? (
+                  <ToFixView
+                    t={t}
+                    lang={lang}
+                    loaded={loaded}
+                    open={(key) => setView({ kind: "project", key, from: "toFix" })}
+                    toSources={() => go("sources")}
+                  />
+                ) : place === "keyFigures" ? (
+                  <KeyFiguresView
+                    t={t}
+                    lang={lang}
+                    loaded={loaded}
+                    records={calculations}
+                    orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
+                    sender={portalSession?.orgName ?? loaded.data?.organizationName ?? ""}
+                    waiting={!capabilities.demo && !portalAsked}
+                    ways={{
+                      open: (key) => setView({ kind: "project", key, from: "keyFigures" }),
+                      toPaymentPlans,
+                      toStade,
+                      toSubcontracts,
+                      toHours: hours ? () => go("hours") : null,
+                    }}
+                  />
+                ) : place === "today" ? (
+                  <TodayView
+                    t={t}
+                    lang={lang}
+                    loaded={loaded}
+                    orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
+                    waiting={!capabilities.demo && !portalAsked}
+                    role={recordsRole}
+                    ways={todayWays}
+                    counted={setWaits}
+                  />
+                ) : place === "timeline" ? (
+                  <TimelineView
+                    t={t}
+                    lang={lang}
+                    loaded={loaded}
+                    open={(key) => setView({ kind: "project", key, from: "timeline" })}
+                    phasing={phasing}
+                  />
+                ) : (
+                  <ProjectsView
+                    t={t}
+                    lang={lang}
+                    loaded={loaded}
+                    open={(key) => setView({ kind: "project", key, from: "projects" })}
+                    toSettings={(section) => go("settings", section)}
+                    toSources={() => go("sources")}
+                    returning={returning}
+                    phasing={phasing}
+                    closing={closing}
+                    editing={editing}
+                    committing={committing}
+                    closeWanted={closeWanted}
+                    closeShown={() => setCloseWanted(false)}
+                    session={portalSession}
+                  />
+                )}
+                <OpenAtTop
+                  place={view.kind === "project" ? `project ${view.key}` : view.kind}
+                  skip={view.kind === "projects" || (view.kind === "settings" && view.section !== undefined)}
                 />
-              ) : view.kind === "sources" ? (
-                <SourcesView t={t} lang={lang} loaded={loaded} toSettings={(section) => go("settings", section)} />
-              ) : view.kind === "project" && project && loaded.data ? (
-                <ProjectView
-                  // A page per project: going to another one (Gå til, a re-read) starts it afresh, its question and
-                  // preview included, never one about the project before under the new one's name.
-                  key={project.key}
-                  t={t}
-                  lang={lang}
-                  row={project}
-                  data={loaded.data}
-                  loading={loaded.loading}
-                  reload={loaded.reload}
-                  parent={
-                    view.from === "timeline"
-                      ? t.app.timeline
-                      : view.from === "keyFigures"
-                        ? t.app.keyFigures
-                        : view.from === "toFix"
-                          ? t.app.toFix
-                          : view.from === "crew"
-                            ? t.app.crew
-                            : view.from === "changeOrders"
-                              ? t.app.changeOrders
-                              : t.app.projects
-                  }
-                  back={() => setView({ kind: view.from })}
-                  part={view.part ?? null}
-                  // At once, not in a transition: what is led to in a part is then on the page to be scrolled to.
-                  toPart={(part) => setView({ kind: "project", key: project.key, from: view.from, ...(part ? { part } : {}) }, false, true)}
-                  toProject={(key) => setView({ kind: "project", key, from: view.from, ...(view.part ? { part: view.part } : {}) })}
-                  toCrew={() => setView({ kind: "crew" })}
-                  editing={editing}
-                  phasing={phasing}
-                  committing={committing}
-                  closing={closing}
-                  budgets={{
-                    orgId: capabilities.demo ? null : (portalSession?.orgId ?? null),
-                    waiting: !capabilities.demo && !portalAsked,
-                    role: recordsRole,
-                    toBudgets,
-                  }}
-                  toPaymentPlans={toPaymentPlans}
-                  toStade={toStade}
-                  toSubcontracts={toSubcontracts}
-                  toHours={hours ? () => go("hours") : null}
-                />
-              ) : place === "crew" ? (
-                <CrewView
-                  key={recordAsked}
-                  t={t}
-                  lang={lang}
-                  loaded={loaded}
-                  open={(key) => setView({ kind: "project", key, from: "crew" })}
-                  of={{
-                    orgId: capabilities.demo ? null : (portalSession?.orgId ?? null),
-                    waiting: !capabilities.demo && !portalAsked,
-                    role: recordsRole,
-                  }}
-                />
-              ) : place === "workbooks" ? (
-                <WorkbooksView
-                  t={t}
-                  lang={lang}
-                  owner={portalSession ? `${portalSession.orgId}/${portalSession.userId}` : null}
-                  waiting={!capabilities.demo && !portalAsked}
-                  orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
-                  role={recordsRole}
-                />
-              ) : place === "quotes" ? (
-                <QuotesView
-                  t={t}
-                  lang={lang}
-                  orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
-                  waiting={!capabilities.demo && !portalAsked}
-                  role={recordsRole}
-                  open={toCalculation}
-                  add={() => toCalculation("new")}
-                />
-              ) : place === "calculations" ? (
-                <CalculationsView
-                  key={calculationsAsked}
-                  t={t}
-                  lang={lang}
-                  orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
-                  waiting={!capabilities.demo && !portalAsked}
-                  role={recordsRole}
-                  projects={loaded.data?.projects ?? []}
-                  sender={portalSession?.orgName ?? loaded.data?.organizationName ?? ""}
-                  toBudgets={toBudgets}
-                />
-              ) : place === "budgets" ? (
-                <BudgetsView
-                  t={t}
-                  lang={lang}
-                  orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
-                  waiting={!capabilities.demo && !portalAsked}
-                  role={recordsRole}
-                  projects={loaded.data?.projects ?? []}
-                />
-              ) : place === "stade" ? (
-                <StadeView
-                  t={t}
-                  lang={lang}
-                  orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
-                  waiting={!capabilities.demo && !portalAsked}
-                  role={recordsRole}
-                  projects={loaded.data?.projects ?? []}
-                  connections={loaded.data?.connections ?? []}
-                  toPaymentPlans={toPaymentPlans}
-                />
-              ) : place === "hours" ? (
-                <TeamHoursView
-                  t={t}
-                  lang={lang}
-                  orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
-                  waiting={!capabilities.demo && !portalAsked}
-                  role={recordsRole}
-                  projects={loaded.data?.projects ?? []}
-                />
-              ) : place === "subcontracts" ? (
-                <SubcontractsView
-                  key={recordAsked}
-                  t={t}
-                  lang={lang}
-                  orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
-                  waiting={!capabilities.demo && !portalAsked}
-                  role={recordsRole}
-                  projects={loaded.data?.projects ?? []}
-                  toStade={toStade}
-                />
-              ) : place === "paymentPlans" ? (
-                <PaymentPlansView
-                  t={t}
-                  lang={lang}
-                  orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
-                  waiting={!capabilities.demo && !portalAsked}
-                  role={recordsRole}
-                  projects={loaded.data?.projects ?? []}
-                  connections={loaded.data?.connections ?? []}
-                />
-              ) : place === "changeOrders" ? (
-                <ChangeOrdersView
-                  t={t}
-                  lang={lang}
-                  loaded={loaded}
-                  open={(key) => setView({ kind: "project", key, from: "changeOrders" })}
-                  toSources={() => go("sources")}
-                  // The organization's change orders (module 4) where its records can be had, as Kalkulationer's are.
-                  records={
-                    calculations
-                      ? {
-                          orgId: capabilities.demo ? null : (portalSession?.orgId ?? null),
-                          waiting: !capabilities.demo && !portalAsked,
-                          role: recordsRole,
-                          projects: loaded.data?.projects ?? [],
-                          toBudgets,
-                          sender: portalSession?.orgName ?? loaded.data?.organizationName ?? "",
-                        }
-                      : null
-                  }
-                />
-              ) : place === "toFix" ? (
-                <ToFixView
-                  t={t}
-                  lang={lang}
-                  loaded={loaded}
-                  open={(key) => setView({ kind: "project", key, from: "toFix" })}
-                  toSources={() => go("sources")}
-                />
-              ) : place === "keyFigures" ? (
-                <KeyFiguresView
-                  t={t}
-                  lang={lang}
-                  loaded={loaded}
-                  records={calculations}
-                  orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
-                  sender={portalSession?.orgName ?? loaded.data?.organizationName ?? ""}
-                  waiting={!capabilities.demo && !portalAsked}
-                  ways={{
-                    open: (key) => setView({ kind: "project", key, from: "keyFigures" }),
-                    toPaymentPlans,
-                    toStade,
-                    toSubcontracts,
-                    toHours: hours ? () => go("hours") : null,
-                  }}
-                />
-              ) : place === "today" ? (
-                <TodayView
-                  t={t}
-                  lang={lang}
-                  loaded={loaded}
-                  orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
-                  waiting={!capabilities.demo && !portalAsked}
-                  role={recordsRole}
-                  ways={todayWays}
-                  counted={setWaits}
-                />
-              ) : place === "timeline" ? (
-                <TimelineView
-                  t={t}
-                  lang={lang}
-                  loaded={loaded}
-                  open={(key) => setView({ kind: "project", key, from: "timeline" })}
-                  phasing={phasing}
-                />
-              ) : (
-                <ProjectsView
-                  t={t}
-                  lang={lang}
-                  loaded={loaded}
-                  open={(key) => setView({ kind: "project", key, from: "projects" })}
-                  toSettings={(section) => go("settings", section)}
-                  toSources={() => go("sources")}
-                  returning={returning}
-                  phasing={phasing}
-                  closing={closing}
-                  editing={editing}
-                  committing={committing}
-                  closeWanted={closeWanted}
-                  closeShown={() => setCloseWanted(false)}
-                  session={portalSession}
-                />
-              )}
-              <OpenAtTop
-                place={view.kind === "project" ? `project ${view.key}` : view.kind}
-                skip={view.kind === "projects" || (view.kind === "settings" && view.section !== undefined)}
-              />
-              <Landed shown={shown} landing={landing} />
-              <KeepFocus />
-            </Suspense>
-          </LoadBoundary>
+                <Landed shown={shown} landing={landing} />
+                <KeepFocus />
+              </Suspense>
+            </LoadBoundary>
+          </GuideContext.Provider>
         </main>
         <Palette
           t={t}
@@ -1091,6 +1112,7 @@ export function App() {
           }}
           calculations={calculations}
           hours={hours}
+          crew={crew}
           // A project opened from here belongs to the place it was opened over, as one opened from there does.
           onProject={(key) => {
             setLanding((n) => n + 1);

@@ -1,6 +1,7 @@
 import { type Dec, type OfferText, parseDecimal, type QuoteStage } from "@omnie/finance";
 import { type DesktopUi, fill, formatDateTime, type Lang } from "@omnie/localization";
 import { type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
+import { EmptyForRole, EmptyPlace } from "../components/empty-place.tsx";
 import { DropHint, useFileDrop } from "../components/file-pick.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
 import { LookPicker } from "../components/look-button.tsx";
@@ -301,7 +302,11 @@ export function CalculationsView({
         </p>
       ) : list.records.length === 0 && fresh.length === 0 ? (
         <Panel>
-          <p className={EMPTY}>{mayWrite(role) ? c.noneWrite : c.none}</p>
+          {mayWrite(role) ? (
+            <EmptyPlace icon="calculation" says={c.noneWrite} />
+          ) : (
+            <EmptyForRole t={t} icon="calculation" says={c.none} who="sell" />
+          )}
         </Panel>
       ) : (
         <>

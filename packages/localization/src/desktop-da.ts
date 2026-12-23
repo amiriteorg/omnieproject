@@ -3345,6 +3345,18 @@ export const desktopDa: DesktopUi = {
     },
   },
   // Tilbud: every calculation as a quote on its way (ADR-0010 amendment 3).
+  guide: {
+    who: {
+      sell: "Ledelse, økonomi, projektledere og sælgere laver dem.",
+      run: "Ledelse, økonomi og projektledere laver dem.",
+      plan: "Ledelse, økonomi, projektledere og sælgere ser den.",
+      hours: "Ledelse, økonomi, projektledere og revisorer ser dem.",
+    },
+    crew: "Din rolle har ikke adgang til Bemanding.",
+    hours: "Din rolle har ikke adgang til Timer.",
+    invite: "Inviter en kollega",
+    files: "Tilføj Budgetark",
+  },
   quotes: {
     title: "Tilbud",
     reading: "Henter tilbuddene …",

@@ -2,6 +2,7 @@ import { type ChangeOrderTotal, changeOrderFigures, changeOrderTotals, type Dec 
 import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localization";
 import { type ReactNode, Suspense, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { CHANGE_STATUS } from "../components/change-status.ts";
+import { AddFiles, EmptyForRole, EmptyPlace } from "../components/empty-place.tsx";
 import { FilterTabs } from "../components/filter-tabs.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
 import { Answer, LINK, PAGE_BODY, PageHead, TD, TH } from "../components/page.tsx";
@@ -81,6 +82,8 @@ export interface SheetPart {
   readonly about: ReactNode;
   readonly actions: ReactNode;
   readonly body: ReactNode;
+  /** Every sheet read, and there is no Budgetark at all: with none of the firm's own either, the page says one thing. */
+  readonly none: boolean;
   /** The numbers each project's Budgetark has given its own change orders, by project. */
   readonly numbers: ReadonlyMap<string, readonly string[]>;
 }
@@ -212,6 +215,7 @@ export function ChangeOrderRecordsPage({
     return [...fresh, ...kept].sort(compareChangeOrders);
     // The drafts are read again each time the list is: after the editor closes, it is read quietly.
   }, [ready, inForce]);
+  const nothing = sheets.none && records != null && list.state === "ready" && rows.length === 0;
 
   if (records === undefined) {
     return (
@@ -498,34 +502,46 @@ export function ChangeOrderRecordsPage({
           )}
         </div>
       )}
-      <section
-        aria-labelledby={records === null ? undefined : sheetsId}
-        className={sheetsOnly ? undefined : "mt-8 [&_.change-orders-say]:text-lead"}
-      >
-        {records === null ? null : sheetsOnly ? (
-          // The page's own title says what these are; whose they are is said to a screen reader, and by the ⓘ and the foot.
-          <h2 id={sheetsId} className="sr-only">
-            {r.sheets}
-          </h2>
-        ) : (
-          <header className="mb-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-            <div className="grid min-w-0 gap-1">
-              <div className="flex items-center gap-1.5">
-                <h2 id={sheetsId} className="m-0 font-semibold text-title text-ink tracking-[-0.01em]">
-                  {r.sheets}
-                </h2>
-                <AboutButton about={sheetsAbout} of={sheetsId} />
+      {nothing ? (
+        <Panel>
+          {writes ? (
+            <EmptyPlace icon="signature" says={r.noneWrite}>
+              <AddFiles t={t} />
+            </EmptyPlace>
+          ) : (
+            <EmptyForRole t={t} icon="signature" says={r.none} who="run" />
+          )}
+        </Panel>
+      ) : (
+        <section
+          aria-labelledby={records === null ? undefined : sheetsId}
+          className={sheetsOnly ? undefined : "mt-8 [&_.change-orders-say]:text-lead"}
+        >
+          {records === null ? null : sheetsOnly ? (
+            // The page's own title says what these are; whose they are is said to a screen reader, and by the ⓘ and the foot.
+            <h2 id={sheetsId} className="sr-only">
+              {r.sheets}
+            </h2>
+          ) : (
+            <header className="mb-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+              <div className="grid min-w-0 gap-1">
+                <div className="flex items-center gap-1.5">
+                  <h2 id={sheetsId} className="m-0 font-semibold text-title text-ink tracking-[-0.01em]">
+                    {r.sheets}
+                  </h2>
+                  <AboutButton about={sheetsAbout} of={sheetsId} />
+                </div>
+                {sheets.summary && !tiles ? <p className="m-0 text-body text-ink-3">{sheets.summary}</p> : null}
+                <AboutText about={sheetsAbout}>{sheets.about}</AboutText>
               </div>
-              {sheets.summary && !tiles ? <p className="m-0 text-body text-ink-3">{sheets.summary}</p> : null}
-              <AboutText about={sheetsAbout}>{sheets.about}</AboutText>
-            </div>
-            {sheets.actions}
-          </header>
-        )}
-        {sheets.body}
-      </section>
+              {sheets.actions}
+            </header>
+          )}
+          {sheets.body}
+        </section>
+      )}
       {records !== null && list.state === "loading" ? <Reading className="mt-4">{r.reading}</Reading> : null}
-      {records !== null && list.state === "ready" && rows.length === 0 ? (
+      {records !== null && list.state === "ready" && rows.length === 0 && !nothing ? (
         // One quiet line, under the Budgetarks' change orders: what they say is the page's answer until there are own ones.
         <p className="change-order-none m-0 mt-4 text-body text-ink-3">{writes ? r.noneWrite : r.none}</p>
       ) : null}

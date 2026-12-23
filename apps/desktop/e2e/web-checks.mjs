@@ -2243,6 +2243,8 @@ async function child(url, fixtures) {
     const org = "7c1e2f4a-0b3d-4e5f-8a9b-1c2d3e4f5a6b";
     const token = `omnie-pt-${"Q".repeat(43)}`;
     const portal = {
+      /** How often the crew plan was asked for. */
+      plans: 0,
       role: "organization-admin",
       stored: false,
       reauth: true,
@@ -2447,6 +2449,8 @@ async function child(url, fixtures) {
         return route.fulfill({ json: { ok: true } });
       }
       // Arbejdsgang reads the organization's settings: none saved yet, so the defaults.
+      if (path === "/api/quotes") return route.fulfill({ json: { quotes: [], cut: false, names: {} } });
+      if (path === "/api/crew-plan") portal.plans++;
       if (path === "/api/records/settings" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
       // No job budgeted in Omnie.
       if (path === "/api/records/budget" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
@@ -2500,6 +2504,28 @@ async function child(url, fixtures) {
         (await shows("Der er inviteret flere til Testorg.")) &&
         (await steps.locator(".step.done").count()) === 2,
     );
+    // The role that only looks on (the audit of 2026-12-23, signed in to a new firm): who makes offers and the way to invite
+    // them, and nothing offered that the portal refuses.
+    const goes = (place) =>
+      page.evaluate((p) => {
+        location.hash = `#/${p}`;
+      }, place);
+    await goes("tilbud");
+    check(
+      "an administrator, on Tilbud with none, is told who makes them and can invite one",
+      (await shows("Ledelse, økonomi, projektledere og sælgere laver dem.")) &&
+        (await page.getByRole("button", { name: "Inviter en kollega" }).count()) === 1,
+    );
+    await goes("bemanding");
+    check(
+      "Bemanding, which an administrator can't read, isn't in the menu, says so calmly by its address, and isn't asked for",
+      (await shows("Din rolle har ikke adgang til Bemanding")) &&
+        (await page.getByRole("button", { name: "Bemanding" }).count()) === 0 &&
+        (await page.locator(".banner.critical").count()) === 0 &&
+        portal.plans === 0,
+      `${portal.plans} asked`,
+    );
+    await toList(page);
     await steps.getByRole("button", { name: "Forbind e-conomic" }).click();
     check("its e-conomic step goes to Indstillinger → e-conomic", await shows("e-conomic er ikke forbundet for Testorg endnu."));
     await toConnect();
@@ -2587,10 +2613,11 @@ async function child(url, fixtures) {
       `${consentReads - readsAsAdmin} reads`,
     );
     check(
-      "for a role that can't connect e-conomic, Kom i gang says who does, with no button for it and no step to invite",
-      (await shows("En administrator i Testorg forbinder e-conomic.")) &&
+      "for a role that can't connect e-conomic, Kom i gang says who does, with no button for it and no step to invite, but one to make an offer",
+      (await shows(/^En administrator i Testorg forbinder e.conomic\.$/)) &&
         (await steps.getByRole("button", { name: "Forbind e-conomic" }).count()) === 0 &&
-        (await steps.locator(".step").count()) === 2,
+        (await steps.getByRole("button", { name: "Lav det første tilbud" }).count()) === 1 &&
+        (await steps.locator(".step").count()) === 3,
       `${await steps.locator(".step").count()} steps`,
     );
     await page.getByRole("button", { name: "Skjul Kom i gang" }).click();
@@ -3389,6 +3416,22 @@ async function child(url, fixtures) {
     kept.every((k) => k === "{ not json"),
     JSON.stringify(kept),
   );
+
+  // The page's stylesheet failing once, on a poor connection: asked for again, and the app has its look without a reload.
+  {
+    const pg = await context.newPage();
+    let failed = 0;
+    await pg.route(/\/assets\/[^/]+\.css$/, (route) => (failed++ === 0 ? route.abort() : route.continue()));
+    await pg.goto(url);
+    const styled = await pg
+      .waitForFunction(() => getComputedStyle(document.body).fontFamily.startsWith("Inter"), undefined, { timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check("a stylesheet that fails to load once is asked for again", styled && failed === 2, `${failed} asked`);
+    await pg.close();
+  }
 
   // A view's chunk that can't be loaded: said where the view goes, the shell alive, another place opens (e2e/chunk-failure.mjs).
   await chunkFailureChecks(context, url, check, { languageChunk: true });

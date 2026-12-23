@@ -12,8 +12,9 @@ import {
   useRef,
   useState,
 } from "react";
+import { EmptyPlace } from "../components/empty-place.tsx";
 import { LookPicker } from "../components/look-button.tsx";
-import { Answer, EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { Answer, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, PanelLoading, QuietButton, useLate } from "../components/panel.tsx";
 import { useSectionFromTile } from "../components/record-tiles.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
@@ -403,11 +404,7 @@ export function TeamHoursView({
           ) : null}
           {people.length === 0 ? (
             <Panel>
-              <p className={EMPTY}>
-                {fill(w.none, { month: name })}
-                <br />
-                <span className="text-body">{w.noneHint}</span>
-              </p>
+              <EmptyPlace icon="hours" says={`${fill(w.none, { month: name })} ${w.noneHint}`} />
             </Panel>
           ) : tiles ? (
             <TeamHoursTiles
