@@ -1,6 +1,9 @@
+import type { FirstUi } from "@omnie/localization";
+import { Segment, Segmented } from "@/components/segmented.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import { Icon } from "@/icons.tsx";
-import type { Look } from "@/lib/look.ts";
+import { Icon, type IconName } from "@/icons.tsx";
+import { useCompact } from "@/lib/compact.ts";
+import { type Look, shownLook, useListed } from "@/lib/look.ts";
 
 /** From tiles to the list, or back: the look it leads to, as its icon, its words on its tip and for a screen reader. */
 export function LookButton({ to, label, press }: { to: Look; label: string; press: () => void }) {
@@ -16,5 +19,25 @@ export function LookButton({ to, label, press }: { to: Look; label: string; pres
     >
       <Icon name={to === "tiles" ? "tiles" : "projects"} size={18} />
     </Button>
+  );
+}
+
+const LOOK_ICON = { grid: "grid", tiles: "tiles", list: "projects" } as const satisfies Record<Look, IconName>;
+
+/** A place's looks side by side, the grid only where there is room for one (lib/look.ts). */
+export function LookPicker({ t, look, set }: { t: Pick<FirstUi, "tiles">; look: Look; set: (next: Look) => void }) {
+  const compact = useCompact();
+  const listed = useListed(look);
+  const words = { grid: t.tiles.asGrid, tiles: t.tiles.asTiles, list: t.tiles.asList };
+  return (
+    <Segmented label={t.tiles.look}>
+      {(["grid", "tiles", "list"] as const)
+        .filter((l) => shownLook(l, listed, compact))
+        .map((l) => (
+          <Segment key={l} pressed={look === l} aria-label={words[l]} title={words[l]} data-look={l} onClick={() => set(l)}>
+            <Icon name={LOOK_ICON[l]} size={16} />
+          </Segment>
+        ))}
+    </Segmented>
   );
 }

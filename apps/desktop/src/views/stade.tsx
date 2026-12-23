@@ -1,7 +1,8 @@
 import { type Dec, type ProjectStade, parseDecimal, STADE_LIMITS } from "@omnie/finance";
 import { type DesktopUi, fill, formatAgo, formatDateTime, formatMonth, formatPercent, type Lang } from "@omnie/localization";
-import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { LookButton } from "../components/look-button.tsx";
+import { type FormEvent, type KeyboardEvent, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { GridComing } from "../components/grid-coming.tsx";
+import { LookPicker } from "../components/look-button.tsx";
 import { MoreMenu } from "../components/more-menu.tsx";
 import { Answer, EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT, TD, TH } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
@@ -54,8 +55,12 @@ import { Look, projectLabel, type Said } from "./budget-editor.tsx";
 import { amount, FailureBanner, failureText, Key, money } from "./calculation-editor.tsx";
 import { fieldInError, NARROW, NumberField, TextField } from "./calculation-fields.tsx";
 import type { PlansTarget } from "./payment-plans.tsx";
+import { retryable } from "./retryable.ts";
 import { MoneyPanel, ProgressChart } from "./stade-chart.tsx";
 import { StadeTiles } from "./stade-tiles.tsx";
+
+/** The grid, loaded when it is shown: a phone never asks for it. */
+const StadeGrid = retryable(() => import("./stade-grid.tsx").then((m) => ({ default: m.StadeGrid })));
 
 // Stade (module 6): how far each project's work has got, month by month, its work done beside what it has invoiced, and
 // across the projects where the money is: work done and not yet invoiced, and invoicing ahead of the work. Kept in the
@@ -134,7 +139,7 @@ export function StadeView({
   toPaymentPlans?: (target: PlansTarget) => void;
 }) {
   const s = t.stade;
-  const [look, setLook] = useLook("stade");
+  const [look, setLook] = useLook("stade", true);
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
   const [list, setList] = useState<List>({ state: "loading" });
   // One project's stade taken from the portfolio's (place 5), by its stade's id; every project's while none is.
@@ -244,7 +249,8 @@ export function StadeView({
   const latest = rows.map((r) => ({ ...r, last: r.months.at(-1) ?? null }));
   // Tiles first, once there is a stade to draw; one project taken from the portfolio is the list's.
   const tiles = look === "tiles" && rows.length > 0;
-  const picked = chosen === null || tiles ? null : (latest.find((r) => r.kept.head.id === chosen) ?? null);
+  const grid = look === "grid" && rows.length > 0;
+  const picked = chosen === null || tiles || grid ? null : (latest.find((r) => r.kept.head.id === chosen) ?? null);
   const counted = picked ? [picked] : latest;
   // Work done beside what was invoiced, over the same projects: those whose invoicing is known (lib/stade-says.ts). The
   // key figures and the sentence over them are these sums.
@@ -287,6 +293,16 @@ export function StadeView({
       </>
     );
 
+  const lines = latest.map((r) => ({
+    key: r.kept.head.id,
+    project: r.kept.head.project,
+    name: projects.find((x) => x.number === r.kept.head.project)?.name || r.kept.head.project || s.wholeProject,
+    last: r.last,
+    look: r.flaws.length,
+    unsaved: drafts.has(r.kept.head.id),
+    open: () => open({ kind: "stored", id: r.kept.head.id }),
+  }));
+
   const money$ = (
     <MoneyPanel
       t={t}
@@ -302,7 +318,7 @@ export function StadeView({
     <div className={PAGE_BODY}>
       <PageHead
         title={t.app.stade}
-        summary={tiles ? null : (summary ?? (records === null ? null : s.note))}
+        summary={tiles || grid ? null : (summary ?? (records === null ? null : s.note))}
         actions={
           records === null || rows.length === 0 ? null : (
             <>
@@ -328,11 +344,7 @@ export function StadeView({
                   );
                 }}
               />
-              <LookButton
-                to={tiles ? "list" : "tiles"}
-                label={tiles ? t.tiles.asList : t.tiles.asTiles}
-                press={() => setLook(tiles ? "list" : "tiles")}
-              />
+              <LookPicker t={t} look={look} set={setLook} />
             </>
           )
         }
@@ -366,7 +378,7 @@ export function StadeView({
                   {stadeSays(t, lang, totals, counted.length, pickedName)}
                 </Answer>
               </div>
-              {latest.length > 1 && !tiles ? (
+              {latest.length > 1 && !tiles && !grid ? (
                 <div className="flex flex-wrap items-center gap-2">
                   <label htmlFor={showId} className="text-note text-ink-3">
                     {s.show}
@@ -399,24 +411,21 @@ export function StadeView({
                   t={t}
                   lang={lang}
                   totals={totals}
-                  stades={latest.map((r) => ({
-                    key: r.kept.head.id,
-                    project: r.kept.head.project,
-                    name: projects.find((x) => x.number === r.kept.head.project)?.name || r.kept.head.project || s.wholeProject,
-                    last: r.last,
-                    look: r.flaws.length,
-                    unsaved: drafts.has(r.kept.head.id),
-                    open: () => open({ kind: "stored", id: r.kept.head.id }),
-                  }))}
+                  stades={lines}
                   without={writes ? without.map((x) => ({ number: x.number, name: x.name || x.number, make: () => make(x.number) })) : []}
                   numbers={projects.map((x) => x.number)}
                 >
                   {money$}
                 </StadeTiles>
+              ) : grid ? (
+                <Suspense fallback={<GridComing />}>
+                  <StadeGrid t={t} lang={lang} stades={lines} numbers={projects.map((x) => x.number)} />
+                  {money$}
+                </Suspense>
               ) : (
                 money$
               )}
-              {tiles ? null : (
+              {tiles || grid ? null : (
                 <>
                   <KpiStrip label={s.figures} className="mb-0">
                     <Key label={s.earned} value={totals ? money(lang, totals.earned) : null} note={`${knownNote} · ${s.exclVat}`} />

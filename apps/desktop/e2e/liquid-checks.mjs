@@ -740,11 +740,11 @@ for (const [theme, lang, word] of [
   await close(pg);
 }
 
-// Forced colours: no lens (the pressed choice's outline says it), and nothing blurred.
+// Forced colours: no lens (the pressed choice's outline says it), and nothing blurred. Five rows: Projekter's looks are one.
 {
   const pg = await page({ forcedColors: "active" });
   const lenses = await pg.evaluate(() => [...document.querySelectorAll(".lens")].map((r) => getComputedStyle(r, "::before").display));
-  check("forced colours: no row draws its lens", lenses.length === 4 && lenses.every((d) => d === "none"), lenses.join(","));
+  check("forced colours: no row draws its lens", lenses.length === 5 && lenses.every((d) => d === "none"), lenses.join(","));
   await pg.keyboard.press("Meta+k");
   await pg.locator("dialog.palette[open]").waitFor();
   const pal = await pg.locator("dialog.palette").evaluate((d) => ({

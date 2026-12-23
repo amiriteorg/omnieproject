@@ -1,7 +1,8 @@
 import { type Dec, type PaymentMilestone, parseDecimal, paymentPlanFigures } from "@omnie/finance";
 import { type DesktopUi, fill, type Lang } from "@omnie/localization";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { LookButton } from "../components/look-button.tsx";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { GridComing } from "../components/grid-coming.tsx";
+import { LookPicker } from "../components/look-button.tsx";
 import { Answer, EMPTY, LINK, PAGE_BODY, PageHead, TD, TH } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -38,6 +39,10 @@ import { amount, failureText, Key, money } from "./calculation-editor.tsx";
 import { keptPlanDrafts, type OpenedPlan, PaymentPlanEditor, planDraftKey } from "./payment-plan-editor.tsx";
 import { PaymentPlansTiles } from "./payment-plans-tiles.tsx";
 import { PlanRates } from "./plan-rates.tsx";
+import { retryable } from "./retryable.ts";
+
+/** The grid, loaded when it is shown: a phone never asks for it. */
+const PaymentPlansGrid = retryable(() => import("./payment-plans-grid.tsx").then((m) => ({ default: m.PaymentPlansGrid })));
 
 // Betalingsplaner (module 5): each project's payment plan, what its contract is, what is planned, invoiced and left to
 // invoice, and the next instalment; the projects sold without a plan, each made into one in a press; and a plan for a
@@ -135,7 +140,7 @@ export function PaymentPlansView({
   waiting?: boolean;
 }) {
   const p = t.paymentPlans;
-  const [look, setLook] = useLook("payment-plans");
+  const [look, setLook] = useLook("payment-plans", true);
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
   const [list, setList] = useState<List>({ state: "loading" });
   const [opened, setOpenedNow] = useState<{ readonly at: OpenedPlan; readonly n: number } | null>(() =>
@@ -310,6 +315,7 @@ export function PaymentPlansView({
 
   // Tiles first, once there is a plan to draw.
   const tiles = look === "tiles" && rows.length > 0;
+  const grid = look === "grid" && rows.length > 0;
   const numbers = projects.map((x) => x.number);
   const nameOf = (project: string | null) => projects.find((x) => x.number === project)?.name || project || p.editor.headingNew;
   const waitingRows = ready ? waitingForPlan(ready.sold, ready.kept) : [];
@@ -375,7 +381,7 @@ export function PaymentPlansView({
     <div className={PAGE_BODY}>
       <PageHead
         title={t.app.paymentPlans}
-        summary={tiles ? null : (summary ?? (records === null ? null : p.note))}
+        summary={tiles || grid ? null : (summary ?? (records === null ? null : p.note))}
         actions={
           records === null ? null : (
             <>
@@ -404,13 +410,7 @@ export function PaymentPlansView({
                   }}
                 />
               ) : null}
-              {rows.length > 0 ? (
-                <LookButton
-                  to={tiles ? "list" : "tiles"}
-                  label={tiles ? t.tiles.asList : t.tiles.asTiles}
-                  press={() => setLook(tiles ? "list" : "tiles")}
-                />
-              ) : null}
+              {rows.length > 0 ? <LookPicker t={t} look={look} set={setLook} /> : null}
               {writes ? (
                 <Button type="button" size="sm" onClick={() => make(null, null)}>
                   <Icon name="plus" />
@@ -471,10 +471,43 @@ export function PaymentPlansView({
                 >
                   {rates}
                 </PaymentPlansTiles>
+              ) : grid ? (
+                <Suspense fallback={<GridComing />}>
+                  <PaymentPlansGrid
+                    t={t}
+                    lang={lang}
+                    plans={rows.map((r) => ({
+                      ...r,
+                      name: nameOf(r.project),
+                      look: r.unsaved
+                        ? p.notSaved
+                        : r.offContract !== null
+                          ? fill(
+                              r.offContract.gt(0)
+                                ? r.stated
+                                  ? p.offAgreedShort
+                                  : p.offContractShort
+                                : r.stated
+                                  ? p.offAgreedBeyond
+                                  : p.offContractBeyond,
+                              { amount: amount(lang, r.offContract.abs()) },
+                            )
+                          : r.economic !== null
+                            ? fill(p.economic.differs, { amount: amount(lang, parseDecimal(r.economic)) })
+                            : null,
+                      movable: writes && !r.unsaved,
+                      open: () => open(r.opened),
+                    }))}
+                    numbers={numbers}
+                    today={today}
+                    move={moveDue}
+                  />
+                  {rates}
+                </Suspense>
               ) : (
                 rates
               )}
-              {tiles ? null : (
+              {tiles || grid ? null : (
                 <>
                   <KpiStrip label={p.figures} className="mb-0 grid-cols-3 @max-[900px]/work:grid-cols-3 @max-[560px]/work:grid-cols-1">
                     {(

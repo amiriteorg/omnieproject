@@ -63,6 +63,13 @@
 @source "./views/project-budget.tsx";
 @source "./views/project-tiles.tsx";
 @source "./views/projects-tiles.tsx";
+@source "./views/projects-grid.tsx";
+@source "./views/quotes-grid.tsx";
+@source "./views/payment-plans-grid.tsx";
+@source "./views/stade-grid.tsx";
+@source "./views/calculations-grid.tsx";
+@source "./views/change-orders-grid.tsx";
+@source "./views/grid-columns.tsx";
 @source "./views/payment-plans-tiles.tsx";
 @source "./views/stade-tiles.tsx";
 @source "./views/team-hours-tiles.tsx";
@@ -152,6 +159,11 @@
     --line-strong: #d6d5d9;
     --rim: #86848d;
     --hover: rgba(20, 22, 30, 0.04);
+    /* The grid's (components/grid.tsx): its head and its foot, the head of what is chosen, and the row under the pointer.
+       Solid, as the columns that stay lie over those that move. */
+    --grid-head: #f8f8fa;
+    --grid-lit: #e3e9f8;
+    --grid-hover: #f7f8fa;
     --ink: #17181c;
     --ink-2: #4a4d55;
     --ink-3: #62616a;
@@ -273,6 +285,9 @@
     --line-strong: #383a3f;
     --rim: #4d4f55;
     --hover: rgba(255, 255, 255, 0.05);
+    --grid-head: #1c1d21;
+    --grid-lit: #28304a;
+    --grid-hover: #1e1f23;
     --ink: #eff0f1;
     --ink-2: #b8bcc4;
     --ink-3: #989ca7;

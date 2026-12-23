@@ -17,6 +17,8 @@ export const BUDGET_BYTES = 200_000;
  * carries what it says in Danish, the default, and loads the rest with the first place opened, and English when it is
  * chosen. */
 export const LAZY = [
+  "grid",
+  "projects-grid",
   "ask",
   "phase-filter",
   "export",

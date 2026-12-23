@@ -315,6 +315,8 @@ export const desktopDaFirst: FirstUi = {
   },
   // The tiles a place opens on (components/tile.tsx): as few words as will do.
   tiles: {
+    asGrid: "Vis som ark",
+    look: "Vis som",
     asTiles: "Vis som fliser",
     asList: "Vis som liste",
     everyProject: "Alle projekter",

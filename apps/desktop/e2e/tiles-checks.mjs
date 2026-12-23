@@ -128,11 +128,11 @@ for (const [name, options] of [
   await rings.first().waitFor();
   check("and back leads to the rings again", (await hash(pg)) === "#/projekter", await hash(pg));
 
-  await pg.locator(".look").click();
-  await pg.locator("main table").first().waitFor();
+  await pg.getByRole("button", { name: "Vis som ark" }).click();
+  await pg.locator("[role=grid]").waitFor();
   await pg.reload();
-  await pg.locator("main table").first().waitFor();
-  check("the list, with every figure, is one press away and stays chosen", (await pg.locator(".projects-tiles").count()) === 0);
+  await pg.locator("[role=grid]").waitFor();
+  check("every figure, as a sheet, is one press away and stays chosen", (await pg.locator(".projects-tiles").count()) === 0);
   await pg.getByRole("button", { name: "Vis som fliser" }).click();
   check("and the tiles one press back", (await rings.count()) === 8);
   await pg.context().close();
@@ -350,21 +350,30 @@ for (const [name, options] of [
   await pg.context().close();
 }
 
-{
-  const pg = await open("projekter");
+// On a phone the figures are a list; on a computer a sheet, where the place has one (grid-checks.mjs).
+for (const [name, options] of [
+  ["a phone", PHONE],
+  ["a desktop", DESK],
+]) {
+  const pg = await open("projekter", options);
   const stuck = [];
   for (const [place, tile, gone] of RECORDS) {
     if (gone === null || place === "tilbud") continue;
     await go(pg, place);
     await pg.locator(tile).first().waitFor();
-    await pg.getByRole("button", { name: "Vis som liste" }).click();
+    await pg.getByRole("button", { name: name === "a phone" ? "Vis som liste" : /^Vis som (ark|liste)$/ }).click();
     await go(pg, place);
     const kept = (await pg.locator(gone).count()) === 0;
     await pg.getByRole("button", { name: "Vis som fliser" }).click();
     await pg.locator(tile).first().waitFor();
     if (!kept) stuck.push(place);
   }
-  check("each keeps the list once chosen, and gives the tiles back", stuck.length === 0, stuck.join(", "));
+  check(`each keeps the figures once chosen on ${name}, and gives the tiles back`, stuck.length === 0, stuck.join(", "));
+  await pg.context().close();
+}
+
+{
+  const pg = await open("stade");
 
   // Stade: a figure is a filter.
   await go(pg, "stade");
