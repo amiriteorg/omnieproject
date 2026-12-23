@@ -9,7 +9,7 @@ import {
   shareOf,
 } from "@omnie/finance";
 import { type DesktopUi, fill, formatAgo, formatDate, formatDateShort, formatDateTime, type Lang } from "@omnie/localization";
-import { type ComponentProps, type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type ComponentProps, type FormEvent, Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { MoreMenu } from "../components/more-menu.tsx";
 import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, QUIET_CELLS, SELECT } from "../components/page.tsx";
 import { Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
@@ -810,68 +810,8 @@ export function PaymentPlanEditor({
     if (it) change((x) => setContract(x, { kind: "calculation", id: it.head.id, version: it.head.version }, it.currency ?? undefined));
   };
 
-  return (
-    <div ref={root} className={cn("payment-plan-editor grid gap-4 pb-24", LOCKED_FIELDS, QUIET_CELLS)}>
-      {sheet.parts}
-      <PageHead
-        parent={{ label: e.back, go: close }}
-        className="mb-0"
-        title={heading}
-        summary={
-          head
-            ? fill(c.version, {
-                version: viewing ?? head.version,
-                when: formatDateTime(lang, head.updatedAt),
-                name: nameOf(head.updatedBy),
-              })
-            : c.notSavedYet
-        }
-        actions={
-          <>
-            {editable ? (
-              <QuietButton onClick={back} disabled={undo.steps.length === 0}>
-                <Icon name="undo" />
-                {c.undo}
-              </QuietButton>
-            ) : null}
-            <MoreMenu
-              label={t.app.more}
-              actions={[...sheet.actions, id !== null && { icon: "hours", label: c.history, run: () => void toggleHistory(), apart: true }]}
-            />
-          </>
-        }
-      />
-
-      {failure ? (
-        <FailureBanner
-          t={t}
-          lang={lang}
-          kind={PAYMENT_PLAN_KIND}
-          failure={failure}
-          nameOf={nameOf}
-          takeTheirs={takeTheirs}
-          saveOnTop={(v) => void save(v)}
-          busy={busy}
-        />
-      ) : null}
-      {message ? <SheetMessage t={t} said={message} undo={undo.steps.length > 0 ? back : null} className="payment-plan-message" /> : null}
-      {viewing !== null ? (
-        <p className="banner note m-0" role="status">
-          {fill(c.showing, { version: viewing })}{" "}
-          <button type="button" className={LINK} onClick={() => showVersion(null)}>
-            {c.showNewest}
-          </button>
-        </p>
-      ) : !writes ? (
-        <p className="banner note m-0" role="note">
-          {e.readOnly}
-        </p>
-      ) : null}
-
-      {historyOpen && id ? (
-        <History t={t} lang={lang} versions={versions} current={viewing ?? head?.version ?? null} show={showVersion} />
-      ) : null}
-
+  const parts = {
+    terms: (
       <Panel className="grid gap-4 p-5 @min-[760px]/work:grid-cols-[minmax(0,1.4fr)_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
         <div className="grid content-start gap-1.5">
           <label className={FIELD_LABEL} htmlFor={projectId}>
@@ -973,7 +913,8 @@ export function PaymentPlanEditor({
           />
         </div>
       </Panel>
-
+    ),
+    answer: (
       <dl aria-label={e.figures} className={FIGURES}>
         <Answer label={e.toInvoice} value={money(lang, figures.toInvoice)} note={p.exclVat} />
         <Beside
@@ -1007,8 +948,9 @@ export function PaymentPlanEditor({
         />
         <Beside label={e.invoiced} value={money(lang, figures.invoiced)} note={p.exclVat} />
       </dl>
-
-      {readable || invoices.state !== "idle" || plan.milestones.some((m) => m.paid !== undefined) ? (
+    ),
+    payments:
+      readable || invoices.state !== "idle" || plan.milestones.some((m) => m.paid !== undefined) ? (
         <Payments
           t={t}
           lang={lang}
@@ -1020,8 +962,8 @@ export function PaymentPlanEditor({
           readable={readable}
           read={() => void readInvoices()}
         />
-      ) : null}
-
+      ) : null,
+    rows: (
       <Rows
         t={t}
         lang={lang}
@@ -1035,6 +977,76 @@ export function PaymentPlanEditor({
         paid={pay.rows}
         today={today}
       />
+    ),
+  };
+
+  return (
+    <div ref={root} className={cn("payment-plan-editor grid gap-4 pb-24", LOCKED_FIELDS, QUIET_CELLS)}>
+      {sheet.parts}
+      <PageHead
+        parent={{ label: e.back, go: close }}
+        className="mb-0"
+        title={heading}
+        summary={
+          head
+            ? fill(c.version, {
+                version: viewing ?? head.version,
+                when: formatDateTime(lang, head.updatedAt),
+                name: nameOf(head.updatedBy),
+              })
+            : c.notSavedYet
+        }
+        actions={
+          <>
+            {editable ? (
+              <QuietButton onClick={back} disabled={undo.steps.length === 0}>
+                <Icon name="undo" />
+                {c.undo}
+              </QuietButton>
+            ) : null}
+            <MoreMenu
+              label={t.app.more}
+              actions={[...sheet.actions, id !== null && { icon: "hours", label: c.history, run: () => void toggleHistory(), apart: true }]}
+            />
+          </>
+        }
+      />
+
+      {failure ? (
+        <FailureBanner
+          t={t}
+          lang={lang}
+          kind={PAYMENT_PLAN_KIND}
+          failure={failure}
+          nameOf={nameOf}
+          takeTheirs={takeTheirs}
+          saveOnTop={(v) => void save(v)}
+          busy={busy}
+        />
+      ) : null}
+      {message ? <SheetMessage t={t} said={message} undo={undo.steps.length > 0 ? back : null} className="payment-plan-message" /> : null}
+      {viewing !== null ? (
+        <p className="banner note m-0" role="status">
+          {fill(c.showing, { version: viewing })}{" "}
+          <button type="button" className={LINK} onClick={() => showVersion(null)}>
+            {c.showNewest}
+          </button>
+        </p>
+      ) : !writes ? (
+        <p className="banner note m-0" role="note">
+          {e.readOnly}
+        </p>
+      ) : null}
+
+      {historyOpen && id ? (
+        <History t={t} lang={lang} versions={versions} current={viewing ?? head?.version ?? null} show={showVersion} />
+      ) : null}
+
+      {/* A plan kept opens on its answer and its instalments, what it is made from last (the audit of 2026-12-23); a new
+          one starts with what is asked for. Keyed, so saving a new one moves its parts and keeps what is typed in them. */}
+      {(id ? (["answer", "payments", "rows", "terms"] as const) : (["terms", "answer", "payments", "rows"] as const)).map((part) => (
+        <Fragment key={part}>{parts[part]}</Fragment>
+      ))}
 
       {viewing === null ? (
         <Look
