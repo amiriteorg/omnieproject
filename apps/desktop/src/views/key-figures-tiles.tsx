@@ -254,7 +254,12 @@ function Columns({
                 {pct(r.expectedRatio).replace(/^-/, "−").replace(/\s*%$/, "")}
               </span>
               <span aria-hidden="true" className="relative mt-1 min-h-[120px] w-full flex-1">
-                {fell ? <span className="absolute inset-x-0 bottom-0 rounded-[8px] bg-[var(--gone)]" style={{ height: h(sold) }} /> : null}
+                {fell ? (
+                  <span
+                    className="absolute inset-x-0 bottom-0 rounded-[8px] bg-[var(--gone)] forced-colors:border forced-colors:border-[CanvasText]"
+                    style={{ height: h(sold) }}
+                  />
+                ) : null}
                 <span
                   className="absolute inset-x-0 bottom-0 min-h-[4px] rounded-[8px] bg-[var(--tint)] forced-colors:bg-[CanvasText]"
                   style={{ height: h(now) }}

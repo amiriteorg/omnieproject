@@ -293,18 +293,18 @@ function Waterfall({ t, lang, row, fall: f }: { t: DesktopUi; lang: Lang; row: P
   );
   return (
     <span className="mt-3 flex flex-1 gap-2.5">
-      {bar("start", 0, start, "bg-[var(--fill)]", said(f.start), t.tiles.sold)}
+      {bar("start", 0, start, "bg-[var(--fill)] forced-colors:bg-[CanvasText]", said(f.start), t.tiles.sold)}
       {f.steps.map((s, i) =>
         bar(
           named(i) || String(i),
           s.from,
           s.to,
-          s.to < s.from ? "bg-bad" : "bg-gain",
+          s.to < s.from ? "bg-bad forced-colors:bg-[Highlight]" : "bg-gain forced-colors:bg-[GrayText]",
           `${s.to < s.from ? "" : "+"}${said(s.amount)}`,
           named(i),
         ),
       )}
-      {bar("end", 0, end, "bg-[var(--fill)]", said(f.end), t.tiles.expected)}
+      {bar("end", 0, end, "bg-[var(--fill)] forced-colors:bg-[CanvasText]", said(f.end), t.tiles.expected)}
     </span>
   );
 }
