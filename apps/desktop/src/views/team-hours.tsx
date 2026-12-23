@@ -15,6 +15,7 @@ import {
 import { Answer, EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, PanelLoading, QuietButton, useLate } from "../components/panel.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
+import { bringTo } from "../components/section-bar.tsx";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -378,7 +379,43 @@ export function TeamHoursView({
                   {hoursSays(t, lang, { name, period, due, today }, people, taken)}
                 </Answer>
                 {taken ? <QuietButton onClick={putBack}>{w.putBack}</QuietButton> : null}
+                {/* The hours come next, above what was found in them: from here it is a press away. */}
+                {!taken && found.length > 0 ? (
+                  <QuietButton className="-ml-3" onClick={() => bringTo(document.getElementById(LOOK_ID), "start")}>
+                    <Icon name="attention" className="text-warn" />
+                    {found.length === 1 ? w.lookOne : fill(w.look, { count: found.length })}
+                  </QuietButton>
+                ) : null}
               </div>
+              <Grid
+                t={t}
+                lang={lang}
+                period={period}
+                name={name}
+                today={today}
+                people={people}
+                gaps={gaps}
+                over={over}
+                approves={approves}
+                toApprove={toApprove}
+                open={open}
+                approve={setApproving}
+                span={taken}
+                setSpan={setSpan}
+              />
+              {found.length > 0 ? (
+                <Flaws
+                  t={t}
+                  lang={lang}
+                  name={name}
+                  due={due}
+                  found={found}
+                  approves={approves}
+                  people={people}
+                  open={open}
+                  approve={(p) => setApproving([p])}
+                />
+              ) : null}
               <KpiStrip label={month ? w.figures : w.figuresPeriod} className="mb-0">
                 <Key
                   label={w.total}
@@ -409,35 +446,6 @@ export function TeamHoursView({
                 />
                 <Key label={w.lookKey} value={String(found.length)} note={found.length === 0 ? w.nothing : w.lookNote} />
               </KpiStrip>
-              {found.length > 0 ? (
-                <Flaws
-                  t={t}
-                  lang={lang}
-                  name={name}
-                  due={due}
-                  found={found}
-                  approves={approves}
-                  people={people}
-                  open={open}
-                  approve={(p) => setApproving([p])}
-                />
-              ) : null}
-              <Grid
-                t={t}
-                lang={lang}
-                period={period}
-                name={name}
-                today={today}
-                people={people}
-                gaps={gaps}
-                over={over}
-                approves={approves}
-                toApprove={toApprove}
-                open={open}
-                approve={setApproving}
-                span={taken}
-                setSpan={setSpan}
-              />
               <ByProject t={t} lang={lang} people={people} period={period} names={projectNames} />
             </>
           )}
@@ -480,6 +488,9 @@ export function TeamHoursView({
   );
 }
 
+/** The heading of what Omnie found, led to from the answer. */
+const LOOK_ID = "hours-look";
+
 /** What Omnie found in the month, each said with its person and day, and the press that fixes it or shows where. */
 function Flaws({
   t,
@@ -505,7 +516,6 @@ function Flaws({
   approve: (p: PersonMonth) => void;
 }) {
   const w = t.teamHours;
-  const id = useId();
   const text = (f: TeamFlaw) => {
     switch (f.kind) {
       case "not-on":
@@ -521,9 +531,9 @@ function Flaws({
     }
   };
   return (
-    <Panel aria-labelledby={id} className="team-flaws border-[color-mix(in_srgb,var(--warn)_35%,var(--line))]">
+    <Panel aria-labelledby={LOOK_ID} className="team-flaws border-[color-mix(in_srgb,var(--warn)_35%,var(--line))]">
       <PanelHead
-        id={id}
+        id={LOOK_ID}
         title={
           <>
             <Icon name="attention" className="text-warn" />
@@ -746,7 +756,10 @@ function Grid({
           </colgroup>
           <thead>
             <tr>
-              <th scope="col" className="sticky left-0 z-[1] bg-card px-2 pb-1 text-left align-bottom font-medium text-note text-ink-3">
+              <th
+                scope="col"
+                className="sticky left-0 z-[1] bg-card shadow-[-8px_0_0_var(--color-card)] px-2 pb-1 text-left align-bottom font-medium text-note text-ink-3"
+              >
                 {w.grid.person}
               </th>
               {days.map((d) => (
@@ -801,7 +814,10 @@ function Grid({
               const state = p.sheets.length === 0 ? "none" : p.approved ? "approved" : "draft";
               return (
                 <tr key={p.person} className="group">
-                  <th scope="row" className="sticky left-0 z-[1] bg-card px-2 py-0 text-left font-normal">
+                  <th
+                    scope="row"
+                    className="sticky left-0 z-[1] bg-card shadow-[-8px_0_0_var(--color-card)] px-2 py-0 text-left font-normal"
+                  >
                     <button
                       type="button"
                       className="row-link w-full cursor-pointer truncate border-0 bg-transparent p-0 py-1.5 text-left font-medium text-body text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
@@ -871,7 +887,10 @@ function Grid({
           </tbody>
           <tfoot>
             <tr>
-              <th scope="row" className="sticky left-0 z-[1] bg-card px-2 pt-1.5 text-left font-medium text-note text-ink-2">
+              <th
+                scope="row"
+                className="sticky left-0 z-[1] bg-card shadow-[-8px_0_0_var(--color-card)] px-2 pt-1.5 text-left font-medium text-note text-ink-2"
+              >
                 {w.grid.dayTotal}
               </th>
               {days.map((d) => (
