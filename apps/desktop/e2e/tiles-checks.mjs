@@ -320,7 +320,8 @@ const burst = (pg) =>
       .filter((tile) => {
         const box = tile.getBoundingClientRect();
         return [...tile.querySelectorAll("*")].some((e) => {
-          if (e.closest(".kf-columns ul, .months, .sr-only")) return false;
+          // A drawing's own box, not its strokes: Firefox measures an arc's box wider than what is drawn.
+          if (e.closest(".kf-columns ul, .months, .sr-only") || e.ownerSVGElement) return false;
           const r = e.getBoundingClientRect();
           return r.width > 0 && (r.right > box.right + 1 || r.left < box.left - 1 || r.bottom > box.bottom + 1);
         });
@@ -388,6 +389,12 @@ for (const [name, options] of [
   await pg.locator(".kf-tiles").waitFor();
   check("and back leads to the tiles, at Nøgletal", (await hash(pg)) === "#/noegletal", await hash(pg));
 
+  await pg.locator(".kf-look-tile").click();
+  await pg.locator("#kf-look").waitFor();
+  await pg.waitForTimeout(800);
+  const marked = flat(await pg.locator('nav[aria-label="Afsnit"] [aria-current]').innerText());
+  check("the section led to is the one marked in the bar", marked === "At se på", marked);
+
   // Underentreprenører: a ring opens its firm, and back leads to the rings.
   await go(pg, "underentreprenoerer");
   const firm = pg.locator(".ue-rings li").first();
@@ -446,6 +453,43 @@ for (const [name, options] of [
   await person.getByRole("button").click();
   await pg.locator(".hours-people").waitFor({ state: "detached" });
   check("a person's tile opens their month", /Ahmed Rahimi/.test(await pg.locator("main").innerText()));
+  await pg.context().close();
+}
+
+// What a tile leads to, on a phone: the section itself, not the chart above it that came after it; a plan's answer first.
+{
+  const pg = await open("noegletal", PHONE);
+  await pg.locator(".kf-look-tile").click();
+  await pg.locator("#kf-look").waitFor();
+  await pg.waitForTimeout(1500);
+  const top = await pg.locator("#kf-look").evaluate((e) => Math.round(e.getBoundingClientRect().top));
+  check("At se på is at the top once the charts above it are drawn", top >= 0 && top < 200, `${top}`);
+  await pg.evaluate(() => window.dispatchEvent(new WheelEvent("wheel")));
+
+  await go(pg, "betalingsplaner");
+  await pg.locator(".plans-rings button").first().click();
+  await pg.locator(".payment-plan-editor dl").waitFor();
+  const order = await pg.evaluate(() => {
+    const y = (q) => document.querySelector(`.payment-plan-editor ${q}`).getBoundingClientRect().top;
+    return [y("dl.kpis"), y("#payment-plan-rows"), y("[data-fix=vat]")];
+  });
+  check(
+    "a plan opens on what is left to invoice, then its instalments, then what it is made from",
+    order[0] < 300 && order[0] < order[1] && order[1] < order[2],
+    order.map(Math.round).join(", "),
+  );
+  const slim = [];
+  for (const place of ["tilbud", "timer", "stade", "tillaeg", "kalkulationer"]) {
+    await go(pg, place);
+    slim.push(
+      ...(await pg
+        .locator(".page-bar .view-actions button")
+        .evaluateAll((l) =>
+          l.filter((b) => b.checkVisibility() && b.getBoundingClientRect().width < 40).map((b) => b.getAttribute("aria-label")),
+        )),
+    );
+  }
+  check("the buttons beside a page's name are a finger wide", slim.length === 0, slim.join(", "));
   await pg.context().close();
 }
 

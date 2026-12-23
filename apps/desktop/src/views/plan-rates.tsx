@@ -585,8 +585,16 @@ export function PlanRates({
                             PIN,
                           )}
                         >
-                          {p.number === null ? null : <span className="min-w-[2.4em] text-ink-3 tabular-nums">{p.number}</span>}
-                          <span className="truncate">{p.name}</span>
+                          {p.number === null ? null : (
+                            <span className="min-w-[2.4em] text-ink-3 tabular-nums @max-[520px]/work:hidden">{p.number}</span>
+                          )}
+                          {/* On a phone the name has the room of its number, on two lines rather than cut. */}
+                          <span
+                            title={p.name}
+                            className="truncate @max-[520px]/work:line-clamp-2 @max-[520px]/work:whitespace-normal @max-[520px]/work:text-note @max-[520px]/work:leading-[1.25]"
+                          >
+                            {p.name || p.number}
+                          </span>
                         </span>
                         <span className="rates-track self-stretch" style={grid}>
                           {nowAt >= 0 ? <span className={NOW_SHADE} style={{ gridColumn: nowAt + 1 }} /> : null}
@@ -697,7 +705,7 @@ export function PlanRates({
                           {barAmount(tall(m)) === null ? null : (
                             <small
                               aria-hidden="true"
-                              className="rate-month-amount whitespace-nowrap text-[11px] text-ink-2 leading-none tabular-nums"
+                              className="rate-month-amount whitespace-nowrap text-[12px] text-ink-2 leading-none tracking-[-0.02em] tabular-nums"
                             >
                               {barAmount(tall(m))}
                             </small>

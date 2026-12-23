@@ -11,6 +11,10 @@ import { Button } from "./ui/button.tsx";
 /** Further down the window than this, in px, a section led to didn't come to the top. */
 const LOW = 160;
 
+/** A heading this close under the bar, in px, is the section being read: one led to stops 25.5px under it on a computer (the
+ * audit of 2026-12-23: at 24 the section before it stayed marked). */
+const UNDER_BAR = 32;
+
 /** Brings an element into view and gives it the focus, so the keyboard and the eye are both there. It takes the focus
  * only while it has it: a row or heading clicked with the mouse never shows a focus ring of its own (the review of #76). */
 export function bringTo(element: HTMLElement | null, block: ScrollLogicalPosition) {
@@ -88,7 +92,7 @@ export function SectionsBar({
         return h ? [{ id, top: h.getBoundingClientRect().top }] : [];
       });
       const whole = document.documentElement.scrollHeight - window.innerHeight;
-      setAt(currentSection(headings, { bar: bar.bottom + 24, foot: window.innerHeight, left: whole - window.scrollY, whole }));
+      setAt(currentSection(headings, { bar: bar.bottom + UNDER_BAR, foot: window.innerHeight, left: whole - window.scrollY, whole }));
     };
     const soon = () => {
       frame ||= requestAnimationFrame(read);

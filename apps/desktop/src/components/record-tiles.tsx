@@ -151,8 +151,8 @@ export function CardTile({
         className="tile tile-press flex min-h-[132px] min-w-0 cursor-pointer flex-col rounded-[24px] border-0 bg-card p-4 text-left font-normal text-ink min-[900px]:p-5"
       >
         <span className="flex w-full min-w-0 items-center gap-2 text-body text-ink-3">
-          {marked ? <span aria-hidden="true" className="size-[10px] shrink-0 rounded-full bg-[var(--tint)]" /> : null}
-          <span className={cn("min-w-0", marked ? "truncate" : "line-clamp-2 leading-[1.3]")}>{name}</span>
+          {marked ? <span aria-hidden="true" className="size-[10px] shrink-0 self-start rounded-full bg-[var(--tint)] mt-[4px]" /> : null}
+          <span className="line-clamp-2 min-w-0 leading-[1.3]">{name}</span>
         </span>
         <span className="mt-2 font-bold text-[24px] leading-tight tracking-[-0.03em] tabular-nums">{amount}</span>
         {what ? <span className="mt-0.5 line-clamp-2 text-note text-ink-2 leading-[1.35] [overflow-wrap:anywhere]">{what}</span> : null}
@@ -189,6 +189,26 @@ export function AddChips({
   );
 }
 
+/** How long a section led to is kept at the top while the charts above it come, in ms. */
+const SETTLES = 2500;
+
+/** Keeps a section where it was brought while what stands above it is still being drawn (the audit of 2026-12-23: Nøgletal's
+ * At se på landed on the chart before it), until the person moves the page themselves. */
+function stayAt(id: string): () => void {
+  const again = () => document.getElementById(id)?.scrollIntoView({ block: "start" });
+  const watch = new ResizeObserver(again);
+  watch.observe(document.body);
+  const moves = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+  const stop = () => {
+    watch.disconnect();
+    clearTimeout(timer);
+    for (const m of moves) window.removeEventListener(m, stop);
+  };
+  const timer = setTimeout(stop, SETTLES);
+  for (const m of moves) window.addEventListener(m, stop, { passive: true });
+  return stop;
+}
+
 /** From a tile to its section of the place's list, with Back leading to the tiles again: `at` is the section's id while
  * it is open. */
 export function useSectionFromTile(): { readonly at: string | null; readonly to: (id: string) => void; readonly back: () => void } {
@@ -200,7 +220,9 @@ export function useSectionFromTile(): { readonly at: string | null; readonly to:
     requestAnimationFrame(() => window.scrollTo(0, scroll.current));
   });
   useEffect(() => {
-    if (at !== null) bringTo(document.getElementById(at), "start");
+    if (at === null) return;
+    bringTo(document.getElementById(at), "start");
+    return stayAt(at);
   }, [at]);
   return {
     at,

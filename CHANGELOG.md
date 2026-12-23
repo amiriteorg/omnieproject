@@ -14,6 +14,9 @@ repository on GitHub starts its own numbering.
   open on what to do now, in ink, a figure or two, and a picture for each project, record or person. A figure is a filter or the way
   to what it counts; a quote is moved by dropping it on a stage. Timer draws everyone's days, each as tall as its hours. The list with
   every figure is one press away and stays chosen. Indstillinger and Datakilder are on tiles too, and Tidslinje's small print is behind the ⓘ.
+- **What a tile leads to is what you see.** Nøgletal's _At se på_ stays at the top while the charts above it are drawn, and is the one marked
+  in the section bar. A payment plan opens on what is left to invoice and its instalments, what it is made from last. On a phone the
+  buttons beside a page's name are a finger wide, and no project's name is cut on a card.
 - **I dag** opens on what can be done now: what can be invoiced, how many wait to be approved, how many to follow up.
   On a phone a tile shows its list right under it, one at a time, so nothing is said twice: 38 words where it had 112.
 - **Timer opens on the hours.** The whole crew's days are on a phone's first screen, where they began at its foot under four figures and
