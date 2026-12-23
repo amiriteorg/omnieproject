@@ -797,16 +797,20 @@ export function CrewView({
             {/* One row down to a phone (the QA run of 2026-12-08 found it wrapping at 900px): the trade's field gives way
                 first. On a phone the weeks and the trade go under the buttons rather than past the panel. The panel's
                 own buttons, a size under the page's. */}
-            <div className="crew-nav flex flex-nowrap items-center gap-2 px-5 pt-[14px] pb-[10px] @max-[600px]/work:flex-wrap @max-[600px]/work:[&>.crew-range]:ml-0">
+            <div className="crew-nav flex flex-nowrap items-center gap-2 px-5 pt-[14px] pb-[10px] @max-[600px]/work:gap-1">
               <QuietButton className="-ml-2 flex-none" onClick={() => setStart(addWeeks(start, -step))}>
                 <Icon name="back" size={15} />
-                {t.crew.earlier}
+                <span className="@max-[600px]/work:sr-only">{t.crew.earlier}</span>
               </QuietButton>
-              <QuietButton className="flex-none" disabled={start === thisWeek} onClick={() => setStart(thisWeek)}>
+              <QuietButton
+                className="flex-none @max-[600px]/work:disabled:hidden"
+                disabled={start === thisWeek}
+                onClick={() => setStart(thisWeek)}
+              >
                 {t.crew.thisWeek}
               </QuietButton>
               <QuietButton className="flex-none" onClick={() => setStart(addWeeks(start, step))}>
-                {t.crew.later}
+                <span className="@max-[600px]/work:sr-only">{t.crew.later}</span>
                 <Icon name="forward" size={15} />
               </QuietButton>
               {/* The weeks, and with a trade chosen how many of the crew are shown: said as either changes. */}
@@ -816,7 +820,7 @@ export function CrewView({
               </span>
               {trades.length > 1 ? (
                 <label className="crew-trade ml-auto flex min-w-0 items-center gap-2 whitespace-nowrap">
-                  <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.trade}</span>
+                  <span className={cn("crew-label @max-[600px]/work:sr-only", FIELD_LABEL)}>{t.crew.trade}</span>
                   {/* A long trade is cut in the field, not past the panel: its options say it in full. */}
                   <select
                     className={cn(SELECT, "h-8 w-auto min-w-[6em] max-w-[16em]")}
@@ -1570,7 +1574,7 @@ function PersonDialog({
       >
         <h2 className={DIALOG_TITLE}>{title}</h2>
         <label className={LABEL}>
-          <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.name}</span>
+          <span className={cn("crew-label @max-[600px]/work:sr-only", FIELD_LABEL)}>{t.crew.name}</span>
           <input
             className={FIELD}
             value={name}
@@ -1589,7 +1593,7 @@ function PersonDialog({
           </p>
         )}
         <label className={LABEL}>
-          <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.role}</span>
+          <span className={cn("crew-label @max-[600px]/work:sr-only", FIELD_LABEL)}>{t.crew.role}</span>
           <input
             className={FIELD}
             value={role}
@@ -1725,7 +1729,7 @@ function AssignDialog({
           ) : null}
         </div>
         <label className={LABEL}>
-          <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.person}</span>
+          <span className={cn("crew-label @max-[600px]/work:sr-only", FIELD_LABEL)}>{t.crew.person}</span>
           <select className={SELECT} ref={personField} value={person} disabled={saving} onChange={(e) => setPerson(e.target.value)}>
             {people.map((p) => (
               <option key={p.id} value={p.id}>
@@ -1735,7 +1739,7 @@ function AssignDialog({
           </select>
         </label>
         <label className={LABEL}>
-          <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.project}</span>
+          <span className={cn("crew-label @max-[600px]/work:sr-only", FIELD_LABEL)}>{t.crew.project}</span>
           <select className={SELECT} value={project} disabled={saving} onChange={(e) => setProject(e.target.value)}>
             <option value="" disabled>
               {t.crew.chooseProject}
@@ -1757,7 +1761,7 @@ function AssignDialog({
         {projects.length === 0 && !missing ? <p className="m-0 text-ink-3">{t.crew.noProjects}</p> : null}
         <div className="grid grid-cols-[minmax(0,1fr)_7.5em] gap-[12px]">
           <label className={LABEL}>
-            <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.fromWeek}</span>
+            <span className={cn("crew-label @max-[600px]/work:sr-only", FIELD_LABEL)}>{t.crew.fromWeek}</span>
             <select className={SELECT} value={from} disabled={saving} onChange={(e) => setFrom(e.target.value)}>
               {choices.map((w) => (
                 <option key={w} value={w}>
@@ -1767,7 +1771,7 @@ function AssignDialog({
             </select>
           </label>
           <label className={LABEL}>
-            <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.weekCount}</span>
+            <span className={cn("crew-label @max-[600px]/work:sr-only", FIELD_LABEL)}>{t.crew.weekCount}</span>
             <input
               className={FIELD}
               type="number"
@@ -1920,7 +1924,7 @@ function AwayDialog({
           </Segmented>
         </div>
         <label className={LABEL}>
-          <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.person}</span>
+          <span className={cn("crew-label @max-[600px]/work:sr-only", FIELD_LABEL)}>{t.crew.person}</span>
           <select className={SELECT} ref={personField} value={person} disabled={saving} onChange={(e) => setPerson(e.target.value)}>
             {people.map((p) => (
               <option key={p.id} value={p.id}>
@@ -1931,7 +1935,7 @@ function AwayDialog({
         </label>
         <div className="grid grid-cols-2 gap-[12px]">
           <label className={LABEL}>
-            <span className={cn("crew-label", FIELD_LABEL)}>{w.from}</span>
+            <span className={cn("crew-label @max-[600px]/work:sr-only", FIELD_LABEL)}>{w.from}</span>
             <input
               className={FIELD}
               type="date"
@@ -1947,7 +1951,7 @@ function AwayDialog({
             />
           </label>
           <label className={LABEL}>
-            <span className={cn("crew-label", FIELD_LABEL)}>{w.to}</span>
+            <span className={cn("crew-label @max-[600px]/work:sr-only", FIELD_LABEL)}>{w.to}</span>
             <input
               className={FIELD}
               type="date"

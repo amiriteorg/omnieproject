@@ -4,10 +4,11 @@ import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef
 import type { Loaded } from "../app.tsx";
 import { Answer, FIELD, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { CountTile, LEAD } from "../components/record-tiles.tsx";
 import { bringTo } from "../components/section-bar.tsx";
-import { Tile, tint } from "../components/tile.tsx";
+import { tint } from "../components/tile.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { Icon, type IconName } from "../icons.tsx";
+import { Icon } from "../icons.tsx";
 import { useCompact } from "../lib/compact.ts";
 import { currentMonth, headlineMoney } from "../lib/finances.ts";
 import { glide } from "../lib/glide.ts";
@@ -434,32 +435,33 @@ export function TodayView({
             {says}
           </Answer>
           {empty ? null : (
-            <div className="tiles today-tiles grid grid-cols-2 gap-2.5 @min-[860px]/work:grid-cols-4 @min-[860px]/work:gap-4">
+            <div className={cn("tiles today-tiles", LEAD)}>
               {toInvoice.length > 0 ? (
-                <Waits
+                <CountTile
                   name={y.invoice.title}
                   icon="paymentPlan"
                   {...tile("today-invoice")}
                   marks={toInvoice.filter((x) => !sent.has(x.key)).map((x) => colours.get(x.plan.head.project ?? ""))}
-                  className="col-span-2"
+                  className="today-tile col-span-2"
                 >
                   {now.length > 0 && !due.isZero() ? headlineMoney(lang, due) : String(toInvoice.length - sent.size)}
-                </Waits>
+                </CountTile>
               ) : null}
               {toDecide.length > 0 ? (
-                <Waits
+                <CountTile
                   name={y.decide.title}
                   icon="check"
+                  className="today-tile"
                   {...tile("today-decide")}
                   marks={decideNow.map((d) => colours.get(d.row.firm.head.project ?? ""))}
                 >
                   {String(decideNow.length)}
-                </Waits>
+                </CountTile>
               ) : null}
               {follow.length > 0 ? (
-                <Waits name={y.follow.title} icon="forward" {...tile("today-follow")} marks={[]}>
+                <CountTile className="today-tile" name={y.follow.title} icon="forward" {...tile("today-follow")}>
                   {String(follow.length)}
-                </Waits>
+                </CountTile>
               ) : null}
             </div>
           )}
@@ -577,54 +579,6 @@ export function TodayView({
         </div>
       )}
     </div>
-  );
-}
-
-/** What waits, on a tile: how much or how many, large, a mark in its project's colour for each, and the way to the list. */
-function Waits({
-  name,
-  icon,
-  dark,
-  pressed,
-  go,
-  marks,
-  className,
-  children,
-}: {
-  name: string;
-  icon: IconName;
-  dark: boolean;
-  /** Whether its list is the one shown, on a phone. */
-  pressed?: boolean;
-  go: () => void;
-  /** The colours of the projects it is about (lib/project-colours.ts), one for each thing. */
-  marks: readonly (number | undefined)[];
-  className?: string;
-  children: string;
-}) {
-  return (
-    <Tile
-      name={
-        <span className="flex items-center gap-2">
-          <Icon name={icon} size={17} />
-          {name}
-        </span>
-      }
-      dark={dark}
-      pressed={pressed}
-      go={go}
-      className={cn("today-tile min-h-[116px]", className)}
-    >
-      <span className="mt-auto flex items-end justify-between gap-3">
-        <span className="font-bold text-[clamp(30px,9cqw,40px)] leading-none tracking-[-0.04em] tabular-nums">{children}</span>
-        <span aria-hidden="true" className="flex flex-wrap justify-end gap-1 pb-0.5">
-          {marks.slice(0, 8).map((colour, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: a row of marks, each only its colour.
-            <span key={i} style={tint(colour)} className="size-[10px] rounded-full border border-[var(--surface)] bg-[var(--tint)]" />
-          ))}
-        </span>
-      </span>
-    </Tile>
   );
 }
 

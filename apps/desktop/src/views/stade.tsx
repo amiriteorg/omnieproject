@@ -1,6 +1,7 @@
 import { type Dec, type ProjectStade, parseDecimal, STADE_LIMITS } from "@omnie/finance";
 import { type DesktopUi, fill, formatAgo, formatDateTime, formatMonth, formatPercent, type Lang } from "@omnie/localization";
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { LookButton } from "../components/look-button.tsx";
 import { MoreMenu } from "../components/more-menu.tsx";
 import { Answer, EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT, TD, TH } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
@@ -11,6 +12,7 @@ import { ExportButton, errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { newId, plain } from "../lib/calculation.ts";
 import { api, type EconomicInvoice, errorCode } from "../lib/ipc.ts";
+import { useLook } from "../lib/look.ts";
 import { localToday } from "../lib/phases.ts";
 import { MAC } from "../lib/platform.ts";
 import { useRecordHistory } from "../lib/record-history.ts";
@@ -53,6 +55,7 @@ import { amount, FailureBanner, failureText, Key, money } from "./calculation-ed
 import { fieldInError, NARROW, NumberField, TextField } from "./calculation-fields.tsx";
 import type { PlansTarget } from "./payment-plans.tsx";
 import { MoneyPanel, ProgressChart } from "./stade-chart.tsx";
+import { StadeTiles } from "./stade-tiles.tsx";
 
 // Stade (module 6): how far each project's work has got, month by month, its work done beside what it has invoiced, and
 // across the projects where the money is: work done and not yet invoiced, and invoicing ahead of the work. Kept in the
@@ -131,6 +134,7 @@ export function StadeView({
   toPaymentPlans?: (target: PlansTarget) => void;
 }) {
   const s = t.stade;
+  const [look, setLook] = useLook("stade");
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
   const [list, setList] = useState<List>({ state: "loading" });
   // One project's stade taken from the portfolio's (place 5), by its stade's id; every project's while none is.
@@ -238,7 +242,9 @@ export function StadeView({
 
   const without = projects.filter((x) => x.plan && !(ready?.kept ?? []).some((k) => k.head.project === x.number));
   const latest = rows.map((r) => ({ ...r, last: r.months.at(-1) ?? null }));
-  const picked = chosen === null ? null : (latest.find((r) => r.kept.head.id === chosen) ?? null);
+  // Tiles first, once there is a stade to draw; one project taken from the portfolio is the list's.
+  const tiles = look === "tiles" && rows.length > 0;
+  const picked = chosen === null || tiles ? null : (latest.find((r) => r.kept.head.id === chosen) ?? null);
   const counted = picked ? [picked] : latest;
   // Work done beside what was invoiced, over the same projects: those whose invoicing is known (lib/stade-says.ts). The
   // key figures and the sentence over them are these sums.
@@ -281,35 +287,53 @@ export function StadeView({
       </>
     );
 
+  const money$ = (
+    <MoneyPanel
+      t={t}
+      lang={lang}
+      months={pickedMoney ?? portfolioMoney}
+      ghost={pickedMoney ? portfolioMoney : undefined}
+      id="stade-money"
+      className="stade-money"
+    />
+  );
+
   return (
     <div className={PAGE_BODY}>
       <PageHead
         title={t.app.stade}
-        summary={summary ?? (records === null ? null : s.note)}
+        summary={tiles ? null : (summary ?? (records === null ? null : s.note))}
         actions={
           records === null || rows.length === 0 ? null : (
-            <ExportButton
-              below
-              t={t}
-              lang={lang}
-              words={() => [t.export.stade]}
-              report={async () => {
-                const { stadesReport } = await import("../lib/export.ts");
-                return stadesReport(
-                  t,
-                  lang,
-                  latest.map((r) => ({
-                    number: r.kept.head.project,
-                    name: r.project?.name ?? "",
-                    month: r.last?.month ?? null,
-                    percent: r.last?.percent?.toFixed() ?? null,
-                    earned: r.last?.earned.toFixed() ?? null,
-                    invoiced: r.last?.invoiced?.amount.toFixed() ?? null,
-                    difference: r.last?.billing?.difference.toFixed() ?? null,
-                  })),
-                );
-              }}
-            />
+            <>
+              <ExportButton
+                below
+                t={t}
+                lang={lang}
+                words={() => [t.export.stade]}
+                report={async () => {
+                  const { stadesReport } = await import("../lib/export.ts");
+                  return stadesReport(
+                    t,
+                    lang,
+                    latest.map((r) => ({
+                      number: r.kept.head.project,
+                      name: r.project?.name ?? "",
+                      month: r.last?.month ?? null,
+                      percent: r.last?.percent?.toFixed() ?? null,
+                      earned: r.last?.earned.toFixed() ?? null,
+                      invoiced: r.last?.invoiced?.amount.toFixed() ?? null,
+                      difference: r.last?.billing?.difference.toFixed() ?? null,
+                    })),
+                  );
+                }}
+              />
+              <LookButton
+                to={tiles ? "list" : "tiles"}
+                label={tiles ? t.tiles.asList : t.tiles.asTiles}
+                press={() => setLook(tiles ? "list" : "tiles")}
+              />
+            </>
           )
         }
       />
@@ -337,18 +361,12 @@ export function StadeView({
             <>
               {/* The answer first (DESIGN.md, place 5): what was done and invoiced, and so what is left to invoice; a project
                   chosen, its own, from the portfolio's. */}
-              <div className="stade-says mb-2 grid min-w-0 grid-cols-1 gap-2">
+              <div className={cn("stade-says mb-2 grid min-w-0 grid-cols-1 gap-2", tiles && "sr-only")}>
                 <Answer live flush className="stade-says-text">
                   {stadeSays(t, lang, totals, counted.length, pickedName)}
                 </Answer>
               </div>
-              <KpiStrip label={s.figures} className="mb-0">
-                <Key label={s.earned} value={totals ? money(lang, totals.earned) : null} note={`${knownNote} · ${s.exclVat}`} />
-                <Key label={s.invoiced} value={totals ? money(lang, totals.invoiced) : null} note={knownNote} />
-                <Key label={s.under} value={totals ? money(lang, totals.under) : null} note={s.underNote} />
-                <Key label={s.over} value={totals ? money(lang, totals.over) : null} note={s.overNote} />
-              </KpiStrip>
-              {latest.length > 1 ? (
+              {latest.length > 1 && !tiles ? (
                 <div className="flex flex-wrap items-center gap-2">
                   <label htmlFor={showId} className="text-note text-ink-3">
                     {s.show}
@@ -376,94 +394,120 @@ export function StadeView({
                   {picked ? <QuietButton onClick={putBack}>{s.putBack}</QuietButton> : null}
                 </div>
               ) : null}
-              <MoneyPanel
-                t={t}
-                lang={lang}
-                months={pickedMoney ?? portfolioMoney}
-                ghost={pickedMoney ? portfolioMoney : undefined}
-                id="stade-money"
-                className="stade-money"
-              />
-              <Panel as="div" className="overflow-clip">
-                <table className="stade-table w-full table-fixed border-collapse text-body">
-                  <caption className="sr-only">{s.caption}</caption>
-                  <thead>
-                    <tr>
-                      {/* On a phone the project and the stade take more of the row, so no word is split (the audit of
+              {tiles ? (
+                <StadeTiles
+                  t={t}
+                  lang={lang}
+                  totals={totals}
+                  stades={latest.map((r) => ({
+                    key: r.kept.head.id,
+                    project: r.kept.head.project,
+                    name: projects.find((x) => x.number === r.kept.head.project)?.name || r.kept.head.project || s.wholeProject,
+                    last: r.last,
+                    look: r.flaws.length,
+                    unsaved: drafts.has(r.kept.head.id),
+                    open: () => open({ kind: "stored", id: r.kept.head.id }),
+                  }))}
+                  without={writes ? without.map((x) => ({ number: x.number, name: x.name || x.number, make: () => make(x.number) })) : []}
+                  numbers={projects.map((x) => x.number)}
+                >
+                  {money$}
+                </StadeTiles>
+              ) : (
+                money$
+              )}
+              {tiles ? null : (
+                <>
+                  <KpiStrip label={s.figures} className="mb-0">
+                    <Key label={s.earned} value={totals ? money(lang, totals.earned) : null} note={`${knownNote} · ${s.exclVat}`} />
+                    <Key label={s.invoiced} value={totals ? money(lang, totals.invoiced) : null} note={knownNote} />
+                    <Key label={s.under} value={totals ? money(lang, totals.under) : null} note={s.underNote} />
+                    <Key label={s.over} value={totals ? money(lang, totals.over) : null} note={s.overNote} />
+                  </KpiStrip>
+                  <Panel as="div" className="overflow-clip">
+                    <table className="stade-table w-full table-fixed border-collapse text-body">
+                      <caption className="sr-only">{s.caption}</caption>
+                      <thead>
+                        <tr>
+                          {/* On a phone the project and the stade take more of the row, so no word is split (the audit of
                           2026-12-20, M10: "Østerbroga / de 88", "95, / 0 / %"). */}
-                      <th scope="col" className={cn(TH, "w-[28%] pl-4 @max-[520px]/work:w-[36%]")}>
-                        {s.columns.project}
-                      </th>
-                      <th scope="col" className={cn(TH, "w-[22%] @max-[520px]/work:w-[24%]")}>
-                        {s.columns.stade}
-                      </th>
-                      <th scope="col" className={cn(TH, "w-[124px] text-right", WIDE_COLUMN)}>
-                        {s.columns.earned}
-                      </th>
-                      <th scope="col" className={cn(TH, "w-[124px] text-right", WIDE_COLUMN)}>
-                        {s.columns.invoiced}
-                      </th>
-                      <th scope="col" className={TH}>
-                        {s.columns.difference}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="[&>tr+tr>*]:border-border [&>tr+tr>*]:border-t">
-                    {latest.map((r) => {
-                      const at: Opened = { kind: "stored", id: r.kept.head.id };
-                      const shownFlaws = r.flaws.length;
-                      // The project chosen above: its row marked, as its money is.
-                      const isPicked = picked === r;
-                      return (
-                        <tr
-                          key={r.kept.head.id}
-                          onClick={() => open(at)}
-                          aria-current={isPicked ? "true" : undefined}
-                          className={cn("cursor-pointer hover:bg-hover", isPicked && "picked bg-hover")}
-                        >
-                          <th
-                            scope="row"
-                            className={cn(TD, "pl-4 text-left font-normal", isPicked && "shadow-[inset_3px_0_0_var(--accent)]")}
-                          >
-                            <button
-                              type="button"
-                              className="row-link cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
-                              onClick={(ev) => {
-                                ev.stopPropagation();
-                                open(at);
-                              }}
-                            >
-                              {label(r.kept.head.project)}
-                            </button>
-                            {drafts.has(r.kept.head.id) ? <span className="block text-note text-ink-3">{s.notSaved}</span> : null}
-                            {shownFlaws > 0 ? (
-                              <span className="stade-look mt-0.5 flex items-center gap-1 text-note text-warn">
-                                <Icon name="attention" size={13} />
-                                {shownFlaws === 1 ? s.lookOne : fill(s.look, { count: shownFlaws })}
-                              </span>
-                            ) : null}
+                          <th scope="col" className={cn(TH, "w-[28%] pl-4 @max-[520px]/work:w-[36%]")}>
+                            {s.columns.project}
                           </th>
-                          <td className={TD}>
-                            {r.last ? (
-                              <Meter lang={lang} percent={r.last.percent} month={r.last.month} />
-                            ) : (
-                              <span className="text-ink-3">{s.noMonths}</span>
-                            )}
-                          </td>
-                          <td className={cn(TD, "text-right tabular-nums", WIDE_COLUMN)}>{r.last ? amount(lang, r.last.earned) : "–"}</td>
-                          <td className={cn(TD, "text-right tabular-nums", WIDE_COLUMN)}>
-                            <InvoicedAmount t={t} lang={lang} invoiced={r.last?.invoiced ?? null} />
-                          </td>
-                          <td className={cn(TD, "tabular-nums")}>{r.last ? <Difference t={t} lang={lang} row={r.last} /> : "–"}</td>
+                          <th scope="col" className={cn(TH, "w-[22%] @max-[520px]/work:w-[24%]")}>
+                            {s.columns.stade}
+                          </th>
+                          <th scope="col" className={cn(TH, "w-[124px] text-right", WIDE_COLUMN)}>
+                            {s.columns.earned}
+                          </th>
+                          <th scope="col" className={cn(TH, "w-[124px] text-right", WIDE_COLUMN)}>
+                            {s.columns.invoiced}
+                          </th>
+                          <th scope="col" className={TH}>
+                            {s.columns.difference}
+                          </th>
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </Panel>
+                      </thead>
+                      <tbody className="[&>tr+tr>*]:border-border [&>tr+tr>*]:border-t">
+                        {latest.map((r) => {
+                          const at: Opened = { kind: "stored", id: r.kept.head.id };
+                          const shownFlaws = r.flaws.length;
+                          // The project chosen above: its row marked, as its money is.
+                          const isPicked = picked === r;
+                          return (
+                            <tr
+                              key={r.kept.head.id}
+                              onClick={() => open(at)}
+                              aria-current={isPicked ? "true" : undefined}
+                              className={cn("cursor-pointer hover:bg-hover", isPicked && "picked bg-hover")}
+                            >
+                              <th
+                                scope="row"
+                                className={cn(TD, "pl-4 text-left font-normal", isPicked && "shadow-[inset_3px_0_0_var(--accent)]")}
+                              >
+                                <button
+                                  type="button"
+                                  className="row-link cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
+                                  onClick={(ev) => {
+                                    ev.stopPropagation();
+                                    open(at);
+                                  }}
+                                >
+                                  {label(r.kept.head.project)}
+                                </button>
+                                {drafts.has(r.kept.head.id) ? <span className="block text-note text-ink-3">{s.notSaved}</span> : null}
+                                {shownFlaws > 0 ? (
+                                  <span className="stade-look mt-0.5 flex items-center gap-1 text-note text-warn">
+                                    <Icon name="attention" size={13} />
+                                    {shownFlaws === 1 ? s.lookOne : fill(s.look, { count: shownFlaws })}
+                                  </span>
+                                ) : null}
+                              </th>
+                              <td className={TD}>
+                                {r.last ? (
+                                  <Meter lang={lang} percent={r.last.percent} month={r.last.month} />
+                                ) : (
+                                  <span className="text-ink-3">{s.noMonths}</span>
+                                )}
+                              </td>
+                              <td className={cn(TD, "text-right tabular-nums", WIDE_COLUMN)}>
+                                {r.last ? amount(lang, r.last.earned) : "–"}
+                              </td>
+                              <td className={cn(TD, "text-right tabular-nums", WIDE_COLUMN)}>
+                                <InvoicedAmount t={t} lang={lang} invoiced={r.last?.invoiced ?? null} />
+                              </td>
+                              <td className={cn(TD, "tabular-nums")}>{r.last ? <Difference t={t} lang={lang} row={r.last} /> : "–"}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </Panel>
+                </>
+              )}
             </>
           )}
-          {writes && without.length > 0 ? (
+          {writes && without.length > 0 && !tiles ? (
             <Panel aria-labelledby="stade-waiting" className="stade-waiting">
               <PanelHead id="stade-waiting" title={s.waiting.title} info={s.waiting.note} />
               <ul className="m-0 mt-3 grid list-none gap-0 p-0">

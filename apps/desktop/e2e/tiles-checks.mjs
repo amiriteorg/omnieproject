@@ -299,6 +299,156 @@ for (const [name, options] of [
   await pg.context().close();
 }
 
+// The records' places open the same way: a large figure or two, a picture for each project or record, and the list one press
+// away, there and back.
+const RECORDS = [
+  // [the address, what it opens on, a mark of its list, the most words on a phone's first screen]
+  ["betalingsplaner", ".plans-rings li", ".plans-rings", 60],
+  ["stade", ".stade-rings li", ".stade-rings", 60],
+  ["noegletal", ".kf-tiles .tile", ".kf-tiles", 50],
+  ["underentreprenoerer", ".ue-rings li", ".ue-rings", 90],
+  ["tillaeg", ".change-cards li", ".change-cards", 90],
+  ["kalkulationer", ".calculation-cards li", ".calculation-cards", 60],
+  ["timer", ".hours-people li", ".hours-people", 50],
+  ["tilbud", ".quote-tiles .tile", ".quote-tiles", 65],
+  ["budgetter", ".budgets-lead .tile", null, 90],
+];
+/** The tiles whose words or pictures reach past them. */
+const burst = (pg) =>
+  pg.locator("main .tile").evaluateAll((l) =>
+    l
+      .filter((tile) => {
+        const box = tile.getBoundingClientRect();
+        return [...tile.querySelectorAll("*")].some((e) => {
+          if (e.closest(".kf-columns ul, .months, .sr-only")) return false;
+          const r = e.getBoundingClientRect();
+          return r.width > 0 && (r.right > box.right + 1 || r.left < box.left - 1 || r.bottom > box.bottom + 1);
+        });
+      })
+      .map((tile) => tile.textContent.trim().slice(0, 40)),
+  );
+for (const [name, options] of [
+  ["a phone", PHONE],
+  ["a 320 px phone", { ...PHONE, viewport: { width: 320, height: 640 } }],
+  ["a tablet held upright", { ...PHONE, viewport: { width: 820, height: 1180 } }],
+  ["a desktop", DESK],
+]) {
+  const pg = await open("projekter", options);
+  const wrong = [];
+  const wordy = [];
+  for (const [place, tile, , most] of RECORDS) {
+    await go(pg, place);
+    await pg.locator(tile).first().waitFor();
+    const [out, wide] = [await burst(pg), await over(pg, options.viewport.width)];
+    if (out.length > 0 || wide > 0) wrong.push(`${place}: ${wide}, ${out.join("; ")}`);
+    const n = await words(pg);
+    if (n > most) wordy.push(`${place} ${n}`);
+  }
+  check(`on ${name} the records' places open on tiles, each holding what is on it`, wrong.length === 0, wrong.join(" | "));
+  if (name === "a phone") check("and their first screens are pictures, with few words", wordy.length === 0, wordy.join(", "));
+  await pg.context().close();
+}
+
+{
+  const pg = await open("projekter");
+  const stuck = [];
+  for (const [place, tile, gone] of RECORDS) {
+    if (gone === null || place === "tilbud") continue;
+    await go(pg, place);
+    await pg.locator(tile).first().waitFor();
+    await pg.getByRole("button", { name: "Vis som liste" }).click();
+    await go(pg, place);
+    const kept = (await pg.locator(gone).count()) === 0;
+    await pg.getByRole("button", { name: "Vis som fliser" }).click();
+    await pg.locator(tile).first().waitFor();
+    if (!kept) stuck.push(place);
+  }
+  check("each keeps the list once chosen, and gives the tiles back", stuck.length === 0, stuck.join(", "));
+
+  // Stade: a figure is a filter.
+  await go(pg, "stade");
+  const rings = pg.locator(".stade-rings li");
+  const all = await rings.count();
+  await pg.locator(".stade-under").click();
+  const behind = await rings.allInnerTexts();
+  check(
+    "Ikke faktureret shows the projects behind, and only those",
+    behind.length > 0 && behind.length < all && behind.every((x) => /bagud/.test(x)),
+    behind.map(flat).join("; "),
+  );
+  await pg.locator(".stade-under").click();
+  check("pressed again, every ring is back", (await rings.count()) === all);
+
+  // Nøgletal: a tile opens its section of the list, and back leads to the tiles.
+  await go(pg, "noegletal");
+  await pg.locator(".kf-invoiced").click();
+  await pg.locator("#kf-months").waitFor();
+  check("a figure opens its section", (await pg.locator(".kf-tiles").count()) === 0 && (await pg.locator("#kf-months").isVisible()));
+  await pg.goBack();
+  await pg.locator(".kf-tiles").waitFor();
+  check("and back leads to the tiles, at Nøgletal", (await hash(pg)) === "#/noegletal", await hash(pg));
+
+  // Underentreprenører: a ring opens its firm, and back leads to the rings.
+  await go(pg, "underentreprenoerer");
+  const firm = pg.locator(".ue-rings li").first();
+  await firm.getByRole("button").click();
+  await pg.locator(".ue-rings").waitFor({ state: "detached" });
+  await pg.goBack();
+  await pg.locator(".ue-rings").waitFor();
+  check("a firm's ring opens it, and back leads to the rings", (await hash(pg)) === "#/underentreprenoerer", await hash(pg));
+
+  // Kalkulationer: a stage is a filter.
+  await go(pg, "kalkulationer");
+  const cards = pg.locator(".calculation-cards li");
+  const every = await cards.count();
+  const lost = pg.locator(".calculations-lead").getByRole("button", { name: /^Tabt/ });
+  await lost.click();
+  const shown = await cards.allInnerTexts();
+  check(
+    "a stage's tile shows its calculations, and says it is pressed",
+    shown.length > 0 && shown.length < every && shown.every((x) => /Tabt/.test(x)) && (await lost.getAttribute("aria-pressed")) === "true",
+    `${shown.length} of ${every}`,
+  );
+
+  // Tilbud: a quote dropped on a stage's tile moves there, and can be taken back.
+  await go(pg, "tilbud");
+  const stage = (at) => pg.locator(`.quote-tiles [data-stage="${at}"]`);
+  await stage("draft").getByRole("button").click();
+  const before = flat(await stage("sent").innerText());
+  const quote = pg.locator("main [draggable=true]").first();
+  await quote.dragTo(stage("sent"));
+  await pg.getByRole("button", { name: /^Fortryd/ }).waitFor();
+  check("a quote dropped on a stage's tile goes there", flat(await stage("sent").innerText()) !== before, before);
+  await pg.getByRole("button", { name: /^Fortryd/ }).click();
+  await pg.waitForTimeout(400);
+  check("and Fortryd takes it back", flat(await stage("sent").innerText()) === before, flat(await stage("sent").innerText()));
+
+  // Timer: what is late first, and the way to it; a person's days open their month; back again.
+  await go(pg, "timer");
+  const person = pg.locator(".hours-people li").first();
+  check(
+    "people stand by name, never by hours",
+    (await pg.locator(".hours-people li").evaluateAll((l) => l.map((x) => x.dataset.person).join())) ===
+      "Ahmed Rahimi,Mads Kjær,Nora Bech,Peter Holm,Sara Lind",
+  );
+  await pg.locator(".hours-look-tile").click();
+  await pg.locator("#hours-look").waitFor();
+  await pg.goBack();
+  await person.waitFor();
+  check("At se på leads to what was found, and back to the tiles", (await hash(pg)) === "#/timer", await hash(pg));
+  await pg.locator(".hours-late").click();
+  await pg.locator(".hours-waiting").waitFor();
+  check(
+    "what is late opens its own month, with what waits there in ink",
+    /November 2026/.test(await pg.locator(".view-actions, header, main").first().innerText()) &&
+      (await pg.locator(".hours-late").count()) === 0,
+  );
+  await person.getByRole("button").click();
+  await pg.locator(".hours-people").waitFor({ state: "detached" });
+  check("a person's tile opens their month", /Ahmed Rahimi/.test(await pg.locator("main").innerText()));
+  await pg.context().close();
+}
+
 // In English, the same, and DKK where there is a currency.
 {
   const pg = await open("projekter/036", PHONE, "light", "en");
@@ -308,6 +458,17 @@ for (const [name, options] of [
     /Invoiced/.test(text) && !/\bkr\.|Faktureret|Betaling/.test(text),
     text.slice(0, 160),
   );
+  const danish = [];
+  for (const [place, tile] of RECORDS) {
+    await go(pg, place);
+    await pg.locator(tile).first().waitFor();
+    const tiles = (await pg.locator("main .tile").allInnerTexts()).map(flat).join(" | ");
+    const found = /\bkr\.|Faktureret|faktureret|Mangler|mangler|bagud|forud|Forfalden|Godkend|Tabt|Vundet|Timer|\bUden\b|\bikke\b/.exec(
+      tiles,
+    );
+    if (found) danish.push(`${place}: ${found[0]}`);
+  }
+  check("and so are the records' tiles", danish.length === 0, danish.join(", "));
   await pg.context().close();
 }
 
@@ -317,7 +478,7 @@ for (const theme of ["light", "dark"]) {
     ["a desktop", DESK],
   ]) {
     const pg = await open("projekter", options, theme);
-    for (const place of ["projekter", "projekter/036", "projekter/036/betaling", "i-dag"]) {
+    for (const place of ["projekter", "projekter/036", "projekter/036/betaling", "i-dag", ...RECORDS.map(([p]) => p), "indstillinger"]) {
       if (place !== "projekter") await go(pg, place);
       const found = await audit(pg);
       check(`axe finds nothing on ${place} on ${name} (${theme})`, found.length === 0, found.join("; "));

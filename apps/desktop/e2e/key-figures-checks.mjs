@@ -1243,7 +1243,7 @@ for (const theme of ["light", "dark"]) {
     names.join(",") === "DG pr. projekt,Ordrebogen, krone for krone,At se på,Ind og ud,Hvor er pengene,Alle projekter",
     names.join(","),
   );
-  // From the page's heading: Eksportér, then the bar.
+  // From the page's heading: Eksportér, the way to the tiles, then the bar.
   await pg.getByRole("heading", { name: PLACE, level: 1 }).focus();
   let tabs = 0;
   for (; tabs < 10; tabs++) {
@@ -1258,9 +1258,9 @@ for (const theme of ["light", "dark"]) {
   });
   check(
     "a chart is a few Tabs away: the bar, then Enter brings its heading to the top, with the focus",
-    // Eksportér, then the bar's sections up to it, one Tab each: nothing else on the way (the first chart, the
-    // Ordrebogen, is the bar's first).
-    tabs === 1 + names.indexOf("Hvor er pengene") &&
+    // Eksportér and the way to the tiles, then the bar's sections up to it, one Tab each: nothing else on the way (the first
+    // chart, the Ordrebogen, is the bar's first).
+    tabs === 2 + names.indexOf("Hvor er pengene") &&
       names.length <= 6 &&
       /^H[23]$/.test(at.tag ?? "") &&
       at.text?.startsWith("Hvor er pengene") &&

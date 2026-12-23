@@ -3,10 +3,11 @@ import { type DesktopUi, fill, formatAmount, formatMonth, formatPercent, type La
 import { type DragEvent, type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { Answer, EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { ChartKey, KpiStrip, Panel, PanelHead, QuietButton, Reading, Readout } from "../components/panel.tsx";
+import { CountTile } from "../components/record-tiles.tsx";
 import { Segment, Segmented } from "../components/segmented.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { ExportButton, KPI_NOTE } from "../components.tsx";
-import { Icon } from "../icons.tsx";
+import { Icon, type IconName } from "../icons.tsx";
 import { position, type Scale, scaleFor } from "../lib/chart.ts";
 import { headlineAmount, headlineMoney } from "../lib/finances.ts";
 import { localToday } from "../lib/phases.ts";
@@ -36,16 +37,21 @@ import {
 // board, or as figures: what was won and lost, why, and where the jobs come from. A quote is a calculation and opens it;
 // nothing is typed twice. On a phone the board's four stages are one at a time.
 
-/** The three ways to see the quotes; the last one chosen is remembered on this device. */
-const VIEWS = ["list", "board", "figures"] as const;
+/** The ways to see the quotes: where each stands as a tile, with one stage's quotes under them; every one in a list; a
+ * board; or the year's figures; the last one chosen is remembered on this device. */
+const VIEWS = ["tiles", "list", "board", "figures"] as const;
 type View = (typeof VIEWS)[number];
+const VIEW_ICON = { tiles: "tiles", list: "projects", board: "chartColumn", figures: "keyFigures" } as const satisfies Record<
+  View,
+  IconName
+>;
 const VIEW_KEY = "omnie.quotes.view";
 function viewAsLeft(): View {
   try {
     const kept = localStorage.getItem(VIEW_KEY);
-    return VIEWS.find((v) => v === kept) ?? "list";
+    return VIEWS.find((v) => v === kept) ?? "tiles";
   } catch {
-    return "list";
+    return "tiles";
   }
 }
 
@@ -126,6 +132,10 @@ export function QuotesView({
   });
   // Begun and not saved yet: no record, so no stage, but said, or it looks lost (the audit of 2026-12-22).
   const fresh = [...keptDrafts().values()].filter((d) => d.opened.kind === "new");
+  // The group under the tiles: the one pressed while it has something, else the first that has.
+  const [group, setGroup] = useState<Group | null>(null);
+  const has = (g: Group) => inGroup(sales, g).length > 0;
+  const at = group !== null && has(group) ? group : (GROUPS.find(has) ?? null);
   const totals = QUOTE_STAGES.map((stage) => totalOf(inStage(sales, stage)));
   const largest = totals.reduce((a, b) => (b.gt(a) ? b : a), totals[0] as (typeof totals)[number]);
 
@@ -139,8 +149,8 @@ export function QuotesView({
               <>
                 <Segmented label={q.views.label}>
                   {VIEWS.map((v) => (
-                    <Segment key={v} pressed={view === v} onClick={() => show(v)}>
-                      {q.views[v]}
+                    <Segment key={v} pressed={view === v} aria-label={q.views[v]} title={q.views[v]} onClick={() => show(v)}>
+                      <Icon name={VIEW_ICON[v]} size={16} />
                     </Segment>
                   ))}
                 </Segmented>
@@ -176,7 +186,7 @@ export function QuotesView({
       ) : (
         <>
           {read.cut ? <p className="banner note">{q.cut}</p> : null}
-          {view === "figures" ? null : <Says t={t} lang={lang} sales={sales} today={today} />}
+          {view === "figures" ? null : <Says t={t} lang={lang} sales={sales} today={today} quiet={view === "tiles"} />}
           {fresh.length > 0 ? (
             <ul className="quotes-unsaved m-0 mb-4 grid list-none gap-1 p-0 text-body">
               {fresh.map((d) => (
@@ -189,8 +199,21 @@ export function QuotesView({
               ))}
             </ul>
           ) : null}
-          {view === "list" ? (
-            <List t={t} lang={lang} sales={sales} hand={hand} writes={writes} approves={mayApprove(role)} open={open} drag={dragOver} />
+          {view === "tiles" && at !== null ? (
+            <StageTiles t={t} lang={lang} sales={sales} at={at} choose={setGroup} drag={dragOver} />
+          ) : null}
+          {view === "list" || view === "tiles" ? (
+            <List
+              t={t}
+              lang={lang}
+              sales={sales}
+              hand={hand}
+              writes={writes}
+              approves={mayApprove(role)}
+              open={open}
+              drag={dragOver}
+              only={view === "tiles" ? at : null}
+            />
           ) : view === "board" ? (
             <>
               {/* Where there is room for one stage at a time: the four as tabs. */}
@@ -316,11 +339,24 @@ const GROUPS = ["due", "sent", "draft", "won", "lost"] as const;
 type Group = (typeof GROUPS)[number];
 
 /** The page's one sentence: what is out with customers, and what waits on the person. */
-function Says({ t, lang, sales, today }: { t: DesktopUi; lang: Lang; sales: readonly Sale[]; today: string }) {
+function Says({
+  t,
+  lang,
+  sales,
+  today,
+  quiet,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  sales: readonly Sale[];
+  today: string;
+  /** The tiles say it to the eye: only for a screen reader. */
+  quiet: boolean;
+}) {
   const w = t.quotes.says;
   const f = figuresOf(sales, today);
   return (
-    <Answer className="quotes-says">
+    <Answer className={cn("quotes-says", quiet && "sr-only")}>
       {f.out.count === 0 ? w.none : fill(w.out, { amount: headlineMoney(lang, f.out.value) })}
       {f.due > 0 ? <span className="text-ink-2"> · {f.due === 1 ? w.dueOne : fill(w.due, { count: f.due })}</span> : null}
     </Answer>
@@ -350,12 +386,81 @@ function NumbersSay({ t, lang, sales, today }: { t: DesktopUi; lang: Lang; sales
   );
 }
 
+/** The quotes of a group: those whose day to follow up has come are their own, not among the rest sent. */
+const inGroup = (sales: readonly Sale[], group: Group): Sale[] =>
+  group === "due" ? inStage(sales, "sent").filter((s) => s.due) : inStage(sales, group).filter((s) => !s.due);
+
+/** Where the quotes stand, a tile for each: how much, and how many. Pressed, its quotes are shown under them; a quote dragged
+ * onto one is moved there. */
+function StageTiles({
+  t,
+  lang,
+  sales,
+  at,
+  choose,
+  drag,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  sales: readonly Sale[];
+  at: Group;
+  choose: (group: Group) => void;
+  drag: (at: Group) => Dragging;
+}) {
+  const q = t.quotes;
+  return (
+    <div className="tiles quote-tiles mb-2.5 grid grid-cols-2 gap-2.5 @min-[860px]/work:mb-4 @min-[860px]/work:grid-cols-5 @min-[860px]/work:gap-4">
+      {GROUPS.map((group) => {
+        const of = inGroup(sales, group);
+        const d = drag(group);
+        // With none due, nothing is asked of the person: the four stages alone.
+        if (group === "due" && of.length === 0) return null;
+        const total = totalOf(of);
+        return (
+          // biome-ignore lint/a11y/noStaticElementInteractions: only a place to drop on; the same move is in each quote's own menu.
+          <div
+            key={group}
+            data-stage={group}
+            onDragOver={(e) => {
+              if (d.dragged === null) return;
+              e.preventDefault();
+              if (!d.over) d.enter();
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              d.drop();
+              d.end();
+            }}
+            className={cn(
+              "grid",
+              group === "due" && "col-span-2 @min-[860px]/work:col-span-1",
+              d.over && "rounded-[24px] outline-2 outline-accent outline-offset-2 outline-solid",
+            )}
+          >
+            <CountTile
+              name={q.groups[group]}
+              icon={({ due: "attention", sent: "quote", draft: "calculation", won: "check", lost: "close" } as const)[group]}
+              dark={at === group}
+              pressed={at === group}
+              go={() => choose(group)}
+              beside={<span className={cn("text-title tabular-nums", at === group ? "opacity-70" : "text-ink-3")}>{of.length}</span>}
+            >
+              {total.isZero() ? "–" : headlineAmount(lang, total, total)}
+            </CountTile>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Every quote in one line, under where it stands. */
 function List({
   t,
   lang,
   sales,
   drag,
+  only,
   ...row
 }: {
   t: DesktopUi;
@@ -366,6 +471,8 @@ function List({
   approves: boolean;
   open: (calculation: string) => void;
   drag: (at: Group) => Dragging;
+  /** The one group shown, under its tile, which names it; null for every group. */
+  only: Group | null;
 }) {
   const q = t.quotes;
   const [all, setAll] = useState<ReadonlySet<Group>>(new Set());
@@ -380,8 +487,8 @@ function List({
   };
   return (
     <div className="quote-list grid gap-3">
-      {GROUPS.map((group) => {
-        const of = group === "due" ? inStage(sales, "sent").filter((s) => s.due) : inStage(sales, group).filter((s) => !s.due);
+      {(only === null ? GROUPS : [only]).map((group) => {
+        const of = inGroup(sales, group);
         const at = drag(group);
         // An empty group is a place to drop on while something is dragged, and otherwise nothing.
         if (of.length === 0 && at.dragged === null) return null;
@@ -403,9 +510,15 @@ function List({
               at.drop();
               at.end();
             }}
-            className={cn("panel min-w-0 pb-1.5", at.over && "bg-[var(--accent-soft)]")}
+            className={cn("panel min-w-0 overflow-clip pb-1.5", only !== null && "pt-1.5", at.over && "bg-[var(--accent-soft)]")}
           >
-            <header className="sticky top-[var(--bar)] z-[2] flex h-12 items-center gap-2.5 rounded-t-[20px] bg-[inherit] px-5">
+            <header
+              className={
+                only !== null
+                  ? "sr-only"
+                  : "sticky top-[var(--bar)] z-[2] flex h-12 items-center gap-2.5 rounded-t-[20px] bg-[inherit] px-5"
+              }
+            >
               <StageMark stage={group === "due" ? "sent" : group} due={group === "due"} />
               <h2 id={title} className="m-0 font-medium text-body">
                 {q.groups[group]} <span className="font-normal text-ink-3 tabular-nums">{of.length}</span>

@@ -1,0 +1,213 @@
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { bringTo } from "@/components/section-bar.tsx";
+import { Ring, Tile, tint } from "@/components/tile.tsx";
+import { Icon, type IconName } from "@/icons.tsx";
+import { useRecordHistory } from "@/lib/record-history.ts";
+import { cn } from "@/lib/utils.ts";
+
+// The tiles the places of records open on (the owner's "Go" of 2026-12-23, for the pages after Projekter and I dag): one or
+// two large figures, a ring for each project in its own colour, and the way to every figure, one press away. They draw with
+// components/tile.tsx, as the first screen's do.
+
+/** The large figures at the top: two across on a phone, four on a wide window. */
+export const LEAD = "grid grid-cols-2 gap-2.5 @min-[860px]/work:grid-cols-4 @min-[860px]/work:gap-4";
+/** A ring for each project or record. */
+export const RINGS =
+  "m-0 grid list-none grid-cols-2 gap-2.5 p-0 @min-[560px]/work:grid-cols-3 @min-[860px]/work:grid-cols-4 @min-[860px]/work:gap-4 @min-[1240px]/work:grid-cols-5";
+
+/** One large figure under its name and icon, with a mark in the colour of each project it is about. */
+export function CountTile({
+  name,
+  icon,
+  dark = false,
+  pressed,
+  go,
+  marks = [],
+  beside,
+  className,
+  children,
+}: {
+  name: string;
+  icon: IconName;
+  /** The one thing to do now, on ink. */
+  dark?: boolean;
+  /** For one that chooses what is shown below it. */
+  pressed?: boolean | undefined;
+  go?: (() => void) | undefined;
+  /** The colours of the projects it is about (lib/project-colours.ts), one for each thing. */
+  marks?: readonly (number | undefined)[];
+  /** A small drawing at the right, in the marks' place. */
+  beside?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Tile
+      name={
+        <span className="flex items-center gap-2">
+          <Icon name={icon} size={17} />
+          <span className="truncate">{name}</span>
+        </span>
+      }
+      dark={dark}
+      pressed={pressed}
+      go={go}
+      className={cn("min-h-[116px]", pressed && !dark && "outline-2 outline-ink -outline-offset-2 outline-solid", className)}
+    >
+      <span className="mt-auto flex items-end justify-between gap-3">
+        <span className="font-bold text-[clamp(26px,9cqw,40px)] leading-none tracking-[-0.04em] tabular-nums">{children}</span>
+        {beside ?? (
+          <span aria-hidden="true" className="flex flex-wrap justify-end gap-1 pb-0.5">
+            {marks.slice(0, 8).map((colour, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a row of marks, each only its colour.
+              <span key={i} style={tint(colour)} className="size-[10px] rounded-full border border-[var(--surface)] bg-[var(--tint)]" />
+            ))}
+          </span>
+        )}
+      </span>
+    </Tile>
+  );
+}
+
+/** A project, or a record of one, as a ring: a share of a whole in its colour, its name, and one quiet line under it. All of
+ * it is one press. */
+export function RingTile({
+  name,
+  colour,
+  percent,
+  over = false,
+  centre,
+  said,
+  line,
+  go,
+}: {
+  name: string;
+  colour: number | undefined;
+  percent: number | null;
+  over?: boolean;
+  /** In the ring: the share, or an icon where there is none. */
+  centre: ReactNode;
+  /** The ring in words, for a screen reader. */
+  said?: string | undefined;
+  /** The one figure or word under its name. */
+  line?: ReactNode;
+  go: () => void;
+}) {
+  return (
+    <li className="grid min-w-0" style={tint(colour)}>
+      <button
+        type="button"
+        onClick={go}
+        className="tile tile-press flex min-w-0 cursor-pointer flex-col items-center gap-3 rounded-[24px] border-0 bg-card px-3 pt-4 pb-3.5 text-center font-normal text-ink"
+      >
+        <Ring percent={percent} over={over} className="w-[108px] shrink-0 @min-[860px]/work:w-[128px]">
+          <span className={cn("font-bold text-[22px] tracking-[-0.035em] tabular-nums", over && (percent ?? 0) > 100 && "text-bad")}>
+            {centre}
+          </span>
+        </Ring>
+        <span className="grid min-w-0 gap-0.5">
+          <span className="line-clamp-2 font-medium text-body leading-[1.3] [text-wrap:balance]">{name}</span>
+          {said ? <span className="sr-only">, {said}, </span> : null}
+          {line ? <span className="flex items-center justify-center gap-1 text-note text-ink-3 tabular-nums">{line}</span> : null}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/** The cards of records that are no share of anything: a change order, a calculation. */
+export const CARDS =
+  "m-0 grid list-none grid-cols-2 gap-2.5 p-0 @min-[560px]/work:grid-cols-3 @min-[860px]/work:grid-cols-4 @min-[860px]/work:gap-4 @min-[1240px]/work:grid-cols-5";
+
+/** A record as a card: whose it is, with the project's mark, its amount large, what it is in one or two lines, and where it
+ * stands. All of it is one press. */
+export function CardTile({
+  name,
+  colour,
+  marked = true,
+  amount,
+  what,
+  state,
+  go,
+  data,
+}: {
+  name: string;
+  colour?: number | undefined;
+  /** Its project's mark before the name. */
+  marked?: boolean;
+  amount: ReactNode;
+  what?: ReactNode;
+  /** Where it stands: an icon and a word. */
+  state: ReactNode;
+  go: () => void;
+  /** What a check finds it by. */
+  data?: string;
+}) {
+  return (
+    <li className="grid min-w-0" style={tint(colour)} data-card={data}>
+      <button
+        type="button"
+        onClick={go}
+        className="tile tile-press flex min-h-[132px] min-w-0 cursor-pointer flex-col rounded-[24px] border-0 bg-card p-4 text-left font-normal text-ink min-[900px]:p-5"
+      >
+        <span className="flex w-full min-w-0 items-center gap-2 text-body text-ink-3">
+          {marked ? <span aria-hidden="true" className="size-[10px] shrink-0 rounded-full bg-[var(--tint)]" /> : null}
+          <span className={cn("min-w-0", marked ? "truncate" : "line-clamp-2 leading-[1.3]")}>{name}</span>
+        </span>
+        <span className="mt-2 font-bold text-[24px] leading-tight tracking-[-0.03em] tabular-nums">{amount}</span>
+        {what ? <span className="mt-0.5 line-clamp-2 text-note text-ink-2 leading-[1.35] [overflow-wrap:anywhere]">{what}</span> : null}
+        <span className="mt-auto flex flex-wrap items-center gap-x-1.5 pt-2.5 text-note text-ink-2">{state}</span>
+      </button>
+    </li>
+  );
+}
+
+/** What has none yet: one low button for each, which makes it. */
+export function AddChips({
+  chips,
+}: {
+  chips: readonly { readonly key: string; readonly name: string; readonly said: string; readonly make: () => void }[];
+}) {
+  if (chips.length === 0) return null;
+  return (
+    <ul className="add-chips m-0 flex list-none flex-wrap gap-2 p-0">
+      {chips.map((c) => (
+        <li key={c.key} className="min-w-0">
+          <button
+            type="button"
+            aria-label={c.said}
+            title={c.said}
+            onClick={c.make}
+            className="flex h-[44px] max-w-full cursor-pointer items-center gap-2 rounded-full border border-[var(--line-strong)] border-dashed bg-transparent px-4 font-medium text-body text-ink-2 hover:bg-card hover:text-ink"
+          >
+            <Icon name="plus" size={16} />
+            <span className="truncate">{c.name}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** From a tile to its section of the place's list, with Back leading to the tiles again: `at` is the section's id while
+ * it is open. */
+export function useSectionFromTile(): { readonly at: string | null; readonly to: (id: string) => void; readonly back: () => void } {
+  const [at, setAt] = useState<string | null>(null);
+  const scroll = useRef(0);
+  const back = useRecordHistory(at !== null, () => {
+    setAt(null);
+    // The tiles where they were left.
+    requestAnimationFrame(() => window.scrollTo(0, scroll.current));
+  });
+  useEffect(() => {
+    if (at !== null) bringTo(document.getElementById(at), "start");
+  }, [at]);
+  return {
+    at,
+    to: (id) => {
+      scroll.current = window.scrollY;
+      setAt(id);
+    },
+    back,
+  };
+}

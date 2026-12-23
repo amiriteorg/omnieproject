@@ -395,6 +395,7 @@ export function TimelineView({
       <div className={PAGE_BODY}>
         <PageHead
           title={t.app.timeline}
+          info={timeline.rows.length > 0 ? t.timeline.note : undefined}
           summary={
             timeline.rows.length > 0 ? (
               <>
@@ -463,7 +464,7 @@ export function TimelineView({
             {says === null ? null : <Answer className="timeline-says">{says}</Answer>}
             <Panel as="div" className="timeline">
               <ChartKey
-                className="tl-key px-5 pb-2"
+                className="tl-key px-5 pt-4 pb-2"
                 keys={[
                   [
                     "h-[8px] w-[14px] shadow-[inset_0_0_0_1px_var(--ink-3)] forced-colors:border forced-colors:border-[CanvasText] forced-colors:bg-[Canvas]",
@@ -521,10 +522,11 @@ export function TimelineView({
                   </div>
                 </div>
               )}
-              <footer className={PANEL_FOOT}>
-                <Notes t={t} timeline={timeline} />
-                <p className="m-0 text-ink-3">{t.timeline.note}</p>
-              </footer>
+              {noteTexts(t, timeline).length > 0 ? (
+                <footer className={PANEL_FOOT}>
+                  <Notes t={t} timeline={timeline} />
+                </footer>
+              ) : null}
             </Panel>
           </>
         )}

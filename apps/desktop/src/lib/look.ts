@@ -7,7 +7,19 @@ import { recall, remember } from "./remember.ts";
 const LOOKS = ["tiles", "list"] as const;
 export type Look = (typeof LOOKS)[number];
 
-export function useLook(place: "projects" | "project"): readonly [Look, (next: Look) => void] {
+/** The places that have both. */
+export type Place =
+  | "projects"
+  | "project"
+  | "payment-plans"
+  | "stade"
+  | "key-figures"
+  | "subcontracts"
+  | "change-orders"
+  | "calculations"
+  | "hours";
+
+export function useLook(place: Place): readonly [Look, (next: Look) => void] {
   const key = `omnie.look.${place}`;
   const [look, setLook] = useState<Look>(() => recall(key, LOOKS, "tiles"));
   return [

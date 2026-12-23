@@ -4,6 +4,7 @@ import { type ReactNode, useCallback, useEffect, useId, useMemo, useState } from
 import { FilterTabs } from "../components/filter-tabs.tsx";
 import { Answer, LINK, PAGE_BODY, PageHead, TD, TH } from "../components/page.tsx";
 import { AboutButton, AboutText, KpiStrip, Panel, Reading, useAbout } from "../components/panel.tsx";
+import { CARDS, CardTile, CountTile, LEAD } from "../components/record-tiles.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
 import { budgetsInForce, type Step } from "../lib/budget.ts";
@@ -19,6 +20,7 @@ import {
   readChangeOrders,
   statusOf,
 } from "../lib/change-order.ts";
+import { headlineMoney } from "../lib/finances.ts";
 import { useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
@@ -85,6 +87,9 @@ export function ChangeOrderRecordsPage({
   sheets,
   toBudgets = null,
   sender,
+  tiles,
+  lookButton,
+  colours,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -99,6 +104,11 @@ export function ChangeOrderRecordsPage({
   toBudgets?: ToBudgets | null;
   /** The organization's name: who a change order is from. */
   sender: string;
+  /** Shown as tiles, pictures first, and the button to the other look (views/change-orders.tsx chooses for both lists). */
+  tiles: boolean;
+  lookButton: ReactNode;
+  /** Each project's colour, by its number. */
+  colours: ReadonlyMap<string, number>;
 }) {
   const r = t.changeOrderRecords;
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
@@ -269,11 +279,12 @@ export function ChangeOrderRecordsPage({
         title={t.app.changeOrders}
         // The change orders' summary, the Budgetarks' under their own heading; where there are none, or the organization's
         // can't be had, the page is the Budgetarks' alone, their export and their ⓘ with it.
-        summary={sheetsOnly ? sheets.summary : summary}
-        info={sheetsOnly ? sheets.about : undefined}
+        summary={sheetsOnly ? sheets.summary : tiles ? null : summary}
+        info={sheetsOnly && !tiles ? sheets.about : undefined}
         actions={
           <>
             {sheetsOnly ? sheets.actions : null}
+            {sheetsOnly && sheets.actions === null ? null : lookButton}
             {records !== null && writes ? (
               <Button type="button" size="sm" onClick={startNew}>
                 <Icon name="plus" />
@@ -300,99 +311,162 @@ export function ChangeOrderRecordsPage({
           {rows.length === 0 ? null : (
             <>
               {/* The page's answer, over both lists: the Budgetarks' own stands over theirs, a step down. */}
-              <Answer className="change-order-records-say">
+              <Answer className={cn("change-order-records-say", tiles && "sr-only")}>
                 {changeOrderListSays(t, lang, { pending: totals.pending, notInBudget, drafts: counts.draft })}
               </Answer>
-              <Totals t={t} lang={lang} signed={totals.signed} pending={totals.pending} />
-              <Panel as="div" className="overflow-clip">
-                <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b py-2 pr-2 pl-[16px]">
-                  <FilterTabs label={t.filter.label} tabs={tabs} counts={counts} chosen={filter} choose={setChosen} />
-                </div>
-                <table className="change-order-records-table w-full table-fixed border-collapse text-body">
-                  <caption className="sr-only">{r.caption}</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col" className={cn(TH, "w-[22%] pl-4", PROJECT_COLUMN)}>
-                        {r.columns.project}
-                      </th>
-                      <th scope="col" className={cn(TH, "@max-[759px]/work:pl-4")}>
-                        {r.columns.order}
-                      </th>
-                      <th scope="col" className={cn(TH, "w-[124px] text-right @max-[520px]/work:w-[104px]")}>
-                        {r.columns.revenue}
-                      </th>
-                      <th scope="col" className={cn(TH, "w-[124px] text-right", COST_COLUMN)}>
-                        {r.columns.cost}
-                      </th>
-                      <th scope="col" className={cn(TH, "w-[124px] text-right", NOT_ON_A_PHONE)}>
-                        {r.columns.margin}
-                      </th>
-                      <th scope="col" className={cn(TH, "w-[150px] @max-[520px]/work:w-[112px]")}>
-                        {r.columns.status}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="[&>tr+tr>*]:border-border [&>tr+tr>*]:border-t">
+              {tiles ? (
+                <>
+                  <div className={cn("tiles change-records-lead", LEAD)}>
+                    {(["pending", "signed"] as const).map((of) =>
+                      counts[of] === 0 ? null : (
+                        <CountTile
+                          key={of}
+                          name={r.filter[of]}
+                          icon={of === "pending" ? "signature" : "check"}
+                          dark={of === "pending"}
+                          pressed={filter === of}
+                          go={() => setChosen(filter === of ? "all" : of)}
+                          marks={rows.filter((x) => inChangeOrderFilter(of, x.status)).map((x) => colours.get(x.project ?? ""))}
+                          className={cn(
+                            "col-span-2",
+                            of === "pending" && filter === of && "outline-2 outline-ink outline-offset-2 outline-solid",
+                          )}
+                        >
+                          {headlineMoney(lang, totals[of].revenue)}
+                        </CountTile>
+                      ),
+                    )}
+                  </div>
+                  <ul className={cn("tiles change-record-cards", CARDS)}>
                     {shown.map((row) => (
-                      // The whole row opens the change order; its number stays the button the keyboard and a screen
-                      // reader use.
-                      <tr key={row.key} data-status={row.status} onClick={() => open(row.opened)} className="cursor-pointer hover:bg-hover">
-                        <td className={cn(TD, "pl-4", PROJECT_COLUMN)}>
-                          {/* The project's number quieter than its name, as the Budgetarks' list below has it. */}
-                          {row.project === null ? (
-                            "–"
-                          ) : (
-                            <>
-                              <span className="mr-1 text-ink-3 tabular-nums">{row.project}</span>{" "}
-                              {projects.find((p) => p.number === row.project)?.name ?? ""}
-                            </>
-                          )}
-                        </td>
-                        <th scope="row" className={cn(TD, "text-left font-normal @max-[759px]/work:pl-4")}>
-                          <button
-                            type="button"
-                            className="row-link cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
-                            onClick={(ev) => {
-                              ev.stopPropagation();
-                              open(row.opened);
-                            }}
-                          >
-                            {row.number.trim() === "" ? r.editor.headingNew : row.number}
-                          </button>
-                          {row.project === null ? null : (
-                            <span className={PROJECT_LINE}>
-                              <span className="sr-only">{r.columns.project}: </span>
-                              <span className="tabular-nums">{row.project}</span>{" "}
-                              {projects.find((p) => p.number === row.project)?.name ?? ""}
-                            </span>
-                          )}
-                          <span className="block truncate text-note text-ink-3">
-                            {row.description.split("\n")[0]?.trim() || r.noDescription}
-                          </span>
-                        </th>
-                        <td className={cn(TD, "text-right tabular-nums")}>{amount(lang, row.revenue)}</td>
-                        <td className={cn(TD, "text-right tabular-nums", COST_COLUMN)}>{amount(lang, row.cost)}</td>
-                        <td className={cn(TD, "text-right tabular-nums", NOT_ON_A_PHONE, row.margin.isNegative() ? "text-bad" : undefined)}>
-                          {amount(lang, row.margin)}
-                        </td>
-                        <td className={cn(TD, row.status === "signed" ? "text-good" : "text-ink-2")}>
-                          <span className="inline-flex items-center gap-1.5">
-                            {row.status === "signed" ? <Icon name="check" size={15} /> : null}
+                      <CardTile
+                        key={row.key}
+                        name={projects.find((p) => p.number === row.project)?.name || row.project || "–"}
+                        colour={colours.get(row.project ?? "")}
+                        amount={amount(lang, row.revenue).replace(/[,.]00$/, "")}
+                        what={[row.number.trim() || r.editor.headingNew, row.description.split("\n")[0]?.trim()]
+                          .filter(Boolean)
+                          .join(" · ")}
+                        state={
+                          <>
+                            {row.status === "signed" ? <Icon name="check" size={15} className="text-good" /> : null}
+                            {row.status === "submitted" ? <Icon name="signature" size={15} className="text-warn" /> : null}
                             {row.status === "disputed" ? <Icon name="attention" size={15} className="text-bad" /> : null}
-                            {r.status[row.status]}
-                          </span>
-                          {row.inBudget === null ? null : (
-                            <span className={cn("block text-note", row.inBudget ? "text-ink-3" : "text-warn")}>
-                              {row.inBudget ? r.inBudget : r.notInBudget}
-                            </span>
-                          )}
-                          {row.unsaved ? <span className="block text-note text-ink-3">{r.notSaved}</span> : null}
-                        </td>
-                      </tr>
+                            {row.unsaved ? r.notSaved : r.status[row.status]}
+                            {row.inBudget === false ? <span className="w-full text-warn">{r.notInBudget}</span> : null}
+                          </>
+                        }
+                        go={() => open(row.opened)}
+                      />
                     ))}
-                  </tbody>
-                </table>
-              </Panel>
+                  </ul>
+                </>
+              ) : (
+                <>
+                  <Totals t={t} lang={lang} signed={totals.signed} pending={totals.pending} />
+                  <Panel as="div" className="overflow-clip">
+                    <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b py-2 pr-2 pl-[16px]">
+                      <FilterTabs label={t.filter.label} tabs={tabs} counts={counts} chosen={filter} choose={setChosen} />
+                    </div>
+                    <table className="change-order-records-table w-full table-fixed border-collapse text-body">
+                      <caption className="sr-only">{r.caption}</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col" className={cn(TH, "w-[22%] pl-4", PROJECT_COLUMN)}>
+                            {r.columns.project}
+                          </th>
+                          <th scope="col" className={cn(TH, "@max-[759px]/work:pl-4")}>
+                            {r.columns.order}
+                          </th>
+                          <th scope="col" className={cn(TH, "w-[124px] text-right @max-[520px]/work:w-[104px]")}>
+                            {r.columns.revenue}
+                          </th>
+                          <th scope="col" className={cn(TH, "w-[124px] text-right", COST_COLUMN)}>
+                            {r.columns.cost}
+                          </th>
+                          <th scope="col" className={cn(TH, "w-[124px] text-right", NOT_ON_A_PHONE)}>
+                            {r.columns.margin}
+                          </th>
+                          <th scope="col" className={cn(TH, "w-[150px] @max-[520px]/work:w-[112px]")}>
+                            {r.columns.status}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="[&>tr+tr>*]:border-border [&>tr+tr>*]:border-t">
+                        {shown.map((row) => (
+                          // The whole row opens the change order; its number stays the button the keyboard and a screen
+                          // reader use.
+                          <tr
+                            key={row.key}
+                            data-status={row.status}
+                            onClick={() => open(row.opened)}
+                            className="cursor-pointer hover:bg-hover"
+                          >
+                            <td className={cn(TD, "pl-4", PROJECT_COLUMN)}>
+                              {/* The project's number quieter than its name, as the Budgetarks' list below has it. */}
+                              {row.project === null ? (
+                                "–"
+                              ) : (
+                                <>
+                                  <span className="mr-1 text-ink-3 tabular-nums">{row.project}</span>{" "}
+                                  {projects.find((p) => p.number === row.project)?.name ?? ""}
+                                </>
+                              )}
+                            </td>
+                            <th scope="row" className={cn(TD, "text-left font-normal @max-[759px]/work:pl-4")}>
+                              <button
+                                type="button"
+                                className="row-link cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
+                                onClick={(ev) => {
+                                  ev.stopPropagation();
+                                  open(row.opened);
+                                }}
+                              >
+                                {row.number.trim() === "" ? r.editor.headingNew : row.number}
+                              </button>
+                              {row.project === null ? null : (
+                                <span className={PROJECT_LINE}>
+                                  <span className="sr-only">{r.columns.project}: </span>
+                                  <span className="tabular-nums">{row.project}</span>{" "}
+                                  {projects.find((p) => p.number === row.project)?.name ?? ""}
+                                </span>
+                              )}
+                              <span className="block truncate text-note text-ink-3">
+                                {row.description.split("\n")[0]?.trim() || r.noDescription}
+                              </span>
+                            </th>
+                            <td className={cn(TD, "text-right tabular-nums")}>{amount(lang, row.revenue)}</td>
+                            <td className={cn(TD, "text-right tabular-nums", COST_COLUMN)}>{amount(lang, row.cost)}</td>
+                            <td
+                              className={cn(
+                                TD,
+                                "text-right tabular-nums",
+                                NOT_ON_A_PHONE,
+                                row.margin.isNegative() ? "text-bad" : undefined,
+                              )}
+                            >
+                              {amount(lang, row.margin)}
+                            </td>
+                            <td className={cn(TD, row.status === "signed" ? "text-good" : "text-ink-2")}>
+                              <span className="inline-flex items-center gap-1.5">
+                                {row.status === "signed" ? <Icon name="check" size={15} /> : null}
+                                {row.status === "disputed" ? <Icon name="attention" size={15} className="text-bad" /> : null}
+                                {r.status[row.status]}
+                              </span>
+                              {row.inBudget === null ? null : (
+                                <span className={cn("block text-note", row.inBudget ? "text-ink-3" : "text-warn")}>
+                                  {row.inBudget ? r.inBudget : r.notInBudget}
+                                </span>
+                              )}
+                              {row.unsaved ? <span className="block text-note text-ink-3">{r.notSaved}</span> : null}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </Panel>
+                </>
+              )}
             </>
           )}
         </div>
@@ -415,7 +489,7 @@ export function ChangeOrderRecordsPage({
                 </h2>
                 <AboutButton about={sheetsAbout} of={sheetsId} />
               </div>
-              {sheets.summary ? <p className="m-0 text-body text-ink-3">{sheets.summary}</p> : null}
+              {sheets.summary && !tiles ? <p className="m-0 text-body text-ink-3">{sheets.summary}</p> : null}
               <AboutText about={sheetsAbout}>{sheets.about}</AboutText>
             </div>
             {sheets.actions}

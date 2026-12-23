@@ -72,8 +72,8 @@ function SettingsSection({
 }) {
   const headingId = useId();
   return (
-    <section id={sectionId(section)} aria-labelledby={headingId} className="scroll-mt-6 first:[&>[data-slot=card]]:pt-0">
-      <Card>
+    <section id={sectionId(section)} aria-labelledby={headingId} className="scroll-mt-6">
+      <Card className="rounded-[24px] border-t-0 bg-card p-5 @max-[600px]/work:p-4">
         <CardHeader className="gap-1.5">
           <h2
             id={headingId}

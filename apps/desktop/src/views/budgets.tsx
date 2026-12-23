@@ -3,6 +3,7 @@ import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localizat
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Answer, EMPTY, LINK, PAGE_BODY, PageHead, ROW_LINK, TD, TH } from "../components/page.tsx";
 import { ChartKey, Panel, PanelHead, Reading } from "../components/panel.tsx";
+import { CountTile, LEAD } from "../components/record-tiles.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
 import {
@@ -279,6 +280,9 @@ export function BudgetsView({
   const inForce = chains.flatMap((c) => (c.current?.budget.currency === "DKK" ? [comesOf(c.current)] : []));
   const largestSold = largestOf(sold);
   const largestInForce = largestOf(inForce);
+  // What they are sold for in all, once each one's price is read; how many, where one's isn't known.
+  const soldSum =
+    sold.length < waitingFor.length ? null : sold.reduce<Dec | null>((sum, c) => (sum === null ? c.revenue : sum.plus(c.revenue)), null);
   const loss = [...sold, ...inForce].some((c) => c.cost.gt(c.revenue));
   const waitingOf = (project: string, budget: ProjectBudget | null) =>
     ready ? changeOrdersBeside(project, ready.changeOrders, budget).waiting.length : 0;
@@ -308,9 +312,22 @@ export function BudgetsView({
         <div className="grid gap-4">
           {/* The answer first (the audit of 2026-12-22): what waits here. */}
           {waitingFor.length > 0 ? (
-            <Answer className="budgets-says">
-              {waitingFor.length === 1 ? b.ready.waitsOne : fill(b.ready.waits, { count: waitingFor.length })}
-            </Answer>
+            <>
+              <Answer className="budgets-says sr-only">
+                {waitingFor.length === 1 ? b.ready.waitsOne : fill(b.ready.waits, { count: waitingFor.length })}
+              </Answer>
+              <div className={cn("tiles budgets-lead", LEAD)}>
+                <CountTile
+                  name={b.ready.tile}
+                  icon="budget"
+                  dark
+                  className="col-span-2 @min-[860px]/work:col-span-4"
+                  beside={soldSum === null ? null : <span className="text-title tabular-nums opacity-70">{waitingFor.length}</span>}
+                >
+                  {soldSum === null ? waitingFor.length : headlineMoney(lang, soldSum)}
+                </CountTile>
+              </div>
+            </>
           ) : null}
           {waitingFor.length > 0 || inForce.length > 0 ? (
             <ChartKey
@@ -368,12 +385,12 @@ export function BudgetsView({
                             type="button"
                             size="sm"
                             variant="row"
-                            className="justify-self-end"
+                            className="justify-self-end @max-[760px]/work:w-8 @max-[760px]/work:gap-0 @max-[760px]/work:px-0 @max-[760px]/work:pointer-coarse:w-[44px]"
                             onClick={() => void make(calc)}
                             disabled={making !== null}
                           >
                             <Icon name="plus" />
-                            {making === calc.id ? b.ready.making : b.ready.make}
+                            <span className="@max-[760px]/work:sr-only">{making === calc.id ? b.ready.making : b.ready.make}</span>
                           </Button>
                         ) : null}
                       </div>

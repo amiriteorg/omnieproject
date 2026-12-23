@@ -29,7 +29,10 @@ async function page({ width = 1440, height = 1000, theme = "light", lang = "da",
     ([t, l, v]) => {
       localStorage.setItem("omnie.theme.chosen", t);
       localStorage.setItem("omnie.lang", l);
-      if (!localStorage.getItem("omnie.quotes.view")) localStorage.setItem("omnie.quotes.view", v);
+      // Once: the view chosen on the page is the one kept. (launch() leaves every place as its list, so it is always there.)
+      if (sessionStorage.getItem("e2e.view")) return;
+      sessionStorage.setItem("e2e.view", v);
+      localStorage.setItem("omnie.quotes.view", v);
     },
     [theme, lang, view],
   );

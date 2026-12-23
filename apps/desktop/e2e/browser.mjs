@@ -57,7 +57,15 @@ export const ALL_OPEN =
   "costs-title,months-title,since-close-title,figures-title,project-budget-title,to-sign,economic-costs,project-payment-plan,payments-title,project-stade,project-subcontracts,offer-title,hours-title,commitments-title,phase-title,crew-on,fitters-title,sources-title";
 
 /** What such a person has left on their computer (src/lib/look.ts, app.tsx). */
-const LEFT_AS_LISTS = { "omnie.look.projects": "list", "omnie.look.project": "list", "omnie.menu": "open" };
+const LEFT_AS_LISTS = {
+  ...Object.fromEntries(
+    ["projects", "project", "payment-plans", "stade", "key-figures", "subcontracts", "change-orders", "calculations", "hours"].map(
+      (place) => [`omnie.look.${place}`, "list"],
+    ),
+  ),
+  "omnie.quotes.view": "list",
+  "omnie.menu": "open",
+};
 
 /** The browser, its pages and contexts on [`NOW`], each telling the page it is on a Mac. `morning`: Omnie not opened yet
  * that day. `folded`: a project's page as it first is, its sections folded; the other checks read those sections, so they

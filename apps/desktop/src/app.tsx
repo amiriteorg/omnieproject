@@ -594,7 +594,7 @@ export function App() {
       .finally(() => go("stade"));
   // And Underentreprenører's, from the project's page: the place shown for the project, a new subcontract's form open
   // on it where asked.
-  const toSubcontracts = (project: string, add = false) =>
+  const toSubcontracts = (project: string | null, add = false) =>
     void import("./views/subcontracts.tsx")
       .then((m) => m.showInSubcontracts(project, add))
       .catch(() => {})

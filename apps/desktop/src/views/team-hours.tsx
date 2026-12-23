@@ -1,5 +1,5 @@
 import { addDays, dueBy, type HoursPeriod, isCalendarMonths, nextPeriod, type Period, periodOf, previousPeriod } from "@omnie/finance";
-import { type DesktopUi, fill, type Lang, LOCALES, shortDates } from "@omnie/localization";
+import { type DesktopUi, fill, formatMonth, type Lang, LOCALES, shortDates } from "@omnie/localization";
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -12,8 +12,10 @@ import {
   useRef,
   useState,
 } from "react";
+import { LookButton } from "../components/look-button.tsx";
 import { Answer, EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, PanelLoading, QuietButton, useLate } from "../components/panel.tsx";
+import { useSectionFromTile } from "../components/record-tiles.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
 import { bringTo } from "../components/section-bar.tsx";
 import {
@@ -28,6 +30,7 @@ import { Button } from "../components/ui/button.tsx";
 import { ExportButton } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { type DaySpan, hoursSays, spanHours } from "../lib/hours-says.ts";
+import { useLook } from "../lib/look.ts";
 import { copenhagenDay, hoursOf, weekday } from "../lib/my-hours.ts";
 import { periodSpan, hoursOf as settingsHours, useOrgSettings } from "../lib/org-settings.ts";
 import { mayApprove, mayWrite, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
@@ -53,6 +56,7 @@ import { cn } from "../lib/utils.ts";
 import { failureText, Key } from "./calculation-editor.tsx";
 import { HourRatesPanel } from "./hour-rates.tsx";
 import { MyHoursView, officeUnsaved } from "./my-hours.tsx";
+import { TeamHoursTiles } from "./team-hours-tiles.tsx";
 
 // Timer (module 7): everyone's hours in a period, for who runs the projects: the period the organization approves hours
 // by (Indstillinger › Arbejdsgang), a calendar month unless it set another. A grid of people by day, each day shaded by
@@ -128,6 +132,9 @@ export function TeamHoursView({
   projects: readonly { readonly number: string; readonly name: string }[];
 }) {
   const w = t.teamHours;
+  const [look, setLook] = useLook("hours");
+  // A tile's section, opened from it; Back leads to the tiles again.
+  const section = useSectionFromTile();
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
   useEffect(() => {
     if (waiting) return;
@@ -254,14 +261,22 @@ export function TeamHoursView({
     setOpened({ person: p.person, name: p.name, date: date ?? (over ? period.to : today) });
   const spanOf = (p: Period) => (isMonthPeriod(p) ? monthName(lang, p.from.slice(0, 7)) : periodSpan(lang, p, true));
 
+  const tiles = look === "tiles" && section.at === null && people.length > 0;
+
   return (
     <div className={cn(PAGE_BODY, "team-hours")}>
       <PageHead
         title={w.title}
         summary={
-          ready && people.length > 0
-            ? fill(people.length === 1 ? w.summaryOne : w.summary, { people: people.length, hours: hoursText(t, lang, total), month: name })
-            : capital(name)
+          tiles
+            ? null
+            : ready && people.length > 0
+              ? fill(people.length === 1 ? w.summaryOne : w.summary, {
+                  people: people.length,
+                  hours: hoursText(t, lang, total),
+                  month: name,
+                })
+              : capital(name)
         }
         actions={
           // It wraps (Eksportér under the period) where both don't fit: at 320px they took 330px, and the row, set right,
@@ -276,8 +291,19 @@ export function TeamHoursView({
               >
                 <Icon name="back" />
               </QuietButton>
-              <span className="min-w-[9.5em] text-center font-medium text-body tabular-nums" aria-live="polite">
-                {capital(name)}
+              <span
+                className="min-w-[9.5em] text-center font-medium text-body tabular-nums @max-[600px]/work:min-w-[5.5em]"
+                aria-live="polite"
+              >
+                {month ? (
+                  <>
+                    <span className="@max-[600px]/work:hidden">{capital(name)}</span>
+                    {/* On a phone, short: the picker, the export and the look stand on the title's line. */}
+                    <span className="hidden @max-[600px]/work:inline">{capital(formatMonth(lang, period.from.slice(0, 7), "short"))}</span>
+                  </>
+                ) : (
+                  capital(name)
+                )}
               </span>
               <QuietButton
                 size="icon-sm"
@@ -297,6 +323,16 @@ export function TeamHoursView({
                 report={async () => {
                   const { teamReport } = await import("../lib/team-hours.ts");
                   return teamReport(w, period, name, people, projectNames, !over);
+                }}
+              />
+            ) : null}
+            {people.length > 0 ? (
+              <LookButton
+                to={tiles ? "list" : "tiles"}
+                label={tiles ? t.tiles.asList : t.tiles.asTiles}
+                press={() => {
+                  if (section.at !== null) return section.back();
+                  setLook(tiles ? "list" : "tiles");
                 }}
               />
             ) : null}
@@ -335,7 +371,7 @@ export function TeamHoursView({
         </p>
       ))}
       {/* More than two periods late (weeks, say) are one line, with the way to the oldest: not a wall of them. */}
-      {overdue.length > 2 && overdue[0] ? (
+      {tiles ? null : overdue.length > 2 && overdue[0] ? (
         <p className="banner warning mt-0 mb-4" role="note">
           {fill(w.lateMany, { count: overdue.length, month: spanOf(overdue[0].period), names: overdue[0].names.join(", ") })}{" "}
           <button type="button" className={LINK} onClick={() => setPeriod(overdue[0]?.period ?? period)}>
@@ -370,6 +406,36 @@ export function TeamHoursView({
                 <span className="text-body">{w.noneHint}</span>
               </p>
             </Panel>
+          ) : tiles ? (
+            <TeamHoursTiles
+              t={t}
+              period={period}
+              days={daysOfPeriod(period)}
+              today={today}
+              over={over}
+              people={people}
+              approved={approved.length}
+              waiting={sheets.length - approved.length}
+              gaps={gaps}
+              found={found.length}
+              late={
+                overdue[0]
+                  ? {
+                      name: capital(spanOf(overdue[0].period)),
+                      people: overdue[0].names,
+                      count: overdue[0].names.length,
+                      go: () => setPeriod(overdue[0]?.period ?? period),
+                    }
+                  : null
+              }
+              projects={projects.map((p) => p.number)}
+              names={projectNames}
+              hoursText={(q) => hoursText(t, lang, q)}
+              approve={toApprove.length > 0 ? { count: toApprove.length, go: () => setApproving(toApprove) } : null}
+              toLook={() => section.to(LOOK_ID)}
+              toGrid={() => section.to(GRID_ID)}
+              open={open}
+            />
           ) : (
             <>
               {/* The answer first (DESIGN.md, place 7): the period's hours, approved and waiting, and the deadline; days
@@ -488,6 +554,8 @@ export function TeamHoursView({
   );
 }
 
+/** The grid's heading, led to from a tile. */
+const GRID_ID = "hours-grid";
 /** The heading of what Omnie found, led to from the answer. */
 const LOOK_ID = "hours-look";
 
@@ -603,7 +671,7 @@ function Grid({
   setSpan: (next: (DaySpan & { readonly anchor: string }) | null) => void;
 }) {
   const w = t.teamHours;
-  const id = useId();
+  const id = GRID_ID;
   const hintId = useId();
   const days = daysOfPeriod(period);
   const worked = new Set(days.filter((d) => people.some((p) => dayHours(p, d) > 0)));

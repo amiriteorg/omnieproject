@@ -242,6 +242,13 @@ drag were chosen). The old layout was replaced, not polished. Where this section
    menu, a sheet that comes up from there). The page's name is large, always whole, and in a strip at the top once it has scrolled
    away. A page's strong button is its sign alone on a phone. On a computer the menu is a rail of icons until it is unfolded.
 
+**The places of records open the same way** (the owner's "Go" of 2026-12-23), on the pieces in `components/record-tiles.tsx`: `CountTile`
+for one large figure, the one thing to do now in ink; `RingTile` for a share of a whole; `CardTile` for a record that is a share of
+nothing; `AddChips` for what has none yet, low and dashed. A `CountTile` is pressed to show what it counts, or leads to its section of
+the list, with Back to the tiles (`useSectionFromTile`). The leading tiles fill their row, two across on a phone and four on a wide
+window. `lib/look.ts` keeps the choice of tiles or list for each place. Budgetter, Bemanding and Tidslinje are a picture already: their
+list is it. People stand by name, never by their hours.
+
 What a picture draws is worked out by the same rules as the part it leads to (`lib/pictures.ts`), and a drawing is never alone: a
 screen reader is told the same in words.
 
@@ -299,7 +306,8 @@ not a house style, and an instrument earns its place by answering faster than th
 - **A record's figures.** Kalkulation, budget, aftaleseddel and betalingsplan have one row (`FIGURES`): the figure the record is
   opened for at the left (`Answer`, `answer`/600: Salgspris, Omsætning, Pris for kunden, Mangler at blive faktureret), and what explains it small at
   the right (`Beside`, `title`). On a phone the answer has a line of its own. A list of records says its answer as a sentence
-  (`figure`), its exact sums in the key figures under it.
+  (`figure`), then shows its picture, or its list where it has none; its exact sums stand in the key figures after that, never
+  between the answer and the picture.
 - **The Take Hold Rule.** What can be seen can be taken: drag across a chart to take a slice, and the sentence and the
   figures under it say the slice. The keyboard does the same with native controls (sliders, buttons), never a
   gesture alone.

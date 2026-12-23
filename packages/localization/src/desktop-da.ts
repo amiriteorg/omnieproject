@@ -206,6 +206,8 @@ export const desktopDa: DesktopUi = {
       unsignedUnknownOne: "1 tillæg venter på underskrift",
       left: "{amount} i tillæg mangler at blive faktureret",
     },
+    /** On its tiles and cards, in a word or two. */
+    tiles: { unsigned: "Ikke underskrevet", notInvoiced: "Ikke faktureret", invoiced: "Faktureret", unknown: "Faktureret ukendt" },
     unsignedTotal: "Ikke underskrevet",
     notInvoicedTotal: "Ikke markeret, ikke faktureret",
     notInvoicedIs: "Det, der mangler at blive faktureret af dem",
@@ -2192,6 +2194,7 @@ export const desktopDa: DesktopUi = {
     back: "Alle budgetter",
     stage: { original: "Oprindeligt budget", revision: "Revision {n}" },
     ready: {
+      tile: "Uden budget",
       title: "Klar til budget",
       note: "Solgte kalkulationer uden budget endnu. Et budget starter som kalkulationens pris og dens omkostning på hver budgetlinje.",
       make: "Lav budget",
@@ -2603,6 +2606,8 @@ export const desktopDa: DesktopUi = {
     otherCurrency: "{count} planer i anden valuta er ikke talt med",
     otherCurrencyOne: "1 plan i anden valuta er ikke talt med",
     caption: "Projekternes betalingsplaner",
+    /** On its tiles (views/payment-plans-tiles.tsx). */
+    tiles: { left: "{amount} mangler", share: "{percent} faktureret", soon: "Næste rate" },
     columns: {
       project: "Projekt",
       contract: "Aftalt",
@@ -2975,6 +2980,7 @@ export const desktopDa: DesktopUi = {
     toOffice: "Tilbage til kontoret",
   },
   teamHours: {
+    tiles: { late: "{month} ikke godkendt", waiting: "Ikke godkendt" },
     title: "Timer",
     reading: "Henter timerne …",
     notHere: "Timer kræver portalen: her i appen er der ingen timer at vise.",
@@ -3221,7 +3227,7 @@ export const desktopDa: DesktopUi = {
     add: "Nyt tilbud",
     stages: { draft: "Under arbejde", sent: "Sendt", won: "Vundet", lost: "Tabt" },
     /** The three ways to see the same quotes. */
-    views: { label: "Vis som", list: "Liste", board: "Tavle", figures: "Tal" },
+    views: { tiles: "Fliser", label: "Vis som", list: "Liste", board: "Tavle", figures: "Tal" },
     /** The groups of the list, a quote whose day has come apart from those still out. */
     groups: { due: "Følg op", sent: "Hos kunden", draft: "Under arbejde", won: "Vundet", lost: "Tabt" },
     says: {
@@ -3440,6 +3446,8 @@ export const desktopDa: DesktopUi = {
       retained: "Tilbageholdt",
       retainedNote: "Til aflevering",
     },
+    /** On a firm's tile: how much of its contract is approved, and what is left of it. */
+    tiles: { approved: "{percent} godkendt", left: "{amount} tilbage", beyond: "{amount} over" },
     decisions: {
       title: "Til beslutning",
       note: "Fakturaer, der venter, de forfaldne først. Godkend det, arbejdet berettiger, i ét tryk, eller hold dem med en grund.",
@@ -3759,6 +3767,8 @@ export const desktopDa: DesktopUi = {
     overdue: "Forfalden",
     /** The page as a PDF. */
     paper: { title: "Nøgletal pr. {date}", months: "Måned for måned", undecided: "Til beslutning eller holdt" },
+    /** On its tiles (views/key-figures-tiles.tsx): what falls due in the next 30 days. */
+    tiles: { soon: "Næste 30 dage" },
     inOut: {
       some: "Kun de {plans} af {projects} projekter, der har en betalingsplan.",
       someBelow: "Kun de {plans} af {projects} projekter, der har en betalingsplan. Alle er med i »{title}« nederst.",
@@ -3967,6 +3977,15 @@ export const desktopDa: DesktopUi = {
       projects: "Projekter",
     },
     caption: "Projekternes stade",
+    /** On its tiles (views/stade-tiles.tsx). */
+    tiles: {
+      under: "Ikke faktureret",
+      over: "Forud",
+      behind: "{amount} bagud",
+      ahead: "{amount} forud",
+      even: "I balance",
+      done: "{percent} udført",
+    },
     columns: {
       project: "Projekt",
       stade: "Stade",

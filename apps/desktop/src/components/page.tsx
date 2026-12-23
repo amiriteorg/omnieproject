@@ -119,7 +119,11 @@ export function PageHead({
           ) : null}
         </div>
         {actions ? (
-          <div className={cn("view-actions flex max-w-full flex-wrap items-center justify-end gap-1", actionsClassName)}>{actions}</div>
+          <div
+            className={cn("view-actions flex max-w-full flex-wrap items-center justify-end gap-1 pointer-coarse:gap-1.5", actionsClassName)}
+          >
+            {actions}
+          </div>
         ) : null}
       </header>
       {info ? (

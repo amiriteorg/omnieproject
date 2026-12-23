@@ -13,8 +13,8 @@ const results = [];
 const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
 const errors = [];
 
-// Each place, and whether it leads with a sentence: I dag leads with its tiles (what waits, how much), Regneark is a place to
-// drop a file, Indstillinger a list of choices.
+// Each place, and whether it leads with a sentence: I dag and Budgetter lead with their tiles (what waits, how much; checked in
+// tiles-checks.mjs), Regneark is a place to drop a file, Indstillinger a list of choices.
 const PLACES = {
   "i-dag": false,
   regneark: false,
@@ -28,7 +28,7 @@ const PLACES = {
   timer: true,
   underentreprenoerer: true,
   noegletal: true,
-  budgetter: true,
+  budgetter: false,
   betalingsplaner: true,
   "fejl-i-budgetark": true,
   datakilder: true,
