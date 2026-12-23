@@ -1,4 +1,4 @@
-import { LIMITS, ROLES, type Role } from "./constants.ts";
+import { LIMITS, OFFICE_ROLES, type OfficeRole, ROLES, type Role } from "./constants.ts";
 import { badRequest, type Ctx, forbidden, notFound, readJson, tooMany, unauthorized } from "./ctx.ts";
 import { agentsOn } from "./env.ts";
 import { endMembershipGrants } from "./grants.ts";
@@ -10,6 +10,8 @@ import { rotate } from "./session.ts";
 import { isOrgId, json, normalizeEmail, randomToken, sha256Hex } from "./util.ts";
 
 const isRole = (value: unknown): value is Role => typeof value === "string" && (ROLES as readonly string[]).includes(value);
+const isOfficeRole = (value: unknown): value is OfficeRole =>
+  typeof value === "string" && (OFFICE_ROLES as readonly string[]).includes(value);
 
 // ------------------------------------------------------------------------------------------------------------ the session
 
@@ -32,6 +34,7 @@ export function sessionInfo(ctx: Ctx): Response {
     user: { id: s.userId, displayName: s.displayName },
     organization: { id: s.orgId, name: s.orgName },
     role: s.role,
+    ...(s.officeRole ? { officeRole: s.officeRole } : {}),
     organizations: s.organizations,
     ...(isOperator(ctx.env, s.userId) ? { operator: true } : {}),
     ...(agentsOn(ctx.env) ? { agents: true } : {}),
@@ -325,12 +328,15 @@ export async function listMembers(ctx: Ctx, orgId: string): Promise<Response> {
   const denied = await requireAdmin(ctx, orgId);
   if (denied) return denied;
   const { results } = await ctx.env.DB.prepare(
-    `SELECT u.id, u.display_name AS displayName, u.email, m.role, m.suspended_at IS NOT NULL AS suspended
+    `SELECT u.id, u.display_name AS displayName, u.email, m.role, m.suspended_at IS NOT NULL AS suspended,
+            CASE m.role WHEN 'organization-admin' THEN m.office_role END AS officeRole
        FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.org_id = ?1 ORDER BY m.created_at, u.email`,
   )
     .bind(orgId)
-    .all<{ id: string; displayName: string; email: string; role: Role; suspended: number }>();
-  return json({ members: results.map((r) => ({ ...r, suspended: r.suspended === 1 })) });
+    .all<{ id: string; displayName: string; email: string; role: Role; suspended: number; officeRole: OfficeRole | null }>();
+  return json({
+    members: results.map(({ officeRole, ...r }) => ({ ...r, suspended: r.suspended === 1, ...(officeRole ? { officeRole } : {}) })),
+  });
 }
 
 // The last-admin rule. An organization with two administrators keeps two: an administrator can be removed, demoted or suspended only while
@@ -356,10 +362,13 @@ export async function changeMember(ctx: Ctx, orgId: string, userId: string, chan
   if (change === "role") {
     const body = await readJson(ctx.request);
     if (!body || !isRole(body.role)) return badRequest("invalid_role");
+    // An administrator's office role: said each time, and gone where it isn't. No other role has one.
+    const office = body.officeRole ?? null;
+    if (office !== null && !(body.role === "organization-admin" && isOfficeRole(office))) return badRequest("invalid_role");
     statements = [
       env.DB.prepare(
-        `UPDATE memberships SET role = ?3 WHERE user_id = ?1 AND org_id = ?2 AND (role = ?3 OR ?3 = 'organization-admin' OR ${guard})`,
-      ).bind(userId, orgId, body.role),
+        `UPDATE memberships SET role = ?3, office_role = ?4 WHERE user_id = ?1 AND org_id = ?2 AND (role = ?3 OR ?3 = 'organization-admin' OR ${guard})`,
+      ).bind(userId, orgId, body.role, office),
       // The person's own sessions get a new ID on their next request (the role changed).
       env.DB.prepare("UPDATE sessions SET rotate = 1 WHERE user_id = ?1").bind(userId),
     ];

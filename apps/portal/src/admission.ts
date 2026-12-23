@@ -1,4 +1,4 @@
-import type { Role } from "./constants.ts";
+import type { OfficeRole, Role } from "./constants.ts";
 
 // Who is admitted to which organization (W4b, docs/plans/w4-microsoft-signin.md, "Who is admitted where"), decided in one place
 // and read by readSession on every request, so every route sees the same answer. An organization bound to an Entra tenant admits
@@ -14,6 +14,8 @@ export interface MembershipRow {
   readonly id: string;
   readonly name: string;
   readonly role: Role;
+  /** What an administrator is as well; null for everyone else, whatever the row holds. */
+  readonly office_role: OfficeRole | null;
   readonly entra_tid: string | null;
   readonly passkeys_off: number;
 }
@@ -60,7 +62,9 @@ export async function admissionOf(
   const [memberships, links] = await Promise.all([
     db
       .prepare(
-        `SELECT m.org_id AS id, o.name, m.role, o.entra_tid, o.passkeys_off FROM memberships m JOIN organizations o ON o.id = m.org_id
+        `SELECT m.org_id AS id, o.name, m.role, CASE m.role WHEN 'organization-admin' THEN m.office_role END AS office_role,
+                o.entra_tid, o.passkeys_off
+           FROM memberships m JOIN organizations o ON o.id = m.org_id
           WHERE m.user_id = ?1 AND m.suspended_at IS NULL ORDER BY m.created_at, m.org_id`,
       )
       .bind(userId)

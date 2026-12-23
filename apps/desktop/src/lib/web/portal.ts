@@ -4,6 +4,8 @@
 // portal's Origin to every write, which the portal requires. Nothing here is kept: the token goes from the field to the
 // portal in one request.
 
+import { isOfficeRole, OFFICE_ROLES, type OfficeRole } from "../held.ts";
+
 /** A signed-in person as the portal says: the active organization and the person's role in it. */
 export interface PortalSession {
   /** The signed-in person's ID: how the page knows which member is "you". */
@@ -13,6 +15,8 @@ export interface PortalSession {
   readonly orgId: string;
   readonly orgName: string;
   readonly role: string;
+  /** What an administrator is as well, if anything. */
+  readonly officeRole?: OfficeRole;
   /** Whether the role may paste the token, connect and disconnect (the portal checks it again on every request). */
   readonly admin: boolean;
   /** Every organization the person belongs to, the active one included: more than one, and the page offers to switch. */
@@ -111,6 +115,7 @@ export async function portalSession(fetcher: Fetch = fetch): Promise<PortalSessi
       user?: { id?: unknown; displayName?: unknown };
       organization?: { id?: unknown; name?: unknown };
       role?: unknown;
+      officeRole?: unknown;
       organizations?: unknown;
       operator?: unknown;
       agents?: unknown;
@@ -132,6 +137,7 @@ export async function portalSession(fetcher: Fetch = fetch): Promise<PortalSessi
       orgId: id,
       orgName: name,
       role,
+      ...(role === "organization-admin" && isOfficeRole(body.officeRole) ? { officeRole: body.officeRole } : {}),
       admin: ADMIN_ROLES.has(role),
       organizations: organizations.some((o) => o.id === id) ? organizations : [{ id, name }, ...organizations],
       operator: body.operator === true,
@@ -267,12 +273,20 @@ export const ROLES = [
 export type PortalRole = (typeof ROLES)[number];
 const isRole = (value: unknown): value is PortalRole => typeof value === "string" && (ROLES as readonly string[]).includes(value);
 
+/** A role a member can be given: one of them, or an administrator's with an office role beside it. */
+export type HeldRole = PortalRole | `organization-admin+${OfficeRole}`;
+export const HELD_ROLES: readonly HeldRole[] = ROLES.flatMap((r): HeldRole[] =>
+  r === "organization-admin" ? [r, ...OFFICE_ROLES.map((o) => `${r}+${o}` as const)] : [r],
+);
+
 /** A member of the organization, as its administrators see them. */
 export interface Member {
   readonly id: string;
   readonly name: string;
   readonly email: string;
   readonly role: PortalRole;
+  /** What an administrator is as well, if anything. */
+  readonly officeRole?: OfficeRole;
   readonly suspended: boolean;
 }
 
@@ -313,7 +327,16 @@ export async function members(orgId: string, fetcher: Fetch = fetch): Promise<Me
       typeof item.displayName === "string" &&
       typeof item.email === "string" &&
       isRole(item.role)
-      ? [{ id: item.id, name: item.displayName, email: item.email, role: item.role, suspended: item.suspended === true }]
+      ? [
+          {
+            id: item.id,
+            name: item.displayName,
+            email: item.email,
+            role: item.role,
+            ...(item.role === "organization-admin" && isOfficeRole(item.officeRole) ? { officeRole: item.officeRole } : {}),
+            suspended: item.suspended === true,
+          },
+        ]
       : [];
   });
 }
@@ -406,14 +429,16 @@ async function aboutMember(fetcher: Fetch, url: string, init: RequestInit): Prom
   throw codeOf(response.status, body);
 }
 
-/** Gives a member another role. The portal wants a sign-in in the last five minutes for it, keeps two active administrators where
- * there are two (`last-administrator`), and gives the member's sessions a new ID with the new role. */
-export async function changeRole(orgId: string, userId: string, role: PortalRole, fetcher: Fetch = fetch): Promise<void> {
-  if (!MEMBER_ID.test(userId) || !isRole(role)) throw "invalid-request";
+/** Gives a member another role, and an administrator an office role as well (or, without one, none). The portal wants a sign-in in
+ * the last five minutes for it, keeps two active administrators where there are two (`last-administrator`), and gives the member's
+ * sessions a new ID with the new role. */
+export async function changeRole(orgId: string, userId: string, held: HeldRole, fetcher: Fetch = fetch): Promise<void> {
+  if (!MEMBER_ID.test(userId) || !HELD_ROLES.includes(held)) throw "invalid-request";
+  const [role, officeRole] = held.split("+");
   await aboutMember(fetcher, `${orgArea(orgId, "members")}/${userId}`, {
     method: "PATCH",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ role }),
+    body: JSON.stringify({ role, officeRole }),
   });
 }
 

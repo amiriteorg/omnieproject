@@ -15,6 +15,7 @@ import { canClose } from "./lib/closes.ts";
 import { commitmentsTotal, moveState, orphanCommitments, withCommitments } from "./lib/commitments.ts";
 import { useCompact } from "./lib/compact.ts";
 import { type Guide, GuideContext } from "./lib/guide.ts";
+import { heldRole, holds } from "./lib/held.ts";
 import { api, capabilities, errorCode, isRecordFile, onExternalChange, type Portfolio } from "./lib/ipc.ts";
 import { keyAction } from "./lib/keys.ts";
 import { createLangChooser, hasStoredLang, rememberLang, startedWithoutStoredLang, storedLang } from "./lib/lang.ts";
@@ -504,7 +505,7 @@ export function App() {
   };
   // The demo's office is management, who may do all the office does (module 7 made finance too narrow for it: hours are
   // approved, and crews kept, by who runs the projects).
-  const recordsRole = capabilities.demo ? (demoAs === "fitter" ? "fitter" : "management") : (portalSession?.role ?? null);
+  const recordsRole = capabilities.demo ? (demoAs === "fitter" ? "fitter" : "management") : portalSession && heldRole(portalSession);
   // Kalkulationer: the demo's invented records, or the organization's on the portal for anyone signed in whose role reads
   // them (not an integration administrator). The portal decides again on every request.
   const calculations = capabilities.demo || (portalSession !== null && portalSession.role !== "integration-admin");
@@ -535,9 +536,9 @@ export function App() {
     if (none || loaded.data?.projects.length === 0) setView({ kind: "projects" }, true);
   }, [view, portalAsked, calculations, loaded.data, setView]);
   // Timer (module 7), for who in the office reads everyone's hours.
-  const hours = calculations && recordsRole !== null && TIMESHEET_READERS.includes(recordsRole);
-  // Bemanding, but for a role the portal is known to refuse the crew plan (an administrator, an auditor).
-  const crew = recordsRole === null || (CREW_PLAN_ROLES.read as readonly string[]).includes(recordsRole);
+  const hours = calculations && holds(recordsRole, TIMESHEET_READERS);
+  // Bemanding, but for a role the portal is known to refuse the crew plan (an administrator with no office role, an auditor).
+  const crew = recordsRole === null || holds(recordsRole, CREW_PLAN_ROLES.read);
   // The person's other organizations, to switch to from the menu.
   const otherOrganizations = portalSession ? portalSession.organizations.filter((o) => o.id !== portalSession.orgId) : [];
   useEffect(() => {

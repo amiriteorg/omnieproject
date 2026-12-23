@@ -1,4 +1,5 @@
 import { isExcelFile, readWorkbookChanges, WORKBOOK_LIMITS, type WorkbookAbout, type WorkbookChanges } from "@omnie/finance";
+import { holds } from "../held.ts";
 import { capabilities } from "../ipc.ts";
 import { Desk, type Kept } from "./desk.ts";
 import { type Changes, type Clash, changesFrom, clashes, layOn } from "./merge.ts";
@@ -85,8 +86,7 @@ export const SHARED_ROLES = {
   read: ["management", "finance", "project-manager", "sales", "auditor"],
   erase: ["organization-admin"],
 } as const;
-export const maySharedBooks = (role: string | null, what: keyof typeof SHARED_ROLES): boolean =>
-  role !== null && (SHARED_ROLES[what] as readonly string[]).includes(role);
+export const maySharedBooks = (role: string | null, what: keyof typeof SHARED_ROLES): boolean => holds(role, SHARED_ROLES[what]);
 
 let demo: Promise<SharedBooks> | null = null;
 /** The shared workbooks this build has for this person, or none. */

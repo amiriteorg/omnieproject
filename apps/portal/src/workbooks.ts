@@ -17,7 +17,7 @@ import {
 } from "@omnie/finance";
 import type { Role } from "./constants.ts";
 import { badRequest, boundedBytes, type Ctx, forbidden, notFound, readJson } from "./ctx.ts";
-import type { Session } from "./session.ts";
+import { holds, type Session } from "./session.ts";
 import type { OrgWorkbooks, WorkbookWritten } from "./store/workbooks.ts";
 import { json } from "./util.ts";
 
@@ -87,7 +87,7 @@ function written(got: WorkbookWritten, status = 200): Response {
 export async function workbooksAnswer(ctx: Ctx, session: Session, store: OrgWorkbooks): Promise<Response> {
   const method = ctx.request.method;
   const [, id, action] = PATH.exec(ctx.url.pathname) ?? [];
-  const may = (roles: readonly Role[]) => roles.includes(session.role);
+  const may = (roles: readonly Role[]) => holds(session, roles);
   const actor = { id: session.userId, name: session.displayName };
   const at = new Date(ctx.deps.now()).toISOString();
   if (!may(READERS) && session.role !== ERASER) return forbidden();

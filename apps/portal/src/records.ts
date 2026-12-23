@@ -100,7 +100,7 @@ import {
 import type { Role } from "./constants.ts";
 import { badRequest, type Ctx, forbidden, notFound, readJson } from "./ctx.ts";
 import type { Env } from "./env.ts";
-import type { Session } from "./session.ts";
+import { holds, type Session } from "./session.ts";
 import { type Actor, CREW_PLAN_BYTES, type KeptCrewPlan, type OrgRecords, type RecordHead, type Written } from "./store/records.ts";
 import { json } from "./util.ts";
 import { isWorkbooksPath, workbooksAnswer } from "./workbooks.ts";
@@ -710,7 +710,7 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
 
   if (path === "/api/records-audit") {
     if (method !== "GET") return notFound();
-    if (!AUDIT_READERS.includes(session.role)) return forbidden();
+    if (!holds(session, AUDIT_READERS)) return forbidden();
     const limit = Number(ctx.url.searchParams.get("limit") ?? "100");
     const events = await store.audit(Number.isFinite(limit) ? limit : 100);
     return json({ events });
@@ -720,7 +720,7 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
   // this; no address, no other role, nothing of anyone else.
   if (path === "/api/fitters") {
     if (method !== "GET") return notFound();
-    if (!(KINDS.crew?.read ?? []).includes(session.role)) return forbidden();
+    if (!holds(session, KINDS.crew?.read ?? [])) return forbidden();
     return json({ fitters: await fittersOf(ctx, session.orgId) });
   }
 
@@ -729,7 +729,7 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
   // rate for their person and day are said apart (`unpriced`), never costed at nothing.
   if (path === "/api/hours-cost") {
     if (method !== "GET") return notFound();
-    if (!HOURS_COST_READERS.includes(session.role)) return forbidden();
+    if (!holds(session, HOURS_COST_READERS)) return forbidden();
     const project = ctx.url.searchParams.get("project");
     if (project === null || !plainText(project, 40) || project.trim() === "") return badRequest("bad_project");
     const sheets: Timesheet[] = [];
@@ -787,7 +787,7 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
   // The organization's one crew plan (ADR-0010 amendment 4), with every fitter among its people. Saved whole, from the
   // revision it was read at: one a colleague has saved since is answered with theirs, for the page to put its change into.
   if (path === "/api/crew-plan") {
-    if (!PLAN_READERS.includes(session.role)) return forbidden();
+    if (!holds(session, PLAN_READERS)) return forbidden();
     const today = danishDate(ctx.deps.now());
     const users = await fittersOf(ctx, session.orgId);
     const shown = (kept: KeptCrewPlan) => {
@@ -802,7 +802,7 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
       return plan ? json(plan) : unreadable();
     }
     if (method !== "PUT") return notFound();
-    if (!PLAN_WRITERS.includes(session.role)) return forbidden();
+    if (!holds(session, PLAN_WRITERS)) return forbidden();
     const body = await readJson(ctx.request, CREW_PLAN_BYTES + 100_000);
     const revision = body?.revision;
     if (!Number.isInteger(revision) || (revision as number) < 0) return badRequest("bad_revision");
@@ -824,7 +824,7 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
   // calculations, who may read each of those one by one.
   if (path === "/api/quotes") {
     if (method !== "GET") return notFound();
-    if (!(KINDS.calculation?.read ?? []).includes(session.role)) return forbidden();
+    if (!holds(session, KINDS.calculation?.read ?? [])) return forbidden();
     const { quotes, cut } = await store.quotes();
     return json({
       quotes,
@@ -841,12 +841,12 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
   const numbered = OFFER_NUMBER_PATH.exec(path)?.[1];
   if (numbered) {
     const calculation = KINDS.calculation;
-    if (!calculation?.read.includes(session.role)) return forbidden();
+    if (!calculation || !holds(session, calculation.read)) return forbidden();
     if (method === "GET") {
       return (await store.get("calculation", numbered)) ? json({ number: await store.offerNumber(numbered) }) : notFound();
     }
     if (method !== "POST") return notFound();
-    if (!calculation.write.includes(session.role)) return forbidden();
+    if (!holds(session, calculation.write)) return forbidden();
     const now = ctx.deps.now();
     const number = await store.giveOfferNumber({
       calculation: numbered,
@@ -862,7 +862,7 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
   const customerOf = CUSTOMER_PATH.exec(path)?.[1];
   if (customerOf) {
     const calculation = KINDS.calculation;
-    if (!calculation?.read.includes(session.role)) return forbidden();
+    if (!calculation || !holds(session, calculation.read)) return forbidden();
     if (method === "GET") {
       const customer = await store.customer("calculation", customerOf);
       return customer ? json({ customer }) : notFound();
@@ -874,7 +874,7 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
     if (!Number.isInteger(revision) || (revision as number) < 0) return badRequest("bad_revision");
     if (typed !== null && (typeof typed !== "string" || !plainText(typed, CUSTOMER_CHARS))) return badRequest("bad_customer");
     const text = typeof typed === "string" && typed.trim() !== "" ? typed.trim() : null;
-    if (!calculation.write.includes(session.role) && !(text === null && session.role === "organization-admin")) return forbidden();
+    if (!holds(session, calculation.write) && !(text === null && session.role === "organization-admin")) return forbidden();
     const got = await store.keepCustomer({
       kind: "calculation",
       id: customerOf,
@@ -893,7 +893,7 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
   if (!match || !kindName || !kind) return notFound();
   const id = match[2];
   const action = match[3];
-  const may = (roles: readonly Role[]) => roles.includes(session.role);
+  const may = (roles: readonly Role[]) => holds(session, roles);
   if (!may(kind.read)) return forbidden();
   // A role that reaches only its own records of the kind.
   const mine = kind.own?.includes(session.role) ?? false;
@@ -985,7 +985,9 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
       const refused = open ? await kind.check(store, shown.body, shown.head.project, { id, approving: true, today }) : null;
       if (refused) return json({ error: "bad_basis", problem: refused }, 409);
     }
-    const approval = { kind: kindName, id, expected: expected as number, actor, role: session.role, note: note.trim(), at };
+    // The role that lets them: an administrator approves as what they are as well.
+    const as = kind.approve.includes(session.role) ? session.role : (session.officeRole ?? session.role);
+    const approval = { kind: kindName, id, expected: expected as number, actor, role: as, note: note.trim(), at };
     return written(ctx, await store.approve(approval));
   }
   return notFound();

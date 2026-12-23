@@ -6,6 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **An administrator can work in the office too.** Under Indstillinger → Brugere an administrator can also be Ledelse, Økonomi, Projektleder or Salg,
+  themselves included, and then makes and approves what that role does. Without one, an administrator only runs the access, as before. The portal's
+  database gets one new column first (migration 0010); nobody's role changes by it.
 - **A new firm's first day.** Kom i gang is a ring and a tile for each step, the next one in ink, and "Lav det første tilbud" is one of them. A page with
   nothing on it says so with its icon and one line, with the way on. Someone whose role only looks on is told who makes the records, and an
   administrator can invite them from there. Bemanding is no longer offered to a role that can't open it, and that e-conomic isn't connected is said
