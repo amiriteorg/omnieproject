@@ -12,7 +12,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
-import { launch } from "./browser.mjs";
+import { launch, pressButton } from "./browser.mjs";
 import { fromMenu } from "./menu.mjs";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
@@ -327,7 +327,7 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   await pg.getByText("Du ser version 1").waitFor({ state: "detached" });
 
   // Approving: a reason is required; then it is frozen.
-  await pg.getByRole("button", { name: "Godkend" }).click();
+  await pressButton(pg.getByRole("button", { name: "Godkend" }));
   const dialog = pg.getByRole("alertdialog");
   await dialog.waitFor();
   const reason = dialog.getByRole("textbox", { name: "Hvorfor den godkendes" });
@@ -997,7 +997,9 @@ for (const [width, height] of [
   const under = [];
   for (let i = 0; i < 160; i++) {
     await pg.keyboard.press("Tab");
-    const it = await pg.evaluate(() => {
+    const it = await pg.evaluate(async () => {
+      // Where Tab doesn't heed the page's scroll-padding (Safari), it is brought clear on the next frame (lib/clear-of-bar.ts).
+      await new Promise((drawn) => requestAnimationFrame(() => setTimeout(drawn)));
       const at = document.activeElement;
       const bar = document.querySelector(".save-bar");
       if (!at || at === document.body || !bar || bar.contains(at)) return null;

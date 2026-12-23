@@ -6,6 +6,11 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **On a phone, what asks for something is seen before it is read.** Every figure has an icon on a disc: red past its day or budget, amber
+  for a look, green for done, won or signed, blue for what is on its way. A tile that asks for something is highlighted, and what it says
+  is bold. The icon and the word say it too, never the colour alone. No name is cut, down to the smallest phone.
+- **On a computer, Underentreprenører's firms are a sheet and Timer opens on its days.** The invoices to decide on stay on top.
+- **In Safari, a field reached with Tab no longer stops under the bar that saves.**
 - **On a computer, the records open as a sheet.** Projekter, Tilbud, Betalingsplaner, Stade, Kalkulationer and Tillæg are worked in as
   Excel is: the arrows move from cell to cell, Shift or a drag chooses several and the foot says their average, count and sum, F2 or
   typing changes what can be changed, and a block is copied to and pasted from Excel, with one ⌘Z for all of it. A column's head sorts,

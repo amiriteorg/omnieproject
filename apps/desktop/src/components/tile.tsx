@@ -1,7 +1,8 @@
 import { parseDecimal } from "@omnie/finance";
 import { type FirstUi, fill, formatMonth, type Lang } from "@omnie/localization";
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useRef, useState } from "react";
-import { Icon } from "@/icons.tsx";
+import { type Tone, ToneDisc, WASH } from "@/components/tone.tsx";
+import { Icon, type IconName } from "@/icons.tsx";
 import { headlineAmount, headlineMoney } from "@/lib/finances.ts";
 import type { MonthPoint } from "@/lib/pictures.ts";
 import { cn } from "@/lib/utils.ts";
@@ -16,10 +17,12 @@ export const tint = (colour: number | undefined): CSSProperties | undefined =>
 
 const TILE = "tile relative flex min-w-0 flex-col rounded-[24px] bg-card p-4 text-left text-ink min-[900px]:p-5";
 
-/** A tile: its name, small and quiet, over what it shows. With `go`, all of it is pressed and leads to the details; one with
+/** A tile: its name, small and quiet, with its icon on a disc in the tone of what it says, over what it shows. With `go`, all of it is pressed and leads to the details; one with
  * something of its own to take hold of (`live`) has a button in its corner instead. */
 export function Tile({
   name,
+  icon,
+  tone = "plain",
   go,
   live = false,
   dark = false,
@@ -29,6 +32,8 @@ export function Tile({
   children,
 }: {
   name: ReactNode;
+  icon?: IconName;
+  tone?: Tone;
   go?: (() => void) | undefined;
   live?: boolean;
   /** The one thing to do now, on ink. */
@@ -40,21 +45,47 @@ export function Tile({
   className?: string;
   children: ReactNode;
 }) {
-  const head = <span className={cn("tile-name block truncate text-body", dark ? "text-primary-foreground" : "text-ink-3")}>{name}</span>;
+  const head = (
+    <span
+      className={cn(
+        "tile-name block min-w-0 text-body",
+        !icon && "truncate",
+        dark ? "text-primary-foreground" : icon ? "font-medium text-ink-2" : "text-ink-3",
+      )}
+    >
+      {icon ? (
+        <span className="flex items-center gap-2 max-[360px]:gap-1.5">
+          <ToneDisc tone={tone} icon={icon} dark={dark} />
+          {/* A long name takes two lines beside its icon, never cut on the narrowest phone. */}
+          <span className="line-clamp-2 min-w-0 max-[420px]:line-clamp-3 whitespace-normal leading-[1.2] whole-name hyphens-none break-words">
+            {name}
+          </span>
+        </span>
+      ) : (
+        name
+      )}
+    </span>
+  );
   if (go && !live)
     return (
       <button
         type="button"
         aria-pressed={pressed}
         onClick={go}
-        className={cn(TILE, "tile-press cursor-pointer border-0 font-normal", dark && "bg-primary text-primary-foreground", className)}
+        className={cn(
+          TILE,
+          "tile-press cursor-pointer border-0 font-normal",
+          !dark && WASH[tone],
+          dark && "bg-primary text-primary-foreground",
+          className,
+        )}
       >
         {head}
         {children}
       </button>
     );
   return (
-    <section className={cn(TILE, dark && "bg-primary text-primary-foreground", className)}>
+    <section className={cn(TILE, !dark && WASH[tone], dark && "bg-primary text-primary-foreground", className)}>
       {go ? (
         <div className="flex items-start justify-between gap-2">
           {head}

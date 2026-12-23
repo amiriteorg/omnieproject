@@ -591,7 +591,7 @@ export function PlanRates({
                           {/* On a phone the name has the room of its number, on two lines rather than cut. */}
                           <span
                             title={p.name}
-                            className="truncate @max-[520px]/work:line-clamp-2 @max-[520px]/work:whitespace-normal @max-[520px]/work:text-note @max-[520px]/work:leading-[1.25]"
+                            className="truncate @max-[520px]/work:line-clamp-3 @max-[520px]/work:whitespace-normal @max-[520px]/work:text-note @max-[520px]/work:leading-[1.25]"
                           >
                             {p.name || p.number}
                           </span>

@@ -13,6 +13,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { DoneBar } from "../components/done-bar.tsx";
 import { FIELD, FIELD_LABEL, QUIET_FIELD, SELECT } from "../components/page.tsx";
 import { QuietButton } from "../components/panel.tsx";
+import { StateChip } from "../components/state-chip.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { localToday } from "../lib/phases.ts";
 import { keepQuote, movedTo, QUOTE_KIND, readSales, type Sale, saleOf } from "../lib/quotes.ts";
@@ -231,17 +232,26 @@ export function QuoteLine({
         <span className={cn(row && quote.followUp !== null && "@max-[700px]/work:hidden")}>
           {fill(c.sent, { date: date(quote.sent.on) })}
         </span>
-        {quote.followUp === null ? null : (
-          <span className={cn("inline-flex items-center gap-1", sale.due && "font-medium text-warn")}>
-            {sale.due ? <Icon name="attention" size={13} /> : null}
-            {late < 0
-              ? fill(c.follow, { date: date(quote.followUp) })
-              : late === 0
-                ? c.followToday
-                : late === 1
-                  ? c.followLateOne
-                  : fill(c.followLate, { days: late })}
-          </span>
+        {quote.followUp === null ? null : sale.due ? (
+          <StateChip tone="warn" icon="attention">
+            {late <= 0 ? (
+              c.followToday
+            ) : (
+              <>
+                {/* A phone's row says it short, so the customer's name has its room. */}
+                <span className={cn(row && "@max-[700px]/work:sr-only")}>
+                  {late === 1 ? c.followLateOne : fill(c.followLate, { days: late })}
+                </span>
+                {row ? (
+                  <span aria-hidden="true" className="@min-[700px]/work:hidden">
+                    {late === 1 ? c.lateOne : fill(c.late, { days: late })}
+                  </span>
+                ) : null}
+              </>
+            )}
+          </StateChip>
+        ) : (
+          <span>{fill(c.follow, { date: date(quote.followUp) })}</span>
         )}
         {sale.changed ? <span className="font-medium text-ink">{c.changed}</span> : null}
       </>

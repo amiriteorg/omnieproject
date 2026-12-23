@@ -1737,6 +1737,14 @@ export const desktopDa: DesktopUi = {
       unknown: "Ukendt",
     },
     calculations: { by: "Gemt af", on: "Senest gemt", created: "Oprettet" },
+    subcontracts: {
+      trade: "Fag",
+      state: "Status",
+      beyond: "Ud over aftalen",
+      waiting: "Til beslutning",
+      held: "Holdt",
+      toDecide: "Til beslutning",
+    },
     changes: { cell: "Celle", no: "Ikke underskrevet", unmarked: "Ikke markeret", inBudget: "I budgettet", taken: "Ja", missing: "Nej" },
     projects: {
       budget: "Budget",
@@ -3382,6 +3390,8 @@ export const desktopDa: DesktopUi = {
       followToday: "Følg op i dag",
       followLate: "Følg op, {days} dage over",
       followLateOne: "Følg op, 1 dag over",
+      late: "{days} dage over",
+      lateOne: "1 dag over",
       changed: "Ændret siden sendt",
       toApprove: "Skal godkendes",
       won: "Vundet {date}",

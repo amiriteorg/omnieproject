@@ -2,6 +2,7 @@ import { type Dec, parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localization";
 import { type ReactNode, useMemo, useState } from "react";
 import { AddChips, CountTile, LEAD, RINGS, RingTile } from "../components/record-tiles.tsx";
+import { StateChip } from "../components/state-chip.tsx";
 import { Icon } from "../icons.tsx";
 import { headlineAmount, headlineMoney } from "../lib/finances.ts";
 import { projectColours } from "../lib/project-colours.ts";
@@ -53,6 +54,7 @@ export function StadeTiles({
     <CountTile
       name={s.tiles[of]}
       icon={of === "under" ? "attention" : "forward"}
+      tone={amount.isZero() ? "plain" : of === "under" ? "warn" : "out"}
       dark={dark}
       pressed={side === of}
       go={() => setSide(side === of ? null : of)}
@@ -81,6 +83,8 @@ export function StadeTiles({
           const percent = r.last?.percent == null ? null : Number(r.last.percent.toFixed(2));
           const said = percent === null ? null : formatPercent(lang, String(percent), 0);
           const billing = r.last?.billing;
+          // What there is to look at, in words: a chip that is amber already draws its icon.
+          const asked = r.unsaved ? s.notSaved : r.look === 0 ? null : r.look === 1 ? s.lookOne : fill(s.look, { count: r.look });
           return (
             <RingTile
               key={r.key}
@@ -92,19 +96,27 @@ export function StadeTiles({
               go={r.open}
               line={
                 <>
-                  {r.look > 0 || r.unsaved ? (
-                    <span title={r.unsaved ? s.notSaved : r.look === 1 ? s.lookOne : fill(s.look, { count: r.look })} className="flex">
+                  {asked ? (
+                    <span title={asked} className={cn("flex", billing?.state === "under" && "sr-only")}>
                       <Icon name="attention" size={14} className="text-warn" />
-                      <span className="sr-only">{r.unsaved ? s.notSaved : r.look === 1 ? s.lookOne : fill(s.look, { count: r.look })}</span>
+                      <span className="sr-only">{asked}, </span>
                     </span>
                   ) : null}
-                  {billing == null
-                    ? null
-                    : billing.state === "even"
-                      ? s.tiles.even
-                      : fill(billing.state === "under" ? s.tiles.behind : s.tiles.ahead, {
-                          amount: headlineAmount(lang, billing.difference.abs(), billing.difference),
-                        })}
+                  {billing == null ? null : billing.state === "even" ? (
+                    <StateChip wrap tone="good" icon="check">
+                      {s.tiles.even}
+                    </StateChip>
+                  ) : (
+                    <StateChip
+                      wrap
+                      tone={billing.state === "under" ? "warn" : "out"}
+                      icon={billing.state === "under" ? "attention" : "forward"}
+                    >
+                      {fill(billing.state === "under" ? s.tiles.behind : s.tiles.ahead, {
+                        amount: headlineAmount(lang, billing.difference.abs(), billing.difference),
+                      })}
+                    </StateChip>
+                  )}
                 </>
               }
             />

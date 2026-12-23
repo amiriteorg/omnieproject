@@ -458,10 +458,13 @@ function StageTiles({
             <CountTile
               name={q.groups[group]}
               icon={({ due: "attention", sent: "quote", draft: "calculation", won: "check", lost: "close" } as const)[group]}
+              tone={of.length === 0 ? "plain" : ({ due: "warn", sent: "out", draft: "plain", won: "good", lost: "plain" } as const)[group]}
               dark={at === group}
               pressed={at === group}
               go={() => choose(group)}
-              beside={<span className={cn("text-title tabular-nums", at === group ? "opacity-70" : "text-ink-3")}>{of.length}</span>}
+              beside={
+                <span className={cn("font-semibold text-title tabular-nums", at === group ? "opacity-80" : "text-ink-2")}>{of.length}</span>
+              }
             >
               {total.isZero() ? "–" : headlineAmount(lang, total, total)}
             </CountTile>

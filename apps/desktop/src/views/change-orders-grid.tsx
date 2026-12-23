@@ -1,24 +1,15 @@
 import type { Dec } from "@omnie/finance";
 import type { DesktopUi, Lang } from "@omnie/localization";
 import { type ReactNode, useMemo } from "react";
+import { CHANGE_STATUS } from "../components/change-status.ts";
 import { Grid, type GridColumn } from "../components/grid.tsx";
-import { type ChipTone, StateChip } from "../components/state-chip.tsx";
-import type { IconName } from "../icons.tsx";
+import { StateChip } from "../components/state-chip.tsx";
 import type { ChangeOrderStatus } from "../lib/change-order.ts";
 import type { Register } from "../lib/change-orders.ts";
 import { projectColumns } from "./grid-columns.tsx";
 
 // Tillæg on a computer (components/grid.tsx): the change orders kept in Omnie, and those the Budgetarks hold, each in a grid of
 // its own, as what is known of them isn't the same.
-
-const STATUS: Readonly<Record<ChangeOrderStatus, readonly [ChipTone, IconName]>> = {
-  signed: ["good", "check"],
-  submitted: ["warn", "signature"],
-  disputed: ["bad", "attention"],
-  draft: ["plain", "rename"],
-  rejected: ["plain", "close"],
-  withdrawn: ["plain", "close"],
-};
 
 export interface ChangeRow {
   readonly key: string;
@@ -75,7 +66,7 @@ export function ChangeRecordsGrid({
         })),
         value: (x) => x.status,
         cell: (x) => (
-          <StateChip tone={STATUS[x.status][0]} icon={STATUS[x.status][1]} className="-ml-1">
+          <StateChip tone={CHANGE_STATUS[x.status][0]} icon={CHANGE_STATUS[x.status][1]} className="-ml-1">
             {r.status[x.status]}
           </StateChip>
         ),

@@ -10,6 +10,7 @@ import { useUpdater } from "./components/update.tsx";
 import { errorText, withoutTryAgain } from "./components.tsx";
 import { addressOf, atAddress } from "./lib/address.ts";
 import { adjustPortfolio } from "./lib/adjust.ts";
+import { keepClearOfBar } from "./lib/clear-of-bar.ts";
 import { canClose } from "./lib/closes.ts";
 import { commitmentsTotal, moveState, orphanCommitments, withCommitments } from "./lib/commitments.ts";
 import { useCompact } from "./lib/compact.ts";
@@ -255,6 +256,7 @@ function menuFolded(): boolean {
 }
 
 export function App() {
+  useEffect(keepClearOfBar, []);
   // The stored language, which main.tsx has loaded before the first render; Danish, which the app carries, if it couldn't be.
   const [lang, setLang] = useState<Lang>(() => {
     const stored = storedLang();

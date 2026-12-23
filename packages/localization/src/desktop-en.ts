@@ -2286,6 +2286,14 @@ const EN = {
       unknown: "Unknown",
     },
     calculations: { by: "Saved by", on: "Last saved", created: "Created" },
+    subcontracts: {
+      trade: "Trade",
+      state: "State",
+      beyond: "Past the agreement",
+      waiting: "To decide",
+      held: "On hold",
+      toDecide: "To decide",
+    },
     changes: { cell: "Cell", no: "Not signed", unmarked: "Not marked", inBudget: "In the budget", taken: "Yes", missing: "No" },
     projects: {
       budget: "Budget",
@@ -3922,6 +3930,8 @@ const EN = {
       followToday: "Follow up today",
       followLate: "Follow up, {days} days over",
       followLateOne: "Follow up, 1 day over",
+      late: "{days} days over",
+      lateOne: "1 day over",
       changed: "Changed since sent",
       toApprove: "To be approved",
       won: "Won {date}",

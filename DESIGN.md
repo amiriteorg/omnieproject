@@ -363,11 +363,28 @@ draws it, `lib/grid.ts` holds what it does, and each place says only its columns
 4. **What stands out:** the name and the one figure a place is about are semibold, and the rest is regular. A state is a chip with an icon
    and a word. A figure is red only where being under 0 is worse, on a tint of its cell. A share is a bar in the project's colour.
 5. **A total says what it leaves out:** "7/8" before it where a row has no figure. A missing figure is an empty cell, never 0.
-6. **Never kept on the computer:** a name. Sorting, columns and filters on states and amounts are; a filter on names goes with the page.
+6. **Underentreprenører and Timer too:** the firms are a sheet under the invoices to decide on, and Timer opens on its table of days.
+7. **Never kept on the computer:** a name. Sorting, columns and filters on states and amounts are; a filter on names goes with the page.
+
+**A phone is read by colour, weight, size and icons** (the owner, 2026-12-23: "Using color, bold, highliighting, size and icons to visually
+make understanding easier on mobile"). `components/tone.tsx` has five tones, each meaning the same on every page:
+| Tone | Says | Disc |
+|---|---|---|
+| `bad` | past its day or its budget | red |
+| `warn` | asks for a look | amber, its icon dark in both themes |
+| `good` | done, won, signed | green |
+| `out` | on its way, or with someone | blue |
+| `plain` | the rest | grey |
+1. **A disc on each figure's tile:** the tone, with an icon of what it is. The icon and the word say it without the colour, always.
+2. **Highlighted, the whole tile:** only `bad` and `warn`, so what asks for something is found first. All is well has no highlight.
+3. **Weight:** a name, a figure and a word that asks for something are semibold; what explains them is regular.
+4. **Words stay in ink.** On a chip or a tile the colour is on the highlight and the icon, never on the words.
+5. **A small loss is no alarm:** a DG two points or more under what it was sold for is `bad`; less is said, on a plain disc (`dgTone`).
+6. **Never cut:** a name beside its disc takes the lines it needs, down to a phone 320px wide (`e2e/tiles-checks.mjs`).
 
 ## Colors
 
-Black, white and greys, one blue, two status hues. Each token is defined for light (`:root`, `:root[data-theme="light"]`)
+Black, white and greys, one blue, two status hues, and one green. Each token is defined for light (`:root`, `:root[data-theme="light"]`)
 and dark (`:root[data-theme="dark"]`) in `apps/desktop/src/index.css`; the frontmatter carries the dark value under the
 plain key and the light value under `-light`. Contrasts are computed when a value changes, never judged by eye.
 
@@ -390,7 +407,8 @@ plain key and the light value under `-light`. Contrasts are computed when a valu
 ### Status
 - **Warn** and **Bad** (`status-warn`, `status-bad`), each with a soft wash (`status-*-soft`) for a banner. **Good**
   (`status-good`) is Ink 2: on track is said by its icon and word, and needs no colour. **Gain** (`gain`) is the one green:
-  money earned and a job won, never "all is well".
+  money earned, and what is done, won or signed; never a page's "all is well".
+  **Amber** (`--amber`) is the disc of `warn`; `--bad-wash`, `--warn-wash` and `--gain-soft` are the highlights; `--lead-*` the discs on ink.
 
 ### Bars and charts
 - **Track** (`track`): a bar's quiet ground. **Fill** (`fill`): the used share, solid ink. **Dots** (`dots`): what is left,
@@ -428,8 +446,8 @@ describes the glass world and waits to be made again.
 word. The icon wears the hue and the word is in ink (`index.css`, `.text-warn:has(> svg)`); a word with no icon beside it
 keeps its hue. An action is never coloured by status; a removal's button is not red.
 
-**The One Blue Rule.** Blue is what is chosen, focused, held or invoiced. It is never a status or decoration, and never the
-primary action, which is ink.
+**The One Blue Rule.** Blue is what is chosen, focused, held or invoiced, and the tone of what is on its way or with someone (a disc or a
+chip, with its icon). It is never decoration, and never the primary action, which is ink.
 
 **The Two Themes Rule.** Dark and light are two drawings of one design. Neither is an inversion of the other, and neither
 ships unseen.
@@ -542,7 +560,7 @@ are in ink. The chosen tab sits under the lens, which slides from tab to tab. Th
 this computer.
 
 ### Cards / Containers
-- **Tile** (`Tile`, components/tile.tsx): its name small in Ink 3, then one picture or one figure. All of it is pressed; one with
+- **Tile** (`Tile`, components/tile.tsx): its name small, beside an icon on a disc in its tone, then one picture or one figure. All of it is pressed; one with
   something to take hold of has a 44px arrow in its corner instead. `Ring`, `Gauge`, `TwoBars` and `Months` are what is drawn.
 - **Panel:** a section of the page, a white 20px tile; head: section title, actions at the right. Beside the title, an ⓘ (24px, Ink 3; "Forklaring" and the title to a screen reader) opens what
   the panel is, 13px Ink 3 under it, and where the panel keeps records, a padlock chip ("Kun på denne computer", "Gemmes

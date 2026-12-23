@@ -2,8 +2,8 @@ import type { Period } from "@omnie/finance";
 import { type DesktopUi, fill } from "@omnie/localization";
 import { useMemo } from "react";
 import { CARDS, CountTile, LEAD } from "../components/record-tiles.tsx";
+import { StateChip } from "../components/state-chip.tsx";
 import { Ring, Tile, tint } from "../components/tile.tsx";
-import { Icon } from "../icons.tsx";
 import { weekday } from "../lib/my-hours.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { dayHours, monthByProject, type PersonMonth } from "../lib/team-hours.ts";
@@ -82,6 +82,7 @@ export function TeamHoursTiles({
           <CountTile
             name={fill(w.tiles.late, { month: late.name })}
             icon="attention"
+            tone="bad"
             dark
             go={late.go}
             beside={
@@ -101,6 +102,7 @@ export function TeamHoursTiles({
           <CountTile
             name={approve ? w.approve : w.tiles.waiting}
             icon="check"
+            tone="out"
             dark={late === null}
             go={approve ? approve.go : toGrid}
             className={cn("hours-waiting", late ? "" : first, each)}
@@ -128,7 +130,7 @@ export function TeamHoursTiles({
           ) : null}
         </CountTile>
         {found > 0 ? (
-          <CountTile name={w.lookKey} icon="attention" go={toLook} className={cn("hours-look-tile", each)}>
+          <CountTile name={w.lookKey} icon="attention" tone="warn" go={toLook} className={cn("hours-look-tile", each)}>
             {found}
           </CountTile>
         ) : null}
@@ -155,7 +157,7 @@ export function TeamHoursTiles({
                 onClick={() => open(p)}
                 className="tile tile-press flex min-h-[132px] min-w-0 cursor-pointer flex-col rounded-[24px] border-0 bg-card p-4 text-left font-normal text-ink min-[900px]:p-5"
               >
-                <span className="block w-full truncate text-body text-ink-3">{p.name}</span>
+                <span className="block w-full truncate font-medium text-body text-ink-2">{p.name}</span>
                 <span className="mt-1 font-bold text-[24px] leading-tight tracking-[-0.03em] tabular-nums">
                   {p.sheets.length === 0 ? "–" : hoursText(p.total)}
                 </span>
@@ -175,7 +177,7 @@ export function TeamHoursTiles({
                             q > 0
                               ? "bg-ink forced-colors:bg-[CanvasText]"
                               : gap
-                                ? "border border-[var(--warn)] border-dashed"
+                                ? "border border-[var(--warn)] border-dashed bg-warn-soft"
                                 : d <= today
                                   ? "bg-[var(--line-strong)]"
                                   : "bg-[var(--line)]",
@@ -188,10 +190,19 @@ export function TeamHoursTiles({
                 </span>
                 {word || asked > 0 ? (
                   <span className="mt-auto flex flex-wrap items-center gap-x-1.5 pt-2.5 text-note text-ink-2">
-                    {asked > 0 ? <Icon name="attention" size={14} className="text-warn" /> : null}
-                    {asked > 0 ? <span className="sr-only">{asked === 1 ? w.lookOne : fill(w.look, { count: asked })} </span> : null}
-                    {p.approved && p.sheets.length > 0 ? <Icon name="check" size={14} className="text-good" /> : null}
-                    {word}
+                    {asked > 0 ? (
+                      <StateChip wrap tone="warn" icon="attention">
+                        <span aria-hidden="true">{asked}</span>
+                        <span className="sr-only">{asked === 1 ? w.lookOne : fill(w.look, { count: asked })} </span>
+                      </StateChip>
+                    ) : null}
+                    {word === null ? null : p.approved && p.sheets.length > 0 ? (
+                      <StateChip wrap tone="good" icon="check">
+                        {word}
+                      </StateChip>
+                    ) : (
+                      word
+                    )}
                   </span>
                 ) : null}
               </button>

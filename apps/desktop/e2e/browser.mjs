@@ -70,7 +70,10 @@ const LEFT_AS_LISTS = {
 /** What one has who has chosen the tiles wherever a computer opens on the grid instead. */
 const LEFT_AS_TILES = {
   ...Object.fromEntries(
-    ["projects", "payment-plans", "stade", "change-orders", "calculations"].map((place) => [`omnie.look.${place}`, "tiles"]),
+    ["projects", "payment-plans", "stade", "change-orders", "calculations", "subcontracts", "hours"].map((place) => [
+      `omnie.look.${place}`,
+      "tiles",
+    ]),
   ),
   "omnie.quotes.view": "tiles",
 };

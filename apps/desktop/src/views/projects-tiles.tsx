@@ -1,6 +1,7 @@
 import { type FirstUi, fill, formatPercent, type Lang } from "@omnie/localization";
 import { useMemo } from "react";
 import { Months, Ring, Tile, tint } from "../components/tile.tsx";
+import { type Tone, ToneDisc, WASH } from "../components/tone.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { STATUS_ICON, STATUS_TONE } from "../components.tsx";
 import { Icon, type IconName } from "../icons.tsx";
@@ -15,6 +16,10 @@ import { cn } from "../lib/utils.ts";
 // Projekter as tiles (the owner's choice of 2026-12-23): a ring for each project in its own colour, how much of its budget is
 // used, red past it; what needs a look over them, each a press that narrows to it; and every project's months together, with
 // a line to drag. The list, with every figure, is one press away (lib/look.ts).
+
+/** What of a project's status is said on its tile: one on track says nothing. */
+const ASKS: Partial<Record<ProjectRow["status"], Tone>> = { "over-budget": "bad", "needs-attention": "warn" };
+const CHIP: Partial<Record<Filter, Tone>> = { "over-budget": "bad", "needs-attention": "warn", "on-track": "good" };
 
 export interface Chip {
   readonly key: Filter;
@@ -70,12 +75,12 @@ export function ProjectsTiles({
                 // Pressed again, every project is back.
                 onClick={() => choose(on ? "all" : c.key)}
                 className={cn(
-                  "h-[44px] gap-2 rounded-full bg-card px-4 font-semibold text-ink hover:bg-card dark:hover:bg-card",
-                  over && "bg-[color-mix(in_srgb,var(--bad)_11%,var(--surface))] text-bad hover:text-bad",
+                  "h-[44px] gap-2 rounded-full bg-card pr-4 pl-2 font-semibold text-ink hover:bg-card dark:hover:bg-card",
+                  over && "bg-[var(--bad-wash)] hover:bg-[var(--bad-wash)] dark:hover:bg-[var(--bad-wash)]",
                   on && "outline-2 outline-ink -outline-offset-2 outline-solid",
                 )}
               >
-                {c.icon ? <Icon name={c.icon} size={17} className={cn("size-[17px]", c.tone)} /> : null}
+                {c.icon ? <ToneDisc tone={CHIP[c.key] ?? "plain"} icon={c.icon} /> : null}
                 {/* The one that costs money in words; the rest as their icon and how many. On a wide window all in words. */}
                 <span className="tabular-nums">{over ? label : counts[c.key]}</span>
                 {over ? null : <span className="font-medium text-ink-2 max-[900px]:sr-only">{c.label}</span>}
@@ -87,14 +92,25 @@ export function ProjectsTiles({
         {shown.map((p) => {
           const used = percentOf(p.costToDate, p.costBudget);
           const over = used !== null && used > 100;
+          const asks = ASKS[p.status];
           return (
             <li key={p.key} className="grid min-w-0" style={tint(colours.get(p.number))}>
               <button
                 type="button"
                 onClick={() => open(p.key)}
-                className="tile tile-press flex min-w-0 cursor-pointer flex-col items-center gap-3 rounded-[24px] border-0 bg-card px-3 pt-4 pb-3.5 text-center font-normal text-ink"
+                className={cn(
+                  "tile tile-press relative flex min-w-0 cursor-pointer flex-col items-center gap-3 rounded-[24px] border-0 bg-card px-3 pt-4 pb-3.5 text-center font-normal text-ink",
+                  over && WASH.bad,
+                )}
               >
-                <Ring percent={used} over className="w-[108px] shrink-0 @min-[860px]/work:w-[128px]">
+                {asks ? (
+                  <ToneDisc
+                    tone={asks}
+                    icon={STATUS_ICON[p.status]}
+                    className="absolute top-2.5 right-2.5 max-[360px]:top-1.5 max-[360px]:right-1.5 max-[360px]:size-[24px]"
+                  />
+                ) : null}
+                <Ring percent={used} over className="w-[108px] shrink-0 max-[360px]:w-[92px] @min-[860px]/work:w-[128px]">
                   <span className={cn("font-bold text-[22px] tracking-[-0.035em] tabular-nums", over && "text-bad")}>
                     {used === null ? (
                       <Icon name={STATUS_ICON[p.status]} size={24} className={STATUS_TONE[p.status]} />
@@ -103,7 +119,9 @@ export function ProjectsTiles({
                     )}
                   </span>
                 </Ring>
-                <span className="line-clamp-2 shrink-0 font-medium text-body leading-[1.3] [text-wrap:balance]">{p.name || p.number}</span>
+                <span className="line-clamp-2 shrink-0 font-semibold text-body whole-name hyphens-none break-words max-[420px]:line-clamp-3 leading-[1.3] [text-wrap:balance]">
+                  {p.name || p.number}
+                </span>
                 <span className="sr-only">
                   {used === null ? null : `, ${fill(t.tiles.used, { percent: formatPercent(lang, String(used), 0) })}`},{" "}
                   {t.status[p.status]}

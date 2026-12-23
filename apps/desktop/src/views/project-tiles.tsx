@@ -2,6 +2,7 @@ import { parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatDate, formatPercent, formatPoints, type Lang } from "@omnie/localization";
 import { type ReactNode, useMemo } from "react";
 import { Gauge, Months, Ring, Tile, TwoBars, tint } from "../components/tile.tsx";
+import { dgTone } from "../components/tone.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
 import { currentMonth, headlineAmount } from "../lib/finances.ts";
@@ -91,7 +92,13 @@ export function ProjectTiles({
       className="tiles project-tiles @container/tiles grid auto-rows-[minmax(148px,auto)] grid-flow-dense grid-cols-2 gap-2.5 @min-[860px]/work:auto-rows-[minmax(172px,auto)] @min-[860px]/work:grid-cols-4 @min-[860px]/work:gap-4"
       style={tint(colour)}
     >
-      <Tile name="DG" go={() => go("ending")} className="tile-dg col-span-2 min-h-[172px]">
+      <Tile
+        name="DG"
+        icon="keyFigures"
+        tone={dgTone(m.now === null, m.moved === null ? null : Number(m.moved))}
+        go={() => go("ending")}
+        className="tile-dg col-span-2 min-h-[172px]"
+      >
         <span className="flex flex-1 items-center gap-3">
           <span className="@container min-w-0 flex-1">
             {m.now === null && m.sold === null ? (
@@ -128,7 +135,9 @@ export function ProjectTiles({
 
       {rate && toPlan ? (
         <Tile
-          name={now ? <Icon name="paymentPlan" size={22} /> : w.parts.money}
+          name={w.parts.money}
+          icon="paymentPlan"
+          tone={days !== null && days < 0 ? "bad" : now ? "warn" : "out"}
           go={() => toPlan(rate.id)}
           dark={now}
           className="tile-rate"
@@ -145,7 +154,7 @@ export function ProjectTiles({
         </Tile>
       ) : null}
 
-      <Tile name={t.columns.invoiced} go={() => go("money")} className="tile-invoiced">
+      <Tile name={t.columns.invoiced} icon="quote" go={() => go("money")} className="tile-invoiced">
         <span className="grid flex-1 place-items-center pt-1">
           <Ring percent={invoiced} className="w-[104px] @min-[860px]/work:w-[118px]">
             <span className="font-bold text-[21px] tracking-[-0.03em] tabular-nums">
@@ -156,7 +165,7 @@ export function ProjectTiles({
       </Tile>
 
       {worst ? (
-        <Tile name={worst.name} go={() => go("costs")} className="tile-worst">
+        <Tile name={worst.name} icon="attention" tone="bad" go={() => go("costs")} className="tile-worst">
           <span className="my-2.5 block min-h-[56px] flex-1">
             <TwoBars budget={worst.budget} spent={worst.spent} />
           </span>
@@ -166,7 +175,7 @@ export function ProjectTiles({
           </span>
         </Tile>
       ) : (
-        <Tile name={w.budget} go={() => go("costs")} className="tile-worst">
+        <Tile name={w.budget} icon="budget" tone={(used ?? 0) > 100 ? "bad" : "good"} go={() => go("costs")} className="tile-worst">
           <span className="grid flex-1 place-items-center pt-1">
             <Ring percent={used} over className="w-[104px] @min-[860px]/work:w-[118px]">
               <span className={cn("font-bold text-[21px] tracking-[-0.03em] tabular-nums", (used ?? 0) > 100 && "text-bad")}>
@@ -178,13 +187,13 @@ export function ProjectTiles({
       )}
 
       {fixes > 0 ? (
-        <Tile name={<Icon name="attention" size={22} className="text-warn" />} go={() => go("sources")} className="tile-fix">
+        <Tile name={t.app.toFix} icon="attention" tone="warn" go={() => go("sources")} className="tile-fix">
           <span className="mt-auto font-semibold text-[19px] leading-tight tracking-[-0.02em]">{fill(w.fix, { count: fixes })}</span>
         </Tile>
       ) : null}
 
       {crew && crew.length > 0 ? (
-        <Tile name={w.parts.crew} go={() => go("crew")} className="tile-crew">
+        <Tile name={w.parts.crew} icon="crew" go={() => go("crew")} className="tile-crew">
           <span className="mt-auto flex pl-1.5">
             {crew.slice(0, crew.length > 4 ? 3 : 4).map((name, i) => (
               <span
@@ -209,6 +218,7 @@ export function ProjectTiles({
       {months.length > 1 ? (
         <Tile
           name={w.parts.months}
+          icon="chartLine"
           live
           go={() => go("months")}
           said={fill(w.more, { name: w.parts.months })}
@@ -225,7 +235,13 @@ export function ProjectTiles({
       ) : null}
 
       {behind ? (
-        <Tile name={t.app.stade} go={() => go("stade")} className="tile-stade">
+        <Tile
+          name={t.app.stade}
+          icon="stade"
+          tone={behind.state === "under" ? "warn" : "out"}
+          go={() => go("stade")}
+          className="tile-stade"
+        >
           <span className="mt-auto grid gap-0.5">
             <span className="font-bold text-[24px] leading-tight tracking-[-0.03em] tabular-nums">{short(behind.amount)}</span>
             <span className={cn("text-body", behind.state === "under" ? "text-warn" : "text-ink-3")}>
@@ -236,7 +252,7 @@ export function ProjectTiles({
       ) : null}
 
       {row.plan ? (
-        <Tile name={t.project.budgetark} className={cn("tile-sheet", last)}>
+        <Tile name={t.project.budgetark} icon="sheet" className={cn("tile-sheet", last)}>
           <span className="mt-auto">
             <OpenSheets t={t} lang={lang} file={row.plan.file} label="Excel" className="h-[44px] rounded-full border-0 px-4" />
           </span>

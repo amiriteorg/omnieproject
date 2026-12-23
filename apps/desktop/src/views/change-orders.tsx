@@ -8,6 +8,7 @@ import { LookPicker } from "../components/look-button.tsx";
 import { Answer, EMPTY, PAGE_BODY, PageHead, TD, TH } from "../components/page.tsx";
 import { KpiStrip, PANEL_FOOT, Panel, Reading } from "../components/panel.tsx";
 import { CARDS, CardTile, CountTile, LEAD } from "../components/record-tiles.tsx";
+import { StateChip } from "../components/state-chip.tsx";
 import { ExportButton, Kpi, Money } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import {
@@ -203,6 +204,7 @@ export function ChangeOrdersView({
       <CountTile
         name={of === "unsigned" ? t.changeOrders.tiles.unsigned : t.changeOrders.tiles.notInvoiced}
         icon={of === "unsigned" ? "signature" : "pending"}
+        tone={of === "unsigned" ? "warn" : "out"}
         dark={dark}
         pressed={filter === of}
         go={() => setChosen(filter === of ? "all" : of)}
@@ -277,11 +279,13 @@ export function ChangeOrdersView({
                         why !== null ? (
                           why
                         ) : (
-                          <>
-                            {unsigned ? <Icon name="signature" size={15} className="text-warn" /> : null}
-                            {!unsigned && e.invoiced.state === "yes" ? <Icon name="check" size={15} className="text-good" /> : null}
+                          <StateChip
+                            wrap
+                            tone={unsigned ? "warn" : e.invoiced.state === "yes" ? "good" : "out"}
+                            icon={unsigned ? "signature" : e.invoiced.state === "yes" ? "check" : "pending"}
+                          >
                             {unsigned ? t.changeOrders.tiles.unsigned : invoicedShort(t, lang, e)}
-                          </>
+                          </StateChip>
                         )
                       }
                       go={() => open(e.row.key)}

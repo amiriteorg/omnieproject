@@ -12,7 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { LookButton } from "../components/look-button.tsx";
+import { LookPicker } from "../components/look-button.tsx";
 import { Answer, EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, PanelLoading, QuietButton, useLate } from "../components/panel.tsx";
 import { useSectionFromTile } from "../components/record-tiles.tsx";
@@ -29,6 +29,7 @@ import {
 import { Button } from "../components/ui/button.tsx";
 import { ExportButton } from "../components.tsx";
 import { Icon } from "../icons.tsx";
+import { useCompact } from "../lib/compact.ts";
 import { type DaySpan, hoursSays, spanHours } from "../lib/hours-says.ts";
 import { useLook } from "../lib/look.ts";
 import { copenhagenDay, hoursOf, weekday } from "../lib/my-hours.ts";
@@ -132,7 +133,9 @@ export function TeamHoursView({
   projects: readonly { readonly number: string; readonly name: string }[];
 }) {
   const w = t.teamHours;
-  const [look, setLook] = useLook("hours");
+  // Its days, one column each, are the sheet a computer opens on; on a phone the same is the list.
+  const [look, setLook] = useLook("hours", true);
+  const compact = useCompact();
   // A tile's section, opened from it; Back leads to the tiles again.
   const section = useSectionFromTile();
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
@@ -327,12 +330,12 @@ export function TeamHoursView({
               />
             ) : null}
             {people.length > 0 ? (
-              <LookButton
-                to={tiles ? "list" : "tiles"}
-                label={tiles ? t.tiles.asList : t.tiles.asTiles}
-                press={() => {
+              <LookPicker
+                t={t}
+                look={tiles ? "tiles" : compact ? "list" : "grid"}
+                set={(next) => {
                   if (section.at !== null) return section.back();
-                  setLook(tiles ? "list" : "tiles");
+                  setLook(next);
                 }}
               />
             ) : null}

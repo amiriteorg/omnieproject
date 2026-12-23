@@ -3,6 +3,7 @@ import { type DesktopUi, fill, formatPercent, formatPoints, type Lang } from "@o
 import { useMemo } from "react";
 import { CountTile } from "../components/record-tiles.tsx";
 import { Gauge, Months, Ring, Tile, tint } from "../components/tile.tsx";
+import { dgTone } from "../components/tone.tsx";
 import { currentMonth, headlineMoney } from "../lib/finances.ts";
 import type { Finances } from "../lib/ipc.ts";
 import type { MarginRow } from "../lib/key-figures.ts";
@@ -68,7 +69,13 @@ export function KeyFiguresTiles({
   const flat = moved === null || moved.toDecimalPlaces(1).isZero();
   return (
     <div className="tiles kf-tiles @container/tiles grid auto-rows-[minmax(116px,auto)] grid-flow-dense grid-cols-2 gap-2.5 @min-[860px]/work:grid-cols-4 @min-[860px]/work:gap-4">
-      <Tile name="DG" go={() => to("kf-margins")} className="kf-dg col-span-2 min-h-[172px]">
+      <Tile
+        name="DG"
+        icon="keyFigures"
+        tone={dgTone(expected === null, moved === null ? null : Number(moved))}
+        go={() => to("kf-margins")}
+        className="kf-dg col-span-2 min-h-[172px]"
+      >
         <span className="flex flex-1 items-center gap-3">
           <span className="@container min-w-0 flex-1">
             <span
@@ -117,10 +124,23 @@ export function KeyFiguresTiles({
       </Tile>
       {records ? (
         <>
-          <CountTile name={k.overdue} icon="attention" dark={records.late?.gt(0) ?? false} go={records.toPlans} className="kf-late">
+          <CountTile
+            name={k.overdue}
+            icon="attention"
+            tone={records.late?.gt(0) ? "bad" : "plain"}
+            dark={records.late?.gt(0) ?? false}
+            go={records.toPlans}
+            className="kf-late"
+          >
             {large(lang, records.late)}
           </CountTile>
-          <CountTile name={k.waiting} icon="check" go={records.toDecide} className="kf-waiting">
+          <CountTile
+            name={k.waiting}
+            icon="check"
+            tone={records.waiting?.gt(0) ? "out" : "plain"}
+            go={records.toDecide}
+            className="kf-waiting"
+          >
             {large(lang, records.waiting)}
           </CountTile>
         </>
@@ -128,6 +148,7 @@ export function KeyFiguresTiles({
       {margins.length > 0 ? (
         <Tile
           name={k.margins.title}
+          icon="chartColumn"
           live
           go={() => to("kf-margins")}
           said={fill(t.tiles.more, { name: k.margins.title })}
@@ -136,7 +157,7 @@ export function KeyFiguresTiles({
           <Columns t={t} lang={lang} rows={margins} colours={colours} open={open} />
         </Tile>
       ) : null}
-      <Tile name={k.invoiced} go={() => to("kf-months")} className={cn("kf-invoiced every", !records && "col-span-2")}>
+      <Tile name={k.invoiced} icon="quote" go={() => to("kf-months")} className={cn("kf-invoiced every", !records && "col-span-2")}>
         <span className="grid flex-1 place-items-center pt-1">
           <Ring percent={share} className="w-[104px] @min-[860px]/work:w-[118px]">
             <span className="font-bold text-[21px] tracking-[-0.03em] tabular-nums">
@@ -150,16 +171,29 @@ export function KeyFiguresTiles({
           <CountTile
             name={k.lookAt.title}
             icon="attention"
+            tone={records.look?.count ? "warn" : "plain"}
             go={() => to("kf-look")}
             marks={(records.look?.projects ?? []).map((n) => colours.get(n))}
             className="kf-look-tile"
           >
             {records.look === null ? "–" : String(records.look.count)}
           </CountTile>
-          <CountTile name={t.stade.tiles.under} icon="stade" go={() => to("kf-money")} className="kf-under">
+          <CountTile
+            name={t.stade.tiles.under}
+            icon="stade"
+            tone={records.under?.gt(0) ? "warn" : "plain"}
+            go={() => to("kf-money")}
+            className="kf-under"
+          >
             {large(lang, records.under)}
           </CountTile>
-          <CountTile name={k.tiles.soon} icon="paymentPlan" go={() => to("kf-in-out")} className="kf-soon">
+          <CountTile
+            name={k.tiles.soon}
+            icon="paymentPlan"
+            tone={records.soon?.gt(0) ? "out" : "plain"}
+            go={() => to("kf-in-out")}
+            className="kf-soon"
+          >
             {large(lang, records.soon)}
           </CountTile>
         </>

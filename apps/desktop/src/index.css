@@ -67,6 +67,7 @@
 @source "./views/quotes-grid.tsx";
 @source "./views/payment-plans-grid.tsx";
 @source "./views/stade-grid.tsx";
+@source "./views/subcontracts-grid.tsx";
 @source "./views/calculations-grid.tsx";
 @source "./views/change-orders-grid.tsx";
 @source "./views/grid-columns.tsx";
@@ -175,6 +176,17 @@
     --good: #4a4d55;
     /* Money earned and a job won (the owner's references, 2026-12-22): the one green, for a figure that is good news. */
     --gain: #177142;
+    --gain-soft: rgba(23, 113, 66, 0.12);
+    /* A highlight under words: a chip's, and a whole tile's where it asks for something (components/tone.tsx). */
+    --bad-wash: #fbe6e2;
+    --warn-wash: #fcefd2;
+    --amber: #eeb03c;
+    /* The same four states on the one tile in ink, and the icon on them: the other theme's, as its ground is. */
+    --lead-bad: #f0716a;
+    --lead-warn: #eeb03c;
+    --lead-gain: #4cc283;
+    --lead-out: #7f9ff0;
+    --lead-ink: #17181c;
     /* A price's costs, largest first (views/price-split.tsx): told apart by lightness, a gap between them, named beside. */
     --split-1: #282a30;
     --split-2: #62646c;
@@ -297,6 +309,15 @@
     --action-ink: #08090a;
     --good: #b8bcc4;
     --gain: #4cc283;
+    --gain-soft: rgba(76, 194, 131, 0.16);
+    --bad-wash: #3b2222;
+    --warn-wash: #372d19;
+    --amber: #e0ad4c;
+    --lead-bad: #bb2e1c;
+    --lead-warn: #eeb03c;
+    --lead-gain: #177142;
+    --lead-out: #2a5bca;
+    --lead-ink: #ffffff;
     --split-1: #e2e3e6;
     --split-2: #9da0a8;
     --split-3: #676a72;

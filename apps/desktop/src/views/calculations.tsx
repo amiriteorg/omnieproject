@@ -7,6 +7,7 @@ import { LookPicker } from "../components/look-button.tsx";
 import { Answer, EMPTY, LINK, PAGE_BODY, PageHead, ROW_LINK, TD, TH } from "../components/page.tsx";
 import { Panel, Reading } from "../components/panel.tsx";
 import { CARDS, CardTile, CountTile, LEAD } from "../components/record-tiles.tsx";
+import { StateChip } from "../components/state-chip.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
 import { calculationOf, newCalculation, newId } from "../lib/calculation.ts";
@@ -21,7 +22,6 @@ import { mayWrite, type Names, type RecordHead, type Records, type RecordsFailur
 import { cn } from "../lib/utils.ts";
 import { amount, CalculationEditor, failureText, KIND, keptDrafts, type Opened, type Working } from "./calculation-editor.tsx";
 import { ImportButton, readCalculationFile } from "./calculation-file-actions.tsx";
-import { StageMark } from "./quote-card.tsx";
 import { retryable } from "./retryable.ts";
 
 /** The grid, loaded when it is shown: a phone never asks for it. */
@@ -325,6 +325,7 @@ export function CalculationsView({
                         key={at}
                         name={t.quotes.stages[at]}
                         icon={({ draft: "calculation", sent: "quote", won: "check", lost: "close" } as const)[at]}
+                        tone={of.length === 0 ? "plain" : ({ draft: "plain", sent: "out", won: "good", lost: "plain" } as const)[at]}
                         dark={stage === at}
                         pressed={stage === at}
                         go={of.length === 0 ? undefined : () => setStage(stage === at ? null : at)}
@@ -367,8 +368,14 @@ export function CalculationsView({
                       }
                       state={
                         <>
-                          <StageMark stage={now} />
-                          {stateOf(r)}
+                          <StateChip
+                            wrap
+                            tone={({ draft: "plain", sent: "out", won: "good", lost: "plain" } as const)[now]}
+                            icon={({ draft: "calculation", sent: "quote", won: "check", lost: "close" } as const)[now]}
+                            className={now === "sent" || now === "won" ? undefined : "bg-[var(--good-soft)]"}
+                          >
+                            {stateOf(r)}
+                          </StateChip>
                           {kept.has(r.id) ? <span className="font-medium text-ink">· {c.unsaved}</span> : null}
                         </>
                       }

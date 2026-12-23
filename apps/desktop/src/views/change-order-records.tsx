@@ -1,11 +1,13 @@
 import { type ChangeOrderTotal, changeOrderFigures, changeOrderTotals, type Dec } from "@omnie/finance";
 import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localization";
 import { type ReactNode, Suspense, useCallback, useEffect, useId, useMemo, useState } from "react";
+import { CHANGE_STATUS } from "../components/change-status.ts";
 import { FilterTabs } from "../components/filter-tabs.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
 import { Answer, LINK, PAGE_BODY, PageHead, TD, TH } from "../components/page.tsx";
 import { AboutButton, AboutText, KpiStrip, Panel, Reading, useAbout } from "../components/panel.tsx";
 import { CARDS, CardTile, CountTile, LEAD } from "../components/record-tiles.tsx";
+import { StateChip } from "../components/state-chip.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
 import { budgetsInForce, type Step } from "../lib/budget.ts";
@@ -331,6 +333,7 @@ export function ChangeOrderRecordsPage({
                           key={of}
                           name={r.filter[of]}
                           icon={of === "pending" ? "signature" : "check"}
+                          tone={of === "pending" ? "warn" : "good"}
                           dark={of === "pending"}
                           pressed={filter === of}
                           go={() => setChosen(filter === of ? "all" : of)}
@@ -357,11 +360,10 @@ export function ChangeOrderRecordsPage({
                           .join(" · ")}
                         state={
                           <>
-                            {row.status === "signed" ? <Icon name="check" size={15} className="text-good" /> : null}
-                            {row.status === "submitted" ? <Icon name="signature" size={15} className="text-warn" /> : null}
-                            {row.status === "disputed" ? <Icon name="attention" size={15} className="text-bad" /> : null}
-                            {row.unsaved ? r.notSaved : r.status[row.status]}
-                            {row.inBudget === false ? <span className="w-full text-warn">{r.notInBudget}</span> : null}
+                            <StateChip wrap tone={CHANGE_STATUS[row.status][0]} icon={CHANGE_STATUS[row.status][1]}>
+                              {row.unsaved ? r.notSaved : r.status[row.status]}
+                            </StateChip>
+                            {row.inBudget === false ? <span className="w-full pt-1 font-medium text-warn">{r.notInBudget}</span> : null}
                           </>
                         }
                         go={() => open(row.opened)}

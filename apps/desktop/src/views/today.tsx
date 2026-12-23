@@ -6,6 +6,7 @@ import { Answer, FIELD, LINK, PAGE_BODY, PageHead } from "../components/page.tsx
 import { Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { CountTile, LEAD } from "../components/record-tiles.tsx";
 import { bringTo } from "../components/section-bar.tsx";
+import { StateChip } from "../components/state-chip.tsx";
 import { tint } from "../components/tile.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
@@ -440,6 +441,7 @@ export function TodayView({
                 <CountTile
                   name={y.invoice.title}
                   icon="paymentPlan"
+                  tone={now.some((x) => x.days < 0) ? "bad" : "out"}
                   {...tile("today-invoice")}
                   marks={toInvoice.filter((x) => !sent.has(x.key)).map((x) => colours.get(x.plan.head.project ?? ""))}
                   className="today-tile col-span-2"
@@ -451,6 +453,7 @@ export function TodayView({
                 <CountTile
                   name={y.decide.title}
                   icon="check"
+                  tone="out"
                   className="today-tile"
                   {...tile("today-decide")}
                   marks={decideNow.map((d) => colours.get(d.row.firm.head.project ?? ""))}
@@ -459,7 +462,7 @@ export function TodayView({
                 </CountTile>
               ) : null}
               {follow.length > 0 ? (
-                <CountTile className="today-tile" name={y.follow.title} icon="forward" {...tile("today-follow")}>
+                <CountTile className="today-tile" name={y.follow.title} icon="attention" tone="warn" {...tile("today-follow")}>
                   {String(follow.length)}
                 </CountTile>
               ) : null}
@@ -585,7 +588,7 @@ export function TodayView({
 function Said({ title, sub, colour }: { title: ReactNode; sub: ReactNode; colour?: number | undefined }) {
   return (
     <div
-      className="tiles relative grid min-w-0 gap-0.5 data-[of]:pl-5"
+      className="tiles relative grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5 data-[of]:pl-5"
       data-of={colour === undefined ? undefined : ""}
       style={tint(colour)}
     >
@@ -676,18 +679,16 @@ function InvoiceRow({
         }
         sub={
           <span className="flex min-w-0 flex-wrap gap-x-2.5">
-            <span title={name} className="max-w-full truncate">
+            <span title={name} className="line-clamp-2 max-w-full">
               {name}
             </span>{" "}
-            <span
-              className={cn(
-                x.days < 0 ? "font-medium text-bad" : x.days <= 1 && "font-medium text-warn",
-                x.days <= 1 && "inline-flex items-center gap-1 align-bottom",
-              )}
-            >
-              {x.days <= 1 ? <Icon name="attention" size={13} /> : null}
-              {when}
-            </span>
+            {x.days <= 1 ? (
+              <StateChip tone={x.days < 0 ? "bad" : "warn"} icon="attention" className="mt-1">
+                {when}
+              </StateChip>
+            ) : (
+              <span>{when}</span>
+            )}
           </span>
         }
       />
@@ -788,16 +789,13 @@ function DecideRow({
             <span className="flex flex-wrap gap-x-2.5">
               {bill.body.number}{" "}
               {due ? (
-                <span
-                  className={cn(
-                    due.tone === "bad" && "font-medium text-bad",
-                    due.tone === "warn" && "font-medium text-warn",
-                    due.tone !== null && "inline-flex items-center gap-1 align-bottom",
-                  )}
-                >
-                  {due.tone !== null ? <Icon name="attention" size={13} /> : null}
-                  {due.text}
-                </span>
+                due.tone === null ? (
+                  <span>{due.text}</span>
+                ) : (
+                  <StateChip tone={due.tone} icon="attention">
+                    {due.text}
+                  </StateChip>
+                )
               ) : null}
             </span>
             {found.map((text) => (
