@@ -4,3 +4,23 @@
 try {
   if (localStorage.getItem("omnie.theme.chosen") === "dark") document.documentElement.dataset.theme = "dark";
 } catch {}
+
+// The page's one stylesheet, should it fail on a poor connection: asked for again after one, two and four seconds, or the
+// app would stand there without its look until the page is loaded again. Heard in capture: an error doesn't bubble.
+addEventListener(
+  "error",
+  (e) => {
+    const link = e.target;
+    const tries = link instanceof HTMLLinkElement && link.rel === "stylesheet" ? Number(link.dataset.tries ?? 0) : 3;
+    if (tries >= 3) return;
+    setTimeout(
+      () => {
+        const again = link.cloneNode();
+        again.dataset.tries = String(tries + 1);
+        link.replaceWith(again);
+      },
+      1000 * 2 ** tries,
+    );
+  },
+  true,
+);
