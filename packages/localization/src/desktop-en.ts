@@ -3570,7 +3570,7 @@ const EN = {
     projects: "Projects",
     most: "Most hours on {project}",
     lookKey: "To look at",
-    lookNote: "Found by Omnie, below",
+    lookNote: "Found by Omnie",
     nothing: "Nothing found",
     late: "{month} not approved for {names}: past due.",
     lateMany: "{count} periods not approved, past due. The oldest: {month}, for {names}.",

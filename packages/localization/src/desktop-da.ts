@@ -3030,7 +3030,7 @@ export const desktopDa: DesktopUi = {
     projects: "Projekter",
     most: "Flest timer på {project}",
     lookKey: "At se på",
-    lookNote: "Fundet af Omnie, herunder",
+    lookNote: "Fundet af Omnie",
     nothing: "Intet fundet",
     late: "{month} ikke godkendt for {names}: fristen er gået.",
     lateMany: "{count} perioder er ikke godkendt, og fristen er gået. Den ældste: {month}, for {names}.",

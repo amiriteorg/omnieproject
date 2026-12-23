@@ -608,10 +608,23 @@ await pg.close();
   await pg.getByRole("heading", { name: /^(Projekter|Projects)$/ }).waitFor({ timeout: 30_000 });
   await pg.locator('.tabbar button[aria-controls="places-drawer"]').tap();
   await toHours(pg);
+  // The hours are what the page is for (the audit of 2026-12-23): they began at the foot of a phone's first screen, under four
+  // figures and a list that say again what the grid shows.
+  const foot = await pg.locator(".team-table tfoot").boundingBox();
+  const bar = await pg.locator(".tabbar").boundingBox();
+  check("a phone's first screen has the whole crew's days", foot.y + foot.height <= bar.y, `${foot.y + foot.height} | ${bar.y}`);
+  await pg.getByRole("button", { name: "3 ting at se på" }).tap();
+  const led = await pg.evaluate(() => [document.activeElement?.id, document.activeElement?.getBoundingClientRect().top ?? -1]);
+  check("what Omnie found is a press from the answer", led[0] === "hours-look" && led[1] >= 0 && led[1] < 500, led.join());
+  await pg.evaluate(() => scrollTo(0, 0));
   const says = async () => (await pg.locator(".hours-says-text").innerText()).replace(/[   ]/g, " ");
   const before = await says();
   // A tap doesn't scroll: the grid brought into sight first.
-  await pg.locator(".team-grid thead").scrollIntoViewIfNeeded();
+  // To the middle: at the foot it lay under the bar of places, which took the tap and at times left the page.
+  await pg
+    .locator('.team-table tbody tr td[data-day="2026-12-14"]')
+    .first()
+    .evaluate((e) => e.scrollIntoView({ block: "center" }));
   const body = await pg.locator('.team-table tbody tr td[data-day="2026-12-14"]').first().boundingBox();
   await pg.touchscreen.tap(body.x + body.width / 2, body.y + body.height / 2);
   const afterBody = await says();
