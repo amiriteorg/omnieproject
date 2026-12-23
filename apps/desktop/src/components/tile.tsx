@@ -23,6 +23,7 @@ export function Tile({
   go,
   live = false,
   dark = false,
+  pressed,
   said,
   className,
   children,
@@ -32,6 +33,8 @@ export function Tile({
   live?: boolean;
   /** The one thing to do now, on ink. */
   dark?: boolean;
+  /** For a tile that chooses what is shown below it: whether it is the one chosen. */
+  pressed?: boolean | undefined;
   /** What the corner's button leads to, for a screen reader. */
   said?: string;
   className?: string;
@@ -42,6 +45,7 @@ export function Tile({
     return (
       <button
         type="button"
+        aria-pressed={pressed}
         onClick={go}
         className={cn(TILE, "tile-press cursor-pointer border-0 font-normal", dark && "bg-primary text-primary-foreground", className)}
       >

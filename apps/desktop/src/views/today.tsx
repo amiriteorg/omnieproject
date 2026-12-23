@@ -8,6 +8,7 @@ import { bringTo } from "../components/section-bar.tsx";
 import { Tile, tint } from "../components/tile.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon, type IconName } from "../icons.tsx";
+import { useCompact } from "../lib/compact.ts";
 import { currentMonth, headlineMoney } from "../lib/finances.ts";
 import { glide } from "../lib/glide.ts";
 import { hoursOf, periodSpan, readOrgSettings } from "../lib/org-settings.ts";
@@ -50,6 +51,9 @@ export interface TodayWays {
   readonly toQuotes: () => void;
 }
 
+/** The three lists, by their headings' ids, in the page's order. */
+type ListId = "today-invoice" | "today-decide" | "today-follow";
+
 type LateHours = { readonly key: string; readonly period: string; readonly month: boolean; readonly count: number };
 type Read =
   | { readonly state: "loading" }
@@ -69,7 +73,7 @@ type Sent = { readonly number: string; readonly timer: number /** Past its Fortr
 
 /** A thing to do: what it is, its amount, and its action, on one line where there is room. */
 const ROW =
-  "grid grid-cols-[minmax(0,1fr)_auto_16.5rem] items-start gap-x-5 gap-y-2 border-border border-t px-5 py-3 motion-safe:transition-colors motion-safe:duration-200 @max-[600px]/work:grid-cols-[minmax(0,1fr)_auto]";
+  "grid grid-cols-[minmax(0,1fr)_auto_15rem] items-start gap-x-5 gap-y-2 border-border border-t px-5 py-3 motion-safe:transition-colors motion-safe:duration-200 @max-[600px]/work:grid-cols-[minmax(0,1fr)_auto]";
 const ACTIONS = "relative flex min-h-8 items-center justify-end gap-2 @max-[600px]/work:col-span-2";
 
 export function TodayView({
@@ -356,6 +360,7 @@ export function TodayView({
     );
     const next = fields[fields.indexOf(from) + 1] ?? fields.find((key) => key !== from);
     if (next) return setLanding({ key: next, still: false });
+    // On a phone only its own list is there, and its heading.
     const heading = ["today-decide", "today-follow", "today-invoice"].map((id) => document.getElementById(id)).find((h) => h !== null);
     if (!heading) return;
     heading.tabIndex = -1;
@@ -385,6 +390,23 @@ export function TodayView({
   useEffect(() => {
     if (waitingNow !== null) counted?.(waitingNow);
   }, [waitingNow]);
+  // On a phone one list at a time, under its tile, which is on ink: the first that has something, until another is pressed.
+  // What is done keeps its line, so a list never empties, and is never swapped for another, under the thumb.
+  const compact = useCompact();
+  const [chosen, setChosen] = useState<ListId | null>(null);
+  const has: Readonly<Record<ListId, boolean>> = {
+    "today-invoice": toInvoice.length > 0,
+    "today-decide": toDecide.length > 0,
+    "today-follow": follow.length > 0,
+  };
+  const open = chosen !== null && has[chosen] ? chosen : (["today-invoice", "today-decide", "today-follow"] as const).find((id) => has[id]);
+  const shows = (id: ListId) => has[id] && (!compact || open === id);
+  const tile = (id: ListId) =>
+    compact
+      ? { dark: open === id, pressed: open === id, go: () => setChosen(id) }
+      : { dark: id === "today-invoice" && now.length > 0, go: () => bringTo(document.getElementById(id), "start") };
+  // Its tile says its name on a phone; the heading is there for a screen reader.
+  const head = compact ? "sr-only" : "";
   const empty = ready !== null && toInvoice.length + toDecide.length + follow.length === 0;
 
   const dayName = new Intl.DateTimeFormat(lang === "da" ? "da-DK" : "en-GB", { weekday: "long", timeZone: "UTC" }).format(
@@ -417,8 +439,7 @@ export function TodayView({
                 <Waits
                   name={y.invoice.title}
                   icon="paymentPlan"
-                  to="today-invoice"
-                  dark={now.length > 0}
+                  {...tile("today-invoice")}
                   marks={toInvoice.filter((x) => !sent.has(x.key)).map((x) => colours.get(x.plan.head.project ?? ""))}
                   className="col-span-2"
                 >
@@ -429,14 +450,14 @@ export function TodayView({
                 <Waits
                   name={y.decide.title}
                   icon="check"
-                  to="today-decide"
+                  {...tile("today-decide")}
                   marks={decideNow.map((d) => colours.get(d.row.firm.head.project ?? ""))}
                 >
                   {String(decideNow.length)}
                 </Waits>
               ) : null}
               {follow.length > 0 ? (
-                <Waits name={y.follow.title} icon="forward" to="today-follow" marks={[]}>
+                <Waits name={y.follow.title} icon="forward" {...tile("today-follow")} marks={[]}>
                   {String(follow.length)}
                 </Waits>
               ) : null}
@@ -456,10 +477,15 @@ export function TodayView({
           {/* On a wide window what to approve, the longest, has a column of its own; read and tabbed in the order it is drawn on
               a phone. */}
           <div className="today-lists grid gap-4 empty:hidden @min-[1000px]/work:grid-cols-2 @min-[1000px]/work:grid-rows-[auto_1fr] @min-[1000px]/work:items-start">
-            {toInvoice.length > 0 ? (
+            {shows("today-invoice") ? (
               <Panel aria-labelledby="today-invoice" className="today-invoice @container/work overflow-clip">
-                <PanelHead id="today-invoice" title={y.invoice.title} info={<p className="m-0">{y.invoice.info}</p>} />
-                <ul className="m-0 mt-3 list-none p-0">
+                <PanelHead
+                  id="today-invoice"
+                  title={y.invoice.title}
+                  info={compact ? undefined : <p className="m-0">{y.invoice.info}</p>}
+                  className={head}
+                />
+                <ul className={cn("m-0 list-none p-0", compact ? "[&>li:first-child]:border-t-0" : "mt-3")}>
                   {toInvoice.map((x) => (
                     <InvoiceRow
                       key={x.key}
@@ -479,7 +505,7 @@ export function TodayView({
                 </ul>
               </Panel>
             ) : null}
-            {toDecide.length > 0 ? (
+            {shows("today-decide") ? (
               <Panel
                 aria-labelledby="today-decide"
                 className={cn(
@@ -488,8 +514,13 @@ export function TodayView({
                     "@min-[1000px]/work:col-start-2 @min-[1000px]/work:row-span-2 @min-[1000px]/work:row-start-1",
                 )}
               >
-                <PanelHead id="today-decide" title={y.decide.title} info={<p className="m-0">{y.decide.info}</p>} />
-                <ul className="m-0 mt-3 list-none p-0">
+                <PanelHead
+                  id="today-decide"
+                  title={y.decide.title}
+                  info={compact ? undefined : <p className="m-0">{y.decide.info}</p>}
+                  className={head}
+                />
+                <ul className={cn("m-0 list-none p-0", compact ? "[&>li:first-child]:border-t-0" : "mt-3")}>
                   {toDecide.map((d) => (
                     <DecideRow
                       key={d.bill.head.id}
@@ -516,13 +547,13 @@ export function TodayView({
                 </ul>
               </Panel>
             ) : null}
-            {follow.length > 0 ? (
+            {shows("today-follow") ? (
               <Panel
                 aria-labelledby="today-follow"
                 className={cn("today-follow @container/work overflow-clip", toDecide.length > 0 && "@min-[1000px]/work:col-start-1")}
               >
-                <PanelHead id="today-follow" title={y.follow.title} />
-                <ul className="m-0 mt-3 list-none p-0">
+                <PanelHead id="today-follow" title={y.follow.title} className={head} />
+                <ul className={cn("m-0 list-none p-0", compact ? "[&>li:first-child]:border-t-0" : "mt-3")}>
                   {follow.map((f) => (
                     <li
                       key={f.key}
@@ -553,17 +584,19 @@ export function TodayView({
 function Waits({
   name,
   icon,
-  to,
-  dark = false,
+  dark,
+  pressed,
+  go,
   marks,
   className,
   children,
 }: {
   name: string;
   icon: IconName;
-  /** The id of the list's heading. */
-  to: string;
-  dark?: boolean;
+  dark: boolean;
+  /** Whether its list is the one shown, on a phone. */
+  pressed?: boolean;
+  go: () => void;
   /** The colours of the projects it is about (lib/project-colours.ts), one for each thing. */
   marks: readonly (number | undefined)[];
   className?: string;
@@ -578,7 +611,8 @@ function Waits({
         </span>
       }
       dark={dark}
-      go={() => bringTo(document.getElementById(to), "start")}
+      pressed={pressed}
+      go={go}
       className={cn("today-tile min-h-[116px]", className)}
     >
       <span className="mt-auto flex items-end justify-between gap-3">
@@ -605,7 +639,7 @@ function Said({ title, sub, colour }: { title: ReactNode; sub: ReactNode; colour
       {colour === undefined ? null : (
         <span aria-hidden="true" className="absolute top-[5px] left-0 size-[10px] rounded-full bg-[var(--tint)]" />
       )}
-      <span className="font-medium text-body text-ink">{title}</span>
+      <span className="min-w-0 font-medium text-body text-ink">{title}</span>
       {sub ? <span className="text-body text-ink-3 tabular-nums">{sub}</span> : null}
     </div>
   );
@@ -669,7 +703,12 @@ function InvoiceRow({
   };
   const problemId = `needed-${x.key}`;
   return (
-    <li data-glide={x.key} data-task={x.key} data-done={sent ? "" : undefined} className={cn(ROW, sent && "bg-good-soft")}>
+    <li
+      data-glide={x.key}
+      data-task={x.key}
+      data-done={sent ? "" : undefined}
+      className={cn(ROW, "@min-[600px]/work:grid-cols-[minmax(0,1fr)_auto_fit-content(18rem)]", sent && "bg-good-soft")}
+    >
       <Said
         colour={colour}
         title={
@@ -682,8 +721,10 @@ function InvoiceRow({
           </button>
         }
         sub={
-          <>
-            {name} ·{" "}
+          <span className="flex min-w-0 flex-wrap gap-x-2.5">
+            <span title={name} className="max-w-full truncate">
+              {name}
+            </span>{" "}
             <span
               className={cn(
                 x.days < 0 ? "font-medium text-bad" : x.days <= 1 && "font-medium text-warn",
@@ -693,7 +734,7 @@ function InvoiceRow({
               {x.days <= 1 ? <Icon name="attention" size={13} /> : null}
               {when}
             </span>
-          </>
+          </span>
         }
       />
       <span className="whitespace-nowrap pt-0.5 text-right font-semibold text-lead tabular-nums">
@@ -779,16 +820,20 @@ function DecideRow({
       <Said
         colour={colour}
         title={
-          <>
-            {row.firm.body.name} <span className="font-normal text-ink-3">· {project}</span>
-          </>
+          <span title={`${row.firm.body.name} · ${project}`} className="block truncate">
+            {row.firm.body.name}{" "}
+            <span className="font-normal text-ink-3">
+              · {project.split(" ", 1)}
+              {/* On a phone its number, and its colour. */}
+              <span className="@max-[600px]/work:sr-only">{project.slice(project.split(" ", 1)[0]?.length)}</span>
+            </span>
+          </span>
         }
         sub={
           <>
-            {bill.body.number}
-            {due ? (
-              <>
-                {" · "}
+            <span className="flex flex-wrap gap-x-2.5">
+              {bill.body.number}{" "}
+              {due ? (
                 <span
                   className={cn(
                     due.tone === "bad" && "font-medium text-bad",
@@ -799,12 +844,12 @@ function DecideRow({
                   {due.tone !== null ? <Icon name="attention" size={13} /> : null}
                   {due.text}
                 </span>
-              </>
-            ) : null}
+              ) : null}
+            </span>
             {found.map((text) => (
               <span key={text} title={text} className="mt-0.5 flex min-w-0 items-start gap-1.5 text-warn">
                 <Icon name="attention" size={13} className="mt-[3px] shrink-0" />
-                <span className="@max-[600px]/work:line-clamp-1">{text}</span>
+                <span className="line-clamp-1">{text}</span>
               </span>
             ))}
           </>

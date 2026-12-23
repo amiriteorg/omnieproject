@@ -229,6 +229,39 @@ const FOCUSED_NEXT = "Godkend 60.000,00 kr. af faktura KF-131 fra Fugemester Nor
 {
   const pg = await page(390);
   await toToday(pg);
+  // One list at a time, under the tile that is pressed: nothing is said twice.
+  const tile = (name) => pg.locator(".today-tile").filter({ hasText: name });
+  const lists = () => pg.locator(".today-lists h2").evaluateAll((all) => all.map((h) => h.id).join());
+  check(
+    "a phone shows the first list alone, its tile pressed",
+    (await lists()) === "today-invoice" && (await tile("Fakturér").getAttribute("aria-pressed")) === "true",
+    await lists(),
+  );
+  await tile("Godkend").click();
+  check(
+    "another tile shows its list in the same place, and the page stays where it was",
+    (await lists()) === "today-decide" &&
+      (await tile("Godkend").getAttribute("aria-pressed")) === "true" &&
+      (await tile("Fakturér").getAttribute("aria-pressed")) === "false" &&
+      (await pg.evaluate(() => scrollY)) === 0,
+    await lists(),
+  );
+  const five = pg.locator(".today-decide [data-task]");
+  await five
+    .first()
+    .getByRole("button", { name: /^Godkend/ })
+    .click();
+  await five
+    .first()
+    .getByRole("button", { name: /^Fortryd/ })
+    .click();
+  check(
+    "…where one is approved and taken back",
+    (await five.count()) === 5 && (await pg.locator(".today-decide [data-done]").count()) === 0,
+  );
+  await tile("Følg op").click();
+  check("…and what to follow up", (await lists()) === "today-follow" && (await pg.locator(".today-follow [data-task]").count()) === 4);
+  await tile("Fakturér").click();
   const number = pg.locator(".today-invoice input").first();
   await number.fill("2052");
   const were = await tops(pg);
@@ -250,9 +283,10 @@ const FOCUSED_NEXT = "Godkend 60.000,00 kr. af faktura KF-131 fra Fugemester Nor
   await menu.click();
   await pg.getByRole("button", { name: "EN", exact: true }).click();
   await toToday(pg, "Today");
+  await tile("Approve").click();
   check(
     "in English",
-    / wait for you$/.test(await says(pg)) && !/[æøå]/i.test(await pg.locator("#today-decide").innerText()),
+    / wait for you$/.test(await says(pg)) && !/[æøå]/i.test(await pg.locator("#today-decide").innerText({ timeout: 5_000 })),
     await says(pg),
   );
   await pg.close();
