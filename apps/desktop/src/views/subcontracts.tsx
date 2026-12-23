@@ -611,6 +611,36 @@ export function SubcontractsView({
             )
           ) : (
             <>
+              {filter}
+              <Panel aria-labelledby="ue-decisions" className="ue-decisions">
+                <PanelHead id="ue-decisions" title={u.decisions.title} info={u.decisions.note} />
+                {/* A press in the list is said here, not in a line over it: nothing may move under the next press. */}
+                <p className="ue-heard sr-only" role="status">
+                  {heard}
+                </p>
+                {waitingNow.length + made.length === 0 ? (
+                  <p className="m-0 px-5 pt-3 pb-4 text-body text-ink-3">
+                    {!picked
+                      ? u.decisions.none
+                      : fill(
+                          fromOthers === 0
+                            ? u.decisions.noneFrom
+                            : fromOthers === 1
+                              ? u.decisions.noneFromOther
+                              : u.decisions.noneFromOthers,
+                          { firm: picked.firm.body.name, count: fromOthers },
+                        )}
+                  </p>
+                ) : (
+                  <ul className="ue-waiting m-0 mt-3 grid list-none gap-0 p-0">{withMade(waitingNow, made).map(line)}</ul>
+                )}
+                {heldNow.length > 0 ? (
+                  <>
+                    <h3 className={cn(H3, "ue-held-title mt-4 px-5")}>{fill(u.decisions.held, { count: heldNow.length })}</h3>
+                    <ul className="ue-held m-0 mt-1 grid list-none gap-0 p-0">{heldNow.map(line)}</ul>
+                  </>
+                ) : null}
+              </Panel>
               <KpiStrip label={u.figures} className="mb-0">
                 <Key
                   label={u.kpi.waiting}
@@ -642,36 +672,6 @@ export function SubcontractsView({
                 />
                 <Key label={u.kpi.retained} value={money(lang, sums.retained)} note={`${u.kpi.retainedNote} · ${u.exclVat}`} />
               </KpiStrip>
-              {filter}
-              <Panel aria-labelledby="ue-decisions" className="ue-decisions">
-                <PanelHead id="ue-decisions" title={u.decisions.title} info={u.decisions.note} />
-                {/* A press in the list is said here, not in a line over it: nothing may move under the next press. */}
-                <p className="ue-heard sr-only" role="status">
-                  {heard}
-                </p>
-                {waitingNow.length + made.length === 0 ? (
-                  <p className="m-0 px-5 pt-3 pb-4 text-body text-ink-3">
-                    {!picked
-                      ? u.decisions.none
-                      : fill(
-                          fromOthers === 0
-                            ? u.decisions.noneFrom
-                            : fromOthers === 1
-                              ? u.decisions.noneFromOther
-                              : u.decisions.noneFromOthers,
-                          { firm: picked.firm.body.name, count: fromOthers },
-                        )}
-                  </p>
-                ) : (
-                  <ul className="ue-waiting m-0 mt-3 grid list-none gap-0 p-0">{withMade(waitingNow, made).map(line)}</ul>
-                )}
-                {heldNow.length > 0 ? (
-                  <>
-                    <h3 className={cn(H3, "ue-held-title mt-4 px-5")}>{fill(u.decisions.held, { count: heldNow.length })}</h3>
-                    <ul className="ue-held m-0 mt-1 grid list-none gap-0 p-0">{heldNow.map(line)}</ul>
-                  </>
-                ) : null}
-              </Panel>
               <FirmsChart t={t} lang={lang} rows={rows} chosen={picked?.firm.head.id ?? null} choose={choose} />
               <FirmsTable
                 key={found?.firm}

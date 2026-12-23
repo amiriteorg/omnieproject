@@ -405,6 +405,28 @@ export function PaymentPlansView({
             <>
               {/* The answer first (DESIGN.md): what is left to invoice, and how much of it is overdue. */}
               {says === null ? null : <Answer className="plans-say">{says}</Answer>}
+              {/* When each instalment falls, invoiced, to come or overdue, and each month's added up (the second design
+                  review of 2026-12-21: the page had no picture of them). */}
+              <PlanRates
+                t={t}
+                lang={lang}
+                plans={rows.map((r) => ({
+                  key: r.key,
+                  number: r.project,
+                  name: r.project === null ? p.editor.headingNew : (projects.find((x) => x.number === r.project)?.name ?? ""),
+                  currency: r.currency,
+                  milestones: r.milestones,
+                  // One being edited is moved where it is edited; one not saved yet has nothing to move.
+                  movable: writes && !r.unsaved,
+                }))}
+                move={moveDue}
+                today={today}
+                currency={main}
+                open={(key) => {
+                  const row = rows.find((r) => r.key === key);
+                  if (row) open(row.opened);
+                }}
+              />
               <KpiStrip label={p.figures} className="mb-0 grid-cols-3 @max-[900px]/work:grid-cols-3 @max-[560px]/work:grid-cols-1">
                 {(
                   [
@@ -428,28 +450,6 @@ export function PaymentPlansView({
                   />
                 ))}
               </KpiStrip>
-              {/* When each instalment falls, invoiced, to come or overdue, and each month's added up (the second design
-                  review of 2026-12-21: the page had no picture of them). */}
-              <PlanRates
-                t={t}
-                lang={lang}
-                plans={rows.map((r) => ({
-                  key: r.key,
-                  number: r.project,
-                  name: r.project === null ? p.editor.headingNew : (projects.find((x) => x.number === r.project)?.name ?? ""),
-                  currency: r.currency,
-                  milestones: r.milestones,
-                  // One being edited is moved where it is edited; one not saved yet has nothing to move.
-                  movable: writes && !r.unsaved,
-                }))}
-                move={moveDue}
-                today={today}
-                currency={main}
-                open={(key) => {
-                  const row = rows.find((r) => r.key === key);
-                  if (row) open(row.opened);
-                }}
-              />
               <Panel as="div" className="overflow-clip">
                 <table className="payment-plans-table w-full table-fixed border-collapse text-body">
                   <caption className="sr-only">{p.caption}</caption>

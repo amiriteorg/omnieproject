@@ -97,7 +97,7 @@ function Figures({ t, lang, total }: { t: DesktopUi; lang: Lang; total: ReturnTy
       />
     );
   return (
-    <KpiStrip label={t.changeOrders.figures} className="grid-cols-3 @max-[900px]/work:grid-cols-3 @max-[560px]/work:grid-cols-1">
+    <KpiStrip label={t.changeOrders.figures} className="mt-6 grid-cols-3 @max-[900px]/work:grid-cols-3 @max-[560px]/work:grid-cols-1">
       {kpi(t.changeOrders.unsignedTotal, total.unsigned, [])}
       {kpi(t.changeOrders.notInvoicedTotal, total.notInvoiced, [t.changeOrders.notInvoicedIs])}
       {/* Only where there is one: nought of them is nothing to look at. */}
@@ -206,7 +206,6 @@ export function ChangeOrdersView({
       ) : (
         <>
           {says === null ? null : <Answer className="change-orders-say">{says}</Answer>}
-          <Figures t={t} lang={lang} total={total} />
           <Panel as="div" className="change-order-list overflow-clip">
             <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b py-2 pr-2 pl-[16px]">
               <FilterTabs label={t.filter.label} tabs={tabs} counts={counts} chosen={filter} choose={setChosen} />
@@ -291,6 +290,8 @@ export function ChangeOrdersView({
               </tbody>
             </table>
           </Panel>
+          {/* After the list: the answer has said what matters of them. */}
+          <Figures t={t} lang={lang} total={total} />
         </>
       )}
       {loaded.data && notes.length > 0 ? (

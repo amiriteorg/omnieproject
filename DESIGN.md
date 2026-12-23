@@ -299,7 +299,8 @@ not a house style, and an instrument earns its place by answering faster than th
 - **A record's figures.** Kalkulation, budget, aftaleseddel and betalingsplan have one row (`FIGURES`): the figure the record is
   opened for at the left (`Answer`, `answer`/600: Salgspris, Omsætning, Pris for kunden, Mangler at blive faktureret), and what explains it small at
   the right (`Beside`, `title`). On a phone the answer has a line of its own. A list of records says its answer as a sentence
-  (`figure`), its exact sums in the key figures under it.
+  (`figure`), then shows its picture, or its list where it has none; its exact sums stand in the key figures after that, never
+  between the answer and the picture.
 - **The Take Hold Rule.** What can be seen can be taken: drag across a chart to take a slice, and the sentence and the
   figures under it say the slice. The keyboard does the same with native controls (sliders, buttons), never a
   gesture alone.

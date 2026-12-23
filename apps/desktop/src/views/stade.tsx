@@ -342,12 +342,6 @@ export function StadeView({
                   {stadeSays(t, lang, totals, counted.length, pickedName)}
                 </Answer>
               </div>
-              <KpiStrip label={s.figures} className="mb-0">
-                <Key label={s.earned} value={totals ? money(lang, totals.earned) : null} note={`${knownNote} · ${s.exclVat}`} />
-                <Key label={s.invoiced} value={totals ? money(lang, totals.invoiced) : null} note={knownNote} />
-                <Key label={s.under} value={totals ? money(lang, totals.under) : null} note={s.underNote} />
-                <Key label={s.over} value={totals ? money(lang, totals.over) : null} note={s.overNote} />
-              </KpiStrip>
               {latest.length > 1 ? (
                 <div className="flex flex-wrap items-center gap-2">
                   <label htmlFor={showId} className="text-note text-ink-3">
@@ -384,6 +378,12 @@ export function StadeView({
                 id="stade-money"
                 className="stade-money"
               />
+              <KpiStrip label={s.figures} className="mb-0">
+                <Key label={s.earned} value={totals ? money(lang, totals.earned) : null} note={`${knownNote} · ${s.exclVat}`} />
+                <Key label={s.invoiced} value={totals ? money(lang, totals.invoiced) : null} note={knownNote} />
+                <Key label={s.under} value={totals ? money(lang, totals.under) : null} note={s.underNote} />
+                <Key label={s.over} value={totals ? money(lang, totals.over) : null} note={s.overNote} />
+              </KpiStrip>
               <Panel as="div" className="overflow-clip">
                 <table className="stade-table w-full table-fixed border-collapse text-body">
                   <caption className="sr-only">{s.caption}</caption>
