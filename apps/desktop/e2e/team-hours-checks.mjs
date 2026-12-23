@@ -611,7 +611,11 @@ await pg.close();
   const says = async () => (await pg.locator(".hours-says-text").innerText()).replace(/[   ]/g, " ");
   const before = await says();
   // A tap doesn't scroll: the grid brought into sight first.
-  await pg.locator(".team-grid thead").scrollIntoViewIfNeeded();
+  // To the middle: at the foot it lay under the bar of places, which took the tap and at times left the page.
+  await pg
+    .locator('.team-table tbody tr td[data-day="2026-12-14"]')
+    .first()
+    .evaluate((e) => e.scrollIntoView({ block: "center" }));
   const body = await pg.locator('.team-table tbody tr td[data-day="2026-12-14"]').first().boundingBox();
   await pg.touchscreen.tap(body.x + body.width / 2, body.y + body.height / 2);
   const afterBody = await says();
