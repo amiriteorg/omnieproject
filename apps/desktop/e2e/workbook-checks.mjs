@@ -777,6 +777,12 @@ const audit = async (pg) => {
 // ── A phone: the same sheet as a list ───────────────────────────────────────────────────────────────────────────────
 {
   const pg = await page({ width: 390, height: 844, hasTouch: true, isMobile: true });
+  const empty = await pg.locator("main").innerText();
+  check(
+    "a phone isn't told to drag a file",
+    /Åbn en Excel-fil/.test(empty) && !/Træk/.test(empty),
+    empty.replace(/\s+/g, " ").slice(0, 160),
+  );
   await example(pg);
   await sheet(pg, "Tilbud");
   const list = pg.locator("#workbook-sheet");

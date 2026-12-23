@@ -674,7 +674,11 @@ export function WorkbooksView({
       ) : rows.length === 0 ? (
         <Panel className="workbooks-none grid justify-items-center gap-4 px-6 py-16 text-center">
           <Icon name="sheet" size={34} className="text-ink-3" />
-          <p className="m-0 max-w-[34rem] text-title text-ink-2">{w.none}</p>
+          <p className="m-0 max-w-[34rem] text-title text-ink-2">
+            {/* A finger has no file to drag. */}
+            <span className="pointer-coarse:hidden">{w.none}</span>
+            <span className="hidden pointer-coarse:inline">{w.noneTouch}</span>
+          </p>
           {capabilities.demo ? (
             <QuietButton
               disabled={opening !== null}

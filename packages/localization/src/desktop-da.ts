@@ -428,7 +428,7 @@ export const desktopDa: DesktopUi = {
     clientsIntro: "Opret en ny kunde i ét trin, og se alle organisationer på portalen. Kun platformens operatører ser dette.",
     peopleIntro:
       "Hvem der kan logge ind i organisationen. Inviter flere, skift en persons rolle, giv en ny adgangsnøgle, suspendér eller fjern en.",
-    generalIntro: "Huskes på denne computer.",
+    generalIntro: "Huskes på denne enhed.",
     languages: { da: "Dansk", en: "English" },
     status: "Status",
     unknownUntilRead: "Om e-conomic er forbundet, ses, når listen er læst. Læs den igen fra sidepanelet.",
@@ -1768,6 +1768,7 @@ export const desktopDa: DesktopUi = {
     opening: "Åbner og regner efter…",
     reading: "Læser dine regneark…",
     none: "Træk en Excel-fil hertil, eller åbn en. Den bliver i din egen browser, til du deler den.",
+    noneTouch: "Åbn en Excel-fil. Den bliver i din egen browser, til du deler den.",
     example: "Åbn et eksempel",
     oneSheet: "1 ark",
     manySheets: "{count} ark",
