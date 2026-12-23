@@ -246,6 +246,8 @@ export function Sidebar({
   const [menu, setMenu] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const themes = useRef<HTMLDivElement>(null);
+  /** The theme the pointer rests on: a tip that comes meanwhile is shown, without waiting for the pointer to move. */
+  const over = useRef<Theme | null>(null);
   // A tip is put around its segment, which is drawn anew: not while the keyboard is on it, which would lose its place.
   const [tips, setTips] = useState(false);
   const askMenus = useCallback(
@@ -617,6 +619,12 @@ export function Sidebar({
                     key={th}
                     pressed={theme === th}
                     onClick={() => setTheme(th)}
+                    onPointerEnter={(e) => {
+                      if (e.pointerType === "mouse") over.current = th;
+                    }}
+                    onPointerLeave={() => {
+                      over.current = null;
+                    }}
                     onBlur={(e) => {
                       if (!themes.current?.contains(e.relatedTarget)) setTips(true);
                     }}
@@ -626,7 +634,7 @@ export function Sidebar({
                   </Segment>
                 );
                 return menus && tips ? (
-                  <menus.Tip key={th} word={word}>
+                  <menus.Tip key={th} word={word} shown={over.current === th}>
                     {segment}
                   </menus.Tip>
                 ) : (

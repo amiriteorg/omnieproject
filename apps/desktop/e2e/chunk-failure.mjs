@@ -185,18 +185,22 @@ export async function chunkFailureChecks(context, url, check, { languageChunk = 
     {
       const rest = /\/assets\/desktop-da-[\w-]{8}\.js(\?|$)/;
       const { pg, state } = await refusing(context, rest, { stamped: true });
+      // The pages before it left English stored.
+      await pg.addInitScript(() => localStorage.setItem("omnie.lang", "da"));
       await pg.goto(url);
       const places = pg.locator(".places");
       await places.getByRole("button", { name: "Projekter" }).waitFor();
       await until(() => state.refused > 0, 30_000);
       const words = await pg.locator("main").innerText();
       check(
-        "without the rest of the Danish the first screen is whole, and says nothing is wrong",
-        state.refused > 0 && !words.includes("undefined") && (await failed(pg).count()) === 0,
+        "without the rest of the Danish the first screen is whole",
+        state.refused > 0 && !words.includes("undefined") && (await pg.locator("main h1").count()) === 1,
         `${state.refused} requests`,
       );
       await places.getByRole("button", { name: "Tidslinje" }).click();
-      check("a place that needs it says it couldn't be loaded", await shown(failed(pg), 15_000));
+      // The page's own message; a banner over it whose words are gone (a file that can't be read) may have one too.
+      const page = pg.getByRole("alert").filter({ hasText: "Siden kunne ikke indlæses." }).and(pg.locator(".critical"));
+      check("a place that needs it says it couldn't be loaded", await shown(page, 15_000));
       await pg.unroute(rest);
       await places.getByRole("button", { name: /Fejl i Budgetark/ }).click();
       await pg.getByRole("heading", { name: "Fejl i Budgetark", level: 1 }).waitFor({ timeout: 15_000 });

@@ -1,5 +1,5 @@
 import { type FirstUi, fill } from "@omnie/localization";
-import type { ReactElement } from "react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -49,9 +49,9 @@ export function OrgMenu({
 }) {
   return (
     <DropdownMenu open={open} onOpenChange={(next) => (next ? undefined : close())}>
-      {/* Where it is placed: over the sidebar's own button, which is there from the start and opens it. */}
+      {/* Where it is placed: at the foot of the sidebar's own button, which is there from the start and opens it. */}
       <DropdownMenuTrigger asChild>
-        <span aria-hidden="true" className="pointer-events-none absolute inset-0" />
+        <span aria-hidden="true" className="pointer-events-none absolute bottom-0 left-0 h-0 w-full" />
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
@@ -118,11 +118,33 @@ export function OrgMenu({
 }
 
 /** A segment with only an icon, its word above it as the pointer or the focus comes. */
-export function Tip({ word, children }: { word: string; children: ReactElement }) {
+export function Tip({
+  word,
+  shown,
+  children,
+}: {
+  word: string /** From the start: the pointer is there. */;
+  shown: boolean;
+  children: ReactElement;
+}) {
+  const [open, setOpen] = useState(shown);
+  const segment = useRef<HTMLButtonElement>(null);
+  // Shown from the start, its segment has not seen the pointer come, and a quick one would leave unseen too.
+  useEffect(() => {
+    if (!shown) return;
+    const moved = (e: PointerEvent) => {
+      document.removeEventListener("pointermove", moved);
+      if (!(e.target instanceof Node && segment.current?.contains(e.target))) setOpen(false);
+    };
+    document.addEventListener("pointermove", moved);
+    return () => document.removeEventListener("pointermove", moved);
+  }, [shown]);
   return (
     <TooltipProvider delayDuration={400}>
-      <Tooltip>
-        <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <Tooltip open={open} onOpenChange={setOpen}>
+        <TooltipTrigger ref={segment} asChild>
+          {children}
+        </TooltipTrigger>
         {/* Above its own segment, compact (as the system's own tips are), so it fits between the segments and the e-conomic
             card's Læs igen without covering it. */}
         <TooltipContent side="top" sideOffset={3} className="px-2 py-0 leading-4">

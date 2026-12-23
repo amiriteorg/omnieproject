@@ -799,7 +799,7 @@ export function App() {
           renumbered.length > 0 ||
           closing.unreadable.length > 0 ||
           phasing.problem ? (
-            <LoadBoundary t={t} resetKey="unread" compact>
+            <LoadBoundary t={t} resetKey={JSON.stringify(view)} compact>
               <Suspense fallback={null}>
                 <UnreadBanners
                   t={t}
