@@ -27,8 +27,8 @@ async function page({ width = 1280, reduced = false, english = false, dpr = 1 } 
   pg.on("pageerror", (e) => errors.push(String(e)));
   await pg.goto(url);
   await pg.getByRole("heading", { name: /^(Projekter|Projects)$/ }).waitFor({ timeout: 30_000 });
-  // A narrow window keeps the places in a drawer, opened from the top bar.
-  if (width < 700) await pg.locator(".topbar button").first().click();
+  // A narrow window keeps the places in a drawer, opened from the bar at its foot.
+  if (width < 700) await pg.locator('.tabbar button[aria-controls="places-drawer"]').click();
   if (english) await pg.getByRole("button", { name: "EN", exact: true }).first().click();
   await pg
     .locator(".places")

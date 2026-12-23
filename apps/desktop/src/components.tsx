@@ -677,7 +677,10 @@ function ExportMenu({
           <Icon name="export" size={15} />
           <span className="max-[600px]:sr-only">{t.export.action}</span>
           {/* The drawn chevron the selects have: this button opens a menu. It turns up while the menu is open. */}
-          <span className={cn("chevron-mask mr-[-4px] ml-[-2px] size-[14px]", open && "rotate-180")} aria-hidden="true" />
+          <span
+            className={cn("chevron-mask mr-[-4px] ml-[-2px] size-[14px] max-[600px]:hidden", open && "rotate-180")}
+            aria-hidden="true"
+          />
         </QuietButton>
         {open ? (
           // Under the button, right-aligned, as Omnie's menu is drawn: liquid glass (index.css), a hairline, 12px.

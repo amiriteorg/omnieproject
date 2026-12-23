@@ -6,6 +6,14 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **A new look: pictures first.** Projekter opens on a ring for each project in its own colour, how much of its budget is used, red where
+  it is past it. A project opens on tiles: its DG on a gauge, the next instalment, what is invoiced, the line furthest over budget, who is
+  on it, and its months with a line to drag through them. A tile leads to its figures, on a page of their own with its own address. The
+  list with every column, and all of a project on one page (_Alt_), are one press away and stay chosen.
+- **I dag** opens on what can be done now: what can be invoiced, how many wait to be approved, how many to follow up.
+- **On a phone** the places most used are in a bar under the thumb, the menu comes up from the foot, and a page's name is always whole.
+  Projekter's first screen has 41 words, where it had 226.
+- **On a computer** the menu is a rail of icons until it is unfolded, and every section is a white tile on a quiet ground, in both themes.
 - **A project's page says where you are.** The section bar marks the section being read and keeps it in sight, on Nøgletal too; a section
   led to near the page's end is lit for a moment. On a phone or a tablet the top bar says the project's name once its title has scrolled
   away, as every record's page does.

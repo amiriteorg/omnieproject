@@ -94,19 +94,19 @@ function NavItem({
       className={cn(
         // The ink changes at once (only the fill eases): the place left is never in the chosen ink beside the lens that
         // has already arrived (the motion review: ~4 frames).
-        folded ? "justify-center px-0" : "justify-start px-2.5",
-        "group/nav relative h-[30px] w-full gap-2.5 font-normal text-ink-2 transition-[background-color,border-color,box-shadow] hover:bg-hover hover:text-ink dark:hover:bg-hover",
+        folded ? "h-[38px] justify-center px-0" : "h-[34px] justify-start px-2.5",
+        "group/nav relative w-full gap-2.5 rounded-[10px] font-normal text-ink-2 transition-[background-color,border-color,box-shadow] hover:bg-hover hover:text-ink dark:hover:bg-hover",
         // Where you are: in ink, 500, under the places' glass lens (index.css's .lens-place: a pane of clear glass on the
         // frosted sidebar, white in the light theme, ringed in a strong hairline with the panels' light and fall), which
         // slides from place to place; under forced colours, where the lens is gone, outlined.
-        "aria-[current=page]:font-medium aria-[current=page]:text-ink aria-[current=page]:hover:bg-transparent dark:aria-[current=page]:hover:bg-transparent",
+        "aria-[current=page]:transition-none aria-[current=page]:font-medium aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground aria-[current=page]:hover:bg-primary dark:aria-[current=page]:hover:bg-primary",
         "forced-colors:aria-[current=page]:not-focus-visible:-outline-offset-1 forced-colors:aria-[current=page]:not-focus-visible:outline-1 forced-colors:aria-[current=page]:not-focus-visible:outline-[CanvasText] forced-colors:aria-[current=page]:not-focus-visible:outline-solid",
       )}
     >
       <Icon
         name={icon}
         size={folded ? 18 : 15}
-        className={cn(folded ? "size-[18px]" : "size-[15px]", "text-ink-3 group-aria-[current=page]/nav:text-ink")}
+        className={cn(folded ? "size-[18px]" : "size-[15px]", "text-ink-3 group-aria-[current=page]/nav:text-primary-foreground")}
       />
       <span className={folded ? "sr-only" : "min-w-0 flex-1 truncate text-left"}>{label}</span>
       {folded && count !== undefined && !plain ? (
@@ -116,7 +116,11 @@ function NavItem({
       ) : null}
       {count !== undefined && !folded ? (
         <span
-          className={cn("min-w-6 px-1.5 text-center text-note tabular-nums leading-5", plain ? "text-ink-3" : "font-medium text-ink-2")}
+          className={cn(
+            "min-w-6 px-1.5 text-center text-note tabular-nums leading-5",
+            plain ? "text-ink-3" : "font-medium text-ink-2",
+            current && "text-primary-foreground",
+          )}
         >
           {count}
         </span>
@@ -270,7 +274,7 @@ export function Sidebar({
       className={cn(
         "z-[31] flex min-w-0 flex-col bg-[var(--sidebar)] px-3 pt-3.5 pb-3",
         drawer
-          ? "drawer fixed inset-y-0 left-0 z-50 h-dvh w-[min(300px,86vw)] overflow-y-auto overscroll-contain pt-[max(16px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]"
+          ? "drawer fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[min(86dvh,720px)] w-full max-w-[560px] rounded-t-[28px] px-4 pt-4 pb-[calc(88px+env(safe-area-inset-bottom))]"
           : "sticky top-0 h-dvh",
         !drawer && folded && "items-stretch px-2",
         drawer && !open && "drawer-closed",
@@ -396,7 +400,7 @@ export function Sidebar({
       {/* The places scroll by themselves where the window is too low for them all, as an iPad on its side is: Indstillinger
           was out of reach there. What is under them stays in sight. */}
       <div className="-mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pt-2 pb-2 [scrollbar-width:thin]">
-        <nav id="places" ref={followPlace} className="places lens lens-place grid gap-0.5 [--lens-r:6px]" aria-label={t.app.name}>
+        <nav id="places" ref={followPlace} className="places lens lens-place grid gap-0.5 [--lens-r:10px]" aria-label={t.app.name}>
           {calculations ? (
             <NavItem
               folded={folded}
@@ -443,7 +447,7 @@ export function Sidebar({
           <Group label={t.app.execution} folded={folded}>
             <NavItem
               folded={folded}
-              icon="projects"
+              icon="tiles"
               label={t.app.projects}
               current={place === "projects"}
               keys={shortcut(1)}

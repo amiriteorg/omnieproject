@@ -148,14 +148,14 @@ const focusMark = (page) =>
 {
   const narrow = await opened(600);
   const marks = [];
-  for (const name of ["Åbn menuen", "Søg eller gå til…"]) {
+  for (const name of ["Åbn menuen", "Tidslinje"]) {
     await narrow.getByRole("button", { name }).first().focus();
     await narrow.keyboard.press(SHIFT_TAB);
     await narrow.keyboard.press(TAB);
     marks.push(await focusMark(narrow));
   }
   check(
-    "the top bar's two buttons show the keyboard's focus, 2px, at 3:1 or more",
+    "the bottom bar's buttons show the keyboard's focus, 2px, at 3:1 or more",
     marks.every((m) => m.width === "2px" && m.contrast >= 3),
     JSON.stringify(marks),
   );

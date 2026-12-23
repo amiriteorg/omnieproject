@@ -1,11 +1,14 @@
 import { type DesktopUi, fill, formatAmount, formatMoney, formatMonth, formatPercent, type Lang } from "@omnie/localization";
 import { Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { Loaded } from "../app.tsx";
 import { FilterTabs } from "../components/filter-tabs.tsx";
 import { LoadBoundary } from "../components/load-boundary.tsx";
+import { LookButton } from "../components/look-button.tsx";
 import { Answer, EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, PANEL_FOOT, Panel, QuietButton, Reading, useLate } from "../components/panel.tsx";
 import { Mark, Ring } from "../components/shell/mark.tsx";
+import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Skeleton } from "../components/ui/skeleton.tsx";
 import {
@@ -26,6 +29,7 @@ import { canClose, closedByKey, lastClose, laterUnreadable, worsened } from "../
 import { expectedLoss } from "../lib/forecast.ts";
 import { glide } from "../lib/glide.ts";
 import { capabilities, type Figure, type FileCode, type Portfolio, type ProjectRow, type Totals } from "../lib/ipc.ts";
+import { useLook } from "../lib/look.ts";
 import { currentPhase, inPhaseFilter, PHASE_FILTERS, type PhaseFilter, phaseCounts } from "../lib/phases.ts";
 import { decimal } from "../lib/portfolio-months.ts";
 import { problemText } from "../lib/problems.ts";
@@ -41,6 +45,7 @@ import type { Closing } from "./closes.tsx";
 import type { Committing } from "./commitments.tsx";
 import { FirstSteps } from "./first-steps.tsx";
 import { exportPhaseOf, PhaseText, type Phasing, phaseFilterLabel } from "./phase.tsx";
+import { ProjectsTiles } from "./projects-tiles.tsx";
 import { retryable } from "./retryable.ts";
 import type { Section } from "./settings.tsx";
 
@@ -431,7 +436,11 @@ export function ProjectsView({
     remember(PHASE_FILTER_KEY, f);
   };
   const phasesShown = phasing.ready && phasing.problem === null;
-  const phaseFilter: PhaseFilter = phasesShown ? chosenPhase : "all";
+  // As tiles or as the list (lib/look.ts). The phase is filtered by on the list, where it is seen.
+  const [look, setLook] = useLook("projects");
+  const tiles = look === "tiles";
+  const [finding, setFinding] = useState(false);
+  const phaseFilter: PhaseFilter = phasesShown && !tiles ? chosenPhase : "all";
   const [asking, setAsking] = useState(false);
   // Whether Kom i gang is shown: the empty list's own guide then stays away, so the page doesn't say it twice.
   const [stepsShown, setStepsShown] = useState(false);
@@ -610,6 +619,24 @@ export function ProjectsView({
   // Where the work area hides a money column, the list says it is sorted by it (the same widths as below).
   const hiddenSort = sort.key === "revenue" ? HIDES.revenue : sort.key === "invoiced" ? HIDES.invoiced : null;
 
+  const closeAMonth = (
+    <QuietButton
+      ref={closeButton}
+      className="close-month mr-1 ml-auto shrink-0"
+      // Not disabled while a close is made: the focus comes back here when the dialog closes, and a
+      // disabled button would drop it to the page (the audit of 2026-12-21, money 4).
+      aria-disabled={closing.busy || undefined}
+      onClick={() => {
+        if (closing.busy) return;
+        setCloseAsked(true);
+        setCloseOpen(true);
+      }}
+    >
+      <Icon name="check" size={14} />
+      {t.closes.close}
+    </QuietButton>
+  );
+
   return (
     <section className={asking ? "view asking" : "view"}>
       <div className={PAGE_BODY}>
@@ -618,11 +645,32 @@ export function ProjectsView({
           title={t.app.projects}
           // On a phone the search grows beside Eksportér, where it stood alone on the right with Eksportér under it (the
           // audit of 2026-12-21, shell 11).
-          actionsClassName="@max-[520px]/work:w-full"
+          actionsClassName={!tiles || finding || query !== "" ? "@max-[520px]/work:w-full" : undefined}
           actions={
             <>
+              {projects.length > 0 && tiles && !finding && query === "" ? (
+                // On a phone the search is its icon until it is asked for.
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t.list.search}
+                  className="find size-[44px] bg-card text-ink-2 hover:bg-card min-[900px]:hidden dark:hover:bg-card"
+                  onClick={() => {
+                    flushSync(() => setFinding(true));
+                    searchField.current?.focus();
+                  }}
+                >
+                  <Icon name="search" size={18} />
+                </Button>
+              ) : null}
               {projects.length > 0 ? (
-                <div className="search relative flex items-center @max-[520px]/work:min-w-0 @max-[520px]/work:flex-[1_1_10rem]">
+                <div
+                  className={cn(
+                    tiles && !finding && query === "" && "max-[900px]:hidden",
+                    "search relative flex items-center @max-[520px]/work:min-w-0 @max-[520px]/work:flex-[1_1_10rem]",
+                  )}
+                >
                   <Icon name="search" size={15} className="pointer-events-none absolute left-2.5 text-ink-3" />
                   <Input
                     ref={searchField}
@@ -632,7 +680,10 @@ export function ProjectsView({
                     aria-label={t.list.search}
                     onChange={(e) => setQuery(e.target.value)}
                     onFocus={() => setSearching(true)}
-                    onBlur={() => setSearching(false)}
+                    onBlur={() => {
+                      setSearching(false);
+                      setFinding(false);
+                    }}
                     // From the search, the keyboard goes straight to what it found (the audit of 2026-12-20, S11): Enter
                     // opens the first project found, ArrowDown goes to it in the list.
                     onKeyDown={(e) => {
@@ -643,7 +694,7 @@ export function ProjectsView({
                         open(first.key);
                       } else if (e.key === "ArrowDown") {
                         e.preventDefault();
-                        e.currentTarget.closest("main")?.querySelector<HTMLElement>("tbody .row-link")?.focus();
+                        e.currentTarget.closest("main")?.querySelector<HTMLElement>(".row-link, li > .tile")?.focus();
                       }
                     }}
                     className={cn(
@@ -660,24 +711,27 @@ export function ProjectsView({
               ) : null}
               {projects.length > 0 && loaded.data ? (
                 // The projects as shown: the filter and the search apply.
-                <ExportButton
-                  below
-                  t={t}
-                  lang={lang}
-                  words={() => [t.export.projects]}
-                  report={async () => {
-                    // The export's code loads when it is asked for, not with the list.
-                    const { onlySome, portfolioReport } = await import("../lib/export.ts");
-                    return portfolioReport(
-                      t,
-                      shown,
-                      loaded.data?.retrievedAt ?? null,
-                      shownOnly(onlySome),
-                      lang,
-                      exportPhaseOf(t, lang, phasing),
-                    );
-                  }}
-                />
+                <span className={tiles ? "flex items-center gap-1 max-[900px]:hidden" : "contents"}>
+                  {tiles && closeOffered ? closeAMonth : null}
+                  <ExportButton
+                    below
+                    t={t}
+                    lang={lang}
+                    words={() => [t.export.projects]}
+                    report={async () => {
+                      // The export's code loads when it is asked for, not with the list.
+                      const { onlySome, portfolioReport } = await import("../lib/export.ts");
+                      return portfolioReport(
+                        t,
+                        shown,
+                        loaded.data?.retrievedAt ?? null,
+                        shownOnly(onlySome),
+                        lang,
+                        exportPhaseOf(t, lang, phasing),
+                      );
+                    }}
+                  />
+                </span>
               ) : null}
               {/* Only with projects to ask about. */}
               {projects.length > 0 && capabilities.ai ? (
@@ -685,6 +739,13 @@ export function ProjectsView({
                   <Icon name="ask" size={15} />
                   {t.ai.ask}
                 </QuietButton>
+              ) : null}
+              {projects.length > 0 ? (
+                <LookButton
+                  to={tiles ? "list" : "tiles"}
+                  label={tiles ? t.tiles.asList : t.tiles.asTiles}
+                  press={() => setLook(tiles ? "list" : "tiles")}
+                />
               ) : null}
             </>
           }
@@ -711,11 +772,13 @@ export function ProjectsView({
         {/* The answer first, in solid ink, said to a screen reader as it changes; empty (and of no height) where the tab and
             the phase leave no project, whose own line then speaks. */}
         {projects.length > 0 ? (
-          <Answer live className="projects-says empty:mb-0">
+          <Answer live className={cn("projects-says empty:mb-0", tiles && "sr-only")}>
             {says}
           </Answer>
         ) : null}
-        {loaded.data && projects.length > 0 ? <PortfolioFigures t={t} lang={lang} totals={loaded.data.totals} rows={projects} /> : null}
+        {loaded.data && projects.length > 0 && !tiles ? (
+          <PortfolioFigures t={t} lang={lang} totals={loaded.data.totals} rows={projects} />
+        ) : null}
         {/* "No projects yet" only when the list was read: a read that failed has its own banner, not an empty list. While
             the first read runs, the page holds its shape, quietly, and says what it is reading; on a reload it stays calm. */}
         {projects.length === 0 && loaded.loading && loaded.data === null && loaded.error === null ? (
@@ -734,7 +797,36 @@ export function ProjectsView({
               {t.toFix.seeSources}
             </button>
           </div>
-        ) : projects.length === 0 ? null : (
+        ) : projects.length === 0 ? null : tiles ? (
+          <>
+            {shown.length === 0 ? (
+              <p className={cn(EMPTY, "search-no-match")}>
+                {fill(t.list.noMatch, { query })}{" "}
+                <button
+                  type="button"
+                  className={LINK}
+                  onClick={() => {
+                    setQuery("");
+                    choose("all");
+                  }}
+                >
+                  {t.tiles.clear}
+                </button>
+              </p>
+            ) : null}
+            <ProjectsTiles
+              t={t}
+              lang={lang}
+              projects={projects}
+              shown={shown}
+              chips={tabs.map((tab) => (tab.key === "all" ? tab : { ...tab, icon: FILTER_ICON[tab.key], tone: TAB_TONE[tab.key] }))}
+              counts={counts}
+              filter={filter}
+              choose={choose}
+              open={open}
+            />
+          </>
+        ) : (
           <Panel as="div" className="list panel overflow-clip">
             <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b py-2 pr-2 pl-[16px]">
               <FilterTabs
@@ -751,7 +843,7 @@ export function ProjectsView({
                   projects it closes; in the page's head its actions would no longer fit beside the title at 1280px. */}
               {phasing.problem === null || closeOffered ? (
                 // It wraps where the filter and Afslut måned don't both fit (at 320px the button was cut at the panel's edge).
-                <div className="toolbar-under flex basis-full flex-wrap items-center gap-2 @min-[1080px]/work:basis-auto">
+                <div className="toolbar-under flex basis-full flex-wrap items-center gap-2 @min-[1180px]/work:basis-auto">
                   {phasesShown ? (
                     <LoadBoundary t={t} resetKey="phase-filter" compact>
                       {/* As large as the filter, so nothing moves when it comes: a row of its own, it put Afslut måned on a
@@ -770,23 +862,7 @@ export function ProjectsView({
                     // The phases are still being read: their filter's place, so the list doesn't move when they come.
                     <div aria-hidden="true" className="h-[33px] w-[180px] @min-[1080px]/work:w-[146px]" />
                   ) : null}
-                  {closeOffered ? (
-                    <QuietButton
-                      ref={closeButton}
-                      className="close-month mr-1 ml-auto shrink-0"
-                      // Not disabled while a close is made: the focus comes back here when the dialog closes, and a
-                      // disabled button would drop it to the page (the audit of 2026-12-21, money 4).
-                      aria-disabled={closing.busy || undefined}
-                      onClick={() => {
-                        if (closing.busy) return;
-                        setCloseAsked(true);
-                        setCloseOpen(true);
-                      }}
-                    >
-                      <Icon name="check" size={14} />
-                      {t.closes.close}
-                    </QuietButton>
-                  ) : null}
+                  {closeOffered ? closeAMonth : null}
                 </div>
               ) : null}
               {hiddenSort ? (

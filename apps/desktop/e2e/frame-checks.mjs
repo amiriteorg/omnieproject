@@ -1,5 +1,5 @@
-// The frame on each device: the menu grouped by what the work is for, folded away and back, remembered, and folded by itself
-// on a tablet; every place within reach however low the window; nothing under a finger too small, no field that makes iOS
+// The frame on each device: the menu grouped by what the work is for, a rail of icons until it is unfolded, remembered as it
+// is left; every place within reach however low the window; nothing under a finger too small, no field that makes iOS
 // zoom in, nothing wider than the screen; and a big screen's width used. Needs the demo build, for every place:
 //
 //   bunx vite --mode demo --port 4810 --strictPort     (in apps/desktop)
@@ -10,7 +10,7 @@ import { launch } from "./browser.mjs";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const url = process.argv[2] ?? "http://127.0.0.1:4810/";
-const browser = await launch();
+const browser = await launch({ tiles: true });
 const results = [];
 const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
 const errors = [];
@@ -29,6 +29,10 @@ const main = (pg) => pg.locator("main").evaluate((m) => Math.round(m.getBounding
 {
   const c = await context(1440, 900);
   const pg = await open(c);
+  // The tiles' look (2026-12-23): the menu is a rail of icons until a person unfolds it.
+  const more = await main(pg);
+  await pg.getByRole("button", { name: "Fold menuen ud" }).click();
+  const wide = await main(pg);
   const groups = await menu(pg).evaluate((nav) => {
     const found = [];
     for (const e of nav.children) {
@@ -43,10 +47,11 @@ const main = (pg) => pg.locator("main").evaluate((m) => Math.round(m.getBounding
       ": I dag, Regneark | Salg: Tilbud, Kalkulationer | Udførelse: Projekter, Tidslinje, Bemanding, Tillæg, Stade, Timer, Underentreprenører | Økonomi: Nøgletal, Budgetter, Betalingsplaner, Fejl i Budgetark | Opsætning: Datakilder, Indstillinger",
     groups.join(" | "),
   );
-  const wide = await main(pg);
+  await pg.reload();
+  await pg.getByRole("button", { name: "Fold menuen sammen" }).waitFor();
+  check("unfolded, it stays unfolded", (await main(pg)) === wide);
   await pg.getByRole("button", { name: "Fold menuen sammen" }).click();
-  const more = await main(pg);
-  check("folded, the page has the room", more - wide === 160, `${wide} → ${more}`);
+  check("folded, the page has the room", (await main(pg)) === more && more - wide === 148, `${wide} → ${more}`);
   check(
     "folded, a place is still named, and says so on its icon",
     (await menu(pg).getByRole("button", { name: "Betalingsplaner" }).getAttribute("title")) === "Betalingsplaner",
@@ -144,7 +149,7 @@ for (const [name, width, height] of [
       const name = (e) => (e.getAttribute("aria-label") ?? e.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 30);
       return {
         // The days of a month and a bar on a plan are as wide as a day is: WCAG's 24px, and each has a larger way in.
-        small: [...document.querySelectorAll("main button, main a[href], .topbar button")]
+        small: [...document.querySelectorAll("main button, main a[href], .tabbar button")]
           .filter(shown)
           .filter((e) => e.getBoundingClientRect().height < (e.closest("table, .crew-weeks, .crew") ? 24 : 36))
           .map((e) => `${Math.round(e.getBoundingClientRect().height)}px ${name(e)}`),
@@ -152,7 +157,8 @@ for (const [name, width, height] of [
           .filter(shown)
           .filter((e) => !["checkbox", "radio", "file", "range"].includes(e.type) && Number.parseFloat(getComputedStyle(e).fontSize) < 16)
           .map(name),
-        over: document.documentElement.scrollWidth - innerWidth,
+        // On a touch screen the window itself grows to hold what is too wide, so it is measured against the screen.
+        over: Math.max(innerWidth, document.documentElement.scrollWidth) - screen.width,
       };
     });
     small.push(...got.small.map((s) => `${at}: ${s}`));

@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, type RefObject, useContext, useEffect, useState } from "react";
+import { createContext, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Icon } from "@/icons.tsx";
 import { FOLDS, OPENABLE, readOpen, toggled, writeOpen } from "@/lib/folds.ts";
@@ -13,6 +13,9 @@ export interface Folds {
   readonly open: ReadonlySet<string>;
   readonly toggle: (id: string) => void;
   readonly set: (open: ReadonlySet<string>) => void;
+  /** Only these sections are on the page, open and with no fold: one part of a project (lib/project-parts.ts), or none. Null
+   * for all of them. */
+  readonly only: ReadonlySet<string> | null;
   /** The mark's words: something in a folded section needs a look. */
   readonly look: string;
 }
@@ -21,8 +24,16 @@ export const Folding = createContext<Folds | null>(null);
 
 const KEY = "omnie.project.open";
 
-/** What is open on the page, remembered on this computer. Anything led to on it (`bringTo`) is opened first. */
-export function useFolds(page: RefObject<HTMLElement | null>, look: string): Folds {
+/** What is open on the page, remembered on this computer. Anything led to on it (`bringTo`) is opened first; where it is in
+ * a part that isn't shown, `show` shows it. */
+export function useFolds(
+  page: RefObject<HTMLElement | null>,
+  look: string,
+  only: ReadonlySet<string> | null,
+  show: (section: string | null) => void,
+): Folds {
+  const shown = useRef({ only, show });
+  shown.current = { only, show };
   const [open, setOpen] = useState(() => {
     try {
       return readOpen(localStorage.getItem(KEY));
@@ -41,13 +52,17 @@ export function useFolds(page: RefObject<HTMLElement | null>, look: string): Fol
       const at = e.target instanceof Element ? e.target : null;
       if (!at?.closest("[data-folded], [hidden]")) return;
       const id = at.closest<HTMLElement>("[data-fold]")?.dataset.fold;
+      if (shown.current.only !== null) {
+        flushSync(() => shown.current.show(id ?? at.id));
+        return;
+      }
       // Led to, not opened by hand: it isn't remembered.
       if (id && OPENABLE.includes(id)) flushSync(() => setOpen((was) => new Set([...was, id])));
     };
     root.addEventListener(REVEAL, reveal);
     return () => root.removeEventListener(REVEAL, reveal);
   }, [page]);
-  return { open, set, toggle: (id) => set(toggled(open, id)), look };
+  return { open, set, toggle: (id) => set(toggled(open, id)), only, look };
 }
 
 const REVEAL = "omnie-reveal";
@@ -57,16 +72,27 @@ export function reveal(element: Element): void {
   element.dispatchEvent(new Event(REVEAL, { bubbles: true }));
 }
 
-/** A section's fold, by its heading's id; null where it doesn't fold. */
-export function useFold(id: string | undefined): { readonly open: boolean; readonly toggle: () => void; readonly look: string } | null {
+/** A section's fold: open or not, or `away`, in a part of the project that isn't shown. */
+export interface Fold {
+  readonly open: boolean;
+  readonly away: boolean;
+  readonly toggle: () => void;
+  readonly look: string;
+}
+
+/** A section's fold, by its heading's id; null where it doesn't fold, or is shown in its part. */
+export function useFold(id: string | undefined): Fold | null {
   const folds = useContext(Folding);
   if (!folds || !id || !FOLDS.includes(id)) return null;
-  return { open: folds.open.has(id), toggle: () => folds.toggle(id), look: folds.look };
+  const away = folds.only !== null && !folds.only.has(id);
+  if (folds.only !== null && !away) return null;
+  return { open: folds.open.has(id), away, toggle: () => folds.toggle(id), look: folds.look };
 }
 
 /** What a panel is told by its fold: whose it is, and whether it is folded (index.css hides all but its head). */
 export function foldProps(id: string | undefined, fold: ReturnType<typeof useFold>) {
-  return fold ? { "data-fold": id, "data-folded": fold.open ? undefined : "" } : {};
+  if (!fold) return {};
+  return fold.away ? { "data-fold": id, hidden: true } : { "data-fold": id, "data-folded": fold.open ? undefined : "" };
 }
 
 /** A folding section's heading, inside its h2: pressed anywhere on its row, it opens. The chevron hangs in the panel's

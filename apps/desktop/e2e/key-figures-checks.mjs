@@ -690,7 +690,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
 // ── English, in a narrow window ────────────────────────────────────────────────────────────────────────────────────
 {
   const pg = await page(420);
-  await pg.locator(".topbar button").first().click();
+  await pg.locator('.tabbar button[aria-controls="places-drawer"]').click();
   await pg.getByRole("button", { name: "EN", exact: true }).first().click();
   await toPlace(pg, "Key figures");
   const labels = (await pg.locator(".key-figures dt").allInnerTexts()).map(flat);

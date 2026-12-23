@@ -1,5 +1,6 @@
 import { type ComponentProps, createContext, type ReactNode, type Ref, useContext, useEffect, useId, useRef } from "react";
 import { AboutButton, AboutText, useAbout } from "@/components/panel.tsx";
+import { Icon } from "@/icons.tsx";
 import { sayInBar } from "@/lib/in-bar.ts";
 import { cn } from "@/lib/utils.ts";
 
@@ -14,16 +15,16 @@ export const PAGE_BODY = "view-body @container/work min-w-0";
 /** What the way back is called to a screen reader, in the app's language (app.tsx provides it). */
 export const TrailWord = createContext("");
 
-/** A page's title, in its bar: 14/600. The bar says where you are; the page's one answer is what is large. */
-export const H1 = "m-0 min-w-0 truncate font-semibold text-title leading-[1.4] tracking-[-0.01em]";
+/** A page's title, in its bar: large, as the name on a door. */
+export const H1 = "m-0 min-w-0 truncate font-bold text-[22px] leading-[1.25] tracking-[-0.03em] max-[900px]:text-[28px]";
 
-/** A narrow window's top bar's height (index.css's .topbar). */
-const TOPBAR = 56;
+/** How far down a narrow window its strip reaches (index.css's .topbar). */
+const STRIP = 44;
 
 /** The bar every page has at its top, the same height and in the same order on all of them, so its actions are where they
  * were on the page before (index.css's .page-bar): what it belongs to (`parent`) and its title, what sits beside it (a
- * status), one quiet fact, what the page is behind the ⓘ, and its actions at the right. In a narrow window the top bar
- * already says the place, so a place's own title is kept for a screen reader only. */
+ * status), one quiet fact, what the page is behind the ⓘ, and its actions at the right. In a narrow window, once
+ * the title has scrolled away, a strip at the top says it. */
 export function PageHead({
   title,
   parent,
@@ -46,47 +47,48 @@ export function PageHead({
   info?: ReactNode;
   actions?: ReactNode;
   /** The actions' row, where a page lays it out its own way (Projekter's search grows into it on a phone). */
-  actionsClassName?: string;
+  actionsClassName?: string | undefined;
   className?: string;
 }) {
   const about = useAbout();
   const trail = useContext(TrailWord);
   const headingId = useId();
-  // A record's title, scrolled away under a narrow window's top bar, is said in the bar.
   const head = useRef<HTMLElement>(null);
-  const record = parent && typeof title === "string" ? title : null;
+  const word = typeof title === "string" ? title : null;
+  const back = useRef(parent);
+  back.current = parent;
+  const record = parent !== undefined;
+  // Scrolled away in a narrow window, the title is said in the strip at its top, a record's with the way back.
   useEffect(() => {
     const at = head.current?.querySelector("h1");
-    if (record === null || !at || typeof IntersectionObserver === "undefined") return;
+    if (word === null || !at || typeof IntersectionObserver === "undefined") return;
+    const go = () => back.current?.go();
     const watch = new IntersectionObserver(
-      ([seen]) => sayInBar(seen && !seen.isIntersecting && seen.boundingClientRect.top < TOPBAR ? record : null),
-      { rootMargin: `-${TOPBAR}px 0px 0px 0px` },
+      ([seen]) =>
+        sayInBar(
+          seen && !seen.isIntersecting && seen.boundingClientRect.top < STRIP
+            ? { title: word, back: record ? { label: back.current?.label ?? "", go } : undefined }
+            : null,
+        ),
+      { rootMargin: `-${STRIP}px 0px 0px 0px` },
     );
     watch.observe(at);
     return () => {
       watch.disconnect();
       sayInBar(null);
     };
-  }, [record]);
+  }, [word, record]);
   return (
     <>
-      <header
-        ref={head}
-        className={cn(
-          "view-head page-bar",
-          parent && "of-record",
-          // Nothing but the title, which the top bar says where the window is narrow: no empty strip there.
-          !parent && !info && !beside && !summary && !actions && "title-only",
-          className,
-        )}
-      >
+      <header ref={head} className={cn("view-head page-bar", parent && "of-record", className)}>
         <div className="view-title flex min-w-0 flex-1 items-center gap-2">
           {parent ? (
             <nav className="crumbs flex flex-none items-center gap-2" aria-label={trail}>
               <button type="button" className="crumb" onClick={parent.go}>
-                {parent.label}
+                <Icon name="back" size={22} className="min-[900px]:hidden" />
+                <span className="max-[900px]:sr-only">{parent.label}</span>
               </button>
-              <span aria-hidden="true" className="text-ink-3">
+              <span aria-hidden="true" className="text-ink-3 max-[900px]:hidden">
                 ›
               </span>
             </nav>
@@ -96,7 +98,7 @@ export function PageHead({
             id={info ? headingId : undefined}
             tabIndex={-1}
             title={typeof title === "string" ? title : undefined}
-            className={cn(H1, parent ? "max-[600px]:whitespace-normal max-[600px]:text-lead" : "max-[900px]:sr-only")}
+            className={cn(H1, parent && "text-[18px] max-[900px]:text-[20px] max-[600px]:line-clamp-2 max-[600px]:whitespace-normal")}
           >
             {title}
           </h1>
@@ -106,6 +108,8 @@ export function PageHead({
             <p
               className={cn(
                 "subtitle m-0 min-w-0 shrink-[99] truncate text-ink-3 tabular-nums",
+                // A record's is its version and when it was saved: some of it stays however long the name.
+                parent && "min-w-[9rem]",
                 // On a phone a place's buttons need the line: its count gives way rather than be cut to a letter or two.
                 !parent && actions && "max-[600px]:sr-only",
               )}

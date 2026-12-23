@@ -70,7 +70,11 @@ const toPlace = async (pg, name) => {
       ? {
           search: Math.round(s.width),
           sameLine: Math.abs(s.top - e.top) < 4,
-          filled: Math.round(actions.right - Math.max(s.right, e.right)),
+          // The last of the row's controls (from the list to the tiles) ends where the row does.
+          filled: Math.round(
+            actions.right -
+              Math.max(...[...document.querySelectorAll(".view-actions :is(input, button)")].map((x) => x.getBoundingClientRect().right)),
+          ),
         }
       : null;
   });
