@@ -6,6 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Where the money goes, as a picture.** Nøgletal has "Fra salg til DB": each project's sale runs in its own colour to its costs and to what is
+  left, and the wider the band, the more kroner. It says what is left of every 100 kr. sold. Press a project to see it alone, or a cost to see
+  what it takes in each project; it is a table and a sheet in the export too.
 - **On an iPad, a sheet is worked in with a finger.** A tap chooses a cell in Tilbud, Projekter and the other records opened as a sheet, and a second
   changes it; in Safari neither did anything. The cell being typed in stays over the keyboard. Held upright, a workbook's sheets are no longer
   under the bar at the foot, the page stands still behind it, and the menu shows every place at once.

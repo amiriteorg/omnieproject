@@ -12,6 +12,7 @@ import { contribution, originalBudget } from "./contribution.ts";
 import type { ExportCell, ExportRow, ExportTable, Report } from "./export.ts";
 import { forecast } from "./forecast.ts";
 import type { Figure, ProjectRow } from "./ipc.ts";
+import type { MoneyFlow } from "./money-flow.ts";
 import type { Records, RecordsFailure } from "./records.ts";
 import type { MoneyMonth, StadeFlaw, StadeRow } from "./stade-record.ts";
 import type { FirmRow } from "./subcontracts.ts";
@@ -451,6 +452,27 @@ const percentCell = (d: Dec | null): ExportCell => (d === null ? null : { kind: 
 const count = (n: number): ExportCell => ({ kind: "count", count: n });
 const row = (cells: readonly ExportCell[], look: ExportRow["look"] = "plain"): ExportRow => ({ cells, look });
 
+/** Fra salg til DB as a sheet: a row per project, a column per kind of cost. */
+function flowTable(x: DesktopUi["keyFigures"]["export"], flow: MoneyFlow, kinds: readonly string[]): ExportTable {
+  return {
+    sheet: x.sheetFlow,
+    title: null,
+    header: [x.project, x.projectName, x.revenue, ...kinds, x.expectedDb],
+    rows: flow.projects.map((p) =>
+      row([
+        text(p.number),
+        text(p.name),
+        amountCell(p.sold),
+        ...flow.kinds.map((k) => amountCell(p.costs.get(k.key) ?? zero())),
+        amountCell(p.db),
+      ]),
+    ),
+    notes: [x.exclVat, x.flowNote],
+    freezeColumns: 2,
+    reads: { lead: [1], quiet: [0], total: { label: x.total, columns: Array.from({ length: kinds.length + 2 }, (_, i) => i + 2) } },
+  };
+}
+
 /** Nøgletal as a workbook's sheets, or CSV: the figures, DG per project, and, where the organization's records were
  * read, money in and out month by month, where the money is, and what there is to look at. */
 export function keyFiguresReport(
@@ -463,6 +485,8 @@ export function keyFiguresReport(
       readonly note: string;
     }[];
     readonly margins: Margins;
+    /** What is sold, to each kind of cost and the DB, project by project; the kinds with the names they are shown by. */
+    readonly flow?: { readonly of: MoneyFlow; readonly kinds: readonly string[] } | null;
     readonly inOut: readonly InOutMonth[] | null;
     /** The instalments without a date, which are in no month: what of them is invoiced, and what is planned. */
     readonly undated?: { readonly invoiced: Dec; readonly planned: Dec } | null;
@@ -536,6 +560,7 @@ export function keyFiguresReport(
         freezeColumns: 2,
         reads: { lead: [1], quiet: [0], total: { label: x.total, columns: [2, 3, 5] } },
       },
+      ...(r.flow && r.flow.of.projects.length > 0 ? [flowTable(x, r.flow.of, r.flow.kinds)] : []),
       ...(r.inOut === null
         ? []
         : [

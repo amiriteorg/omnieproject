@@ -26,19 +26,19 @@ export const TOP = 12;
 export const BOTTOM = 40;
 export const LEFT = 64;
 
-/** The width a chart has, measured, so its text is drawn at its own size and never scaled. */
-export function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
+/** The width a chart has, measured, so its text is drawn at its own size and never scaled; never under `least`. */
+export function useWidth(least = 280): [React.RefObject<HTMLDivElement | null>, number] {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const measure = () => setWidth(Math.max(280, el.clientWidth));
+    const measure = () => setWidth(Math.max(least, el.clientWidth));
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(el);
     return () => watch.disconnect();
-  }, []);
+  }, [least]);
   return [box, width];
 }
 

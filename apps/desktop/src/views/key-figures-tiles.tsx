@@ -7,9 +7,11 @@ import { dgTone } from "../components/tone.tsx";
 import { currentMonth, headlineMoney } from "../lib/finances.ts";
 import type { Finances } from "../lib/ipc.ts";
 import type { MarginRow } from "../lib/key-figures.ts";
+import type { MoneyFlow } from "../lib/money-flow.ts";
 import { monthPoints } from "../lib/pictures.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { cn } from "../lib/utils.ts";
+import { MoneyFlowChart } from "./money-flow.tsx";
 
 // Nøgletal as tiles (the owner's "Go" of 2026-12-23): where the margin ends, on a gauge; what should have been invoiced and
 // what waits to be approved; each project's DG as a column in its colour, what is gone from it since it was sold in red on
@@ -26,6 +28,7 @@ export interface KeyFiguresTilesProps {
   readonly moved: Dec | null;
   readonly invoicedShare: Dec | null;
   readonly margins: readonly MarginRow[];
+  readonly flow: MoneyFlow;
   readonly finances: Finances;
   readonly today: string;
   /** Every project's number, for its colour. */
@@ -54,6 +57,7 @@ export function KeyFiguresTiles({
   moved,
   invoicedShare,
   margins,
+  flow,
   finances,
   today,
   numbers,
@@ -197,6 +201,17 @@ export function KeyFiguresTiles({
             {large(lang, records.soon)}
           </CountTile>
         </>
+      ) : null}
+      {flow.projects.length > 0 ? (
+        <Tile
+          name={k.flow.title}
+          live
+          go={() => to("kf-flow")}
+          said={fill(t.tiles.more, { name: k.flow.title })}
+          className="kf-flow-tile col-span-2 @min-[860px]/work:col-span-4"
+        >
+          <MoneyFlowChart t={t} lang={lang} flow={flow} colours={colours} open={open} />
+        </Tile>
       ) : null}
       {months.length > 1 ? (
         <Tile
