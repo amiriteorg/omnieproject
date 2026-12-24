@@ -545,6 +545,7 @@ export const desktopDa: DesktopUi = {
     aloneMany: "{count} Budgetark har intet e-conomic-projekt:",
     aloneOne: "1 Budgetark har intet e-conomic-projekt:",
     pairIn: "Par i Indstillinger",
+    known: { economic: "Kun e-conomic", both: "Begge", sheet: "Kun Budgetark" },
     noConnection: "Ingen forbindelse til e-conomic endnu.",
     setUpIn: "Opsæt i Indstillinger",
     changeIn: "Skift i Indstillinger",

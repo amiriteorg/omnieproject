@@ -74,7 +74,7 @@ import type { Section } from "./views/settings.tsx";
 // sources, and the settings.
 
 /** The places a project's page is opened from, and goes back to. */
-type ListPlace = "projects" | "timeline" | "keyFigures" | "toFix" | "crew" | "changeOrders";
+type ListPlace = "projects" | "timeline" | "keyFigures" | "toFix" | "crew" | "changeOrders" | "sources";
 type View =
   | { readonly kind: Exclude<Place, "settings"> }
   | { readonly kind: "settings"; readonly section?: Section | undefined }
@@ -461,7 +461,6 @@ export function App() {
   // A list place, for a project opened from Gå til over a place that isn't one.
   const listPlace: ListPlace =
     place === "today" ||
-    place === "sources" ||
     place === "settings" ||
     place === "workbooks" ||
     place === "quotes" ||
@@ -864,7 +863,13 @@ export function App() {
                     updater={updater}
                   />
                 ) : view.kind === "sources" ? (
-                  <SourcesView t={t} lang={lang} loaded={loaded} toSettings={(section) => go("settings", section)} />
+                  <SourcesView
+                    t={t}
+                    lang={lang}
+                    loaded={loaded}
+                    toSettings={(section) => go("settings", section)}
+                    open={(key) => setView({ kind: "project", key, from: "sources" })}
+                  />
                 ) : view.kind === "project" && project && loaded.data ? (
                   <ProjectView
                     // A page per project: going to another one (Gå til, a re-read) starts it afresh, its question and
@@ -887,7 +892,9 @@ export function App() {
                               ? t.app.crew
                               : view.from === "changeOrders"
                                 ? t.app.changeOrders
-                                : t.app.projects
+                                : view.from === "sources"
+                                  ? t.app.sources
+                                  : t.app.projects
                     }
                     back={() => setView({ kind: view.from })}
                     part={view.part ?? null}

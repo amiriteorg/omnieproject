@@ -362,7 +362,7 @@ export function ProjectView({
                         </h2>
                       }
                       labelledBy="to-fix"
-                      fixes={fixes.map((fix) => fix.shown)}
+                      fixes={fixes}
                       more={row.plan.moreProblems > 0 ? moreText(t, fixes.length, row.plan.moreProblems) : null}
                       file={`${t.project.file}: `}
                       fileName={row.plan.file}

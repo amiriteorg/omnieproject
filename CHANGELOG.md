@@ -6,6 +6,10 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **The last plain pages are pictures.** Datakilder shows e-conomic and the Budgetarks as two fields that lie over each other: a project both know
+  is where they meet, one only the one knows stands outside, and each opens. Fejl i Budgetark shows every sheet as a page, those to fix first, draws
+  where in the sheet the cell is, and opens the sheet itself. An empty Regneark begins with three pictures: open an Excel file, a new sheet, or an
+  example. Underentreprenører's name is whole in the menu on the narrowest phone.
 - **The sale as pictures.** Tilbud's first view shows the year's hit rate as a ring, what was won and lost month by month, and why it was lost;
   they were behind an icon. What is won is green in them all. Each calculation has a bar for its price beside the dearest, in the colour of where
   it stands. Four rings no longer stand as three and one alone on a tablet.
