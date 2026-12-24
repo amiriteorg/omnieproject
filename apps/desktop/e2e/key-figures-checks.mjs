@@ -649,6 +649,9 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       csv.includes("Alle projekter, måned for måned") &&
       csv.includes('"Solgt";14395800;;') &&
       csv.includes('"036";"Strandvejen 12"') &&
+      // Fra salg til DB: what 036 is sold for, each kind of cost, and what is left.
+      csv.includes('"Projekt";"Projektnavn";"Omsætning";"Egen montage";"Altaner"') &&
+      /"036";"Strandvejen 12";1884000;640063,94;/.test(csv) &&
       // The file keeps At se på's amounts exact, as the screen did before it rounded them (the owner, 2026-12-21).
       csv.includes("Over budget med 50.826,66 kr.") &&
       csv.includes("intet Budgetark") &&
@@ -660,8 +663,9 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   check(
     "exported as a workbook, a sheet each",
     book.subarray(0, 4).join(",") === "80,75,3,4" &&
-      book.includes("xl/worksheets/sheet6.xml") &&
-      !book.includes("xl/worksheets/sheet7.xml") &&
+      // The seventh is Fra salg til DB (2026-12-24).
+      book.includes("xl/worksheets/sheet7.xml") &&
+      !book.includes("xl/worksheets/sheet8.xml") &&
       /^nøgletal.*\.xlsx$/.test(saved[1]?.name ?? ""),
     `${saved[1]?.name} ${book.length} bytes`,
   );
@@ -1240,7 +1244,7 @@ for (const theme of ["light", "dark"]) {
     .catch(() => []);
   check(
     "Nøgletal's sections bar names its sections, in the page's order",
-    names.join(",") === "DG pr. projekt,Ordrebogen, krone for krone,At se på,Ind og ud,Hvor er pengene,Alle projekter",
+    names.join(",") === "DG pr. projekt,Fra salg til DB,Ordrebogen, krone for krone,At se på,Ind og ud,Hvor er pengene,Alle projekter",
     names.join(","),
   );
   // From the page's heading: Eksportér, the way to the tiles, then the bar.
@@ -1261,7 +1265,7 @@ for (const theme of ["light", "dark"]) {
     // Eksportér and the way to the tiles, then the bar's sections up to it, one Tab each: nothing else on the way (the first
     // chart, the Ordrebogen, is the bar's first).
     tabs === 2 + names.indexOf("Hvor er pengene") &&
-      names.length <= 6 &&
+      names.length <= 7 &&
       /^H[23]$/.test(at.tag ?? "") &&
       at.text?.startsWith("Hvor er pengene") &&
       at.top > 0 &&

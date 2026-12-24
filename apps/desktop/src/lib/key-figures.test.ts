@@ -18,6 +18,7 @@ import {
   spanOf,
   stadeNow,
 } from "./key-figures.ts";
+import { moneyFlow } from "./money-flow.ts";
 import type { StadeRow } from "./stade-record.ts";
 
 // Nøgletal's figures (module 9), on the demo's invented company: each project's DG as its own page says it, the sums over
@@ -339,6 +340,19 @@ describe("keyFiguresReport", () => {
       (t) => t.sheet === k.export.sheetInOut,
     );
     expect([plain?.rows.length, plain?.notes.length]).toEqual([1, 2]);
+  });
+
+  it("has a row for each project's sale, its costs by kind and its DB, which add up", () => {
+    const of = moneyFlow(list.projects, m);
+    const kinds = of.kinds.map((kind) => kind.label ?? kind.of);
+    const report = keyFiguresReport(k, { figures, margins: m, flow: { of, kinds }, inOut: null, money: null, lookAt: null });
+    const table = report.tables.find((t) => t.sheet === k.export.sheetFlow);
+    expect(table?.header).toEqual([k.export.project, k.export.projectName, k.export.revenue, ...kinds, k.export.expectedDb]);
+    expect(table?.rows).toHaveLength(of.projects.length);
+    for (const r of table?.rows ?? []) {
+      const [sold = d("0"), ...parts] = r.cells.flatMap((c) => (c?.kind === "amount" ? [d(c.amount)] : []));
+      expect(Math.abs(Number(parts.reduce((a, b) => a.plus(b), d("0")).minus(sold)))).toBeLessThan(0.05);
+    }
   });
 
   it("has only the figures and DG per project without records", () => {

@@ -1,7 +1,7 @@
 import { type Dec, parseDecimal } from "@omnie/finance";
 import { contributionRatio } from "./contribution.ts";
 import { isOver, isUnknown } from "./finances.ts";
-import type { Commitment, CommitmentsUnknown, Figure, Plan, SheetValue } from "./ipc.ts";
+import type { Commitment, CommitmentsUnknown, CostLine, Figure, Plan, SheetValue } from "./ipc.ts";
 import { decimal } from "./portfolio-months.ts";
 import { scaled } from "./sort.ts";
 
@@ -200,6 +200,46 @@ export function forecast(plan: Plan | null, spent?: Figure, given: readonly Comm
   if (revenue === null) return { cost: costFigure, result: incomplete, ratio: null, ...said };
   const result = known(revenue - cost);
   return { cost: costFigure, result, ratio: contributionRatio(result, known(revenue)), ...said };
+}
+
+/** The expected cost by cost type, by the forecast's own rule: what each group's lines end at (each at its budget, or what
+ * it has spent and has on order if more), and what of the expected cost is on no line: booked in e-conomic above the lines,
+ * or ordered without one. They add up to `forecast`'s cost exactly; null where that isn't known. */
+export interface CostEnds {
+  /** One per group of the plan, in its order. */
+  readonly groups: readonly string[];
+  readonly unplaced: string;
+}
+
+export function costEnds(plan: Plan | null, spent?: Figure, given: readonly Commitment[] | CommitmentsUnknown = []): CostEnds | null {
+  const f = forecast(plan, spent, given);
+  if (!plan || "unknown" in given || f.cost.state !== "known") return null;
+  const total = scaled(f.cost.amount);
+  if (total === null) return null;
+  const lines = plan.finances.groups.flatMap((g) => g.lines);
+  const onLine = new Map<CostLine, bigint>();
+  for (const c of given) {
+    const line = c.line;
+    if (line === null) continue;
+    const at = lines.filter((l) => sameLine(l, line));
+    const only = at.length === 1 ? at[0] : undefined;
+    if (only) onLine.set(only, (onLine.get(only) ?? 0n) + (scaled(c.amount) ?? 0n));
+  }
+  let rest = total;
+  const groups: string[] = [];
+  for (const g of plan.finances.groups) {
+    let ends = 0n;
+    for (const line of g.lines) {
+      const b = units(line.figures.budget);
+      const s = units(line.figures.toDate);
+      if (b === null || s === null) return null;
+      const stands = s + (onLine.get(line) ?? 0n);
+      ends += stands > b ? stands : b;
+    }
+    groups.push(decimal(ends));
+    rest -= ends;
+  }
+  return rest < 0n ? null : { groups, unplaced: decimal(rest) };
 }
 
 /** A line past its budget, by how much it lowers the DB (below 0), where its row is in the cost table (`costRowId`). */

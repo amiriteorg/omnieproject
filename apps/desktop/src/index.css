@@ -78,6 +78,7 @@
 @source "./views/stade-tiles.tsx";
 @source "./views/team-hours-tiles.tsx";
 @source "./views/key-figures-tiles.tsx";
+@source "./views/money-flow.tsx";
 @source "./views/payment-plans.tsx";
 @source "./views/plan-rates.tsx";
 @source "./views/project-stade.tsx";
@@ -769,6 +770,20 @@ html:has(.save-bar) {
     stroke-linejoin: round;
     stroke-linecap: round;
     vector-effect: non-scaling-stroke;
+  }
+  /* A flow runs in from its start, the once it comes (components/charts/sankey). */
+  @keyframes sankey-reveal {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+  }
+  .sankey-reveal {
+    animation: sankey-reveal 700ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sankey-reveal {
+      animation: none;
+    }
   }
   /* A share draws itself in from nothing, the once it comes. */
   @keyframes tile-draw {

@@ -833,6 +833,23 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
 - **Under it:** how many Budgetarks have months without a year, how many have no month columns, how many hold too much text to lay out, how many have month columns that can't be placed (out of order, a month twice, or a heading that isn't a month; "se Ret") and aren't drawn, and how many projects have no Budgetark (singular forms for one), and where the months come from. With nothing to lay out, the page says which of these it is; only with no Budgetark at all does it point to the folder.
 - **All projects, month by month:** under the timeline, a section of the page (its heading an h2, naming the table too) holding the month panel of a project's page (chart, readout, table) for the projects the timeline shows, added up: costs and invoicing per month, every month from the first to the last. Each project's Før opstart is counted in the month before its own first month, as the web app dates it, and a note says so when any is. Sums are exact (BigInt over 10⁻¹² units); a month in which any project's cell can't be read is "?", resting on a bad cell, never short, and a note names the projects holding such a cell (up to five, then "2 flere"). A month with nothing reads "Intet registreret i måneden", not a blank cell. A sheet with more months than a Plan carries, or with figures in a month column still headed "mdr" (in no month), is left out and said with that reason; a sheet the timeline leaves out isn't in it either. "Kun i gang" applies to it too. Its chart runs over the timeline's months (blank before its first, its running totals carried after its last; the table and the export keep its own months) and, where the timeline's months fit without scrolling, starts its plot under them (260px in, 190px under an 820px work area), so each month's bars sit under that month's column (the QA run of 2026-12-09 found the two axes starting on different months). Its labels, as every month chart's, are thinned to the room a column has and run past a narrow column rather than be cut ("Se…").
 
+#### Nøgletal: Fra salg til DB
+- **What it is:** a flow (`MoneyFlowChart`, views/money-flow.tsx; drawn with components/charts/sankey, adapted from Bklit UI's, whose
+  licence is in the folder): the projects at the left, each in its own colour and as tall as it is sold for; the DB, then the kinds of
+  cost by size, at the right. The costs are as the job is expected to end, so its DB is the page's expected DB to the øre. On the
+  tiles and in the list, the same chart.
+- **The one thing first:** the bands to DB are 85 % of their project's colour, those to the costs 26 % (36 % in the dark), so what is
+  left is seen before where the rest went. The costs' nodes are Ink 3, the DB's Gain: no hue is added.
+- **Of every 100 kroner:** the sentence, and the figure at each node at the right, are kroner of every 100 sold (whole; under ten, to
+  one decimal), so a large project and a small one compare. Amounts are the line under it, the band pointed at and the table.
+- **Taking hold:** a project pressed has the whole picture (420ms on the draw-in's curve; there at once under reduced motion), its
+  neighbours' names staying, each one press away; a kind of cost pressed brings its bands forward and says what it takes in each project.
+  Læg tilbage, or Escape, puts it back. Each side is one stop for Tab; the arrows go through it and across.
+- **A loss:** a project that costs more than it is sold for sends nothing to DB: its node is as tall as its costs, the part past
+  the sale in Bad at its foot, its amount in Bad with the attention icon.
+- **Room:** each name is a button at its node, 44px or taller, whole on the smallest phone (two or three lines). At most eight projects
+  and six kinds; the smallest are taken together. Every one is in the table and the export.
+
 #### Budgetter
 - **Bars:** each sold calculation waiting for a budget, and each budget in force, is a 14px bar: its cost in `series-cost`, then what is left of its price (DB) in `series-earned`, 2px apart; where it costs more than it is sold for, how far past in the bad colour in DB's place. A job is as long as it is big beside those in its own list, the largest the whole width; the two lists' bars aren't as wide, so they don't share a scale. Price and DG stand at the right; on a phone the bar goes under the name. A calculation that can't be read, or is in another currency, has no bar. Drawn only, aria-hidden. Forced colours: GrayText, CanvasText and Highlight.
 - **The table on a phone** (a work area under 700px): the project, revenue and DG; the budget, what is in progress and what wants a look stand under the project's name.

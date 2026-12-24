@@ -44,9 +44,11 @@ import {
   toInvoice,
 } from "../lib/key-figures.ts";
 import { useLook } from "../lib/look.ts";
+import { moneyFlow } from "../lib/money-flow.ts";
 import { hoursOf, periodSpan, readOrgSettings } from "../lib/org-settings.ts";
 import { localToday } from "../lib/phases.ts";
 import { portfolioMonths, untilNow, within } from "../lib/portfolio-months.ts";
+import { projectColours } from "../lib/project-colours.ts";
 import { type RecordsFailure, recordsHere } from "../lib/records.ts";
 import { type KeptStade, readStades, sheetInvoiced, stadeFlaws, stadeRows, whereTheMoneyIs } from "../lib/stade-record.ts";
 import { type FirmRow, readSubcontracts, totals } from "../lib/subcontracts.ts";
@@ -56,6 +58,7 @@ import { failureText, Key, money } from "./calculation-editor.tsx";
 import { MonthsPanel } from "./finances.tsx";
 import { InOutPanel } from "./key-figures-chart.tsx";
 import { KeyFiguresTiles } from "./key-figures-tiles.tsx";
+import { kindName, MoneyFlowPanel } from "./money-flow.tsx";
 import { OrderBook } from "./order-book.tsx";
 import type { PlansTarget } from "./payment-plans.tsx";
 import { MoneyPanel } from "./stade-chart.tsx";
@@ -148,6 +151,8 @@ export function KeyFiguresView({
   const body = useRef<HTMLDivElement>(null);
   const m = useMemo(() => margins(projects ?? []), [projects]);
   const now = useMemo(() => portfolioNow(projects ?? [], m), [projects, m]);
+  const flow = useMemo(() => moneyFlow(projects ?? [], m), [projects, m]);
+  const colours = useMemo(() => projectColours((projects ?? []).map((p) => p.number)), [projects]);
   const portfolio = useMemo(() => portfolioMonths(projects ?? []), [projects]);
   const today = localToday();
   const withHours = Boolean(ways.toHours);
@@ -483,6 +488,7 @@ export function KeyFiguresView({
                   return keyFiguresReport(k, {
                     figures: figures.map(({ label: l, value, unit, note }) => ({ label: l, value, unit, note })),
                     margins: m,
+                    flow: { of: flow, kinds: flow.kinds.map((x) => kindName(t, x)) },
                     // Every month in the file, not only those the chart shows.
                     inOut: whole?.months ?? null,
                     undated:
@@ -535,6 +541,7 @@ export function KeyFiguresView({
             page={body}
             sections={[
               { ids: ["kf-margins"], name: k.margins.title },
+              { ids: ["kf-flow"], name: k.flow.title },
               { ids: ["kf-order-book"], name: k.orderBook.title },
               { ids: ["kf-look"], name: k.lookAt.title },
               { ids: ["kf-in-out"], name: k.sections.inOut },
@@ -568,6 +575,7 @@ export function KeyFiguresView({
             moved={now.moved}
             invoicedShare={now.invoicedShare}
             margins={m.rows}
+            flow={flow}
             finances={sums}
             today={today}
             numbers={projects.map((p) => p.number)}
@@ -594,6 +602,7 @@ export function KeyFiguresView({
           />
         ) : (
           <div className="grid gap-4">
+            {flow.projects.length > 0 ? <MoneyFlowPanel t={t} lang={lang} flow={flow} colours={colours} open={ways.open} /> : null}
             {m.rows.length > 0 ? (
               <OrderBook
                 t={t}
