@@ -6,6 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **The sale as pictures.** Tilbud's first view shows the year's hit rate as a ring, what was won and lost month by month, and why it was lost;
+  they were behind an icon. What is won is green in them all. Each calculation has a bar for its price beside the dearest, in the colour of where
+  it stands. Four rings no longer stand as three and one alone on a tablet.
 - **On a phone, scrolling only scrolls.** A finger that scrolls past a chart no longer moves its month or takes months: one drawn sideways does, and a
   press. The page behind the open menu stands still, where a finger on the menu scrolled it and could reload it. The menu has room for the places, first
   ones first, and goes on under the bar. A page opens at its top also where the browser's own bar slides in as it is chosen. Måned for måned says the

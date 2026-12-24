@@ -1,7 +1,7 @@
 import { type Dec, type PaymentMilestone, parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatDate, formatPercent, type Lang } from "@omnie/localization";
 import { type ReactNode, useMemo } from "react";
-import { AddChips, CountTile, LEAD, RINGS, RingTile } from "../components/record-tiles.tsx";
+import { AddChips, CountTile, LEAD, RingTile, ringsOf } from "../components/record-tiles.tsx";
 import { StateChip } from "../components/state-chip.tsx";
 import { Ring } from "../components/tile.tsx";
 import { Icon } from "../icons.tsx";
@@ -106,7 +106,7 @@ export function PaymentPlansTiles({
           {large(left)}
         </CountTile>
       </div>
-      <ul className={cn("tiles plans-rings", RINGS)}>
+      <ul className={cn("tiles plans-rings", ringsOf(plans.length))}>
         {plans.map((r) => {
           const part = share(r.invoiced, r.planned);
           const percent = part === null ? null : formatPercent(lang, String(part), 0);

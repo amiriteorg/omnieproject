@@ -12,9 +12,15 @@ import { cn } from "@/lib/utils.ts";
 
 /** The large figures at the top: two across on a phone, four on a wide window. */
 export const LEAD = "grid grid-cols-2 gap-2.5 @min-[860px]/work:grid-cols-4 @min-[860px]/work:gap-4";
-/** A ring for each project or record. */
-export const RINGS =
-  "m-0 grid list-none grid-cols-2 gap-2.5 p-0 @min-[560px]/work:grid-cols-3 @min-[860px]/work:grid-cols-4 @min-[860px]/work:gap-4 @min-[1240px]/work:grid-cols-5";
+/** A ring for each project or record. Four of them are always one row or two whole ones, so none stands alone under three (the
+ * audit of 2026-12-24). */
+export const ringsOf = (count: number) =>
+  cn(
+    "m-0 grid list-none grid-cols-2 gap-2.5 p-0 @min-[860px]/work:gap-4",
+    count === 4
+      ? "@min-[700px]/work:grid-cols-4"
+      : "@min-[560px]/work:grid-cols-3 @min-[860px]/work:grid-cols-4 @min-[1240px]/work:grid-cols-5",
+  );
 
 /** One large figure under its name and icon, in the tone of what it asks for, with a mark in the colour of each project it is about. */
 export function CountTile({
@@ -127,6 +133,14 @@ export function RingTile({
 export const CARDS =
   "m-0 grid list-none grid-cols-2 gap-2.5 p-0 @min-[560px]/work:grid-cols-3 @min-[860px]/work:grid-cols-4 @min-[860px]/work:gap-4 @min-[1240px]/work:grid-cols-5";
 
+const SIZE: Readonly<Record<Tone, string>> = {
+  bad: "bg-bad",
+  warn: "bg-[var(--amber)]",
+  good: "bg-gain",
+  out: "bg-[var(--accent)]",
+  plain: "bg-ink-3",
+};
+
 /** A record as a card: whose it is, with the project's mark, its amount large, what it is in one or two lines, and where it
  * stands. All of it is one press. */
 export function CardTile({
@@ -135,6 +149,7 @@ export function CardTile({
   marked = true,
   amount,
   what,
+  size,
   state,
   go,
   data,
@@ -145,6 +160,8 @@ export function CardTile({
   marked?: boolean;
   amount: ReactNode;
   what?: ReactNode;
+  /** How large it is beside the others, in percent of the largest, in the tone of where it stands. Drawn only: the amount says it. */
+  size?: { readonly percent: number; readonly tone: Tone } | undefined;
   /** Where it stands: a chip with an icon and a word (components/state-chip.tsx). */
   state: ReactNode;
   go: () => void;
@@ -166,6 +183,14 @@ export function CardTile({
         </span>
         <span className="mt-2 font-bold text-[24px] leading-tight tracking-[-0.03em] tabular-nums">{amount}</span>
         {what ? <span className="mt-0.5 line-clamp-2 text-note text-ink-2 leading-[1.35] [overflow-wrap:anywhere]">{what}</span> : null}
+        {size ? (
+          <span aria-hidden="true" className="mt-2.5 block h-[8px] w-full overflow-clip rounded-full bg-[var(--track)]">
+            <span
+              className={cn("card-size block h-full rounded-full forced-colors:bg-[CanvasText]", SIZE[size.tone])}
+              style={{ width: `${Math.max(4, size.percent)}%` }}
+            />
+          </span>
+        ) : null}
         <span className="mt-auto flex flex-wrap items-center gap-x-1.5 pt-2.5 text-note text-ink-2">{state}</span>
       </button>
     </li>

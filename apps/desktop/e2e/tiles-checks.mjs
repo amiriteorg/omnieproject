@@ -451,6 +451,63 @@ const RECORDS = [
   ["tilbud", ".quote-tiles .tile", ".quote-tiles", 65],
   ["budgetter", ".budgets-lead .tile", null, 90],
 ];
+// The sale is looked at, not only read (the audit of 2026-12-24): the year's hit rate, months and reasons under Tilbud's tiles, and
+// each calculation's size as a bar. And four rings are never three and one alone.
+for (const [name, options] of [
+  ["a computer", DESK],
+  ["a phone", PHONE],
+  ["the narrowest phone", { ...PHONE, viewport: { width: 320, height: 568 } }],
+  ["a tablet", { ...PHONE, viewport: { width: 820, height: 1180 } }],
+]) {
+  const pg = await open("tilbud", options);
+  const rate = flat(await pg.locator(".quotes-rate").innerText());
+  check(
+    `Tilbud on ${name} shows the hit rate as a ring`,
+    /62 % 8 af 13/.test(rate) && (await pg.locator(".quotes-rate svg circle").count()) === 2,
+    rate,
+  );
+  const out = await pg.locator(".quotes-year section, .quotes-year button").evaluateAll((l) =>
+    l.flatMap((box) => {
+      const b = box.getBoundingClientRect();
+      return [...box.querySelectorAll("svg text, svg path, li span")]
+        .map((e) => [e.textContent.slice(0, 20), e.getBoundingClientRect()])
+        .filter(([, r]) => r.width > 0 && (r.right > b.right - 6 || r.left < b.left + 6))
+        .map(([t, r]) => `${t} ${Math.round(r.right - b.right)}`);
+    }),
+  );
+  check(`…and its pictures stay inside their tiles`, out.length === 0, out.slice(0, 4).join(", "));
+  await pg.locator(".quotes-rate").click();
+  check("…pressed, the ring opens every figure", await pg.locator(".quotes-where").isVisible());
+
+  await go(pg, "kalkulationer");
+  const off = await pg.locator(".calculation-cards li").evaluateAll((l) => {
+    const all = l
+      .map((e) => {
+        const bar = e.querySelector(".card-size");
+        const amount = Number([...e.querySelectorAll("span")].find((s) => /^[\d.]+$/.test(s.textContent))?.textContent.replace(/\./g, ""));
+        return bar ? { amount, drawn: bar.getBoundingClientRect().width / bar.parentElement.getBoundingClientRect().width } : null;
+      })
+      .filter(Boolean);
+    const most = Math.max(...all.map((a) => a.amount));
+    return { n: all.length, off: all.filter((a) => Math.abs(a.drawn - Math.max(0.04, a.amount / most)) > 0.02).length };
+  });
+  check("each calculation's bar is as long as its price beside the dearest", off.n >= 15 && off.off === 0, JSON.stringify(off));
+
+  for (const [place, rings] of [
+    ["betalingsplaner", ".plans-rings li"],
+    ["stade", ".stade-rings li"],
+  ]) {
+    await go(pg, place);
+    const rows = await pg.locator(rings).evaluateAll((l) => {
+      const by = {};
+      for (const e of l) by[Math.round(e.getBoundingClientRect().top)] = (by[Math.round(e.getBoundingClientRect().top)] ?? 0) + 1;
+      return Object.values(by);
+    });
+    check(`${place}'s four rings leave none alone on ${name}`, rows.length > 0 && new Set(rows).size === 1, rows.join("+"));
+  }
+  await pg.context().close();
+}
+
 /** The names and states on tiles that end in an ellipsis, or have a word broken in two: a street's name is never split to fit. What
  * only a screen reader is told is a pixel wide, and is left out. */
 const clipped = (pg) =>

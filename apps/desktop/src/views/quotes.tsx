@@ -1,6 +1,6 @@
 import { QUOTE_STAGES, type QuoteStage } from "@omnie/finance";
 import { type DesktopUi, fill, formatAmount, formatMonth, formatPercent, type Lang } from "@omnie/localization";
-import { type DragEvent, type KeyboardEvent, type ReactNode, Suspense, useEffect, useState } from "react";
+import { type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode, Suspense, useEffect, useState } from "react";
 import { DoneBar } from "../components/done-bar.tsx";
 import { EmptyForRole, EmptyPlace } from "../components/empty-place.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
@@ -8,6 +8,7 @@ import { Answer, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { ChartKey, KpiStrip, Panel, PanelHead, QuietButton, Reading, Readout } from "../components/panel.tsx";
 import { CountTile } from "../components/record-tiles.tsx";
 import { Segment, Segmented } from "../components/segmented.tsx";
+import { Ring, Tile } from "../components/tile.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { ExportButton, KPI_NOTE } from "../components.tsx";
 import { Icon, type IconName } from "../icons.tsx";
@@ -279,17 +280,7 @@ export function QuotesView({
               <Figures t={t} lang={lang} sales={sales} today={today} />
               <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] gap-x-9 gap-y-7 @max-[980px]/work:grid-cols-2 @max-[620px]/work:grid-cols-1">
                 <WonLost t={t} lang={lang} months={monthsOf(sales, today)} />
-                <Bars
-                  id="quotes-why"
-                  title={q.why.title}
-                  none={q.why.none}
-                  rows={reasonsOf(sales, today).map((r) => ({
-                    key: r.reason ?? "unsaid",
-                    name: r.reason ? q.reasons[r.reason] : q.why.unsaid,
-                    figure: r.value.isZero() ? String(r.count) : `${headlineAmount(lang, r.value, r.value)} · ${r.count}`,
-                    parts: [{ share: num(r.value), solid: false }],
-                  }))}
-                />
+                <WhyBars t={t} lang={lang} sales={sales} today={today} />
                 <Bars
                   id="quotes-where"
                   title={q.where.title}
@@ -307,6 +298,7 @@ export function QuotesView({
               </div>
             </>
           )}
+          {view === "tiles" ? <YearPictures t={t} lang={lang} sales={sales} today={today} more={() => show("figures")} /> : null}
         </>
       )}
       <DoneBar t={t} hand={hand} />
@@ -900,7 +892,8 @@ function Card({
  * months, and the readout says the month's figures, as the pointer does. */
 function WonLost({ t, lang, months }: { t: DesktopUi; lang: Lang; months: readonly SalesMonth[] }) {
   const c = t.quotes.chart;
-  const [box, width] = useWidth();
+  // The narrowest phone leaves it some 250 px.
+  const [box, width] = useWidth(220);
   const { active, setActive, shown, keys, pointer } = useMonth(months.length);
   const plot = HEIGHT - TOP - BOTTOM;
   const scale = scaleFor(
@@ -933,7 +926,7 @@ function WonLost({ t, lang, months }: { t: DesktopUi; lang: Lang; months: readon
         <ChartKey
           as="figcaption"
           keys={[
-            ["size-[10px] bg-[var(--fill)] forced-colors:bg-[CanvasText]", c.won],
+            ["size-[10px] bg-gain forced-colors:bg-[CanvasText]", c.won],
             ["size-[10px] border border-[var(--rim)] bg-[var(--track)] forced-colors:border-[CanvasText]", c.lost],
           ]}
         />
@@ -973,7 +966,7 @@ function WonLost({ t, lang, months }: { t: DesktopUi; lang: Lang; months: readon
             {months.map((mm, i) => (
               <g key={mm.month}>
                 {mm.won.isZero() ? null : (
-                  <path d={barPath(x(i), barW, zero - 1, y(num(mm.won)))} className="fill-[var(--fill)] forced-colors:fill-[CanvasText]" />
+                  <path d={barPath(x(i), barW, zero - 1, y(num(mm.won)))} className="fill-gain forced-colors:fill-[CanvasText]" />
                 )}
                 {mm.lost.isZero() ? null : (
                   <path
@@ -1001,6 +994,65 @@ function WonLost({ t, lang, months }: { t: DesktopUi; lang: Lang; months: readon
         </div>
       </figure>
     </Panel>
+  );
+}
+
+/** Why quotes were lost in the year, the dearest reason first. */
+function WhyBars({ t, lang, sales, today }: { t: DesktopUi; lang: Lang; sales: readonly Sale[]; today: string }) {
+  const q = t.quotes;
+  return (
+    <Bars
+      id="quotes-why"
+      title={q.why.title}
+      none={q.why.none}
+      rows={reasonsOf(sales, today).map((r) => ({
+        key: r.reason ?? "unsaid",
+        name: r.reason ? q.reasons[r.reason] : q.why.unsaid,
+        figure: r.value.isZero() ? String(r.count) : `${headlineAmount(lang, r.value, r.value)} · ${r.count}`,
+        parts: [{ share: num(r.value), solid: false }],
+      }))}
+    />
+  );
+}
+
+/** A ring in the colour of what is won. */
+const GAIN = { "--tint": "var(--gain)" } as CSSProperties;
+
+/** Under the tiles, how the year has gone: the share won as a ring, what was won and lost month by month, and why it was lost
+ * (the audit of 2026-12-24: the page the sale lives on opened on five numbers and nothing to look at). Pressed, the ring
+ * opens every figure. Nothing decided in the year: nothing to draw. */
+function YearPictures({
+  t,
+  lang,
+  sales,
+  today,
+  more,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  sales: readonly Sale[];
+  today: string;
+  more: () => void;
+}) {
+  const k = t.quotes.kpi;
+  const f = figuresOf(sales, today);
+  if (f.rate === null) return null;
+  const share = formatPercent(lang, f.rate.toFixed(4), 0);
+  return (
+    <div className="tiles quotes-year mt-2.5 grid grid-flow-dense gap-2.5 @min-[620px]/work:grid-cols-2 @min-[860px]/work:mt-4 @min-[860px]/work:gap-4 @min-[980px]/work:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)]">
+      <Tile name={k.rate} icon="check" tone="good" go={more} className="quotes-rate">
+        <span className="m-auto grid justify-items-center gap-2.5 py-2" style={GAIN}>
+          <Ring percent={num(f.rate)} className="w-[132px]">
+            <span className="font-bold text-[28px] tracking-[-0.035em] tabular-nums">{share}</span>
+          </Ring>
+          <span className="text-body text-ink-2 tabular-nums">
+            {fill(k.rateNoteCount, { won: f.won.count, all: f.won.count + f.lost.count })}
+          </span>
+        </span>
+      </Tile>
+      <WonLost t={t} lang={lang} months={monthsOf(sales, today)} />
+      <WhyBars t={t} lang={lang} sales={sales} today={today} />
+    </div>
   );
 }
 
@@ -1044,7 +1096,7 @@ function Bars({
                       className={cn(
                         "h-full rounded-[3px]",
                         p.solid
-                          ? "bg-[var(--fill)] forced-colors:bg-[CanvasText]"
+                          ? "bg-gain forced-colors:bg-[CanvasText]"
                           : "border border-[var(--rim)] bg-[var(--track)] forced-colors:border-[CanvasText]",
                       )}
                       style={{ width: `${(p.share / most) * 100}%` }}
