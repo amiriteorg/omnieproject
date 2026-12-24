@@ -96,6 +96,7 @@ import {
 import { hint, MAC } from "../lib/platform.ts";
 import { plannedColours } from "../lib/project-colours.ts";
 import { recordsHere } from "../lib/records.ts";
+import { type Finger, sideways } from "../lib/sideways.ts";
 import { cn } from "../lib/utils.ts";
 
 // Bemanding: who works on which project, week by week. A row per person over twelve weeks (fewer where they don't
@@ -524,6 +525,7 @@ export function CrewView({
   };
   // A drag across the weeks' numbers: the week under the pointer, held to the first and last shown.
   const weekDrag = useRef<{ readonly anchor: string; readonly last: string; readonly clear: boolean } | null>(null);
+  const finger = useRef<Finger | null>(null);
   const weekAt = (x: number): string | null => {
     let best: { week: string; far: number } | null = null;
     for (const b of document.querySelectorAll<HTMLElement>(".crew-head button[data-week]")) {
@@ -851,34 +853,36 @@ export function CrewView({
                       finger across them takes weeks too; across the plan below, it scrolls. */}
                   <span
                     className="crew-weeks touch-pan-y select-none"
-                    onPointerDown={(e) => {
-                      if (e.button !== 0 || !(e.target instanceof Element)) return;
-                      const w = e.target.closest<HTMLElement>("button[data-week]")?.dataset.week;
-                      if (!w) return;
-                      const alone = taken !== null && taken.from === w && taken.to === w;
-                      const anchor = e.shiftKey && taken ? taken.anchor : w;
-                      weekDrag.current = { anchor, last: w, clear: alone && !e.shiftKey };
-                      if (!weekDrag.current.clear) takeWeeks(anchor, w);
-                      setFocusWeek(w);
-                      e.currentTarget.setPointerCapture(e.pointerId);
-                    }}
-                    onPointerMove={(e) => {
-                      const at = weekDrag.current;
-                      if (!at) return;
-                      const w = weekAt(e.clientX);
-                      if (!w || w === at.last) return;
-                      weekDrag.current = { ...at, last: w, clear: false };
-                      takeWeeks(at.anchor, w);
-                    }}
-                    onPointerUp={() => {
-                      const at = weekDrag.current;
-                      weekDrag.current = null;
-                      // A press on the one week taken puts the crew back.
-                      if (at?.clear) setSpan(null);
-                    }}
-                    onPointerCancel={() => {
-                      weekDrag.current = null;
-                    }}
+                    {...sideways<HTMLSpanElement>(finger, {
+                      onPointerDown: (e) => {
+                        if (e.button !== 0 || !(e.target instanceof Element)) return;
+                        const w = e.target.closest<HTMLElement>("button[data-week]")?.dataset.week;
+                        if (!w) return;
+                        const alone = taken !== null && taken.from === w && taken.to === w;
+                        const anchor = e.shiftKey && taken ? taken.anchor : w;
+                        weekDrag.current = { anchor, last: w, clear: alone && !e.shiftKey };
+                        if (!weekDrag.current.clear) takeWeeks(anchor, w);
+                        setFocusWeek(w);
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                      },
+                      onPointerMove: (e) => {
+                        const at = weekDrag.current;
+                        if (!at) return;
+                        const w = weekAt(e.clientX);
+                        if (!w || w === at.last) return;
+                        weekDrag.current = { ...at, last: w, clear: false };
+                        takeWeeks(at.anchor, w);
+                      },
+                      onPointerUp: () => {
+                        const at = weekDrag.current;
+                        weekDrag.current = null;
+                        // A press on the one week taken puts the crew back.
+                        if (at?.clear) setSpan(null);
+                      },
+                      onPointerCancel: () => {
+                        weekDrag.current = null;
+                      },
+                    })}
                   >
                     {weeks.map((w, i) => {
                       const firstOfMonth = i === 0 || w.slice(5, 7) !== (weeks[i - 1] ?? "").slice(5, 7);

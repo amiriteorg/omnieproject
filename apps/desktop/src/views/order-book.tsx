@@ -6,6 +6,7 @@ import { Panel, PanelHead, QuietButton } from "../components/panel.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
 import type { ProjectRow } from "../lib/ipc.ts";
 import { type MarginRow, percentOf } from "../lib/key-figures.ts";
+import { type Finger, sideways } from "../lib/sideways.ts";
 import { binOf, binStart, dotsOf, places, shareOf, stackColumns, stackRows, unitFor, weightedMedian } from "../lib/swarm.ts";
 import { cn } from "../lib/utils.ts";
 import { CELL, HEAD, NUM, TABLE } from "./finances.tsx";
@@ -354,6 +355,7 @@ export function OrderBook({
   // ── Choosing by hand ──────────────────────────────────────────────────────────────────────────────────────────────
   const binAt = (x: number) => Math.max(book.lo, Math.min(book.hi, book.lo + Math.floor((x / (size?.w ?? 1)) * bins)));
   const from = useRef<number | null>(null);
+  const finger = useRef<Finger | null>(null);
   const settle = useRef(0);
   const choose = (a: number, b: number, x: number | null) => {
     if (x !== null) flushFrom.current = x;
@@ -580,13 +582,10 @@ export function OrderBook({
         hidden={asTable}
         aria-label={o.plot}
         className={cn(
-          "order-plot relative m-0 mx-5 mt-1 h-[340px] min-w-0 touch-none select-none rounded-md border-0 p-0 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring has-[input:focus-visible]:ring-offset-4 has-[input:focus-visible]:ring-offset-card @max-[640px]/work:h-[300px] @max-[560px]/work:h-[380px]",
+          "order-plot relative m-0 mx-5 mt-1 h-[340px] min-w-0 touch-pan-y select-none rounded-md border-0 p-0 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring has-[input:focus-visible]:ring-offset-4 has-[input:focus-visible]:ring-offset-card @max-[640px]/work:h-[300px] @max-[560px]/work:h-[380px]",
           view === "pile" ? "cursor-crosshair" : "cursor-default",
         )}
-        onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={up}
-        onPointerCancel={up}
+        {...sideways<HTMLFieldSetElement>(finger, { onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up })}
         onPointerLeave={() => setTip(null)}
       >
         <input

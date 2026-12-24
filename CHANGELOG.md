@@ -6,6 +6,10 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **On a phone, scrolling only scrolls.** A finger that scrolls past a chart no longer moves its month or takes months: one drawn sideways does, and a
+  press. The page behind the open menu stands still, where a finger on the menu scrolled it and could reload it. The menu has room for the places, first
+  ones first, and goes on under the bar. A page opens at its top also where the browser's own bar slides in as it is chosen. Måned for måned says the
+  month alone there; the totals so far are in the line over it.
 - **Where the money goes, as a picture.** Nøgletal has "Fra salg til DB": each project's sale runs in its own colour to its costs and to what is
   left, and the wider the band, the more kroner. It says what is left of every 100 kr. sold. Press a project to see it alone, or a cost to see
   what it takes in each project; it is a table and a sheet in the export too.

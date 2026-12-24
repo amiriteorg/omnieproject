@@ -291,6 +291,78 @@ export function Sidebar({
     here?.scrollIntoView({ block: "nearest" });
     if (drawer && open) here?.focus({ preventScroll: true });
   }, [drawer, open, folded, place]);
+  // In the sheet it is a round button beside the company, so the places have the room (the recording of 2026-12-24: half the
+  // sheet was left for them).
+  const search = (
+    <button
+      type="button"
+      className={cn("goto flex-none", (folded || drawer) && "justify-center px-0", drawer && "goto-round")}
+      title={folded || drawer ? t.palette.open : undefined}
+      aria-haspopup="dialog"
+      // Named by what it shows, the shortcut included, so a voice command saying what is seen reaches it
+      // (WCAG 2.5.3); aria-keyshortcuts says the shortcut too.
+      aria-keyshortcuts={MAC ? "Meta+K" : "Control+K"}
+      onClick={openPalette}
+    >
+      <Icon name="search" size={drawer ? 18 : 15} />
+      <span className={folded || drawer ? "sr-only" : undefined}>{t.palette.open}</span>
+      {folded || drawer ? null : <Kbd className="ml-auto bg-transparent text-ink-3">{MAC ? "⌘K" : "Ctrl K"}</Kbd>}
+    </button>
+  );
+  // Under the places: in sight at the foot of the sidebar, after the last of them in the sheet.
+  const foot = (
+    <div className={cn("grid flex-none gap-2.5", drawer ? "mt-4" : "pt-2")}>
+      {folded ? null : <UpdateNotice t={t} updater={updater} open={() => go("settings", "about")} />}
+      <ReadCard t={t} lang={lang} loaded={loaded} folded={folded} />
+      {/* Folded, the language and the theme are in Indstillinger. */}
+      <div className={cn("flex flex-wrap gap-2", folded && "hidden")}>
+        <Segmented label={t.app.language}>
+          {(["da", "en"] as const).map((l) => (
+            <Segment key={l} pressed={lang === l} onClick={() => setLang(l)}>
+              {l.toUpperCase()}
+            </Segment>
+          ))}
+        </Segmented>
+        <div ref={themes} className="contents">
+          <Segmented label={t.app.appearance}>
+            {(
+              [
+                ["dark", "moon", t.app.dark],
+                ["light", "sun", t.app.light],
+              ] as const
+            ).map(([th, icon, word]) => {
+              const segment = (
+                <Segment
+                  key={th}
+                  pressed={theme === th}
+                  onClick={() => setTheme(th)}
+                  onPointerEnter={(e) => {
+                    if (e.pointerType === "mouse") over.current = th;
+                  }}
+                  onPointerLeave={() => {
+                    over.current = null;
+                  }}
+                  onBlur={(e) => {
+                    if (!themes.current?.contains(e.relatedTarget)) setTips(true);
+                  }}
+                >
+                  <Icon name={icon} size={14} />
+                  <span className="sr-only">{word}</span>
+                </Segment>
+              );
+              return menus && tips ? (
+                <menus.Tip key={th} word={word} shown={over.current === th}>
+                  {segment}
+                </menus.Tip>
+              ) : (
+                segment
+              );
+            })}
+          </Segmented>
+        </div>
+      </div>
+    </div>
+  );
   return (
     <aside
       ref={aside}
@@ -301,7 +373,7 @@ export function Sidebar({
       className={cn(
         "z-[31] flex min-w-0 flex-col bg-[var(--sidebar)] px-3 pt-3.5 pb-3",
         drawer
-          ? "drawer fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[min(86dvh,960px)] w-full max-w-[560px] rounded-t-[28px] px-4 pt-4 pb-[calc(88px+env(safe-area-inset-bottom))]"
+          ? "drawer fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[min(92dvh,960px)] w-full max-w-[560px] rounded-t-[28px] px-4 pt-3 pb-0"
           : "sticky top-0 h-dvh",
         !drawer && folded && "items-stretch px-2",
         drawer && !open && "drawer-closed",
@@ -359,7 +431,9 @@ export function Sidebar({
             />
           ) : null}
         </div>
-        {drawer ? null : (
+        {drawer ? (
+          search
+        ) : (
           <Button
             type="button"
             variant="ghost"
@@ -375,23 +449,16 @@ export function Sidebar({
           </Button>
         )}
       </div>
-      <button
-        type="button"
-        className={cn("goto flex-none", folded && "justify-center px-0")}
-        title={folded ? t.palette.open : undefined}
-        aria-haspopup="dialog"
-        // Named by what it shows, the shortcut included, so a voice command saying what is seen reaches it
-        // (WCAG 2.5.3); aria-keyshortcuts says the shortcut too.
-        aria-keyshortcuts={MAC ? "Meta+K" : "Control+K"}
-        onClick={openPalette}
-      >
-        <Icon name="search" size={15} />
-        <span className={folded ? "sr-only" : undefined}>{t.palette.open}</span>
-        {folded ? null : <Kbd className="ml-auto bg-transparent text-ink-3">{MAC ? "⌘K" : "Ctrl K"}</Kbd>}
-      </button>
+      {drawer ? null : search}
       {/* The places scroll by themselves where the window is too low for them all, as an iPad on its side is: Indstillinger
-          was out of reach there. What is under them stays in sight. */}
-      <div className="-mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pt-2 pb-2 [scrollbar-width:thin]">
+          was out of reach there. In a sidebar what is under them stays in sight. */}
+      <div
+        className={cn(
+          "-mx-1 min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-1 pt-2 [scrollbar-width:thin]",
+          // The sheet's go on under the bar of places, as a page does, so it shows there are more; the last one clears it.
+          drawer ? "scroll-pb-[calc(88px+env(safe-area-inset-bottom))] pb-[calc(88px+env(safe-area-inset-bottom))]" : "pb-2",
+        )}
+      >
         <nav id="places" ref={followPlace} className="places lens lens-place grid gap-0.5 [--lens-r:10px]" aria-label={t.app.name}>
           {calculations ? (
             <NavItem
@@ -596,58 +663,9 @@ export function Sidebar({
             />
           </Group>
         </nav>
+        {drawer ? foot : null}
       </div>
-      <div className="grid flex-none gap-2.5 pt-2">
-        {folded ? null : <UpdateNotice t={t} updater={updater} open={() => go("settings", "about")} />}
-        <ReadCard t={t} lang={lang} loaded={loaded} folded={folded} />
-        {/* Folded, the language and the theme are in Indstillinger. */}
-        <div className={cn("flex flex-wrap gap-2", folded && "hidden")}>
-          <Segmented label={t.app.language}>
-            {(["da", "en"] as const).map((l) => (
-              <Segment key={l} pressed={lang === l} onClick={() => setLang(l)}>
-                {l.toUpperCase()}
-              </Segment>
-            ))}
-          </Segmented>
-          <div ref={themes} className="contents">
-            <Segmented label={t.app.appearance}>
-              {(
-                [
-                  ["dark", "moon", t.app.dark],
-                  ["light", "sun", t.app.light],
-                ] as const
-              ).map(([th, icon, word]) => {
-                const segment = (
-                  <Segment
-                    key={th}
-                    pressed={theme === th}
-                    onClick={() => setTheme(th)}
-                    onPointerEnter={(e) => {
-                      if (e.pointerType === "mouse") over.current = th;
-                    }}
-                    onPointerLeave={() => {
-                      over.current = null;
-                    }}
-                    onBlur={(e) => {
-                      if (!themes.current?.contains(e.relatedTarget)) setTips(true);
-                    }}
-                  >
-                    <Icon name={icon} size={14} />
-                    <span className="sr-only">{word}</span>
-                  </Segment>
-                );
-                return menus && tips ? (
-                  <menus.Tip key={th} word={word} shown={over.current === th}>
-                    {segment}
-                  </menus.Tip>
-                ) : (
-                  segment
-                );
-              })}
-            </Segmented>
-          </div>
-        </div>
-      </div>
+      {drawer ? null : foot}
     </aside>
   );
 }

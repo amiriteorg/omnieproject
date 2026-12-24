@@ -19,6 +19,7 @@ import { heldRole, holds } from "./lib/held.ts";
 import { api, capabilities, errorCode, isRecordFile, onExternalChange, type Portfolio } from "./lib/ipc.ts";
 import { keyAction } from "./lib/keys.ts";
 import { createLangChooser, hasStoredLang, rememberLang, startedWithoutStoredLang, storedLang } from "./lib/lang.ts";
+import { openAtTop } from "./lib/open-at-top.ts";
 import { type OwnBudget, withOwnProjects } from "./lib/own-projects.ts";
 import type { PaletteRecord } from "./lib/palette.ts";
 import { localToday } from "./lib/phases.ts";
@@ -194,9 +195,7 @@ function Landed({ shown, landing = 0 }: { shown: string | null; landing?: number
  * into sight. Beside the view inside its Suspense boundary, as `Landed` is, so it runs once the view is drawn. */
 function OpenAtTop({ place, skip }: { place: string; skip: boolean }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new place is what it runs for.
-  useLayoutEffect(() => {
-    if (!skip) window.scrollTo(0, 0);
-  }, [place]);
+  useLayoutEffect(() => (skip ? undefined : openAtTop()), [place]);
   return null;
 }
 

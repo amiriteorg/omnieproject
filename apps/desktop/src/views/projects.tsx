@@ -32,6 +32,7 @@ import { expectedLoss } from "../lib/forecast.ts";
 import { glide } from "../lib/glide.ts";
 import { capabilities, type Figure, type FileCode, type Portfolio, type ProjectRow, type Totals } from "../lib/ipc.ts";
 import { useLook } from "../lib/look.ts";
+import { openAtTop } from "../lib/open-at-top.ts";
 import { currentPhase, inPhaseFilter, PHASE_FILTERS, type PhaseFilter, phaseCounts } from "../lib/phases.ts";
 import { decimal } from "../lib/portfolio-months.ts";
 import { problemText } from "../lib/problems.ts";
@@ -400,13 +401,18 @@ export function ProjectsView({
   // moves the scroll); back from a project opened here, the list opens there again — otherwise at the top.
   const [restore] = useState(returning);
   useLayoutEffect(() => {
-    window.scrollTo(0, restore ? kept.scroll : 0);
+    let settled = () => {};
+    if (restore) window.scrollTo(0, kept.scroll);
+    else settled = openAtTop();
     const follow = () => {
       kept.scroll = window.scrollY;
     };
     follow();
     window.addEventListener("scroll", follow, { passive: true });
-    return () => window.removeEventListener("scroll", follow);
+    return () => {
+      settled();
+      window.removeEventListener("scroll", follow);
+    };
   }, [restore]);
   // The filter tab chosen last, remembered on this computer.
   const [chosen, setChosen] = useState<Filter>(() => recall(FILTER_KEY, FILTERS, "all"));
