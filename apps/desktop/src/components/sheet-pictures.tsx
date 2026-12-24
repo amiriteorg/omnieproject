@@ -56,12 +56,12 @@ export function SheetPapers({ papers, open }: { papers: readonly PaperOf[]; open
         <li key={p.row.key} className="flex">
           <button
             type="button"
-            aria-label={p.said}
             title={p.row.name}
             onClick={() => open(p.row.key)}
             className="tile-press w-full cursor-pointer rounded-[14px] border-0 bg-card p-1.5"
           >
             <Paper number={p.row.number} faults={p.faults} />
+            <span className="sr-only">{p.said}</span>
           </button>
         </li>
       ))}

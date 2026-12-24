@@ -26,7 +26,8 @@ function Part({ name, all, named, className }: { name: string; all: readonly Kno
     <>
       <span className="size-[9px] shrink-0 rounded-full bg-[var(--tint,var(--rim))]" style={tint(p.colour)} />
       <span className="font-semibold tabular-nums">{p.number}</span>
-      {named ? <span className="hidden truncate text-ink-2 @min-[900px]/work:inline">{p.name}</span> : null}
+      {/* Said always, and shown where there is room for it. */}{" "}
+      <span className={cn("sr-only text-ink-2", named && "@min-[900px]/work:not-sr-only @min-[900px]/work:truncate")}>{p.name}</span>
     </>
   );
   return (
@@ -40,13 +41,7 @@ function Part({ name, all, named, className }: { name: string; all: readonly Kno
           {all.map((p) => (
             <li key={p.key} className="flex min-w-0 max-w-full">
               {p.open ? (
-                <button
-                  type="button"
-                  title={p.name}
-                  aria-label={`${p.number} ${p.name}`}
-                  onClick={p.open}
-                  className={cn(PILL, "cursor-pointer border-0 hover:bg-hover")}
-                >
+                <button type="button" title={p.name} onClick={p.open} className={cn(PILL, "cursor-pointer border-0 hover:bg-hover")}>
                   {inside(p)}
                 </button>
               ) : (

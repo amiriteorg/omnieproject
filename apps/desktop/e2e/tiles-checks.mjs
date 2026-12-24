@@ -551,7 +551,7 @@ for (const [name, options] of [
   );
 
   await go(pg, "fejl-i-budgetark");
-  const papers = await pg.locator(".sheet-papers button").evaluateAll((l) => l.map((b) => b.getAttribute("aria-label")));
+  const papers = await pg.locator(".sheet-papers button .sr-only").allInnerTexts();
   check(
     `Fejl i Budgetark on ${name}: every sheet is a page, the one to fix first`,
     papers.length === 7 &&
