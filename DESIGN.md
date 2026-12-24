@@ -251,6 +251,9 @@ nothing; `AddChips` for what has none yet, low and dashed. A `CountTile` is pres
 the list, with Back to the tiles (`useSectionFromTile`). The leading tiles fill their row, two across on a phone and four on a wide
 window. `lib/look.ts` keeps the choice of tiles or list for each place. Budgetter, Bemanding and Tidslinje are a picture already: their
 list is it. People stand by name, never by their hours.
+A place whose tiles are only amounts shows a picture too (the audit of 2026-12-24): under Tilbud's tiles the year's hit rate, months and
+reasons; on a calculation's card a bar for its price beside the dearest of them all (`CardTile`'s `size`), in the tone of its stage. What
+is won is `gain` in every picture of the sale, what is lost an outline. Four rings are one row or two of two (`ringsOf`).
 
 What a picture draws is worked out by the same rules as the part it leads to (`lib/pictures.ts`), and a drawing is never alone: a
 screen reader is told the same in words.

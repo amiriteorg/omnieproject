@@ -249,6 +249,8 @@ export function CalculationsView({
   const tiles = look === "tiles" && ready !== null && ready.records.length > 0;
   const grid = look === "grid" && ready !== null && ready.records.length > 0;
   const stageOf = (r: RecordHead): QuoteStage => ready?.sales.get(r.id)?.stage ?? "draft";
+  /** The largest price in kroner of them all, whichever are shown: a card's bar is measured against it. */
+  const dearest = Math.max(1, ...[...(ready?.sales.values() ?? [])].map((s) => Number(s.value ?? 0)));
   const inStage = (at: QuoteStage) => (ready?.records ?? []).filter((r) => stageOf(r) === at);
   const colours = projectColours(projects.map((p) => p.number));
   const projectName = (number: string | null) => {
@@ -355,6 +357,7 @@ export function CalculationsView({
                 {(stage === null ? list.records : inStage(stage)).map((r) => {
                   const at = list.sales.get(r.id)?.price;
                   const now = stageOf(r);
+                  const kroner = at?.currency === "DKK" ? Number(at.amount) : 0;
                   return (
                     <CardTile
                       key={r.id}
@@ -370,6 +373,14 @@ export function CalculationsView({
                         ) : (
                           "–"
                         )
+                      }
+                      size={
+                        kroner > 0
+                          ? {
+                              percent: (kroner / dearest) * 100,
+                              tone: ({ draft: "plain", sent: "out", won: "good", lost: "plain" } as const)[now],
+                            }
+                          : undefined
                       }
                       state={
                         <>

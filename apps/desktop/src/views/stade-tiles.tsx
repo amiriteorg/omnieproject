@@ -1,7 +1,7 @@
 import { type Dec, parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localization";
 import { type ReactNode, useMemo, useState } from "react";
-import { AddChips, CountTile, LEAD, RINGS, RingTile } from "../components/record-tiles.tsx";
+import { AddChips, CountTile, LEAD, RingTile, ringsOf } from "../components/record-tiles.tsx";
 import { StateChip } from "../components/state-chip.tsx";
 import { Icon } from "../icons.tsx";
 import { headlineAmount, headlineMoney } from "../lib/finances.ts";
@@ -78,7 +78,7 @@ export function StadeTiles({
           {lead("over", over, false)}
         </div>
       ) : null}
-      <ul className={cn("tiles stade-rings", RINGS)}>
+      <ul className={cn("tiles stade-rings", ringsOf(shown.length))}>
         {shown.map((r) => {
           const percent = r.last?.percent == null ? null : Number(r.last.percent.toFixed(2));
           const said = percent === null ? null : formatPercent(lang, String(percent), 0);

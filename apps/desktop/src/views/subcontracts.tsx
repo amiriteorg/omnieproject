@@ -7,7 +7,7 @@ import { LookPicker } from "../components/look-button.tsx";
 import { Answer, FIELD, FIELD_LABEL, H3, LINK, PAGE_BODY, PageHead, SELECT, TD, TH } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { ProjectField } from "../components/project-field.tsx";
-import { AddChips, CountTile, LEAD, RINGS, RingTile, useSectionFromTile } from "../components/record-tiles.tsx";
+import { AddChips, CountTile, LEAD, RingTile, ringsOf, useSectionFromTile } from "../components/record-tiles.tsx";
 import { bringTo } from "../components/section-bar.tsx";
 import { StateChip } from "../components/state-chip.tsx";
 import { tint } from "../components/tile.tsx";
@@ -719,7 +719,7 @@ export function SubcontractsView({
                       <SubcontractsGrid t={t} lang={lang} rows={rows} names={names} colours={colours} open={toFirm} />
                     </Suspense>
                   ) : (
-                    <ul className={cn("tiles ue-rings", RINGS)}>
+                    <ul className={cn("tiles ue-rings", ringsOf(rows.length))}>
                       {rows.map((r) => {
                         const { contract, approved, left } = r.figures;
                         const part = contract.gt(0) ? Number(approved.div(contract).times(100).toFixed(1)) : null;
