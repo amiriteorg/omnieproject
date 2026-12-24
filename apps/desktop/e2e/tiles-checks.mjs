@@ -387,6 +387,28 @@ if (ENGINE === "chromium") {
   await swipe(x, (q?.y ?? 0) + 60, 0, -90);
   check("a finger across them takes them", (await spans()) === 1, `${await spans()}`);
 
+  // A table wider than the phone scrolls sideways only: a pixel too much in its height had it take the first swipe.
+  await go(pg, "projekter/036");
+  const wide = await pg.evaluate(() => {
+    const box = document.createElement("div");
+    box.className = "overflow-x-auto";
+    box.id = "wide-box";
+    box.style.height = "300px";
+    const inner = document.createElement("div");
+    inner.style.cssText = "width: 900px; height: 302px";
+    box.append(inner);
+    document.querySelector("main").prepend(box);
+    scrollTo(0, 0);
+    const b = box.getBoundingClientRect();
+    return b.top + 200;
+  });
+  await swipe(200, wide, -130);
+  check("a swipe up over something that scrolls sideways moves the page", (await page()) > 90, `${await page()}`);
+  await pg.evaluate(() => scrollTo(0, 0));
+  await swipe(200, wide, 0, -150);
+  const side = await pg.locator("#wide-box").evaluate((e) => e.scrollLeft);
+  check("and one to the side moves that", side > 90, `${side}`);
+
   // The browser putting the last page's scroll back, as the owner's phone did with its own bar sliding in.
   await go(pg, "projekter");
   await pg.evaluate(() => scrollTo(0, 420));

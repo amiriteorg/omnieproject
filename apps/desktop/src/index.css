@@ -1071,6 +1071,10 @@ html:has(.save-bar) {
       outline-offset: -3px;
     }
   }
+  /* What scrolls sideways does only that: with a pixel or two too much in its height it took the first swipe up the page. */
+  .overflow-x-auto {
+    overflow-y: hidden;
+  }
   .drawer {
     /* The list in it scrolls; the rest of it isn't something to scroll the page by. */
     touch-action: none;
