@@ -707,6 +707,9 @@ const EN = {
   },
   toFix: {
     summary: "{count} things to fix in {sheets} Budgetarks",
+    paperFine: "{number} {name}: nothing to fix",
+    paperOne: "{number} {name}: 1 thing to fix",
+    paper: "{number} {name}: {count} things to fix",
     summaryOneSheet: "{count} things to fix in 1 Budgetark",
     summaryOne: "1 thing to fix in 1 Budgetark",
     nothing: "Nothing to fix in the Budgetarks.",
@@ -1038,6 +1041,7 @@ const EN = {
     aloneMany: "{count} Budgetarks have no e-conomic project:",
     aloneOne: "1 Budgetark has no e-conomic project:",
     pairIn: "Pair in Settings",
+    known: { economic: "Only e-conomic", both: "Both", sheet: "Only Budgetark" },
     noConnection: "No e-conomic connection yet.",
     setUpIn: "Set up in Settings",
     changeIn: "Change in Settings",

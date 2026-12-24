@@ -6,6 +6,7 @@ import { Confirm } from "../components/confirm.tsx";
 import { DropHint, useFileDrop } from "../components/file-pick.tsx";
 import { LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { Panel, QuietButton, Reading } from "../components/panel.tsx";
+import { StartTile } from "../components/sheet-pictures.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
 import { saveBytes } from "../lib/web/save.ts";
@@ -634,6 +635,8 @@ export function WorkbooksView({
         ),
       0,
     );
+  // With none yet the page itself is the ways to begin, so the bar has none.
+  const empty = !waiting && !(shelf && books === null) && rows.length === 0;
   const choose = (
     <>
       <QuietButton disabled={shelf === null || opening !== null} onClick={startNew}>
@@ -648,7 +651,7 @@ export function WorkbooksView({
   );
   return (
     <div className={PAGE_BODY}>
-      <PageHead title={w.title} info={w.about} actions={choose} />
+      <PageHead title={w.title} info={w.about} actions={empty ? null : choose} />
       <input
         ref={picker}
         type="file"
@@ -672,22 +675,33 @@ export function WorkbooksView({
       {waiting || (shelf && books === null) ? (
         <Reading>{w.reading}</Reading>
       ) : rows.length === 0 ? (
-        <Panel className="workbooks-none grid justify-items-center gap-4 px-6 py-16 text-center">
-          <Icon name="sheet" size={34} className="text-ink-3" />
-          <p className="m-0 max-w-[34rem] text-title text-ink-2">
+        <div className="workbooks-none grid gap-4">
+          <div className="grid gap-2.5 @min-[620px]/work:grid-cols-3 @min-[860px]/work:gap-4">
+            <StartTile
+              of="open"
+              name={w.open}
+              icon={<Icon name="import" />}
+              disabled={shelf === null || opening !== null}
+              go={() => picker.current?.click()}
+              strong
+            />
+            <StartTile of="new" name={w.create} icon={<Icon name="plus" />} disabled={shelf === null || opening !== null} go={startNew} />
+            {capabilities.demo ? (
+              <StartTile
+                of="example"
+                name={w.example}
+                icon={<Icon name="sheet" />}
+                disabled={opening !== null}
+                go={() => void import("../lib/demo/workbook.ts").then((m) => fromFile(m.EXAMPLE_NAME, m.exampleWorkbook, 0))}
+              />
+            ) : null}
+          </div>
+          <p className="m-0 px-1 text-ink-3">
             {/* A finger has no file to drag. */}
             <span className="pointer-coarse:hidden">{w.none}</span>
             <span className="hidden pointer-coarse:inline">{w.noneTouch}</span>
           </p>
-          {capabilities.demo ? (
-            <QuietButton
-              disabled={opening !== null}
-              onClick={() => void import("../lib/demo/workbook.ts").then((m) => fromFile(m.EXAMPLE_NAME, m.exampleWorkbook, 0))}
-            >
-              {w.example}
-            </QuietButton>
-          ) : null}
-        </Panel>
+        </div>
       ) : (
         <Panel className="workbooks overflow-hidden">
           <ul className="m-0 list-none p-0">

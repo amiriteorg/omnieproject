@@ -3,12 +3,14 @@ import { type ReactNode, useId, useMemo } from "react";
 import type { Loaded } from "../app.tsx";
 import { Answer, EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { PANEL_FOOT, Panel, QuietButton } from "../components/panel.tsx";
+import { CellSpot, SheetPapers } from "../components/sheet-pictures.tsx";
 import { Ring } from "../components/shell/mark.tsx";
 import { ExportButton } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { toFixReport } from "../lib/export.ts";
-import { countFixes, moreText, type SheetFixes, sheetsToFix } from "../lib/to-fix.ts";
+import { countFixes, type Fix, moreText, type SheetFixes, sheetsToFix } from "../lib/to-fix.ts";
 import { cn } from "../lib/utils.ts";
+import { OpenSheets } from "./sheet-viewer.tsx";
 
 // Til rettelse: every Budgetark's problems in one place, so the sheets can be fixed in one go. A project's name
 // opens its page. Read from the sheets only.
@@ -26,26 +28,32 @@ export function FixPanel({
   file,
   fileName,
   reread,
+  look,
 }: {
   heading: ReactNode;
   labelledBy: string;
-  fixes: readonly string[];
+  fixes: readonly Fix[];
   more: string | null;
   /** "Fil: ", before the file's name. */
   file: string;
   fileName: string | null;
   /** Reads the sheets again, once the person has fixed this one: beside its file. "Læser…" while it reads. */
   reread?: { readonly label: string; readonly reading: string; readonly busy: boolean; readonly run: () => void };
+  /** Opens the sheet itself, to see what it says. */
+  look?: ReactNode;
 }) {
   return (
     <Panel className="to-fix mb-4 grid gap-2.5 px-5 pt-4 pb-[18px]" aria-labelledby={labelledBy}>
       {heading}
       {fixes.length > 0 ? (
-        <ul className="m-0 grid list-none gap-1.5 p-0">
+        <ul className="m-0 grid list-none gap-3 p-0">
           {fixes.map((fix) => (
-            <li key={fix} className="flex items-start gap-[9px]">
-              <Icon name="attention" size={16} className="mt-0.5 text-warn" />
-              <span>{fix}</span>
+            <li key={fix.shown} className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
+              <CellSpot cell={fix.cell} />
+              <span className="flex min-w-[200px] flex-1 items-start gap-[9px]">
+                <Icon name="attention" size={16} className="mt-0.5 shrink-0 text-warn" />
+                <span>{fix.shown}</span>
+              </span>
             </li>
           ))}
         </ul>
@@ -60,19 +68,34 @@ export function FixPanel({
             </p>
           ) : null}
           {/* Fixed in the sheet, it is read again from here: the one thing to do next. */}
-          {reread ? (
-            <QuietButton className="ml-auto" aria-disabled={reread.busy} onClick={() => (reread.busy ? undefined : reread.run())}>
-              {reread.busy ? <Ring className="size-[15px] motion-safe:animate-spin" /> : <Icon name="refresh" size={15} />}
-              {reread.busy ? reread.reading : reread.label}
-            </QuietButton>
-          ) : null}
+          <span className="ml-auto flex flex-wrap items-center gap-1">
+            {look}
+            {reread ? (
+              <QuietButton aria-disabled={reread.busy} onClick={() => (reread.busy ? undefined : reread.run())}>
+                {reread.busy ? <Ring className="size-[15px] motion-safe:animate-spin" /> : <Icon name="refresh" size={15} />}
+                {reread.busy ? reread.reading : reread.label}
+              </QuietButton>
+            ) : null}
+          </span>
         </div>
       ) : null}
     </Panel>
   );
 }
 
-function Sheet({ t, sheet, open, loaded }: { t: DesktopUi; sheet: SheetFixes; open: (key: string) => void; loaded: Loaded }) {
+function Sheet({
+  t,
+  lang,
+  sheet,
+  open,
+  loaded,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  sheet: SheetFixes;
+  open: (key: string) => void;
+  loaded: Loaded;
+}) {
   const id = useId();
   const { row, fixes, more } = sheet;
   return (
@@ -91,11 +114,16 @@ function Sheet({ t, sheet, open, loaded }: { t: DesktopUi; sheet: SheetFixes; op
         </h2>
       }
       labelledBy={id}
-      fixes={fixes.map((fix) => fix.shown)}
+      fixes={fixes}
       more={more > 0 ? moreText(t, fixes.length, more) : null}
       file={`${t.project.file}: `}
       fileName={row.plan?.file ?? null}
       reread={{ label: t.app.refresh, reading: t.app.reading, busy: loaded.loading, run: () => void loaded.reload() }}
+      look={
+        row.plan ? (
+          <OpenSheets t={t} lang={lang} file={row.plan.file} label={t.sheet.open} className="border-0 bg-transparent dark:bg-transparent" />
+        ) : null
+      }
     />
   );
 }
@@ -134,6 +162,14 @@ export function ToFixView({
   const sheets = useMemo(() => sheetsToFix(t, lang, projects ?? []), [t, lang, projects]);
   const count = countFixes(sheets);
   const files = loaded.data?.files.problems.length ?? 0;
+  const faults = new Map(sheets.map((s) => [s.row.key, s.fixes.length + s.more]));
+  const papers = (projects ?? [])
+    .filter((row) => row.plan !== null)
+    .map((row) => {
+      const n = faults.get(row.key) ?? 0;
+      const words = n === 0 ? t.toFix.paperFine : n === 1 ? t.toFix.paperOne : t.toFix.paper;
+      return { row, faults: n, said: fill(words, { number: row.number, name: row.name, count: n }) };
+    });
   const anySheet = (projects ?? []).some((p) => p.plan !== null);
   // What the page says under the sheets: files that couldn't be read as a Budgetark, and where all this is from.
   const notes = [...(files === 0 ? [] : [files === 1 ? t.toFix.filesOne : fill(t.toFix.files, { count: files })]), t.toFix.note];
@@ -156,13 +192,17 @@ export function ToFixView({
           }
         />
         {!loaded.data ? null : sheets.length === 0 ? (
-          <p className={EMPTY}>{anySheet ? t.toFix.nothing : t.toFix.noSheets}</p>
+          <>
+            <p className={EMPTY}>{anySheet ? t.toFix.nothing : t.toFix.noSheets}</p>
+            <SheetPapers papers={papers} open={open} />
+          </>
         ) : (
           <>
             {/* The page's one answer, over the sheets, as the other pages' is. */}
             <Answer className="to-fix-says">{summary}</Answer>
+            <SheetPapers papers={papers} open={open} />
             {sheets.map((sheet) => (
-              <Sheet key={sheet.row.key} t={t} sheet={sheet} open={open} loaded={loaded} />
+              <Sheet key={sheet.row.key} t={t} lang={lang} sheet={sheet} open={open} loaded={loaded} />
             ))}
           </>
         )}

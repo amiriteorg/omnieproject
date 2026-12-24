@@ -447,6 +447,9 @@ export const desktopDaFirst: FirstUi = {
   },
   toFix: {
     summary: "{count} ting at rette i {sheets} Budgetark",
+    paperFine: "{number} {name}: intet at rette",
+    paperOne: "{number} {name}: 1 ting at rette",
+    paper: "{number} {name}: {count} ting at rette",
     summaryOneSheet: "{count} ting at rette i 1 Budgetark",
     summaryOne: "1 ting at rette i 1 Budgetark",
     nothing: "Intet at rette i Budgetarkene.",

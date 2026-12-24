@@ -54,7 +54,7 @@ export function OpenSheets({
         className={cn("border-input bg-surface-2 text-ink hover:bg-hover dark:bg-surface-2", className)}
         onClick={() => setOpen(true)}
       >
-        <Icon name="sources" />
+        <Icon name="sheet" />
         {label}
         {/* Which file, for a screen reader: the visible words come first in the name, as they must. */}
         <span className="sr-only">{file}</span>

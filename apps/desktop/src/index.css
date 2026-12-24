@@ -1106,6 +1106,12 @@ html:has(.save-bar) {
   .drawer .places > [data-slot="button"][aria-current="page"] {
     background-color: transparent;
   }
+  /* The one name too long for half the narrowest phone has the row. */
+  @media (max-width: 360px) {
+    .drawer .places > [data-slot="button"].place-long {
+      grid-column: 1 / -1;
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     .drawer,
     .drawer-closed,

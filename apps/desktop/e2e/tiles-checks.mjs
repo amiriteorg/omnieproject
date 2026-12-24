@@ -508,6 +508,109 @@ for (const [name, options] of [
   await pg.context().close();
 }
 
+// The last pages that were only text (the audit of 2026-12-24): where the figures come from, what to fix, and where a workbook begins.
+for (const [name, options] of [
+  ["a computer", DESK],
+  ["a phone", PHONE],
+  ["the narrowest phone", { ...PHONE, viewport: { width: 320, height: 568 } }],
+]) {
+  const pg = await open("datakilder", options);
+  const drawn = await pg.locator(".pairing-picture").evaluate((e) => {
+    const [economic, sheet, ...parts] = [...e.children].map((c) => c.getBoundingClientRect());
+    const over = (field, part) =>
+      part.left >= field.left - 1 && part.right <= field.right + 1 && part.top >= field.top - 1 && part.bottom <= field.bottom + 1;
+    return {
+      counts: [...e.querySelectorAll("p span:first-child")].map((s) => s.textContent).join(),
+      // Where each part lies: in e-conomic's field, in the Budgetarks', or in both.
+      fields: parts.map((r) => `${over(economic, r) ? "e" : ""}${over(sheet, r) ? "b" : ""}`).join(),
+      filled: [...e.children].slice(0, 2).every((c) => !/^(transparent|rgba\(0, 0, 0, 0\))$/.test(getComputedStyle(c).backgroundColor)),
+      cut: [...e.querySelectorAll(".pairing-project")].filter((c) => c.getBoundingClientRect().right > e.getBoundingClientRect().right)
+        .length,
+    };
+  });
+  check(
+    `Datakilder on ${name}: a project both know lies where the two fields meet, the others in one`,
+    drawn.counts === "1,6,1" && drawn.fields === "e,eb,b" && drawn.filled && drawn.cut === 0,
+    JSON.stringify(drawn),
+  );
+  const said = flat(await pg.locator(".sources-view").innerText());
+  check(
+    "…and a screen reader is told the same in words",
+    said.includes("6 projekter har både") && said.includes("intet e-conomic-projekt: 044"),
+    said.slice(-260),
+  );
+  await pg.locator(".pairing-project", { hasText: "044" }).click();
+  await pg
+    .getByRole("heading", { level: 1, name: /Nørre Allé 7/ })
+    .waitFor({ timeout: 5000 })
+    .catch(() => {});
+  check(
+    "…pressed, a project opens, with the way back to Datakilder",
+    /Nørre Allé 7/.test(flat(await pg.locator("h1").first().innerText())),
+    flat(await pg.locator("h1").first().innerText()),
+  );
+
+  await go(pg, "fejl-i-budgetark");
+  const papers = await pg.locator(".sheet-papers button .sr-only").allInnerTexts();
+  check(
+    `Fejl i Budgetark on ${name}: every sheet is a page, the one to fix first`,
+    papers.length === 7 &&
+      papers[0] === "039 Amagerbrogade 140: 1 ting at rette" &&
+      papers.slice(1).every((s) => s.endsWith("intet at rette")),
+    papers.join(" | "),
+  );
+  const spot = await pg.locator(".cell-spot").evaluate((e) => {
+    const at = e.querySelector(".cell-spot-at").getBoundingClientRect();
+    const head = (text) => [...e.children].find((c) => c.textContent === text)?.getBoundingClientRect();
+    return { cell: e.dataset.cell, under: Math.abs(head("D").left - at.left) < 1, beside: Math.abs(head("9").top - at.top) < 1 };
+  });
+  check(
+    "…and the cell is drawn under its column and beside its row",
+    spot.cell === "D9" && spot.under && spot.beside,
+    JSON.stringify(spot),
+  );
+  await pg
+    .locator(".to-fix")
+    .getByRole("button", { name: /^Vis ark/ })
+    .click();
+  check(
+    "…with the sheet itself one press away",
+    await pg
+      .locator(".sheet-viewer")
+      .waitFor({ timeout: 8000 })
+      .then(
+        () => true,
+        () => false,
+      ),
+  );
+  await pg.keyboard.press("Escape");
+
+  await go(pg, "regneark");
+  const starts = await pg.locator(".start-tile").allInnerTexts();
+  check(
+    `Regneark on ${name} begins with three pictures`,
+    starts.map(flat).join("|") === "Åbn Excel|Nyt regneark|Åbn et eksempel",
+    starts.join("|"),
+  );
+  const [chooser] = await Promise.all([
+    pg.waitForEvent("filechooser", { timeout: 4000 }).catch(() => null),
+    pg.getByRole("button", { name: "Åbn Excel" }).click(),
+  ]);
+  check("…the first asks for a file", chooser !== null);
+  await pg.getByRole("button", { name: "Nyt regneark" }).click();
+  check(
+    "…and a new one opens at once",
+    await pg
+      .locator("#workbook-sheet")
+      .waitFor({ timeout: 8000 })
+      .then(
+        () => true,
+        () => false,
+      ),
+  );
+  await pg.context().close();
+}
+
 /** The names and states on tiles that end in an ellipsis, or have a word broken in two: a street's name is never split to fit. What
  * only a screen reader is told is a pixel wide, and is left out. */
 const clipped = (pg) =>

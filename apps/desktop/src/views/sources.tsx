@@ -3,12 +3,16 @@ import { type ReactNode, useEffect, useId, useState } from "react";
 import type { Loaded } from "../app.tsx";
 import { Confirm } from "../components/confirm.tsx";
 import { Answer, H3, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { type Known, PairingPicture } from "../components/pairing-picture.tsx";
 import { Panel, PanelHead, QuietButton } from "../components/panel.tsx";
+import { SmallPapers } from "../components/sheet-pictures.tsx";
 import { Ring } from "../components/shell/mark.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
-import { api, errorCode, type Settings } from "../lib/ipc.ts";
+import { api, errorCode, type ProjectRow, type Settings } from "../lib/ipc.ts";
+import { projectColours } from "../lib/project-colours.ts";
+import { cn } from "../lib/utils.ts";
 import { LiveProblemBanner } from "./pairings-reset.tsx";
 import { connectState, type Section, StateBadge } from "./settings.tsx";
 import { OpenSheets } from "./sheet-viewer.tsx";
@@ -20,10 +24,27 @@ import { OpenSheets } from "./sheet-viewer.tsx";
 /** The file problems whose file opened: it can be shown as it is. */
 const VIEWABLE: ReadonlySet<string> = new Set(["not-a-budgetark", "duplicate-number"]);
 
-function Source({ title, intro, action, children }: { title: string; intro: string; action?: ReactNode; children: ReactNode }) {
+/** How many things a sheet has to fix, as Fejl i Budgetark counts them. */
+const faultsOf = (row: ProjectRow): number =>
+  row.plan ? row.plan.problems.length + (row.plan.finances.unlabelledFigures ? 1 : 0) + row.plan.moreProblems : 0;
+
+function Source({
+  title,
+  intro,
+  action,
+  wide = false,
+  children,
+}: {
+  title: string;
+  intro: string;
+  action?: ReactNode;
+  /** Across the page, under the two sources beside each other. */
+  wide?: boolean;
+  children: ReactNode;
+}) {
   const headingId = useId();
   return (
-    <Panel aria-labelledby={headingId}>
+    <Panel aria-labelledby={headingId} className={wide ? "@min-[860px]/work:col-span-2" : undefined}>
       <PanelHead id={headingId} title={title} info={intro} actions={action} />
       <div className="mt-3 grid gap-3 px-5 pb-5">{children}</div>
     </Panel>
@@ -45,11 +66,14 @@ export function SourcesView({
   lang,
   loaded,
   toSettings,
+  open,
 }: {
   t: DesktopUi;
   lang: Lang;
   loaded: Loaded;
   toSettings: (section: Section) => void;
+  /** Opens a project's page. */
+  open: (key: string) => void;
 }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -106,6 +130,25 @@ export function SourcesView({
           .flatMap((p) => (p.plan && !p.economic ? [p.plan.number] : []))
           .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
       : [];
+  // The same as a picture, once e-conomic is read too: before that no project is known to be missing from it.
+  const colours = projectColours((data?.projects ?? []).map((p) => p.number));
+  const known = (only: (p: ProjectRow) => boolean): Known[] =>
+    (data?.projects ?? [])
+      .filter(only)
+      .map((p) => ({ key: p.key, number: p.number, name: p.name, colour: colours.get(p.number), open: () => open(p.key) }))
+      .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
+  const pictured = data !== null && !data.liveProblem && !data.readProblem && connections.length > 0 && data.files.read > 0;
+  const inEconomicOnly: Known[] = (data?.unpaired ?? []).map((u) => {
+    const row = data?.projects.find((p) => p.plan === null && p.economic?.sourceProjectId === u.sourceProjectId);
+    return {
+      key: `${u.connectionId}:${u.sourceProjectId}`,
+      number: u.number,
+      name: u.name,
+      colour: row ? colours.get(row.number) : undefined,
+      open: row ? () => open(row.key) : null,
+    };
+  });
+  const quiet = pictured ? "sr-only" : undefined;
 
   return (
     <section className="view sources-view">
@@ -116,8 +159,8 @@ export function SourcesView({
             {errorText(t, error)}
           </p>
         ) : null}
-        <div className="grid gap-4">
-          {summary ? <Answer className="sources-say">{summary}</Answer> : null}
+        <div className="grid items-stretch gap-4 @min-[860px]/work:grid-cols-2">
+          {summary ? <Answer className="sources-say @min-[860px]/work:col-span-2">{summary}</Answer> : null}
           <Source
             title={t.sources.connect}
             intro={t.sources.connectIntro}
@@ -163,7 +206,7 @@ export function SourcesView({
                       <li key={c.id} className="connection flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5">
                         <span className="text-ink">{c.name}</span>
                         <span className={`status ml-auto inline-flex items-center gap-1.5 font-medium text-body ${tone}`}>
-                          <Icon name={icon} size={15} />
+                          <Icon name={icon} size={15} className={icon === "onTrack" ? "text-gain" : ""} />
                           {word}
                         </span>
                       </li>
@@ -181,6 +224,7 @@ export function SourcesView({
             intro={t.sources.folderIntro}
             action={<ToSettings label={folder ? t.sources.changeIn : t.sources.setUpIn} onClick={() => toSettings("budgetark")} />}
           >
+            {data ? <SmallPapers rows={data.projects.filter((p) => p.plan !== null)} faults={faultsOf} /> : null}
             {folder ? <p className="m-0 break-all text-ink-2">{folder}</p> : <p className="m-0 text-ink-3">{t.sources.noFolder}</p>}
             {data && data.files.problems.length > 0 ? (
               <div className="grid gap-1">
@@ -207,20 +251,29 @@ export function SourcesView({
             <Source
               title={t.sources.pairings}
               intro={t.sources.pairingsIntro}
+              wide
               action={alone.length > 0 ? <ToSettings label={t.sources.pairIn} onClick={() => toSettings("budgetark")} /> : undefined}
             >
-              <p className="m-0 flex items-center gap-2 text-ink">
+              {pictured ? (
+                <PairingPicture
+                  words={t.sources.known}
+                  economic={inEconomicOnly}
+                  both={known((p) => p.plan !== null && p.economic !== null)}
+                  sheet={known((p) => p.plan !== null && p.economic === null)}
+                />
+              ) : null}
+              <p className={cn("m-0 flex items-center gap-2 text-ink", quiet)}>
                 <Icon name="onTrack" size={15} className="text-ink-3" />
                 {paired === 0 ? t.sources.pairedNone : paired === 1 ? t.sources.pairedOne : fill(t.sources.pairedMany, { count: paired })}
               </p>
               {unpaired > 0 ? (
-                <p className="m-0 flex items-center gap-2 text-ink">
+                <p className={cn("m-0 flex items-center gap-2 text-ink", quiet)}>
                   <Icon name="noBudgetark" size={15} className="text-ink-3" />
                   {unpaired === 1 ? t.sources.unpairedOne : fill(t.sources.unpairedMany, { count: unpaired })}
                 </p>
               ) : null}
               {alone.length > 0 ? (
-                <p className="budgetark-alone m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-ink">
+                <p className={cn("budgetark-alone m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-ink", quiet)}>
                   <Icon name="unpaired" size={15} className="text-warn" />
                   {alone.length === 1 ? t.sources.aloneOne : fill(t.sources.aloneMany, { count: alone.length })}
                   <span className="text-ink-2 tabular-nums">{alone.join(", ")}</span>
@@ -230,7 +283,7 @@ export function SourcesView({
           ) : null}
 
           {data && data.stale.length > 0 ? (
-            <Source title={t.sources.stale} intro={t.sources.staleIntro}>
+            <Source title={t.sources.stale} intro={t.sources.staleIntro} wide>
               <ul className="m-0 list-none divide-y divide-border p-0">
                 {data.stale.map((s) => (
                   <li key={s.projectNumber} className="stale flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">

@@ -60,6 +60,8 @@ const place = (pg) => pg.locator(".places").getByRole("button", { name: /Fejl i 
   await pg
     .locator(".to-fix")
     .first()
+    // The heading's: "Vis ark" says its file, which has the project's name in it.
+    .locator(".sheet-title")
     .getByRole("button", { name: /Amagerbrogade 140/ })
     .click();
   await pg.getByRole("heading", { name: /Amagerbrogade 140/, level: 1 }).waitFor();
@@ -106,6 +108,8 @@ const place = (pg) => pg.locator(".places").getByRole("button", { name: /Fejl i 
     .locator(".places")
     .getByRole("button", { name: /Projekter/ })
     .click();
+  // Projekter first: the name is on the page being left as well.
+  await pg.getByRole("heading", { name: "Projekter", level: 1 }).waitFor();
   await pg.getByRole("button", { name: "Strandvejen 12" }).click();
   await pg
     .getByRole("heading", { name: "Ret i Budgetarket" })
@@ -143,6 +147,7 @@ const place = (pg) => pg.locator(".places").getByRole("button", { name: /Fejl i 
   check("one more, in the singular", one.includes("… og 1 til i arket."), one.replaceAll("\n", " | "));
   await pg
     .locator(".to-fix", { hasText: "Amagerbrogade 140" })
+    .locator(".sheet-title")
     .getByRole("button", { name: /Amagerbrogade 140/ })
     .click();
   await pg.getByRole("heading", { name: "Ret i Budgetarket" }).waitFor();

@@ -53,6 +53,7 @@ function NavItem({
   count,
   plain = false,
   folded = false,
+  long = false,
   onClick,
   warm,
 }: {
@@ -67,6 +68,8 @@ function NavItem({
   plain?: boolean;
   /** The menu is folded to its icons: the name is the icon's tip, and still what a screen reader says. */
   folded?: boolean;
+  /** A name too long for half the narrowest phone (index.css). */
+  long?: boolean;
   onClick: () => void;
   /** Loads the place ahead of its being opened (views/lazy.ts). */
   warm: () => void;
@@ -85,6 +88,7 @@ function NavItem({
         // The ink changes at once (only the fill eases): the place left is never in the chosen ink beside the lens that
         // has already arrived (the motion review: ~4 frames).
         folded ? "h-[38px] justify-center px-0" : "h-[34px] justify-start px-2.5",
+        long && "place-long",
         "group/nav relative w-full gap-2.5 rounded-[10px] font-normal text-ink-2 transition-[background-color,border-color,box-shadow] hover:bg-hover hover:text-ink dark:hover:bg-hover",
         // Where you are: in ink, 500, under the places' glass lens (index.css's .lens-place: a pane of clear glass on the
         // frosted sidebar, white in the light theme, ringed in a strong hairline with the panels' light and fall), which
@@ -572,6 +576,7 @@ export function Sidebar({
               <NavItem
                 folded={folded}
                 icon="subcontract"
+                long
                 label={t.app.subcontracts}
                 current={place === "subcontracts"}
                 onClick={() => go("subcontracts")}
