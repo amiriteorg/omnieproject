@@ -51,6 +51,7 @@ import {
 } from "../lib/ipc.ts";
 import { type MonthsSum, monthsPeriod, monthsSays, reachedBounds, type SeriesSum, sumMonths } from "../lib/months-span.ts";
 import type { EconomicInvoiced } from "../lib/payment-plan.ts";
+import { type Finger, sideways } from "../lib/sideways.ts";
 import { targetLabels } from "../lib/target-labels.ts";
 import { LABEL_ROOM, spaced, YEAR_ROOM } from "../lib/timeline.ts";
 import { cn } from "../lib/utils.ts";
@@ -612,6 +613,7 @@ function MonthChart({
   const outside = (i: number) => taken !== null && (i < taken.lo || i > taken.hi);
   // Where a drag began and the month it is over, while the button or finger is down.
   const drag = useRef<{ readonly from: number; readonly to: number } | null>(null);
+  const finger = useRef<Finger | null>(null);
   // A running total is drawn up to the last month that records anything, as the readout and the table give it.
   const runningOf = (c: Column, series: "cost" | "revenue"): string | null => (c.reached ? amountOf(c.running[series]) : null);
   const targetsDrawn = [targets?.budget ?? null, targets?.sold ?? null].filter((v): v is string => v !== null);
@@ -678,8 +680,8 @@ function MonthChart({
     return Math.min(columns.length - 1, Math.max(0, Math.floor(((e.clientX - box.left) / box.width) * columns.length)));
   };
   const press = spans
-    ? {
-        onPointerDown: (e: PointerEvent<HTMLElement>) => {
+    ? sideways<HTMLElement>(finger, {
+        onPointerDown: (e) => {
           if (e.button !== 0) return;
           // A press lets go of a span; a drag from it takes a new one.
           const at = columnAt(e);
@@ -690,7 +692,7 @@ function MonthChart({
             e.currentTarget.setPointerCapture(e.pointerId);
           } catch {}
         },
-        onPointerMove: (e: PointerEvent<HTMLElement>) => {
+        onPointerMove: (e) => {
           const d = drag.current;
           if (!d) return;
           const to = columnAt(e);
@@ -704,7 +706,7 @@ function MonthChart({
         onPointerCancel: () => {
           drag.current = null;
         },
-      }
+      })
     : {};
 
   return (
@@ -774,10 +776,11 @@ function MonthChart({
                 </span>
                 {c.reached ? (
                   <>
-                    <span className="text-ink-3">
+                    {/* On a phone the month alone: the totals are in the sentence over the chart, and in the table. */}
+                    <span className="text-ink-3 @max-[560px]/work:hidden">
                       {t.finances.costSoFar} {running(c.running.cost, true)}
                     </span>
-                    <span className="text-ink-3">
+                    <span className="text-ink-3 @max-[560px]/work:hidden">
                       {t.finances.invoicedSoFar} {revenueRunning(c.running.revenue, true)}
                     </span>
                   </>

@@ -6,7 +6,7 @@
 //   node apps/desktop/e2e/tiles-checks.mjs http://127.0.0.1:4810/
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { launch } from "./browser.mjs";
+import { ENGINE, launch } from "./browser.mjs";
 
 const url = process.argv[2] ?? "http://127.0.0.1:4810/";
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
@@ -309,6 +309,110 @@ const EVERY = [
   }
   check("nor on a tablet held upright", lost.length === 0, lost.join(", "));
   await tablet.context().close();
+}
+
+// What a finger does as it scrolls (the owner's recording of 2026-12-24): the page behind the open menu stays where it is, a
+// chart scrolled past isn't touched, and a place opens at its top. The gestures are the browser's own, which only Chrome's
+// protocol makes: Playwright's WebKit has no such thing, so it is left out there.
+if (ENGINE === "chromium") {
+  const pg = await open("betalingsplaner", { ...PHONE, viewport: { width: 393, height: 705 } });
+  const cdp = await pg.context().newCDPSession(pg);
+  const swipe = async (x, y, yDistance, xDistance = 0) => {
+    await cdp.send("Input.synthesizeScrollGesture", { x, y, xDistance, yDistance, gestureSourceType: "touch", speed: 1200 });
+    await pg.waitForTimeout(250);
+  };
+  const page = () => pg.evaluate(() => Math.round(scrollY));
+  const sheet = pg.locator("#places-drawer");
+  await swipe(200, 500, -300);
+  const was = await page();
+  await pg.locator(".tabbar").getByRole("button", { name: "Åbn menuen" }).tap();
+  await pg.waitForTimeout(400);
+  const box = await sheet.boundingBox();
+  const top = box?.y ?? 0;
+  const first = await sheet.getByRole("button", { name: "I dag" }).boundingBox();
+  check("the menu opens with its first place in sight", (first?.y ?? 0) >= top, `${first?.y}`);
+  const list = await pg.locator("#places").evaluate((e) => e.parentElement.clientHeight);
+  check("the places have most of the menu", list > (box?.height ?? 0) * 0.75, `${list} of ${box?.height}`);
+  await swipe(200, 30, 250);
+  await swipe(200, top + 25, 250);
+  await swipe(200, top + 300, 250);
+  await swipe(200, top + 300, 250);
+  check(
+    "a finger on the menu, or beside it, never scrolls the page behind",
+    was > 200 && (await page()) === was,
+    `${was} → ${await page()}`,
+  );
+  await swipe(200, top + 400, -900);
+  await swipe(200, top + 400, -300);
+  const last = await sheet.getByRole("button", { name: "Indstillinger" }).boundingBox();
+  const bar = await pg.locator(".tabbar").boundingBox();
+  check(
+    "the menu scrolls to its last place, clear of the bar, and the page stays",
+    (last?.y ?? 999) + (last?.height ?? 0) <= (bar?.y ?? 0) && (await page()) === was,
+    `${last?.y} ${bar?.y}`,
+  );
+
+  await go(pg, "projekter");
+  const line = pg.locator(".months-hold");
+  const month = () => pg.locator(".months-knob").getAttribute("aria-valuenow");
+  await line.scrollIntoViewIfNeeded();
+  const newest = await month();
+  const middle = async () => {
+    const b = await line.boundingBox();
+    return { x: (b?.x ?? 0) + (b?.width ?? 0) / 2, y: (b?.y ?? 0) + 60 };
+  };
+  const before = await page();
+  let m = await middle();
+  await swipe(m.x, m.y, 200);
+  check("scrolling with a finger on the line leaves its month", (await page()) !== before && (await month()) === newest, await month());
+  await line.scrollIntoViewIfNeeded();
+  m = await middle();
+  await swipe(m.x, m.y, 0, -80);
+  check("a finger across it moves the month", (await month()) !== newest, await month());
+  m = await middle();
+  await pg.touchscreen.tap(40, m.y);
+  await pg.waitForTimeout(100);
+  check("and a press on it does", Number(await month()) <= 1, await month());
+
+  await go(pg, "tidslinje");
+  const plot = pg.locator("ul:has(> .column)").first();
+  await plot.scrollIntoViewIfNeeded();
+  const p = await plot.boundingBox();
+  const spans = () => pg.locator(".months-span").count();
+  const x = (p?.x ?? 0) + (p?.width ?? 0) * 0.6;
+  await swipe(x, (p?.y ?? 0) + 60, 180, 24);
+  check("scrolling past the months, a little to the side, takes none", (await spans()) === 0, `${await spans()}`);
+  await plot.scrollIntoViewIfNeeded();
+  const q = await plot.boundingBox();
+  await swipe(x, (q?.y ?? 0) + 60, 0, -90);
+  check("a finger across them takes them", (await spans()) === 1, `${await spans()}`);
+
+  // The browser putting the last page's scroll back, as the owner's phone did with its own bar sliding in.
+  await go(pg, "projekter");
+  await pg.evaluate(() => scrollTo(0, 420));
+  await pg.waitForTimeout(100);
+  await pg.evaluate(() => {
+    const at = scrollY;
+    const opened = setInterval(() => {
+      if (document.querySelector("main h1")?.textContent !== "Tidslinje") return;
+      clearInterval(opened);
+      setTimeout(() => {
+        scrollTo(0, at);
+        window.putBack = scrollY;
+      }, 60);
+    }, 16);
+  });
+  await pg.locator(".tabbar").getByRole("button", { name: "Tidslinje" }).tap();
+  await pg.waitForTimeout(500);
+  const putBack = await pg.evaluate(() => window.putBack);
+  check(
+    "a place opens at its top though the browser puts the last one's scroll back",
+    putBack > 200 && (await page()) === 0,
+    `${putBack} → ${await page()}`,
+  );
+  await swipe(200, 500, -300);
+  check("and scrolls as ever", (await page()) > 200, `${await page()}`);
+  await pg.context().close();
 }
 
 // The records' places open the same way: a large figure or two, a picture for each project or record, and the list one press

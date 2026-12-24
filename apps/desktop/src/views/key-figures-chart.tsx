@@ -100,11 +100,8 @@ export function InOutChart({
   // The month a pointer is over, as useMonth reads it.
   const monthAt = (e: PointerEvent<HTMLElement>) =>
     Math.min(months.length - 1, Math.max(0, Math.floor((e.clientX - e.currentTarget.getBoundingClientRect().left - LEFT) / band)));
-  const point = pointer(band);
-  const press = {
-    ...point,
-    onPointerDown: (e: PointerEvent<HTMLElement>) => {
-      point.onPointerDown(e);
+  const press = pointer(band, {
+    onPointerDown: (e) => {
       if (e.button !== 0) return;
       // A press lets go of a span; a drag from it takes a new one.
       dragFrom.current = monthAt(e);
@@ -114,8 +111,7 @@ export function InOutChart({
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {}
     },
-    onPointerMove: (e: PointerEvent<HTMLElement>) => {
-      point.onPointerMove(e);
+    onPointerMove: (e) => {
       const from = dragFrom.current;
       if (from === null) return;
       const to = monthAt(e);
@@ -127,7 +123,7 @@ export function InOutChart({
     onPointerCancel: () => {
       dragFrom.current = null;
     },
-  };
+  });
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Escape" && span) {
       e.preventDefault();

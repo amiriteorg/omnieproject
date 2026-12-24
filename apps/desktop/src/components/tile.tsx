@@ -5,6 +5,7 @@ import { type Tone, ToneDisc, WASH } from "@/components/tone.tsx";
 import { Icon, type IconName } from "@/icons.tsx";
 import { headlineAmount, headlineMoney } from "@/lib/finances.ts";
 import type { MonthPoint } from "@/lib/pictures.ts";
+import { type Finger, sideways } from "@/lib/sideways.ts";
 import { cn } from "@/lib/utils.ts";
 
 // The tiles a place opens on (the owner's choice of 2026-12-23: pictures first, few words, details a tap away) and what is
@@ -202,6 +203,7 @@ export function Months({ t, lang, points, tall = false }: { t: FirstUi; lang: La
   const found = points.findIndex((p) => p.month === held);
   const at = found < 0 ? last : found;
   const plot = useRef<HTMLDivElement>(null);
+  const finger = useRef<Finger | null>(null);
   const point = points[at];
   if (!point || points.length < 2) return null;
   const both = point.invoiced !== null;
@@ -255,14 +257,16 @@ export function Months({ t, lang, points, tall = false }: { t: FirstUi; lang: La
       {/* Pressed or dragged anywhere on it, sideways; up and down still scrolls the page. */}
       <div
         className="months-hold relative mt-3 flex min-h-0 flex-1 cursor-ew-resize touch-pan-y select-none flex-col"
-        onPointerDown={(e) => {
-          if (e.button !== 0) return;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          drag(e);
-        }}
-        onPointerMove={(e) => {
-          if (e.currentTarget.hasPointerCapture(e.pointerId)) drag(e);
-        }}
+        {...sideways<HTMLDivElement>(finger, {
+          onPointerDown: (e) => {
+            if (e.button !== 0) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            drag(e);
+          },
+          onPointerMove: (e) => {
+            if (e.currentTarget.hasPointerCapture(e.pointerId)) drag(e);
+          },
+        })}
       >
         <div ref={plot} className={cn("relative mx-4 min-h-[110px] flex-1", tall && "min-h-[200px]")}>
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" className="absolute inset-0 size-full overflow-visible">

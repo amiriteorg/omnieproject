@@ -11,6 +11,7 @@ import { contributionRatio, soldAs } from "../lib/contribution.ts";
 import { allOpen, COST_LINES, OPENABLE } from "../lib/folds.ts";
 import { capabilities, type EconomicProject, type Figure, type Portfolio, type ProjectRow } from "../lib/ipc.ts";
 import { useLook } from "../lib/look.ts";
+import { openAtTop } from "../lib/open-at-top.ts";
 import { economicInvoiced } from "../lib/payment-plan.ts";
 import { localToday } from "../lib/phases.ts";
 import { projectColours } from "../lib/project-colours.ts";
@@ -258,9 +259,7 @@ export function ProjectView({
     only === null && ids.every((id) => folds.open.has(id)) ? PAIR : "empty:hidden [&:not(:has(>:not([hidden])))]:hidden";
   // Opened from a scrolled list or another project, a project's page always starts at its top.
   // biome-ignore lint/correctness/useExhaustiveDependencies: again as another part of it is shown.
-  useLayoutEffect(() => {
-    window.scrollTo(0, 0);
-  }, [part]);
+  useLayoutEffect(() => openAtTop(), [part]);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
   }, []);

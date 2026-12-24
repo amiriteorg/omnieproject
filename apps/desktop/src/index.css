@@ -529,6 +529,16 @@ body[data-scroll-locked] {
   overscroll-behavior: contain;
 }
 
+/* Nor behind the sheet with the places (the owner's recording of 2026-12-24: a finger on it scrolled the page under it, as
+   far as reloading it). A scroll bar that takes width keeps it. */
+html:has(.drawer-scrim) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+html:has(.drawer-scrim) .tabbar {
+  touch-action: none;
+}
+
 /* The bar at a page's top is sticky too: what is scrolled to, or reached from the keyboard, stops below it. */
 html {
   scroll-padding-top: var(--bar);
@@ -1062,6 +1072,8 @@ html:has(.save-bar) {
     }
   }
   .drawer {
+    /* The list in it scrolls; the rest of it isn't something to scroll the page by. */
+    touch-action: none;
     transition:
       transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
       visibility 0s;
@@ -1080,10 +1092,10 @@ html:has(.save-bar) {
   }
   .drawer .places > p {
     grid-column: 1 / -1;
-    margin: 10px 4px 0;
+    margin: 6px 4px 0;
   }
   .drawer .places > [data-slot="button"] {
-    height: 46px;
+    height: 44px;
     background-color: var(--surface-2);
     border-radius: 14px;
   }
@@ -1102,6 +1114,15 @@ html:has(.save-bar) {
     inset: 0;
     z-index: 45;
     background-color: rgba(20, 28, 38, 0.28);
+    touch-action: none;
+  }
+  .drawer .goto-round {
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    border-radius: 50%;
+    background: var(--surface-2);
+    color: var(--ink);
   }
   [data-theme="dark"] .drawer-scrim {
     background-color: rgba(0, 0, 0, 0.55);

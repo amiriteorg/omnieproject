@@ -36,6 +36,7 @@ import { useLook } from "../lib/look.ts";
 import { copenhagenDay, hoursOf, weekday } from "../lib/my-hours.ts";
 import { periodSpan, hoursOf as settingsHours, useOrgSettings } from "../lib/org-settings.ts";
 import { mayApprove, mayWrite, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
+import { type Finger, sideways } from "../lib/sideways.ts";
 import {
   approvalOf,
   dayHours,
@@ -720,6 +721,7 @@ function Grid({
   };
   // A drag: the day under the pointer, held to the grid's first and last days.
   const drag = useRef<{ readonly anchor: string; readonly last: string; readonly clear: boolean } | null>(null);
+  const finger = useRef<Finger | null>(null);
   const dayAt = (x: number): string | null => {
     const heads = [...(scroller.current?.querySelectorAll<HTMLElement>("thead th[data-day]") ?? [])];
     let best: { day: string; far: number } | null = null;
@@ -802,12 +804,14 @@ function Grid({
         </p>
         <table
           className="team-table w-full min-w-[960px] table-fixed select-none border-separate border-spacing-[2px] text-note @max-[700px]/work:min-w-[1100px]"
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={() => {
-            drag.current = null;
-          }}
+          {...sideways<HTMLTableElement>(finger, {
+            onPointerDown,
+            onPointerMove,
+            onPointerUp,
+            onPointerCancel: () => {
+              drag.current = null;
+            },
+          })}
           // A period longer than a month keeps each day's column as wide as a month's.
           style={days.length > 31 ? { minWidth: `${264 + days.length * 30}px` } : undefined}
         >

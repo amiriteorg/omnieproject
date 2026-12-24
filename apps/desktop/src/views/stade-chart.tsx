@@ -5,6 +5,7 @@ import { LINK } from "../components/page.tsx";
 import { ChartKey, Panel, PanelHead, Readout } from "../components/panel.tsx";
 import { position, type Scale, scaleFor } from "../lib/chart.ts";
 import { axisAmount, CROWDED, currentMonth } from "../lib/finances.ts";
+import { type Finger, type Held, sideways } from "../lib/sideways.ts";
 import type { MoneyMonth, StadeRow } from "../lib/stade-record.ts";
 import { spaced } from "../lib/timeline.ts";
 import { cn } from "../lib/utils.ts";
@@ -90,17 +91,25 @@ export function useMonth(count: number, rest = count - 1) {
   const [active, setActive] = useState<number | null>(null);
   const shown = active ?? rest;
   /** The pointer's handlers, for a chart whose months are `band` wide from LEFT. A mouse points; a finger taps or drags,
-   * and lifting it keeps the month (a finger leaves on every lift). A move that didn't move is the browser re-aiming a
+   * and lifting it keeps the month (a finger leaves on every lift); one that scrolls the page isn't the chart's
+   * (lib/sideways.ts). `also` is what a chart does besides, heard at the same moments. A move that didn't move is the browser re-aiming a
    * resting mouse after the chart grew or shrank: it would take the month back from the keys, so it is ignored. */
-  const pointer = (band: number) => {
+  const finger = useRef<Finger | null>(null);
+  const pointer = (band: number, also: Partial<Held<HTMLElement>> = {}) => {
     const at = (e: PointerEvent<HTMLElement>) =>
       Math.min(count - 1, Math.max(0, Math.floor((e.clientX - e.currentTarget.getBoundingClientRect().left - LEFT) / band)));
     return {
-      onPointerDown: (e: PointerEvent<HTMLElement>) => setActive(at(e)),
-      onPointerMove: (e: PointerEvent<HTMLElement>) => {
-        if (e.movementX === 0 && e.movementY === 0) return;
-        setActive(at(e));
-      },
+      ...sideways<HTMLElement>(finger, {
+        ...also,
+        onPointerDown: (e) => {
+          setActive(at(e));
+          also.onPointerDown?.(e);
+        },
+        onPointerMove: (e) => {
+          if (e.pointerType !== "mouse" || e.movementX !== 0 || e.movementY !== 0) setActive(at(e));
+          also.onPointerMove?.(e);
+        },
+      }),
       onPointerLeave: (e: PointerEvent<HTMLElement>) => {
         if (e.pointerType === "mouse") setActive(null);
       },

@@ -241,6 +241,9 @@ drag were chosen). The old layout was replaced, not polished. Where this section
 6. **Under the thumb.** Below 900px the places most used float in a bar at the foot (I dag, Projekter, Tidslinje, Økonomi, and the
    menu, a sheet that comes up from there). The page's name is large, always whole, and in a strip at the top once it has scrolled
    away. A page's strong button is its sign alone on a phone. On a computer the menu is a rail of icons until it is unfolded.
+   **Scrolling only scrolls** (the owner's recording of 2026-12-24): a chart pressed or dragged sideways hears a finger only once it has gone
+   to the side or was lifted where it was put (`lib/sideways.ts`), and says `touch-pan-y`, never `touch-none`; while the menu is open the page
+   behind it can't be scrolled, and its list goes on under the bar, with search as a round button beside the company.
 
 **The places of records open the same way** (the owner's "Go" of 2026-12-23), on the pieces in `components/record-tiles.tsx`: `CountTile`
 for one large figure, the one thing to do now in ink; `RingTile` for a share of a whole; `CardTile` for a record that is a share of
