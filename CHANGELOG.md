@@ -6,6 +6,15 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Kalkyle: the project as your Excel sheet sets it out.** Every project has it as a part of its own: Salgskalkyle, Projektkalkyle, Korrektion,
+  Revideret projektkalkyle and Realiseret in e-conomic, line by line, with the income over the costs and DB and DG under them. The five are drawn
+  as columns over their figures, and as a tile on the project's overview. A correction or a revised budget is typed in its cell, Enter goes a line
+  down, and Fortryd takes it back; the Excel file is never written to. e-conomic's cost types are put on the line with their number; one that has none
+  is listed, and is put on a line with one choice. Press Excel for the sheet's own Realiseret. It comes first in the project's export.
+- **A project has short tabs.** Overblik, Kalkyle, Resultat, Betaling, Stade, Hold, Filer and Alt, in place of its longer list of parts. Old links
+  and bookmarks lead where they did.
+- **Hent nyeste, at the top of the pages with figures.** It reads the Excel files and e-conomic again and says what that brought: which projects
+  changed, or that none did.
 - **The last plain pages are pictures.** Datakilder shows e-conomic and the Budgetarks as two fields that lie over each other: a project both know
   is where they meet, one only the one knows stands outside, and each opens. Fejl i Budgetark shows every sheet as a page, those to fix first, draws
   where in the sheet the cell is, and opens the sheet itself. An empty Regneark begins with three pictures: open an Excel file, a new sheet, or an

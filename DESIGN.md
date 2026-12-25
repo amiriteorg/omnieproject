@@ -229,8 +229,8 @@ drag were chosen). The old layout was replaced, not polished. Where this section
 1. **A picture before a word.** Projekter is a ring for each project; a project is tiles: its DG on a gauge, its instalment, what
    is invoiced as a ring, the line furthest over budget as two bars, who is on it, and its months. A phone's first screen has at
    most 55 words on Projekter and 45 on a project; `e2e/tiles-checks.mjs` counts them.
-2. **Tap for the figures.** A tile is a button to its part of the project (`lib/project-parts.ts`: Resultat, Omkostninger, Måneder,
-   Betaling, Stade, Hold, Kilder), each with its own address and every exact figure. _Alt_ is all of it on one page, and the list with
+2. **Tap for the figures.** A tile is a button to its part of the project (`lib/project-parts.ts`: Kalkyle, Resultat,
+   Betaling, Stade, Hold, Filer), each with its own address and every exact figure. _Alt_ is all of it on one page, and the list with
    every column is one press from the rings; either stays chosen on that computer (`lib/look.ts`). Nothing was taken away.
 3. **White tiles on a quiet ground.** Round corners (24px, a section's 20px), no line round them, 10px between them on a phone and
    16px on a computer. One inside another is a shade of it.
@@ -805,6 +805,19 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
 - **When:** wherever the sheet names unsigned changes, even where Solgt itself is unknown (the note under it and the list's tab need a known Solgt; a signature is still to be got). The list keeps to 860px, so a label and its figure stay one line to the eye on a wide window.
 - **Figures:** a figure that isn't an amount is a "?" with "Cellen i arket er ikke et tal" as its title and screen-reader text, never 0. The first 20 are named; more says "… og 3 flere i arket."
 - **Privacy:** read by the reading process (`Plan.unsigned.changes`), shown to the person only; the AI context is built field by field and never carries them, and the disclosure test holds a named change to show it.
+
+#### Kalkyle
+- **What:** the project as the Budgetark sets it out, column by column, in the sheet's order (the owner, 2026-12-25): Salgskalkyle, Projektkalkyle, Korrektion, Revideret projektkalkyle, Realiseret, then Rest and Forbrug. Income over costs, the sheet's own groups, then Omkostninger i alt, DB and DG. `lib/kalkyle.ts` works it out, exactly; the first three columns always add up, and the totals are the page's own key figures. Under each heading stands where the column is from: Excel, e-conomic, Omnie, the calculation or the offer.
+- **The picture is the heading:** over each column a bar of its costs and DB with its DG on top, over Korrektion an arrow with its amount. The same bars, alone, are the overview's Kalkyle tile.
+- **Colour:** Realiseret stands on a tint of its own. Red is only past the revised budget, or a DB under 0; a correction is never red or green.
+- **Editing:** Korrektion and Revideret are cells: pressed, a field in place; Enter saves and goes a line down, with Shift up, Escape leaves it, and emptied it is the sheet's own again. A refusal is said beside the cell. Kept as the budget edits below are, never written to the sheet. On Alt a change is said in the table it was made in, once.
+- **Realiseret:** e-conomic's cost types, read as the part is opened (ADR-0002: pressed for, never on a schedule, and not kept), each on the line with its number; wages on the sheet's one line for its own labour. A type on no line is listed over the total and put on one with a choice, remembered on this computer by the types' numbers alone. A switch shows the sheet's own Til dato.
+- **A narrow page:** under 880px Forbrug gives way; on a phone each line is its name, Realiseret and the revised budget with a bar, and pressed it opens all five.
+- **None:** no sheet and no budget in Omnie: "Tilføj Excel" and "Lav budget".
+
+#### Hent nyeste
+- **Where:** last in the head of every page with figures, a white pill as high as the bar's other buttons (`FreshButton`, components/fresh.tsx); its sign alone on a phone, and beside a project's name in a window under 1100px.
+- **What it says:** while it reads, that it does; then for six seconds how many projects changed (their names as its title) or "Intet ændret". Its title says how long ago the figures were read.
 
 #### Økonomi: costs by type
 - **Style:** a Panel under the project panels, titled as every panel (15px/600), with, at its right, how many lines are over budget (red, with the over icon), how many can't be read (amber, with the attention icon), or "Ingen linjer er over budget" in Tertiary Ink. A compact table (9px row padding): the sheet's line number in a narrow column of its own (Tertiary Ink, right-aligned), so every name starts at one edge; the cost type, whole (the QA run of 2026-12-09 found a long one cut while the figures had room), wrapping where the column is narrow (a name of slashes too), its full name as its title; Budget, Brugt and Tilbage right-aligned in whole kroner; and Forbrug as a thin bar with the whole percent beside it.
