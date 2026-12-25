@@ -446,6 +446,20 @@ async function child(url, fixtures) {
       await new Promise((r) => setTimeout(r, 100));
     }
     context.off("request", onRequest);
+    // Given up on: said, with what it was, and not waited for again. Now and then Chromium's driver never tells that a file
+    // has ended (two chunks, 2026-12-25), and every settle() after it took its 15 s, until the run was stopped at 5 minutes.
+    if (Date.now() >= until) {
+      const open = await Promise.all(
+        context
+          .pages()
+          .filter((pg) => !pg.isClosed())
+          .map((pg) => pg.evaluate(() => window.__omnieOpen?.() ?? []).catch(() => ["unreadable"])),
+      );
+      console.log(
+        `INFO  settle: not still within 15 s; commands open: ${JSON.stringify(open)}; downloading: ${JSON.stringify([...downloading].map((r) => r.url().slice(url.length)))}`,
+      );
+      downloading.clear();
+    }
   };
   const waitFor = async (pg, predicate, what, arg) => {
     try {
