@@ -81,31 +81,63 @@ const toList = async (pg) => {
     ready,
   );
 
-  // Drawn before it is made (the look of 2026-12-22): each sold job a bar of its cost and what is left, on one scale, its
-  // price and DG beside it.
+  // Drawn before it is made (the look of 2026-12-22): each sold job a column of its cost and what is left on top, on one scale, its
+  // price and DG over it, the dearest first.
   await pg.locator(".budgets-ready .budget-bar").first().waitFor();
   const drawn = await pg.locator(".budgets-ready li").evaluateAll((ls) =>
     ls.map((l) => {
-      const width = (s) => l.querySelector(s)?.getBoundingClientRect().width ?? 0;
+      const box = (s) => l.querySelector(s)?.getBoundingClientRect() ?? { height: 0, top: 0, bottom: 0 };
+      const tall = (s) => box(s).height;
       return {
         said: l.querySelector(".budget-comes")?.innerText.replace(/\s+/g, " ").trim() ?? "",
         hidden: l.querySelector(".budget-bar")?.getAttribute("aria-hidden"),
-        track: width(".budget-bar"),
-        cost: width(".bar-cost"),
-        left: width(".bar-left"),
+        track: tall(".budget-bar"),
+        cost: tall(".bar-cost"),
+        left: tall(".bar-left"),
+        foot: Math.round(box(".bar-cost").bottom),
+        onTop: box(".bar-left").bottom <= box(".bar-cost").top && box(".budget-comes > span:last-child").bottom <= box(".bar-left").top,
+        button: Math.round(l.querySelector("button")?.getBoundingClientRect().top ?? 0),
       };
     }),
   );
   const lyngby = drawn.find((d) => d.said.startsWith("2,5 mio. kr."));
   check(
-    "each sold job is drawn: its cost and what is left as they are to each other, the largest the whole width",
+    "each sold job is drawn: its cost and what is left as they are to each other, the largest the whole height, the dearest first",
     drawn.length > 1 &&
+      drawn[0] === lyngby &&
+      drawn.every(
+        (d, i) => d.onTop && (i === 0 || d.foot !== drawn[i - 1].foot || d.cost + d.left <= drawn[i - 1].cost + drawn[i - 1].left),
+      ) &&
+      new Set(drawn.map((d) => `${d.foot} ${d.button}`)).size === new Set(drawn.map((d) => d.foot)).size &&
       drawn.every((d) => d.hidden === "true" && d.cost > 0 && d.left > 0) &&
       lyngby?.said === "2,5 mio. kr. DG 17,9 %" &&
       Math.abs(lyngby.cost + lyngby.left - lyngby.track) <= 3 &&
       Math.abs(lyngby.left / (lyngby.cost + lyngby.left) - 0.179) < 0.01 &&
       drawn.every((d) => d === lyngby || d.cost + d.left < lyngby.cost + lyngby.left),
     JSON.stringify(drawn),
+  );
+
+  // At every width the columns are drawn in, the job left over never has a row to itself, and what they come to is in sight.
+  for (const width of [1440, 1280, 1180]) {
+    await pg.setViewportSize({ width, height: 900 });
+    const rows = await pg.locator(".budgets-ready li").evaluateAll((l) => l.map((e) => Math.round(e.getBoundingClientRect().top)));
+    const total = await pg.locator(".budgets-lead > .tile > span:last-child").boundingBox();
+    check(
+      `the seven sold jobs are one row at ${width}px, their sum in sight`,
+      new Set(rows).size === 1 && total.y + total.height < 900,
+      `${rows}`,
+    );
+  }
+  await pg.setViewportSize({ width: 1440, height: 900 });
+
+  // What they come to together is what is drawn of each of them.
+  const lead = (await pg.locator(".budgets-lead > .tile").innerText()).replace(/\s+/g, " ");
+  const sum = drawn.reduce((n, d) => ({ all: n.all + d.cost + d.left, left: n.left + d.left }), { all: 0, left: 0 });
+  const dg = Number(/DG (\d+,\d) %/.exec(lead)?.[1].replace(",", "."));
+  check(
+    "and what they come to together, with the DG of all of it",
+    /mio\. kr\. \d+ job/.test(lead) && Math.abs(dg - (sum.left / sum.all) * 100) < 1,
+    `${lead}, drawn ${((sum.left / sum.all) * 100).toFixed(1)}`,
   );
 
   // Made in a press: the calculation's price and its cost on each budget line, to the øre.

@@ -2168,6 +2168,9 @@ export const desktopDa: DesktopUi = {
     columns: { title: "Kalkulation", project: "Projekt", price: "Salgspris", state: "Status", saved: "Senest gemt" },
     noProject: "Intet projekt",
     state: { draft: "Kladde", approved: "Godkendt" },
+    /** Won, but its price can still be changed. */
+    notApproved: "Ikke godkendt",
+    showAll: "Vis alle {count}",
     savedBy: "{when} af {name}",
     someone: "nogen",
     back: "Alle kalkulationer",
@@ -2439,7 +2442,7 @@ export const desktopDa: DesktopUi = {
       tile: "Klar til budget",
       jobs: "{count} job",
       jobsOne: "1 job",
-      title: "Klar til budget",
+      each: "Pris og DG",
       note: "Solgte kalkulationer uden budget endnu. Et budget starter som kalkulationens pris og dens omkostning på hver budgetlinje.",
       make: "Lav budget",
       making: "Laver…",

@@ -6,6 +6,11 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Kalkulationer is the sale from left to right.** One bar of all of it, then each stage with its sum over its calculations, the dearest first, each
+  with a bar as long as it is dear. Only what is out of step is said on a row: a won one that isn't approved yet. More than eight in a stage are one
+  press away. On a phone the stages' lists stand one under the other.
+- **Budgetter draws each sold job as a column.** As tall as it is sold for, the DB on top, its price and DG over it and Lav budget under it, the dearest
+  first. Beside them what they come to together, with the DG of all of it. On a phone they are rows.
 - **Why the DB moves, on a project's first page.** Overblik draws the way from the budgeted DB to the expected one: a column for each thing that takes
   from it or adds to it, hanging from where the one before it ended, with what it comes to in one amount over them. On a phone the same lies down, each
   with its whole name. At most four things; the smaller ones are taken together, and Resultat has every line. Where nothing has moved the DB there is no

@@ -2713,6 +2713,9 @@ const EN = {
     columns: { title: "Estimate", project: "Project", price: "Sales price", state: "Status", saved: "Last saved" },
     noProject: "No project",
     state: { draft: "Draft", approved: "Approved" },
+    /** Won, but its price can still be changed. */
+    notApproved: "Not approved",
+    showAll: "Show all {count}",
     savedBy: "{when} by {name}",
     someone: "someone",
     back: "All estimates",
@@ -2984,7 +2987,7 @@ const EN = {
       tile: "Ready for a budget",
       jobs: "{count} jobs",
       jobsOne: "1 job",
-      title: "Ready for a budget",
+      each: "Price and DG",
       note: "Sold estimates without a budget yet. A budget starts as the estimate's price, and its cost on each budget line.",
       make: "Make budget",
       making: "Making…",
