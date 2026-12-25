@@ -11,7 +11,7 @@ import { StateChip } from "../components/state-chip.tsx";
 import { tint } from "../components/tile.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
-import { useCompact } from "../lib/compact.ts";
+import { usePhone } from "../lib/compact.ts";
 import { currentMonth, headlineMoney } from "../lib/finances.ts";
 import { glide } from "../lib/glide.ts";
 import { hoursOf, periodSpan, readOrgSettings } from "../lib/org-settings.ts";
@@ -32,6 +32,7 @@ import { mayApprove, mayWrite, type Records, type RecordsFailure, recordsHere } 
 import { type KeptStade, readStades, sheetInvoiced, stadeFlaws, stadeRows } from "../lib/stade-record.ts";
 import { type Decision, type FirmRow, readSubcontracts, withMade } from "../lib/subcontracts.ts";
 import { lateMonths, latePeriods, monthPeriod, readTeam } from "../lib/team-hours.ts";
+import { perProject } from "../lib/tile-sums.ts";
 import { type ToInvoice, toDecideNow, todaySays, toInvoiceNow } from "../lib/today.ts";
 import { cn } from "../lib/utils.ts";
 import { type Going, kr, onceAPress, TAKE_BACK, TakeBack, useApprovals } from "./approving.tsx";
@@ -395,7 +396,9 @@ export function TodayView({
   }, [waitingNow]);
   // On a phone one list at a time, under its tile, which is on ink: the first that has something, until another is pressed.
   // What is done keeps its line, so a list never empties, and is never swapped for another, under the thumb.
-  const compact = useCompact();
+  // On a phone one list at a time; a tablet held upright shows them all: what waits to be approved was behind a press there,
+  // over an empty half page.
+  const compact = usePhone();
   const [chosen, setChosen] = useState<ListId | null>(null);
   const has: Readonly<Record<ListId, boolean>> = {
     "today-invoice": toInvoice.length > 0,
@@ -448,7 +451,12 @@ export function TodayView({
                   icon="paymentPlan"
                   tone={now.some((x) => x.days < 0) ? "bad" : "out"}
                   {...tile("today-invoice")}
-                  marks={toInvoice.filter((x) => !sent.has(x.key)).map((x) => colours.get(x.plan.head.project ?? ""))}
+                  // What is due by project; with nothing due, what comes.
+                  parts={perProject(
+                    (now.length > 0 ? now : toInvoice.filter((x) => !sent.has(x.key)))
+                      .filter((x) => x.plan.plan.currency === "DKK")
+                      .map((x) => [x.plan.head.project ?? "", Number(x.amount)] as const),
+                  ).map(([n, size]) => ({ colour: colours.get(n), size, name: projects?.find((x) => x.number === n)?.name }))}
                   className="today-tile col-span-2"
                 >
                   {now.length > 0 && !due.isZero() ? headlineMoney(lang, due) : String(toInvoice.length - sent.size)}
@@ -780,7 +788,7 @@ function DecideRow({
       <Said
         colour={colour}
         title={
-          <span title={`${row.firm.body.name} · ${project}`} className="block truncate">
+          <span title={`${row.firm.body.name} · ${project}`} className="block break-words [text-wrap:pretty]">
             {row.firm.body.name}{" "}
             <span className="font-normal text-ink-3">
               · {project.split(" ", 1)}

@@ -28,6 +28,7 @@ import { headlineMoney } from "../lib/finances.ts";
 import type { Look } from "../lib/look.ts";
 import { useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
+import { perProject } from "../lib/tile-sums.ts";
 import { cn } from "../lib/utils.ts";
 import { amount, failureText, Key, money } from "./calculation-editor.tsx";
 import { ChangeOrderEditor, changeOrderDraftKey, keptChangeOrderDrafts, type OpenedChangeOrder } from "./change-order-editor.tsx";
@@ -341,7 +342,9 @@ export function ChangeOrderRecordsPage({
                           dark={of === "pending"}
                           pressed={filter === of}
                           go={() => setChosen(filter === of ? "all" : of)}
-                          marks={rows.filter((x) => inChangeOrderFilter(of, x.status)).map((x) => colours.get(x.project ?? ""))}
+                          parts={perProject(
+                            rows.filter((x) => inChangeOrderFilter(of, x.status)).map((x) => [x.project ?? "", Number(x.revenue)] as const),
+                          ).map(([n, size]) => ({ colour: colours.get(n), size }))}
                           className={cn(
                             "col-span-2",
                             of === "pending" && filter === of && "outline-2 outline-ink outline-offset-2 outline-solid",

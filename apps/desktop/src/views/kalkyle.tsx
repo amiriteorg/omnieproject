@@ -522,7 +522,8 @@ export function ColumnBar({ k, step, top, className }: { k: Kalkyle; step: (type
   );
 }
 
-function Key({ t, className }: { t: DesktopUi; className?: string }) {
+/** What the two parts of a bar are. */
+export function Key({ t, className }: { t: DesktopUi; className?: string }) {
   return (
     <span aria-hidden="true" className={cn("text-note text-ink-2", className)}>
       <span className="flex items-center gap-2">
@@ -537,9 +538,9 @@ function Key({ t, className }: { t: DesktopUi; className?: string }) {
   );
 }
 
-export function Dg({ lang, ratio }: { lang: Lang; ratio: string | null }) {
+export function Dg({ lang, ratio, className }: { lang: Lang; ratio: string | null; className?: string }) {
   return ratio === null ? null : (
-    <span className={cn("font-semibold text-body tabular-nums", ratio.startsWith("-") ? "text-bad" : "text-ink")}>
+    <span className={cn("font-semibold text-body tabular-nums", ratio.startsWith("-") ? "text-bad" : cn("text-ink", className))}>
       {formatPercent(lang, ratio, 1).replace(/^-/, "−")}
     </span>
   );

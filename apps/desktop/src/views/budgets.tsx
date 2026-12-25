@@ -23,6 +23,7 @@ import {
 } from "../lib/budget.ts";
 import { calculate, calculationOf, newId } from "../lib/calculation.ts";
 import { headlineMoney } from "../lib/finances.ts";
+import { projectColours } from "../lib/project-colours.ts";
 import { useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type RecordHead, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
@@ -67,7 +68,7 @@ function BudgetBar({ comes, largest, className }: { comes: Pick<Comes, "revenue"
     <span aria-hidden="true" className={cn("budget-bar flex h-[14px] min-w-0 gap-[2px]", className)}>
       <span className={cn(part, "bar-cost bg-series-cost forced-colors:bg-[GrayText]")} style={{ width: `${bar.cost}%` }} />
       {bar.left > 0 ? (
-        <span className={cn(part, "bar-left bg-series-earned forced-colors:bg-[CanvasText]")} style={{ width: `${bar.left}%` }} />
+        <span className={cn(part, "bar-left bg-gain forced-colors:bg-[CanvasText]")} style={{ width: `${bar.left}%` }} />
       ) : null}
       {bar.over > 0 ? (
         <span className={cn(part, "bar-over bg-bad forced-colors:bg-[Highlight]")} style={{ width: `${bar.over}%` }} />
@@ -279,6 +280,7 @@ export function BudgetsView({
   // stands with. The two lists' bars are not as wide, so they don't share one.
   const sold = waitingFor.flatMap((c) => prices.get(c.id) ?? []);
   const inForce = chains.flatMap((c) => (c.current?.budget.currency === "DKK" ? [comesOf(c.current)] : []));
+  const colours = projectColours(projects.map((p) => p.number));
   const largestSold = largestOf(sold);
   const largestInForce = largestOf(inForce);
   // What they are sold for in all, once each one's price is read; how many, where one's isn't known.
@@ -323,7 +325,19 @@ export function BudgetsView({
                   icon="budget"
                   dark
                   className="col-span-2 @min-[860px]/work:col-span-4"
-                  beside={soldSum === null ? null : <span className="text-title tabular-nums opacity-70">{waitingFor.length}</span>}
+                  beside={
+                    soldSum === null ? null : (
+                      <span className="text-title tabular-nums opacity-70">
+                        {waitingFor.length === 1 ? b.ready.jobsOne : fill(b.ready.jobs, { count: waitingFor.length })}
+                      </span>
+                    )
+                  }
+                  parts={waitingFor
+                    .flatMap((c) => {
+                      const comes = prices.get(c.id);
+                      return comes ? [{ colour: colours.get(c.project ?? ""), size: Number(comes.revenue) }] : [];
+                    })
+                    .sort((x, y) => y.size - x.size)}
                 >
                   {soldSum === null ? waitingFor.length : headlineMoney(lang, soldSum)}
                 </CountTile>
@@ -335,7 +349,7 @@ export function BudgetsView({
               className="budgets-key"
               keys={[
                 ["size-[10px] bg-series-cost forced-colors:bg-[GrayText]", b.columns.cost],
-                ["size-[10px] bg-series-earned forced-colors:bg-[CanvasText]", b.bar.left],
+                ["size-[10px] bg-gain forced-colors:bg-[CanvasText]", b.bar.left],
                 ...(loss ? [["size-[10px] bg-bad forced-colors:bg-[Highlight]", b.bar.over] as const] : []),
               ]}
             />

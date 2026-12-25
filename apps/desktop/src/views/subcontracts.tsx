@@ -45,6 +45,7 @@ import {
   withMade,
 } from "../lib/subcontracts.ts";
 import { kroner, subcontractsSays } from "../lib/subcontracts-says.ts";
+import { perProject } from "../lib/tile-sums.ts";
 import { cn } from "../lib/utils.ts";
 import { approvalNote, type Going, kr, onceAPress, pct, TakeBack, useApprovals } from "./approving.tsx";
 import { amount, failureText, Key, money } from "./calculation-editor.tsx";
@@ -661,7 +662,9 @@ export function SubcontractsView({
                     tone={sums.overdue > 0 ? "bad" : sums.waitingCount > 0 ? "out" : "plain"}
                     dark={sums.waitingCount > 0}
                     go={() => bringTo(document.getElementById("ue-decisions"), "start")}
-                    marks={waitingNow.map((d) => colours.get(d.row.firm.head.project ?? ""))}
+                    parts={perProject(waitingNow.map((d) => [d.row.firm.head.project ?? "", Number(d.bill.body.amount)] as const)).map(
+                      ([n, size]) => ({ colour: colours.get(n), size }),
+                    )}
                     className="col-span-2"
                   >
                     {headlineMoney(lang, sums.waiting)}

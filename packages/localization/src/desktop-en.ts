@@ -337,7 +337,7 @@ const EN = {
     month: "Month",
     monthSaid: "{month}: spent {spent}, invoiced {invoiced}",
     monthSpent: "{month}: spent {spent}",
-    moved: "{points} since it was sold",
+    moved: "{points} against budget",
     used: "{percent} of the budget spent",
     fix: "{count} to fix",
     send: "Send instalment {number}",
@@ -784,6 +784,7 @@ const EN = {
   // Kalkyle: a project set out as its Budgetark is, column by column (views/kalkyle.tsx).
   kalkyle: {
     title: "Costing",
+    soFar: "so far",
     info: "The project as in its budget sheet. Project costing + correction = revised. Press a figure under Correction or Revised to change it. Your Excel sheet isn't changed.",
     columns: {
       sold: "Sales costing",
@@ -2971,7 +2972,9 @@ const EN = {
     back: "All budgets",
     stage: { original: "Original budget", revision: "Revision {n}" },
     ready: {
-      tile: "Without a budget",
+      tile: "Ready for a budget",
+      jobs: "{count} jobs",
+      jobsOne: "1 job",
       title: "Ready for a budget",
       note: "Sold estimates without a budget yet. A budget starts as the estimate's price, and its cost on each budget line.",
       make: "Make budget",
@@ -3381,7 +3384,13 @@ const EN = {
     otherCurrencyOne: "1 plan in another currency isn't counted",
     caption: "The projects' payment plans",
     /** On its tiles (views/payment-plans-tiles.tsx). */
-    tiles: { left: "{amount} to invoice", late: "{amount} overdue", share: "{percent} invoiced", of: "invoiced", soon: "Next instalment" },
+    tiles: {
+      left: "{amount} to invoice",
+      late: "{amount} overdue",
+      share: "{percent} of the plans invoiced",
+      of: "invoiced",
+      soon: "Next instalment",
+    },
     columns: {
       project: "Project",
       contract: "Agreed",
@@ -4501,9 +4510,9 @@ const EN = {
     /** The bar of the page's sections, under its head; the sections whose titles are long are named short in it. */
     sections: { label: "Sections", inOut: "In and out", months: "All projects" },
     says: {
-      under: "DG is heading for {dg}, {points} below the sale",
-      over: "DG is heading for {dg}, {points} above the sale",
-      same: "DG is heading for {dg}, as it was sold",
+      under: "DG is heading for {dg}, {points} below budget",
+      over: "DG is heading for {dg}, {points} above budget",
+      same: "DG is heading for {dg}, as budgeted",
     },
     summary: "{count} projects, from their Budgetarks and e-conomic",
     summaryOne: "1 project, from its Budgetark and e-conomic",
@@ -4512,8 +4521,8 @@ const EN = {
     soldNote: "DG {ratio} · DB {amount}",
     soldNone: "No project's DG can be worked out yet",
     expected: "Expected DG",
-    expectedNote: "{points} since it was sold",
-    expectedSame: "As it was sold",
+    expectedNote: "{points} against budget",
+    expectedSame: "As budgeted",
     fell: "Fallen",
     invoiced: "Invoiced",
     invoicedNote: "{share} of the approved revenue",
@@ -4549,7 +4558,7 @@ const EN = {
     /** The page as a PDF. */
     paper: { title: "Key figures, {date}", months: "Month by month", undecided: "To decide or held" },
     /** On its tiles (views/key-figures-tiles.tsx): what falls due in the next 30 days. */
-    tiles: { soon: "Next 30 days" },
+    tiles: { soon: "Next 30 days", ofSold: "of the sale", under: "Done, not invoiced", moreOne: "+1 project", more: "+{count} projects" },
     inOut: {
       some: "Only the {plans} of {projects} projects that have a payment plan.",
       someBelow: "Only the {plans} of {projects} projects that have a payment plan. All of them are in “{title}” at the bottom.",
@@ -4592,7 +4601,7 @@ const EN = {
       summaryOne: "1 thing on 1 project",
       summaryOneProject: "{count} things on 1 project",
       none: "Nothing to look at right now.",
-      fell: "DG has fallen {points} since it was sold",
+      fell: "DG is {points} below budget",
       overBudget: "Costs are over budget",
       overBudgetBy: "Over budget by {amount}",
       instalments: "{count} instalments overdue to invoice, {amount}, the oldest from {date}",
@@ -4627,13 +4636,13 @@ const EN = {
       takes: "DKK {amount} of every DKK 100",
       loss: "Every DKK 100 sold costs DKK {amount}",
       line: "{sold} sold · {db} DB",
-      hundred: "DKK {amount}",
+      hundred: "{amount}%",
       projects: "Projects",
       kinds: "DB and costs",
       soldSaid: "sold",
-      ofSaid: "{kind} of every DKK 100",
+      ofSaid: "{kind} of the sale",
       lossSaid: "{amount} more in costs than sold",
-      each: "of every DKK 100",
+      each: "of the sale",
       unplaced: "Without a line",
       restKinds: "The rest",
       restProjects: "{count} others",
@@ -4642,11 +4651,11 @@ const EN = {
     },
     margins: {
       title: "DG per project",
-      note: "Each project's DG as sold and as expected now (Where do we end?), on the same revenue. Those that fell most come first. Press a project to open it.",
-      sold: "As sold",
+      note: "Each project's DG as budgeted and as expected now (Where do we end?), on the same revenue. Those that fell most come first. Press a project to open it.",
+      sold: "Budget",
       expected: "Expected now",
       fell: "Fallen more than {points} pp",
-      row: "{project}: DG {sold} as sold, {expected} expected now, {points}.",
+      row: "{project}: DG {sold} budgeted, {expected} expected now, {points}.",
       same: "unchanged",
       none: "No project's DG can be worked out yet. A project needs a Budgetark with revenue.",
       leftOut: "Not included: {list}.",

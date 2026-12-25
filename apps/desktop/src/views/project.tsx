@@ -1,5 +1,5 @@
 import { type DesktopUi, fill, formatMoney, formatPercent, type Lang } from "@omnie/localization";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Folding, SaysOf, useFolds } from "../components/fold.tsx";
 import { FreshButton } from "../components/fresh.tsx";
 import { LookButton } from "../components/look-button.tsx";
@@ -20,6 +20,7 @@ import { economicInvoiced } from "../lib/payment-plan.ts";
 import { localToday } from "../lib/phases.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { type Part, partOf, SECTIONS_OF } from "../lib/project-parts.ts";
+import type { RateSize } from "../lib/rate-track.ts";
 import { fixesOf, moreText } from "../lib/to-fix.ts";
 import { unsignedNote } from "../lib/unsigned.ts";
 import { cn } from "../lib/utils.ts";
@@ -138,7 +139,7 @@ function Stand({
         showRest={false}
         exact
         drawRole={bar}
-        tone={bar === "spent" ? "cost" : bar === "invoiced" ? "invoiced" : undefined}
+        tone={bar === "spent" ? "cost" : bar === "invoiced" ? "invoiced" : bar === "contribution" ? "left" : undefined}
       />
     </Panel>
   );
@@ -281,6 +282,11 @@ export function ProjectView({
   const shows = (section: string) => only === null || only.has(section);
   const [crew, setCrew] = useState<readonly string[] | null>(null);
   const [rate, setRate] = useState<NextRate | null>(null);
+  const [plan, setPlan] = useState<readonly RateSize[] | null>(null);
+  const tellPlan = useCallback((next: NextRate | null, parts: readonly RateSize[] | null) => {
+    setRate(next);
+    setPlan(parts);
+  }, []);
   const colour = useMemo(() => projectColours(data.projects.map((p) => p.number)).get(row.number), [data.projects, row.number]);
   /** Two sections side by side, where both are open: a row beside an open section leaves a hole. */
   const pair = (...ids: readonly string[]) =>
@@ -373,6 +379,7 @@ export function ProjectView({
                     crew={crew}
                     stade={stadeSays}
                     rate={rate}
+                    plan={plan}
                     fixes={row.plan ? fixes.length + row.plan.moreProblems : 0}
                     today={localToday()}
                     go={toPart}
@@ -531,7 +538,8 @@ export function ProjectView({
                       >
                         {noSheet || unspent ? null : (
                           <Stand
-                            quiet={!whole}
+                            // e-conomic's cost beside the sheet's months over it: said, or the two totals contradict each other.
+                            quiet={!whole && !(row.costToDate.state === "known" && row.costToDate.source === "economic")}
                             t={t}
                             lang={lang}
                             title={t.columns.budgetLeft}
@@ -658,7 +666,7 @@ export function ProjectView({
                             )
                           : null
                       }
-                      onNext={setRate}
+                      onNext={tellPlan}
                       quiet={!whole}
                     />
                   ) : (

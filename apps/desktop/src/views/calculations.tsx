@@ -252,6 +252,7 @@ export function CalculationsView({
   /** The largest price in kroner of them all, whichever are shown: a card's bar is measured against it. */
   const dearest = Math.max(1, ...[...(ready?.sales.values() ?? [])].map((s) => Number(s.value ?? 0)));
   const inStage = (at: QuoteStage) => (ready?.records ?? []).filter((r) => stageOf(r) === at);
+  const stages = ["draft", "sent", "won", "lost"] as const;
   const colours = projectColours(projects.map((p) => p.number));
   const projectName = (number: string | null) => {
     if (number === null) return c.noProject;
@@ -321,7 +322,7 @@ export function CalculationsView({
             <div className="grid gap-2.5 @min-[860px]/work:gap-4">
               {list.cut ? null : (
                 <div className={cn("tiles calculations-lead", LEAD)}>
-                  {(["draft", "sent", "won", "lost"] as const).map((at) => {
+                  {stages.map((at) => {
                     const of = inStage(at);
                     const value = [...of].reduce<Dec>((sum, r) => {
                       const p = list.sales.get(r.id)?.price;
@@ -345,7 +346,7 @@ export function CalculationsView({
               )}
               {list.cut ? null : (
                 <SplitBar
-                  parts={(["draft", "sent", "won", "lost"] as const).map((at) => ({
+                  parts={stages.map((at) => ({
                     key: at,
                     size: [...inStage(at)].reduce((n, r) => {
                       const p = list.sales.get(r.id)?.price;
@@ -373,7 +374,7 @@ export function CalculationsView({
                     go={() => open(d.opened)}
                   />
                 ))}
-                {(stage === null ? list.records : inStage(stage)).map((r) => {
+                {(stage === null ? stages.flatMap(inStage) : inStage(stage)).map((r) => {
                   const at = list.sales.get(r.id)?.price;
                   const now = stageOf(r);
                   const kroner = at?.currency === "DKK" ? Number(at.amount) : 0;
@@ -398,6 +399,7 @@ export function CalculationsView({
                           ? {
                               percent: (kroner / dearest) * 100,
                               tone: ({ draft: "plain", sent: "out", won: "good", lost: "plain" } as const)[now],
+                              out: now === "lost",
                             }
                           : undefined
                       }

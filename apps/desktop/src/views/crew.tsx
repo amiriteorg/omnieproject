@@ -788,6 +788,17 @@ export function CrewView({
             <span className="text-note text-ink-3">
               ↔ <span className="@max-[600px]/work:hidden">{t.crew.hold.hint}</span>
               <span className="hidden @max-[600px]/work:inline">{t.crew.hold.hintShort}</span>
+              {/* On a phone the bar has no room for its word. */}
+              {(plan.away ?? []).some((a) => a.to >= start) ? (
+                <span className="crew-away-key hidden whitespace-nowrap @max-[600px]/work:inline">
+                  {" · "}
+                  <span
+                    aria-hidden="true"
+                    className="mr-1 inline-block h-[10px] w-[16px] rounded-[3px] border border-line-strong bg-[repeating-linear-gradient(135deg,color-mix(in_srgb,var(--ink)_14%,var(--surface))_0_2px,var(--surface)_2px_4px)] align-[-1px]"
+                  />
+                  {t.crew.away.title}
+                </span>
+              ) : null}
             </span>
           ) : null}
         </p>
@@ -981,7 +992,13 @@ export function CrewView({
                           : fill(t.crew.freeWeek, { count: n, week });
                     return (
                       <li key={weeks[i]} className={cn("crew-free-week text-center", n === 0 && "none text-ink-3")}>
-                        <span aria-hidden="true" title={said}>
+                        <span
+                          aria-hidden="true"
+                          title={said}
+                          // The more are free, the deeper: a week with room is seen before its number is read. Grey: people without work are no good news.
+                          style={{ "--free": `${Math.round((n / Math.max(1, shown.length)) * 14)}%` } as CSSProperties}
+                          className="mx-[2px] block rounded-[6px] bg-[color-mix(in_srgb,var(--ink)_var(--free),transparent)] py-[3px] font-medium text-ink forced-colors:bg-[Canvas]"
+                        >
                           {n}
                         </span>
                         <span className="sr-only">{said}</span>

@@ -17,6 +17,23 @@ const PART: Record<RateState, string> = {
 };
 const SWATCH = "size-[10px] rounded-[3px]";
 
+/** A plan's instalments as one bar, each as wide as its amount. */
+export function RateBar({ parts, className }: { parts: readonly RateSize[]; className?: string }) {
+  const { drawn } = share(parts);
+  return (
+    <span aria-hidden="true" className={cn("rate-bar flex h-[32px] gap-[3px]", className)}>
+      {drawn.map((p) => (
+        <span
+          key={p.key}
+          data-state={p.state}
+          className={cn("block h-full min-w-[4px] rounded-[6px]", PART[p.state])}
+          style={{ flex: `${p.size} 1 0` }}
+        />
+      ))}
+    </span>
+  );
+}
+
 export function RateTrack({
   t,
   lang,
@@ -53,16 +70,7 @@ export function RateTrack({
       </dl>
       {drawn.length === 0 ? null : (
         <>
-          <div aria-hidden="true" className="rate-bar mb-3 flex h-[32px] gap-[3px]">
-            {drawn.map((p) => (
-              <span
-                key={p.key}
-                data-state={p.state}
-                className={cn("block h-full min-w-[4px] rounded-[6px]", PART[p.state])}
-                style={{ flex: `${p.size} 1 0` }}
-              />
-            ))}
-          </div>
+          <RateBar parts={parts} className="mb-3" />
           <ChartKey
             keys={[
               ...(has("invoiced") ? [[cn(SWATCH, PART.invoiced), r.invoiced] as const] : []),

@@ -7,11 +7,12 @@ import { Answer, CHIP, EMPTY, PAGE_BODY, PageHead } from "../components/page.tsx
 import { ChartKey, PANEL_FOOT, Panel, PRESSED, QuietButton } from "../components/panel.tsx";
 import { ExportButton, Meter, STATUS_ICON, STATUS_TONE, usedPercent } from "../components.tsx";
 import { Icon } from "../icons.tsx";
+import { usePhone } from "../lib/compact.ts";
 import { timelineReport } from "../lib/export.ts";
 import { currentMonth, recorded } from "../lib/finances.ts";
 import type { ProjectRow } from "../lib/ipc.ts";
 import { currentPhase, type Phase, phaseName } from "../lib/phases.ts";
-import { onSpan, type PortfolioMonths, portfolioMonths } from "../lib/portfolio-months.ts";
+import { onSpan, type PortfolioMonths, portfolioMonths, untilNow } from "../lib/portfolio-months.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { recall, remember } from "../lib/remember.ts";
 import {
@@ -305,6 +306,7 @@ export function TimelineView({
   const start = Math.min(current, ...rows.map((r) => r.from), ...summedAt);
   const end = Math.max(current, ...rows.map((r) => r.to), ...summedAt);
   // How wide a month is, and whether the months fit without scrolling: measured below.
+  const phone = usePhone();
   const [axis, setAxis] = useState({ px: LABEL_ROOM, fits: false });
   const labels = spaced(monthLabels(start, end, now, lang), axis.px);
   const count = labels.length;
@@ -554,9 +556,9 @@ export function TimelineView({
                 warnings: portfolioWarnings(t, lang, portfolio),
                 blank: t.timeline.portfolioBlank,
                 empty: t.timeline.portfolioEmpty,
-                // On the timeline's months; where they fit without scrolling, its plot starts where they do, under the
+                // On the timeline's months, but on a phone its own: those still to come pressed it together there. Where they fit without scrolling, its plot starts where they do, under the
                 // names' column (styles.css: 260px, 190px under an 820px work area), so each month sits under its own.
-                chart: rows.length > 0 ? onSpan(portfolio.finances, start, end) : undefined,
+                chart: phone ? untilNow(portfolio.finances, now) : rows.length > 0 ? onSpan(portfolio.finances, start, end) : undefined,
                 inset: rows.length > 0 && axis.fits ? "ml-[260px] @max-[820px]/work:ml-[190px]" : undefined,
               }}
             />

@@ -225,6 +225,8 @@ function useDrawIn(key: string | null, shown: boolean): boolean {
  * project's page what is spent is drawn as costs are in every chart, what is invoiced as invoicing is. Elsewhere it is
  * the glass's own fill. */
 const TONE = {
+  /** What is left of a sale: DB is green wherever it is drawn. */
+  left: "bg-gain [--bar:var(--gain)]",
   cost: "bg-series-cost [--bar:var(--series-cost)]",
   invoiced: "bg-series-invoiced [--bar:var(--series-invoiced)]",
 } as const;

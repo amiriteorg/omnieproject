@@ -337,7 +337,7 @@ export const desktopDaFirst: FirstUi = {
     month: "Måned",
     monthSaid: "{month}: brugt {spent}, faktureret {invoiced}",
     monthSpent: "{month}: brugt {spent}",
-    moved: "{points} siden salget",
+    moved: "{points} mod budgettet",
     used: "{percent} af budgettet brugt",
     fix: "{count} at rette",
     send: "Send rate {number}",

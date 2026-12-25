@@ -9,6 +9,7 @@ import { headlineAmount, headlineMoney } from "../lib/finances.ts";
 import { overdueOn } from "../lib/payment-plan-record.ts";
 import { overdueSum } from "../lib/plans-say.ts";
 import { projectColours } from "../lib/project-colours.ts";
+import { perProject } from "../lib/tile-sums.ts";
 import { cn } from "../lib/utils.ts";
 
 // Betalingsplaner as tiles (the owner's "Go" of 2026-12-23): what should have been invoiced by now, in ink; what is left, with
@@ -82,7 +83,16 @@ export function PaymentPlansTiles({
             tone={late.length > 0 ? "bad" : "out"}
             dark={late.length > 0}
             go={soon.open}
-            marks={(late.length > 0 ? late : [soon]).map((r) => colours.get(r.project ?? ""))}
+            marks={late.length > 0 ? [] : [colours.get(soon.project ?? "")]}
+            parts={
+              late.length === 0
+                ? undefined
+                : perProject(
+                    late
+                      .filter((r) => r.currency === currency)
+                      .map((r) => [r.project ?? "", Number(overdueSum(r.milestones, today))] as const),
+                  ).map(([n, size]) => ({ colour: colours.get(n), size, name: late.find((r) => r.project === n)?.name }))
+            }
             className="plans-late col-span-2"
           >
             {late.length > 0 ? large(overdue) : formatDate(lang, soon.next?.due ?? "").replace(/\s?\d{4}$/, "")}
@@ -94,7 +104,11 @@ export function PaymentPlansTiles({
           className={cn("plans-left every", soon ? "col-span-2" : "col-span-2 @min-[860px]/work:col-span-4")}
           beside={
             done === null ? undefined : (
-              <Ring percent={done} stroke={13} className="absolute! inset-y-0 right-4 my-auto w-[76px] min-[900px]:right-5" />
+              <Ring
+                percent={done}
+                stroke={13}
+                className="[--tint:var(--series-invoiced)] absolute! inset-y-0 right-4 my-auto w-[76px] min-[900px]:right-5"
+              />
             )
           }
         >

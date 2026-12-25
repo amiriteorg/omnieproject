@@ -6,6 +6,11 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **One picture leads, and says whose the money is.** A large amount now has a bar under it, a part for each project in its colour, as large as its share:
+  what is overdue, not invoiced, waiting to be approved or without a budget. A project's Overblik shows its payment plan as one bar, the work done beside
+  what is invoiced, and the budget line that went over with both its amounts; the crew is named. Kalkyle's columns say the amount all of the column is,
+  and Realiseret says "hidtil". A DG gauge says the budgeted DG and where its scale ends; Nøgletal now calls that figure the budget, since Salgskalkylen's is another. DB is the same green everywhere. Kalkulationer stand by
+  stage, a lost one only as an outline. A phone says how many projects it leaves out, and what a hatched bar is. A tablet's I dag shows every list.
 - **The pictures say what they show, and exactly.** A second pair of eyes went through every dashboard. Each ring says in a word what it is a share
   of (brugt, udført, faktureret) and is drawn as far as its figure. Every DG gauge has the same end and a mark at what the job was sold at. DG pr.
   projekt names the projects, each with that mark. Spent is grey and invoiced blue in every month chart, with the year, "i alt" and one round

@@ -3,11 +3,11 @@ import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localizat
 import { type ReactNode, useMemo, useState } from "react";
 import { AddChips, CountTile, LEAD, RingTile, ringsOf } from "../components/record-tiles.tsx";
 import { StateChip } from "../components/state-chip.tsx";
-import { Icon } from "../icons.tsx";
 import { headlineAmount, headlineMoney } from "../lib/finances.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import type { StadeRow } from "../lib/stade-record.ts";
 import type { StadeTotals } from "../lib/stade-says.ts";
+import { perProject } from "../lib/tile-sums.ts";
 import { cn } from "../lib/utils.ts";
 
 // Stade as tiles (the owner's "Go" of 2026-12-23): work done and not invoiced, in ink, and what is invoiced ahead, each a
@@ -58,7 +58,9 @@ export function StadeTiles({
       dark={dark}
       pressed={side === of}
       go={() => setSide(side === of ? null : of)}
-      marks={stades.filter((r) => on(r, of)).map((r) => colours.get(r.project ?? ""))}
+      parts={perProject(
+        stades.filter((r) => on(r, of)).map((r) => [r.project ?? "", Number(r.last?.billing?.difference.abs() ?? 0)] as const),
+      ).map(([n, size]) => ({ colour: colours.get(n), size, name: stades.find((r) => r.project === n)?.name }))}
       className={cn(`stade-${of} col-span-2`, dark && side === of && "outline-2 outline-ink outline-offset-2 outline-solid")}
     >
       {headlineMoney(lang, amount)}
@@ -98,10 +100,17 @@ export function StadeTiles({
               line={
                 <>
                   {asked ? (
-                    <span title={asked} className={cn("flex", billing?.state === "under" && "sr-only")}>
-                      <Icon name="attention" size={14} className="text-warn" />
+                    billing?.state === "under" ? (
                       <span className="sr-only">{asked}, </span>
-                    </span>
+                    ) : (
+                      <StateChip wrap tone="warn" icon="attention">
+                        {/* A phone has the mark and how many. */}
+                        <span aria-hidden="true" title={asked} className="hidden @max-[560px]/work:inline">
+                          {r.unsaved ? "" : r.look}
+                        </span>
+                        <span className="@max-[560px]/work:sr-only">{asked}</span>
+                      </StateChip>
+                    )
                   ) : null}
                   {billing == null ? null : billing.state === "even" ? (
                     <StateChip wrap tone="good" icon="check">
