@@ -26,6 +26,7 @@ import {
 } from "../lib/payment-plan-record.ts";
 import { localToday } from "../lib/phases.ts";
 import { rateState } from "../lib/plan-rates.ts";
+import type { RateSize } from "../lib/rate-track.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 import { amount, Key, money } from "./calculation-editor.tsx";
@@ -53,6 +54,10 @@ export interface NextRate {
 }
 
 type Read = { readonly state: "loading" } | PlansRead;
+
+/** The plan's instalments, each with its amount and how it stands today, for its bar. */
+const sizes = (plan: { readonly milestones: readonly Parameters<typeof rateState>[0][] }): readonly RateSize[] =>
+  plan.milestones.map((m) => ({ key: m.id, amount: m.amount, state: rateState(m, localToday()) }));
 
 export function ProjectPaymentPlanPanel({
   t,
@@ -84,8 +89,8 @@ export function ProjectPaymentPlanPanel({
   invoices?: PlanInvoices | null;
   /** The Budgetark's payment plan, with what to do here in its head; null where the Budgetark has none. */
   sheet: ((actions: ReactNode, beside?: { readonly planned: string; readonly invoiced: string }) => ReactNode) | null;
-  /** Told the next instalment, as the plan is read; null where there is none. */
-  onNext?: (next: NextRate | null) => void;
+  /** Told the next instalment and the whole plan's, as it is read; null where there is none. */
+  onNext?: (next: NextRate | null, parts: readonly RateSize[] | null) => void;
   /** On the project's Betaling tab: the plan as a picture and its instalments, and the Budgetark's as one line. */
   quiet?: boolean;
 }) {
@@ -120,7 +125,10 @@ export function ProjectPaymentPlanPanel({
   const planned = read.state === "ready" ? (read.kept.find((k) => k.head.project === project) ?? null) : null;
   useEffect(() => {
     const m = planned ? nextMilestone(planned.plan, localToday()) : null;
-    onNext?.(planned && m ? { id: planned.head.id, number: planned.plan.milestones.indexOf(m) + 1, amount: m.amount, due: m.due } : null);
+    onNext?.(
+      planned && m ? { id: planned.head.id, number: planned.plan.milestones.indexOf(m) + 1, amount: m.amount, due: m.due } : null,
+      planned ? sizes(planned.plan) : null,
+    );
   }, [planned, onNext]);
 
   // No store of records here (the desktop app): only the Budgetark's.
@@ -216,7 +224,7 @@ export function ProjectPaymentPlanPanel({
               t={t}
               lang={lang}
               left={<Money lang={lang} amount={plan.figures.toInvoice.toFixed()} currency={plan.plan.currency} />}
-              parts={plan.plan.milestones.map((m) => ({ key: m.id, amount: m.amount, state: rateState(m, localToday()) }))}
+              parts={sizes(plan.plan)}
             />
             <Rates t={t} lang={lang} plan={plan.plan} />
           </>

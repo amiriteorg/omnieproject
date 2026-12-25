@@ -331,6 +331,8 @@ export const desktopDa: DesktopUi = {
   // Kalkyle: a project set out as its Budgetark is, column by column (views/kalkyle.tsx).
   kalkyle: {
     title: "Kalkyle",
+    /** Over the realised column's DG on the tile: so far, not where it ends. */
+    soFar: "hidtil",
     info: "Projektet som i Budgetarket. Projektkalkyle + korrektion = revideret. Tryk på et tal under Korrektion eller Revideret for at rette det. Dit Excel-ark ændres ikke.",
     columns: {
       sold: "Salgskalkyle",
@@ -2425,7 +2427,9 @@ export const desktopDa: DesktopUi = {
     back: "Alle budgetter",
     stage: { original: "Oprindeligt budget", revision: "Revision {n}" },
     ready: {
-      tile: "Uden budget",
+      tile: "Klar til budget",
+      jobs: "{count} job",
+      jobsOne: "1 job",
       title: "Klar til budget",
       note: "Solgte kalkulationer uden budget endnu. Et budget starter som kalkulationens pris og dens omkostning på hver budgetlinje.",
       make: "Lav budget",
@@ -2840,7 +2844,13 @@ export const desktopDa: DesktopUi = {
     otherCurrencyOne: "1 plan i anden valuta er ikke talt med",
     caption: "Projekternes betalingsplaner",
     /** On its tiles (views/payment-plans-tiles.tsx). */
-    tiles: { left: "{amount} mangler", late: "{amount} forfalden", share: "{percent} faktureret", of: "faktureret", soon: "Næste rate" },
+    tiles: {
+      left: "{amount} mangler",
+      late: "{amount} forfalden",
+      share: "{percent} af planerne faktureret",
+      of: "faktureret",
+      soon: "Næste rate",
+    },
     columns: {
       project: "Projekt",
       contract: "Aftalt",
@@ -3967,9 +3977,9 @@ export const desktopDa: DesktopUi = {
     sections: { label: "Afsnit", inOut: "Ind og ud", months: "Alle projekter" },
     /** The page's one sentence: where the margin ends, against what was sold. */
     says: {
-      under: "DG ender på {dg}, {points} under salget",
-      over: "DG ender på {dg}, {points} over salget",
-      same: "DG ender på {dg}, som solgt",
+      under: "DG ender på {dg}, {points} under budgettet",
+      over: "DG ender på {dg}, {points} over budgettet",
+      same: "DG ender på {dg}, som budgetteret",
     },
     summary: "{count} projekter, fra deres Budgetark og e-conomic",
     summaryOne: "1 projekt, fra dets Budgetark og e-conomic",
@@ -3978,8 +3988,8 @@ export const desktopDa: DesktopUi = {
     soldNote: "DG {ratio} · DB {amount}",
     soldNone: "Intet projekts DG kan regnes ud endnu",
     expected: "Forventet DG",
-    expectedNote: "{points} siden salget",
-    expectedSame: "Som da det blev solgt",
+    expectedNote: "{points} mod budgettet",
+    expectedSame: "Som budgetteret",
     fell: "Faldet",
     invoiced: "Faktureret",
     invoicedNote: "{share} af den godkendte omsætning",
@@ -4015,7 +4025,13 @@ export const desktopDa: DesktopUi = {
     /** The page as a PDF. */
     paper: { title: "Nøgletal pr. {date}", months: "Måned for måned", undecided: "Til beslutning eller holdt" },
     /** On its tiles (views/key-figures-tiles.tsx): what falls due in the next 30 days. */
-    tiles: { soon: "Næste 30 dage" },
+    tiles: {
+      soon: "Næste 30 dage",
+      ofSold: "af salget",
+      under: "Udført, ikke faktureret",
+      moreOne: "+1 projekt",
+      more: "+{count} projekter",
+    },
     inOut: {
       some: "Kun de {plans} af {projects} projekter, der har en betalingsplan.",
       someBelow: "Kun de {plans} af {projects} projekter, der har en betalingsplan. Alle er med i »{title}« nederst.",
@@ -4058,7 +4074,7 @@ export const desktopDa: DesktopUi = {
       summaryOne: "1 ting på 1 projekt",
       summaryOneProject: "{count} ting på 1 projekt",
       none: "Intet at se på lige nu.",
-      fell: "DG er faldet {points} siden salget",
+      fell: "DG er {points} under budgettet",
       overBudget: "Omkostningerne er over budget",
       overBudgetBy: "Over budget med {amount}",
       instalments: "{count} rater forfaldne til fakturering, {amount}, den ældste fra {date}",
@@ -4094,14 +4110,14 @@ export const desktopDa: DesktopUi = {
       takes: "{amount} kr. af hver 100 kr.",
       loss: "Hver 100 kr. solgt koster {amount} kr.",
       line: "{sold} solgt · {db} DB",
-      hundred: "{amount} kr.",
+      hundred: "{amount} %",
       projects: "Projekter",
       kinds: "DB og omkostninger",
       /** For a screen reader, after the figure. */
       soldSaid: "solgt",
-      ofSaid: "{kind} af hver 100 kr.",
+      ofSaid: "{kind} af salget",
       lossSaid: "{amount} mere i omkostninger end solgt",
-      each: "af hver 100 kr.",
+      each: "af salget",
       unplaced: "Uden linje",
       restKinds: "Andet",
       restProjects: "{count} andre",
@@ -4110,11 +4126,11 @@ export const desktopDa: DesktopUi = {
     },
     margins: {
       title: "DG pr. projekt",
-      note: "Hvert projekts DG som solgt og som forventet nu (Hvor ender vi?), på samme omsætning. Dem, der er faldet mest, står først. Tryk på et projekt for at åbne det.",
-      sold: "Som solgt",
+      note: "Hvert projekts DG som budgetteret og som forventet nu (Hvor ender vi?), på samme omsætning. Dem, der er faldet mest, står først. Tryk på et projekt for at åbne det.",
+      sold: "Budget",
       expected: "Forventet nu",
       fell: "Faldet mere end {points} procentpoint",
-      row: "{project}: DG {sold} som solgt, {expected} forventet nu, {points}.",
+      row: "{project}: DG {sold} budgetteret, {expected} forventet nu, {points}.",
       same: "uændret",
       none: "Intet projekts DG kan regnes ud endnu. Et projekt skal have et Budgetark med omsætning.",
       leftOut: "Ikke med: {list}.",

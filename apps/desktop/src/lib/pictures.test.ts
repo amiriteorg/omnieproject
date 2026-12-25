@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CostLine, Figure, Finances, PlanMonth, ProjectRow, SheetValue } from "./ipc.ts";
-import { arc, gaugeTop, initials, margin, monthPoints, percentOf, roundUnder, worstLine } from "./pictures.ts";
+import { arc, margin, monthPoints, percentOf, roundUnder } from "./pictures.ts";
+import { gaugeTop, initials, lastSpan, perProject, worstLine } from "./tile-sums.ts";
 
 // Invented lines only.
 
@@ -126,6 +127,15 @@ describe("shares and marks", () => {
   });
 });
 
+describe("the last small tile", () => {
+  it("fills its row of four", () => {
+    expect([1, 2, 3, 4, 5, 6].map((n) => lastSpan(n, false))).toEqual([4, 3, 2, 1, 4, 3]);
+  });
+  it("fills the two columns beside the months, then rows of four", () => {
+    expect([1, 2, 3, 4, 5, 6, 7].map((n) => lastSpan(n, true))).toEqual([2, 2, 2, 1, 4, 3, 2]);
+  });
+});
+
 describe("what a picture measures by", () => {
   it("has one end for every gauge, so the same DG is as long on each, and room for one past it", () => {
     expect(gaugeTop(13.3, 20.4)).toBe(30);
@@ -158,5 +168,23 @@ describe("what a picture measures by", () => {
     expect(roundUnder(1_700_000)).toBe(1_000_000);
     expect(roundUnder(2_300_000)).toBe(2_000_000);
     expect(roundUnder(0)).toBeNull();
+  });
+});
+
+describe("whose an amount is", () => {
+  it("adds up each project's, the largest first, and leaves out what is nothing or below it", () => {
+    expect(
+      perProject([
+        ["036", 10],
+        ["038", 40],
+        ["036", 5],
+        ["041", 0],
+        ["044", -3],
+      ]),
+    ).toEqual([
+      ["038", 40],
+      ["036", 15],
+    ]);
+    expect(perProject([])).toEqual([]);
   });
 });

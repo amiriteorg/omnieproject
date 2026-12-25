@@ -2,7 +2,9 @@ import type { Dec } from "@omnie/finance";
 import { type DesktopUi, fill, formatPercent, formatPoints, type Lang } from "@omnie/localization";
 import { useMemo } from "react";
 import { CountTile } from "../components/record-tiles.tsx";
-import { Gauge, Months, Ring, Tile, tint } from "../components/tile.tsx";
+import { Ring, Tile, tint } from "../components/tile.tsx";
+import { Gauge } from "../components/tile-charts.tsx";
+import { Months } from "../components/tile-months.tsx";
 import { dgTone } from "../components/tone.tsx";
 import { currentMonth, headlineMoney } from "../lib/finances.ts";
 import type { Finances } from "../lib/ipc.ts";
@@ -33,6 +35,8 @@ export interface KeyFiguresTilesProps {
   readonly today: string;
   /** Every project's number, for its colour. */
   readonly numbers: readonly string[];
+  /** And its name, by its number. */
+  readonly names: ReadonlyMap<string, string>;
   /** From the organization's records; null where it has none here. */
   readonly records: {
     readonly late: Dec | null;
@@ -41,6 +45,8 @@ export interface KeyFiguresTilesProps {
     readonly soon: Dec | null;
     /** How many things there are to look at, and the projects they are on. */
     readonly look: { readonly count: number; readonly projects: readonly string[] } | null;
+    /** What each project has of these amounts, by its number, largest first. */
+    readonly of: Readonly<Record<"late" | "waiting" | "under" | "soon", readonly (readonly [string, number])[]>>;
     readonly toPlans: () => void;
     readonly toDecide: () => void;
   } | null;
@@ -61,6 +67,7 @@ export function KeyFiguresTiles({
   finances,
   today,
   numbers,
+  names,
   records,
   open,
   to,
@@ -69,6 +76,8 @@ export function KeyFiguresTiles({
   const colours = useMemo(() => projectColours(numbers), [numbers]);
   const months = useMemo(() => monthPoints(finances, currentMonth(new Date(`${today}T12:00:00Z`))), [finances, today]);
   const share = invoicedShare === null ? null : Number(invoicedShare.toFixed(1));
+  const parts = (of: "late" | "waiting" | "under" | "soon") =>
+    records?.of[of].map(([n, size]) => ({ colour: colours.get(n), size, name: names.get(n) }));
   const flat = moved === null || moved.toDecimalPlaces(1).isZero();
   return (
     <div className="tiles kf-tiles @container/tiles grid auto-rows-[minmax(116px,auto)] grid-flow-dense grid-cols-2 gap-2.5 @min-[860px]/work:grid-cols-4 @min-[860px]/work:gap-4">
@@ -118,6 +127,8 @@ export function KeyFiguresTiles({
             )}
           </span>
           <Gauge
+            t={t}
+            lang={lang}
             now={expected === null ? null : Number(expected)}
             sold={sold === null ? null : Number(sold)}
             className="w-[46%] max-w-[230px] shrink-0"
@@ -130,17 +141,19 @@ export function KeyFiguresTiles({
             name={k.overdue}
             icon="attention"
             tone={records.late?.gt(0) ? "bad" : "plain"}
-            dark={records.late?.gt(0) ?? false}
             go={records.toPlans}
+            parts={parts("late")}
             className="kf-late"
           >
             {large(lang, records.late)}
           </CountTile>
           <CountTile
-            name={k.waiting}
+            // As the same tile is named on I dag.
+            name={t.today.decide.title}
             icon="check"
             tone={records.waiting?.gt(0) ? "out" : "plain"}
             go={records.toDecide}
+            parts={parts("waiting")}
             className="kf-waiting"
           >
             {large(lang, records.waiting)}
@@ -159,9 +172,14 @@ export function KeyFiguresTiles({
           <Columns t={t} lang={lang} rows={margins} colours={colours} open={open} />
         </Tile>
       ) : null}
-      <Tile name={k.invoiced} icon="quote" go={() => to("kf-months")} className={cn("kf-invoiced every", !records && "col-span-2")}>
+      <Tile
+        name={k.invoiced}
+        icon="quote"
+        go={() => to("kf-months")}
+        className={cn("kf-invoiced every [--tint:var(--series-invoiced)]", !records && "col-span-2")}
+      >
         <span className="grid flex-1 place-items-center pt-1">
-          <Ring percent={share} className="w-[104px] @min-[860px]/work:w-[118px]">
+          <Ring percent={share} of={share === null ? undefined : k.tiles.ofSold} className="w-[104px] @min-[860px]/work:w-[118px]">
             <span className="font-bold text-[21px] tracking-[-0.03em] tabular-nums">
               {share === null ? "–" : formatPercent(lang, String(share), 0)}
             </span>
@@ -181,10 +199,11 @@ export function KeyFiguresTiles({
             {records.look === null ? "–" : String(records.look.count)}
           </CountTile>
           <CountTile
-            name={t.stade.tiles.under}
+            name={k.tiles.under}
             icon="stade"
             tone={records.under?.gt(0) ? "warn" : "plain"}
             go={() => to("kf-money")}
+            parts={parts("under")}
             className="kf-under"
           >
             {large(lang, records.under)}
@@ -194,6 +213,7 @@ export function KeyFiguresTiles({
             icon="paymentPlan"
             tone={records.soon?.gt(0) ? "out" : "plain"}
             go={() => to("kf-in-out")}
+            parts={parts("soon")}
             className="kf-soon"
           >
             {large(lang, records.soon)}
@@ -247,6 +267,7 @@ function Columns({
   open: (key: string) => void;
 }) {
   const c = t.keyFigures.margins;
+  const rest = (n: number) => (n === 1 ? t.keyFigures.tiles.moreOne : fill(t.keyFigures.tiles.more, { count: n }));
   const most = Math.max(1, ...rows.flatMap((r) => [Number(r.soldRatio), Number(r.expectedRatio)]));
   const w = (v: number) => `${(Math.max(0, v) / most) * 100}%`;
   const pct = (d: Dec) => formatPercent(lang, d.toFixed(1), 1);
@@ -294,9 +315,18 @@ function Columns({
           </li>
         );
       })}
-      <li aria-hidden="true" className="flex items-center gap-1.5 pt-1.5 text-note text-ink-3">
-        <span className="h-[12px] w-[2px] rounded-full bg-ink forced-colors:bg-[CanvasText]" />
-        {c.sold}
+      <li aria-hidden="true" className="flex items-center justify-between gap-3 pt-1.5 text-note text-ink-3">
+        <span className="flex items-center gap-1.5">
+          <span className="h-[12px] w-[2px] rounded-full bg-ink forced-colors:bg-[CanvasText]" />
+          {c.sold}
+        </span>
+        {/* Those left out are counted, never dropped without a word: the tile leads to them all. */}
+        {rows.length > FEW ? (
+          <span title={rest(rows.length - FEW)} className="kf-rest-few font-semibold text-ink-2 @min-[561px]/tiles:hidden">
+            +{rows.length - FEW}
+          </span>
+        ) : null}
+        {rows.length > BARS ? <span className="kf-rest @max-[560px]/tiles:hidden">{rest(rows.length - BARS)}</span> : null}
       </li>
     </ul>
   );

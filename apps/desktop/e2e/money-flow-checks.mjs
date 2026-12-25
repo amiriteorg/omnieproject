@@ -134,7 +134,7 @@ const browser = await launch();
     await says(pg),
   );
   const strand = flat(await from(pg, "Strandvejen 12").innerText());
-  check("and what it takes in each project, beside its name", strand === "Strandvejen 12 35 kr. Altaner af hver 100 kr.", strand);
+  check("and what it takes in each project, beside its name", strand === "Strandvejen 12 35 % Altaner af salget", strand);
   await from(pg, "Strandvejen 12").click();
   await settled(pg);
   check(

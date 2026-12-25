@@ -1226,6 +1226,125 @@ for (const theme of ["light", "dark"]) {
   await crew.context().close();
 }
 
+// The third look (2026-12-25): a lead tile draws whose its amount is, a picture says its own words, DB is green everywhere.
+{
+  const partsOf = (pg, tile) =>
+    pg.locator(`${tile} .tile-parts > span`).evaluateAll((l) => {
+      const wide = l.reduce((n, e) => n + e.getBoundingClientRect().width, 0);
+      return l.map((e) => [getComputedStyle(e).backgroundColor, Math.round((e.getBoundingClientRect().width / wide) * 100)]);
+    });
+  const stade = await open("stade", DESK);
+  const under = await partsOf(stade, ".stade-under");
+  // Valby Langgade 60's 296 and Strandvejen 12's 90 of 386 t kr., as their rings say, in their rings' colours.
+  const hue = (name) =>
+    stade
+      .locator(".stade-rings li", { hasText: name })
+      .locator(".tile-draw")
+      .evaluate((e) => getComputedStyle(e).stroke);
+  check(
+    "what isn't invoiced is drawn by project, each in its colour and as large as its share",
+    under.length === 2 &&
+      under[0][0] === (await hue("Valby Langgade 60")) &&
+      under[1][0] === (await hue("Strandvejen 12")) &&
+      Math.abs(under[0][1] - 77) <= 1,
+    JSON.stringify(under),
+  );
+  await stade.context().close();
+
+  const figures = await open("noegletal", DESK);
+  const four = [];
+  for (const tile of [".kf-late", ".kf-waiting", ".kf-under", ".kf-soon"]) four.push((await partsOf(figures, tile)).length);
+  const whose = flat((await figures.locator(".tile-whose").allInnerTexts()).join("|"));
+  check(
+    "so are the amounts on Nøgletal, and one that is a single project's says whose, as a full bar would say all is done",
+    four.join() === "0,4,2,0" && whose === "Valby Langgade 60|Strandvejen 12",
+    `${four.join()} ${whose}`,
+  );
+  check(
+    "what is invoiced says of what, and what isn't that its work is done",
+    /51 % af salget/.test(flat(await figures.locator(".kf-invoiced").innerText())) &&
+      /Udført, ikke faktureret/.test(flat(await figures.locator(".kf-under").innerText())),
+  );
+  const gauge = flat(await figures.locator(".gauge").innerText());
+  check("a gauge says what was budgeted and where its scale begins and ends", gauge === "Budget 18,5 % 0 30", gauge);
+  await figures.context().close();
+  const phone = await open("noegletal", PHONE);
+  const rest = phone.locator(".kf-rest-few");
+  check(
+    "the projects a phone leaves out of DG pr. projekt are counted",
+    flat(await rest.innerText()) === "+2" && (await phone.locator(".kf-columns li:has(button):visible").count()) === 5,
+    flat(await rest.innerText()),
+  );
+  await phone.context().close();
+
+  for (const [name, options] of [
+    ["a phone", PHONE],
+    ["a computer", DESK],
+  ]) {
+    const pg = await open("projekter/036", options);
+    const columns = await pg.locator(".tile-kalkyle").evaluate((tile) => {
+      const bars = [...tile.querySelectorAll(".kalkyle-column")];
+      return bars.map((c) => ({
+        tall: [...c.querySelector(".kalkyle-bar").children].reduce((n, e) => n + e.getBoundingClientRect().height, 0),
+        says: Number.parseFloat(c.lastElementChild.textContent.replace(",", ".")),
+      }));
+    });
+    const per = columns[1].tall / columns[1].says;
+    check(
+      `on ${name}, a Kalkyle column says the amount all of it is`,
+      columns.length === 4 && columns.every((c) => Math.abs(c.tall / per - c.says) < 0.06),
+      JSON.stringify(columns),
+    );
+    const words = flat(await pg.locator(".tile-kalkyle").innerText());
+    check(`on ${name}, what is realised is said to be so far`, /hidtil 7,6 %/.test(words), words);
+    const over = flat(await pg.locator(".tile-worst").innerText());
+    check(`on ${name}, an overrun names its two bars`, /Budget 588 t kr\. Brugt 640 t kr\. \+52 t kr\./.test(over), over);
+    const green = await pg.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement("i"));
+      probe.style.color = "var(--gain)";
+      const { color } = getComputedStyle(probe);
+      probe.remove();
+      return color;
+    });
+    await go(pg, "projekter/036/resultat");
+    const totals = await pg
+      .locator('.bridge-row[data-kind="total"] .bridge-bar')
+      .evaluateAll((l) => l.map((e) => getComputedStyle(e).backgroundColor));
+    await go(pg, "budgetter");
+    const left = await pg.locator(".bar-left").evaluateAll((l) => l.map((e) => getComputedStyle(e).backgroundColor));
+    check(
+      `on ${name}, DB is the same green in Resultat and Budgetter`,
+      totals.length === 2 && left.length > 5 && [...totals, ...left].every((c) => c === green),
+      [...new Set([...totals, ...left])].join(" | "),
+    );
+    await pg.context().close();
+  }
+
+  const calcs = await open("kalkulationer", DESK);
+  const cards = await calcs.locator(".calculation-cards > li").evaluateAll((l) =>
+    l.map((e) => {
+      const bar = e.querySelector(".card-size");
+      return [e.querySelector(".state-chip")?.textContent, bar ? getComputedStyle(bar).backgroundColor : null];
+    }),
+  );
+  const order = cards.map(([word]) => ({ Kladde: 0, Sendt: 1, Vundet: 2, Godkendt: 2, Tabt: 3 })[word]);
+  check(
+    "calculations stand by stage, and a lost one's bar is only its outline",
+    order.every((o, i) => i === 0 || o >= order[i - 1]) &&
+      cards.every(([word, colour]) => colour === null || (colour === "rgba(0, 0, 0, 0)") === (word === "Tabt")),
+    JSON.stringify(cards),
+  );
+  await calcs.context().close();
+
+  const crew = await open("bemanding", PHONE);
+  check("a phone says what the hatched bars are", /Væk/.test(await crew.locator(".crew-away-key").innerText()));
+  await crew.context().close();
+  const time = await open("tidslinje", PHONE);
+  const drawn = flat(await time.locator(".portfolio-months").innerText());
+  check("a phone's months end where the figures do", !/2027/.test(drawn), drawn);
+  await time.context().close();
+}
+
 // Nothing grows or slides for a person who has asked for less motion.
 {
   const pg = await open("projekter", { ...DESK, reducedMotion: "reduce" });

@@ -54,6 +54,7 @@ import { type RecordsFailure, recordsHere } from "../lib/records.ts";
 import { type KeptStade, readStades, sheetInvoiced, stadeFlaws, stadeRows, whereTheMoneyIs } from "../lib/stade-record.ts";
 import { type FirmRow, readSubcontracts, totals } from "../lib/subcontracts.ts";
 import { lateMonths, latePeriods, monthPeriod, readTeam } from "../lib/team-hours.ts";
+import { perProject } from "../lib/tile-sums.ts";
 import { cn } from "../lib/utils.ts";
 import { failureText, Key, money } from "./calculation-editor.tsx";
 import { MonthsPanel } from "./finances.tsx";
@@ -234,6 +235,17 @@ export function KeyFiguresView({
   const decide = useMemo(() => (ready ? totals(ready.firms, today) : null), [ready, today]);
   const inOut = useMemo(() => (ready ? inAndOut(ready.plans, ready.firms, today) : null), [ready, today]);
   const invoicing = useMemo(() => (ready ? toInvoice(ready.plans, today) : null), [ready, today]);
+  // Whose each amount on the tiles is: the same sums, a project at a time.
+  const partsOf = useMemo(() => {
+    const plan = (of: "overdue" | "soon") =>
+      perProject((ready?.plans ?? []).map((p) => [p.project ?? "", Number(toInvoice([p], today)[of])] as const));
+    return {
+      late: plan("overdue"),
+      soon: plan("soon"),
+      waiting: perProject((ready?.firms ?? []).map((f) => [f.firm.head.project ?? "", Number(totals([f], today).waiting)] as const)),
+      under: perProject(stadeMonths.map((s) => [s.kept.head.project ?? "", Number(stadeNow([s.rows]).under)] as const)),
+    };
+  }, [ready, stadeMonths, today]);
   // With no payment plan, or instalments without a date that may fall in the 30 days or be overdue where none that is
   // dated does, the figure isn't known: said as "–" with why, never as 0,00 (the audit of 2026-12-21, charts 4).
   const noPlan = ready !== null && ready.plans.length === 0;
@@ -585,6 +597,7 @@ export function KeyFiguresView({
             finances={sums}
             today={today}
             numbers={projects.map((p) => p.number)}
+            names={new Map(projects.map((p) => [p.number, p.name || p.number]))}
             records={
               fromRecords && read.state !== "failed"
                 ? {
@@ -598,6 +611,7 @@ export function KeyFiguresView({
                           projects: things.flatMap((g) => (g.number === "" ? [] : [g.number])),
                         }
                       : null,
+                    of: partsOf,
                     toPlans: () => (ways.toPaymentPlans ? ways.toPaymentPlans(null) : section.to("kf-look")),
                     toDecide: () => (ways.toSubcontracts ? ways.toSubcontracts(null) : section.to("kf-look")),
                   }

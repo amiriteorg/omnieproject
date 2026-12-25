@@ -29,6 +29,7 @@ import { headlineMoney } from "../lib/finances.ts";
 import type { SheetValue } from "../lib/ipc.ts";
 import { useLook } from "../lib/look.ts";
 import { projectColours } from "../lib/project-colours.ts";
+import { perProject } from "../lib/tile-sums.ts";
 import { cn } from "../lib/utils.ts";
 // A type only: the project's page's way to Budgetter.
 import type { ToBudgets } from "./project-budget.tsx";
@@ -181,6 +182,7 @@ export function ChangeOrdersView({
   const kroner = (figure: Total) => (figure.amount.state === "known" ? Number(figure.amount.amount) : null);
   const amounts = register.entries.map((e) => (e.order.amount.state === "amount" ? Number(e.order.amount.amount) : null));
   const [unsignedSum, openSum, unknownSum] = [kroner(total.unsigned), kroner(total.notInvoiced), kroner(total.invoicedUnknown)];
+  const invoicedSum = amounts.reduce<number>((n, a) => n + (a ?? 0), 0) - (unsignedSum ?? 0) - (openSum ?? 0);
   const split =
     unsignedSum === null || openSum === null || unknownSum !== 0 || amounts.some((a) => a === null || a < 0)
       ? []
@@ -194,9 +196,10 @@ export function ChangeOrdersView({
           },
           {
             key: "invoiced",
-            size: amounts.reduce<number>((n, a) => n + (a ?? 0), 0) - unsignedSum - openSum,
+            size: invoicedSum,
             look: "bg-series-invoiced",
-            name: t.changeOrders.tiles.invoiced,
+            // The one of the three no tile says the amount of.
+            name: `${t.changeOrders.tiles.invoiced} ${headlineMoney(lang, parseDecimal(invoicedSum.toFixed(2)))}`,
           },
         ];
   const inProjects = new Set(register.entries.map((e) => e.row.key)).size;
@@ -232,7 +235,11 @@ export function ChangeOrdersView({
         dark={dark}
         pressed={filter === of}
         go={() => setChosen(filter === of ? "all" : of)}
-        marks={register.entries.filter((e) => inFilter(of, e)).map((e) => colours.get(e.row.number))}
+        parts={perProject(
+          register.entries
+            .filter((e) => inFilter(of, e))
+            .map((e) => [e.row.number, e.order.amount.state === "amount" ? Number(e.order.amount.amount) : 0] as const),
+        ).map(([n, size]) => ({ colour: colours.get(n), size, name: projects?.find((p) => p.number === n)?.name }))}
         className={cn("col-span-2", dark && filter === of && "outline-2 outline-ink outline-offset-2 outline-solid")}
       >
         {figure.amount.state === "known" ? headlineMoney(lang, parseDecimal(figure.amount.amount)) : counts[of]}

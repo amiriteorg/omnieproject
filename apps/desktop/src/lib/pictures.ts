@@ -1,5 +1,5 @@
 import { contributionRatio, soldAs } from "./contribution.ts";
-import { forecast, overruns } from "./forecast.ts";
+import { forecast } from "./forecast.ts";
 import type { Figure, Finances, ProjectRow, SheetValue } from "./ipc.ts";
 import { scaled } from "./sort.ts";
 
@@ -13,12 +13,6 @@ export interface Margin {
   readonly sold: string | null;
   /** How many points it has moved since, below 0 where it is worse; null where it hasn't, or can't be told. */
   readonly moved: string | null;
-}
-
-/** A gauge's end, in percent: 30 for every project, so the same DG is the same length wherever it is drawn; the next whole ten
- * where one is past it. */
-export function gaugeTop(...ratios: readonly (number | null)[]): number {
-  return Math.max(30, Math.ceil(Math.max(...ratios.map((r) => r ?? 0)) / 10) * 10);
 }
 
 /** How a share is drawn on a ring of 100, `stroke` wide in a box of 100: its round ends lie inside it, never past it, so 95 % leaves
@@ -45,28 +39,6 @@ export function margin(row: ProjectRow): Margin {
   const now = row.plan ? forecast(row.plan, row.costToDate, row.commitments).ratio : null;
   const moved = now === null || sold === null ? 0 : tenths(now) - tenths(sold);
   return { now, sold, moved: moved === 0 ? null : (moved / 10).toFixed(1) };
-}
-
-export interface Worst {
-  readonly name: string;
-  /** How far past its budget, exactly. */
-  readonly over: string;
-  readonly budget: number;
-  readonly spent: number;
-}
-
-/** The cost line furthest past its budget, or null where none is known to be. */
-export function worstLine(row: ProjectRow): Worst | null {
-  const [top] = overruns(row.plan, 1).top;
-  const line = top ? row.plan?.finances.groups[top.group]?.lines[top.line] : undefined;
-  if (!top || !line) return null;
-  const { budget, toDate } = line.figures;
-  return {
-    name: top.name,
-    over: top.over,
-    budget: budget.state === "amount" ? Number(budget.amount) : 0,
-    spent: toDate.state === "amount" ? Number(toDate.amount) : 0,
-  };
 }
 
 export interface MonthPoint {
@@ -103,11 +75,4 @@ export function percentOf(part: Figure, whole: Figure): number | null {
   if (part.state !== "known" || whole.state !== "known") return null;
   const [p, w] = [Number(part.amount), Number(whole.amount)];
   return w > 0 && p >= 0 ? Math.round((p / w) * 100) : null;
-}
-
-/** A person's initials, for a round mark: the first letters of the first and last names. */
-export function initials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  const ends = words.length > 1 ? [words[0], words.at(-1)] : words;
-  return ends.map((w) => [...(w ?? "")][0]?.toLocaleUpperCase("da") ?? "").join("");
 }

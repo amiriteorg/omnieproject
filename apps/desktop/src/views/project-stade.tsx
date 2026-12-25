@@ -34,6 +34,8 @@ export interface StadeSays {
   readonly state: "under" | "over" | "even";
   readonly amount: string;
   readonly month: string;
+  /** The work done and what is invoiced, in percent of the project's value; null where either can't be told. */
+  readonly shares: { readonly done: number; readonly invoiced: number } | null;
 }
 
 /** What the page knows of the project's stade: "reading" while it is read, "none" where it has none yet, and null where
@@ -109,6 +111,12 @@ export function ProjectStadePanel({
   const saysState = billing?.state ?? null;
   const saysAmount = billing?.difference.abs().toFixed() ?? null;
   const saysMonth = newest?.month ?? null;
+  // Of the same value: what is invoiced is to the work done as its share is to the work's.
+  const done = newest?.percent == null ? null : Number(newest.percent.toFixed(1));
+  const invoicedShare =
+    done === null || !newest || !billing || newest.earned.isZero()
+      ? null
+      : Math.round(done * (1 + Number(billing.difference.div(newest.earned))) * 10) / 10;
   const reading = records === undefined || (records !== null && read.state === "loading");
   const none = read.state === "ready" && kept === null;
   useEffect(() => {
@@ -116,9 +124,16 @@ export function ProjectStadePanel({
     else if (none) onSays?.("none");
     else
       onSays?.(
-        saysState === null || saysAmount === null || saysMonth === null ? null : { state: saysState, amount: saysAmount, month: saysMonth },
+        saysState === null || saysAmount === null || saysMonth === null
+          ? null
+          : {
+              state: saysState,
+              amount: saysAmount,
+              month: saysMonth,
+              shares: done === null || invoicedShare === null ? null : { done, invoiced: invoicedShare },
+            },
       );
-  }, [reading, none, saysState, saysAmount, saysMonth, onSays]);
+  }, [reading, none, saysState, saysAmount, saysMonth, done, invoicedShare, onSays]);
   useEffect(() => () => onSays?.(null), [onSays]);
 
   // No store of records here (the desktop app): nothing to show.

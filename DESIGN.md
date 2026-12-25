@@ -236,7 +236,7 @@ drag were chosen). The old layout was replaced, not polished. Where this section
    16px on a computer. One inside another is a shade of it.
 4. **The project's colour is the ink of its pictures** (`--tint`, its soft form behind it); red is only what is past the budget.
    What is every project's together is grey. The one thing to do now is a tile in ink.
-5. **A line to drag** (`Months`, components/tile.tsx): through the months, anywhere on the chart, and the amounts follow. By
+5. **A line to drag** (`Months`, components/tile-months.tsx): through the months, anywhere on the chart, and the amounts follow. By
    keyboard a slider: the arrows a month at a time, Home and End.
 6. **Under the thumb.** Below 900px the places most used float in a bar at the foot (I dag, Projekter, Tidslinje, Økonomi, and the
    menu, a sheet that comes up from there). The page's name is large, always whole, and in a strip at the top once it has scrolled
@@ -261,13 +261,19 @@ row, and a small sheet for each way to begin (`components/sheet-pictures.tsx`). 
 **A picture is exact, and says what it is of** (the second review of 2026-12-25, by someone who hadn't drawn them):
 1. **A ring** is drawn as far as its figure, its round ends inside it (`arc`, lib/pictures.ts), and says in one word under the figure what it is
    a share of (`of`), where its tile's name doesn't: brugt on Projekter, udført on Stade, faktureret on Betalingsplaner.
-2. **A gauge** ends at 30 % everywhere (`gaugeTop`), so one DG is one length, with a mark across it at what was sold.
+2. **A gauge** ends at 30 % everywhere (`gaugeTop`), so one DG is one length, with a mark across it at what was
+   budgeted, and says it: "Budget 20,4 %". "Solgt" is the Salgskalkyle's, another figure.
 3. **Money over months** wears the series' colours, never a project's: spent `series-cost`, invoiced `series-invoiced`. It says "i alt" where it adds
    up, has the year on every month named, and one round amount to measure by (`roundUnder`).
 4. **A bar on a track is a share.** A size beside others stands on nothing. What is so far, beside plans for the whole, is drawn lighter.
 5. **A bar never moves sideways:** at another width it is drawn anew; only its height glides.
 6. **On a phone, one flow at a time:** every project's together, in green and grey, or the one pressed, in its colour.
 7. **A project by its name**, not its number alone, where there is room for one. Red is on the amount that is wrong, not on the whole it is part of.
+8. **A large amount shows whose it is:** one bar under it, a part for each project in its colour, largest first (`CountTile`'s `parts`, `perProject`). Done
+   to nothing, the bar's room stays. A count has one dot for each project, never one for each thing.
+9. **A caption is of all of what stands over it.** A column of cost and DB says the sale, not the cost. What is so far says "hidtil", in grey.
+10. **One colour, one meaning, for money:** DB `--gain`, cost `series-cost` (the project's own colour in its Kalkyle), invoiced `series-invoiced`, overdue
+    and over budget red, lost an outline, people without work grey.
 On the tiles, Stade says "Ikke faktureret" and "Faktureret forud"; its list and records keep the glossary's Underfaktureret and Overfaktureret.
 
 What a picture draws is worked out by the same rules as the part it leads to (`lib/pictures.ts`), and a drawing is never alone: a
@@ -861,7 +867,7 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
 - **Under it:** when the months add up to something else than the cost lines, both totals in one sentence ("Omkostninger i alt: … ifølge månederne, … ifølge linjerne.").
 
 #### Tidslinje
-- **Style:** a place in the sidebar under Overblik, its head a PageHead. One Panel: a key (`ChartKey`) ("Arkets måneder", "Måned med tal"), a header of months (short name; the year under the first month and each January; this month in ink and bold; past 18 months only every third month, each January and this month are named; and where a month is narrower than a label needs, 34px for month names and 44px for years, thinned further so no two names come closer than that, this month kept first, then each January's year anchored on the first kept month of its year when January itself was suppressed, `spaced` in lib/timeline.ts), and a row per project, earliest start first. Its months are the shown rows', this month, and the summed months' below (a Før opstart counts in the month before a sheet's first), so the two axes cover the same months.
+- **Style:** a place in the sidebar under Overblik, its head a PageHead. One Panel: a key (`ChartKey`) ("Arkets måneder", "Måned med tal"), a header of months (short name; the year under the first month and each January; this month in ink and bold; past 18 months only every third month, each January and this month are named; and where a month is narrower than a label needs, 34px for month names and 44px for years, thinned further so no two names come closer than that, this month kept first, then each January's year anchored on the first kept month of its year when January itself was suppressed, `spaced` in lib/timeline.ts), and a row per project, earliest start first. Its months are the shown rows', this month, and the summed months' below (a Før opstart counts in the month before a sheet's first), so the two axes cover the same months; on a phone, where the timeline scrolls, the summed months are only those up to now.
 - **Row:** a full-width button, 42px high or more, with a hairline under it: the status icon in its status colour (never the bar's), the number in Tertiary Ink and the name on two lines at most, whole on a phone too, and under them, where one is set and read, the project's phase in Tertiary Ink at 12px, cut to its line (it never takes the name's room; none set, nothing there), then the project's track. The track is 14px, in the project's colour, the one it has on Bemanding. The sheet's months are a span in a 14 % tint of it, outlined 1px in it; each month with figures (an amount other than zero, or a cell that can't be read) is a solid block with a 2px gap between months, so the two differ in shape as well as shade. The key shows the two in grey: they mean the same in every colour. One 1px Secondary Ink line runs down all rows at this month. A focused row's ring is drawn inside the row and inside the pinned name cell.
 - **Reading it:** the row's spoken label and title give its months, how many of the sheet's month columns have figures, the last month with figures, its status; where a phase is set and the phases are read, the phase follows the project at the label's start ("036 Strandvejen 12 Udførelse: …"), as it is seen, so the words seen begin the name (WCAG 2.5.3); Enter or a click opens the project, whose breadcrumb then leads back to Tidslinje. "Kun i gang" (the quiet toggle, its count in the sidebar's chip) keeps the projects whose months include this month and that aren't closed; with none, it says so without a header.
 - **Narrow:** the names stay pinned at the left while the months scroll under them, and the months open with this month two thirds across the months in sight, right of the names (the review of 2026-12-21 found it a fifth across on a phone: two thirds of the whole scroll area, under the names).

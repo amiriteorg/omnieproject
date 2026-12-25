@@ -11,7 +11,7 @@
     },
     {
       "kind": "text",
-      "text": "DG ender på 17,1 %, 1,2 procentpoint under salget."
+      "text": "DG ender på 17,1 %, 1,2 procentpoint under budgettet."
     },
     {
       "kind": "figures",
@@ -52,7 +52,7 @@
       ],
       "rows": [
         {
-          "cells": ["036 Strandvejen 12", "DG er faldet 6,0 procentpoint siden salget"]
+          "cells": ["036 Strandvejen 12", "DG er 6,0 procentpoint under budgettet"]
         },
         {
           "cells": ["", "Over budget med 50.827 kr."]
@@ -107,7 +107,7 @@
       ],
       "key": [
         {
-          "label": "Som solgt",
+          "label": "Budget",
           "tone": "ink",
           "ring": true
         },

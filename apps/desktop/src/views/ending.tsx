@@ -320,7 +320,8 @@ function BridgeRow({
           className={cn(
             "bridge-bar absolute inset-y-0 min-w-[2px] rounded-[4px]",
             total
-              ? "bg-[var(--fill)] forced-colors:bg-[CanvasText]"
+              ? // DB is green wherever it is drawn, and red under nothing.
+                cn(to < 0 ? "bg-bad" : "bg-gain", "forced-colors:bg-[CanvasText]")
               : up
                 ? "border border-series-cost bg-transparent forced-colors:border-[CanvasText]"
                 : cn(bad ? "bg-bad" : "bg-series-cost", "forced-colors:bg-[GrayText]"),
@@ -531,7 +532,7 @@ function HowFar({ t, lang, s }: { t: DesktopUi; lang: Lang; s: Standing }) {
               />
             ) : null}
             {s.share.left > 0 ? (
-              <span className={cn(part, "bg-[var(--fill)] forced-colors:bg-[CanvasText]")} style={{ width: `${s.share.left}%` }} />
+              <span className={cn(part, "bg-gain forced-colors:bg-[CanvasText]")} style={{ width: `${s.share.left}%` }} />
             ) : null}
           </span>
           <span className="text-right font-medium text-ink">{kroner(lang, s.sold)}</span>
@@ -559,7 +560,7 @@ function HowFar({ t, lang, s }: { t: DesktopUi; lang: Lang; s: Standing }) {
         keys={[
           ["size-[10px] bg-series-cost", `${x.spent} ${kroner(lang, s.spent)}`],
           ["size-[10px] border border-series-cost bg-series-cost/20", `${x.toSpend} ${kroner(lang, s.toSpend)}`],
-          ["size-[10px] bg-[var(--fill)]", `${x.left} ${kroner(lang, s.left)}`],
+          ["size-[10px] bg-gain", `${x.left} ${kroner(lang, s.left)}`],
         ]}
       />
     </figure>

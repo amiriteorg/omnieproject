@@ -1,6 +1,7 @@
 import { type FirstUi, fill, formatPercent, type Lang } from "@omnie/localization";
 import { useMemo } from "react";
-import { Months, Ring, Tile, tint } from "../components/tile.tsx";
+import { Ring, Tile, tint } from "../components/tile.tsx";
+import { Months } from "../components/tile-months.tsx";
 import { type Tone, ToneDisc, WASH } from "../components/tone.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { STATUS_ICON, STATUS_TONE } from "../components.tsx";

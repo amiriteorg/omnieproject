@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { ChartKey } from "@/components/panel.tsx";
 import { bringTo } from "@/components/section-bar.tsx";
 import { Ring, Tile, tint } from "@/components/tile.tsx";
@@ -23,6 +23,45 @@ export const ringsOf = (count: number) =>
       : "@min-[560px]/work:grid-cols-3 @min-[860px]/work:grid-cols-4 @min-[1240px]/work:grid-cols-5",
   );
 
+export interface PartOf {
+  readonly colour: number | undefined;
+  readonly size: number;
+  /** Whose it is: said where it is the only one, since a full bar would read as something finished. */
+  readonly name?: string | undefined;
+}
+
+/** Whose an amount is: a bar with a part for each project, or the one it is by its mark and name. Its height is the same with many, one
+ * or none left, so nothing under it moves. */
+function Parts({ parts }: { parts: readonly PartOf[] }) {
+  const [only, more] = parts;
+  // With no project it is grey, on paper and on ink.
+  const look = (p: PartOf) => ({ "--tint": "color-mix(in srgb, currentColor 40%, transparent)", ...tint(p.colour) }) as CSSProperties;
+  return (
+    <span className="mt-2 flex h-[18px] items-end">
+      {only?.name && !more ? (
+        <span className="tile-whose flex min-w-0 items-center gap-1.5 text-note leading-[18px]" style={look(only)}>
+          <span aria-hidden="true" className="size-[10px] shrink-0 rounded-full bg-[var(--tint)] forced-colors:border" />
+          <span className="truncate opacity-80 @max-[560px]/work:sr-only">{only.name}</span>
+        </span>
+      ) : (
+        <span
+          aria-hidden="true"
+          className="tile-parts flex h-[12px] w-full gap-[3px] rounded-[4px] empty:bg-[color-mix(in_srgb,currentColor_10%,transparent)]"
+        >
+          {parts.map((p, i) => (
+            <span
+              // biome-ignore lint/suspicious/noArrayIndexKey: a row of parts, each only its colour and its size.
+              key={i}
+              style={{ ...look(p), flex: `${p.size} 1 0` }}
+              className="min-w-[5px] rounded-[4px] bg-[var(--tint)] forced-colors:border forced-colors:border-[CanvasText]"
+            />
+          ))}
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** One large figure under its name and icon, in the tone of what it asks for, with a mark in the colour of each project it is about. */
 export function CountTile({
   name,
@@ -32,6 +71,7 @@ export function CountTile({
   pressed,
   go,
   marks = [],
+  parts,
   beside,
   className,
   children,
@@ -44,8 +84,10 @@ export function CountTile({
   /** For one that chooses what is shown below it. */
   pressed?: boolean | undefined;
   go?: (() => void) | undefined;
-  /** The colours of the projects it is about (lib/project-colours.ts), one for each thing. */
+  /** The colours of the projects it is about (lib/project-colours.ts): one mark for each project. */
   marks?: readonly (number | undefined)[];
+  /** How much of the amount is each project's, empty where there is none left (lib/pictures.ts's perProject), as one bar in their colours in the marks' place. */
+  parts?: readonly PartOf[] | undefined;
   /** A small drawing at the right, in the marks' place. */
   beside?: ReactNode;
   className?: string;
@@ -61,17 +103,18 @@ export function CountTile({
       go={go}
       className={cn("min-h-[116px]", pressed && !dark && "outline-2 outline-ink -outline-offset-2 outline-solid", className)}
     >
-      <span className="mt-auto flex items-end justify-between gap-3">
+      <span className="mt-auto flex items-end justify-between gap-3 pt-2.5">
         <span className="font-bold text-[clamp(26px,9cqw,40px)] leading-none tracking-[-0.04em] tabular-nums">{children}</span>
         {beside ?? (
           <span aria-hidden="true" className="flex flex-wrap justify-end gap-1 pb-0.5">
-            {marks.slice(0, 8).map((colour, i) => (
+            {[...new Set(marks)].slice(0, 8).map((colour, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: a row of marks, each only its colour.
               <span key={i} style={tint(colour)} className="size-[10px] rounded-full border border-[var(--surface)] bg-[var(--tint)]" />
             ))}
           </span>
         )}
       </span>
+      {parts ? <Parts parts={parts} /> : null}
     </Tile>
   );
 }
@@ -131,7 +174,7 @@ export function RingTile({
             {name}
           </span>
           {said ? <span className="sr-only">, {said}, </span> : null}
-          {line ? <span className="flex items-center justify-center gap-1 text-note text-ink-2 tabular-nums">{line}</span> : null}
+          {line ? <span className="flex flex-wrap items-center justify-center gap-1 text-note text-ink-2 tabular-nums">{line}</span> : null}
         </span>
       </button>
     </li>
@@ -198,8 +241,9 @@ export function CardTile({
   marked?: boolean;
   amount: ReactNode;
   what?: ReactNode;
-  /** How large it is beside the others, in percent of the largest, in the tone of where it stands. Drawn only: the amount says it. */
-  size?: { readonly percent: number; readonly tone: Tone } | undefined;
+  /** How large it is beside the others, in percent of the largest, in the tone of where it stands; `out` of the running (lost), only
+   * its outline. Drawn only: the amount says it. */
+  size?: { readonly percent: number; readonly tone: Tone; readonly out?: boolean } | undefined;
   /** Where it stands: a chip with an icon and a word (components/state-chip.tsx). */
   state: ReactNode;
   go: () => void;
@@ -225,7 +269,10 @@ export function CardTile({
           // On nothing: a track behind it would read as how far the work has come.
           <span aria-hidden="true" className="mt-2.5 block h-[8px] w-full">
             <span
-              className={cn("card-size block h-full rounded-full forced-colors:bg-[CanvasText]", SIZE[size.tone])}
+              className={cn(
+                "card-size block h-full rounded-full",
+                size.out ? "border-[1.5px] border-line-strong border-solid" : cn("forced-colors:bg-[CanvasText]", SIZE[size.tone]),
+              )}
               style={{ width: `${Math.max(4, size.percent)}%` }}
             />
           </span>

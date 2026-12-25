@@ -6,18 +6,31 @@ import { useSyncExternalStore } from "react";
 
 export const COMPACT_QUERY = "(max-width: 899.98px)";
 
-function subscribe(changed: () => void): () => void {
+/** A phone: too narrow for more than one list at a time. A tablet held upright has room under its tiles for them all. */
+const PHONE_QUERY = "(max-width: 639.98px)";
+
+const matches = (query: string) => typeof matchMedia === "function" && matchMedia(query).matches;
+const follow = (of: string) => (changed: () => void) => {
   if (typeof matchMedia !== "function") return () => {};
-  const query = matchMedia(COMPACT_QUERY);
+  const query = matchMedia(of);
   query.addEventListener("change", changed);
   return () => query.removeEventListener("change", changed);
-}
+};
+const [followCompact, followPhone] = [follow(COMPACT_QUERY), follow(PHONE_QUERY)];
 
 /** Whether the window is narrow now: read from the media query, and again whenever it changes. */
 export function isCompact(): boolean {
-  return typeof matchMedia === "function" && matchMedia(COMPACT_QUERY).matches;
+  return matches(COMPACT_QUERY);
 }
 
 export function useCompact(): boolean {
-  return useSyncExternalStore(subscribe, isCompact, () => false);
+  return useSyncExternalStore(followCompact, isCompact, () => false);
+}
+
+export function usePhone(): boolean {
+  return useSyncExternalStore(
+    followPhone,
+    () => matches(PHONE_QUERY),
+    () => false,
+  );
 }
