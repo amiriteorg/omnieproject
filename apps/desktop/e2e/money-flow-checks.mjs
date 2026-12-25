@@ -292,11 +292,30 @@ await browser.close();
         .locator("svg.sankey-reveal")
         .evaluate((e) => Math.round(e.getBoundingClientRect().top + scrollY));
     const before = await top();
-    const box = await from(pg, "Lyngby Hovedgade 22").boundingBox();
-    await from(pg, "Lyngby Hovedgade 22").scrollIntoViewIfNeeded();
-    if (box) await from(pg, "Lyngby Hovedgade 22").tap();
+    // On a phone one flow at a time: every project's together, and each a press away in the row over it.
+    const phone = width < 560;
+    const picks = flow(pg).locator(".flow-pick");
+    if (phone) {
+      const said = flat(await flow(pg).locator(".flow-whole").innerText());
+      check(
+        `${at} all the projects are one flow, its six bands, and the projects a row to choose from`,
+        (await bands(pg)) === 6 && (await picks.count()) === 7 && said.startsWith("Alle projekter 14,2 mio. kr."),
+        `${await bands(pg)} bands, ${await picks.count()} projects, ${said}`,
+      );
+      const seen = await picks.evaluateAll((l) => l.map((e) => e.getBoundingClientRect().height));
+      check(`${at} each has a finger's room`, Math.min(...seen) >= 44, seen.join());
+    }
+    const lyngby = phone ? picks.filter({ hasText: "Lyngby Hovedgade 22" }) : from(pg, "Lyngby Hovedgade 22");
+    await lyngby.scrollIntoViewIfNeeded();
+    await lyngby.tap();
     await settled(pg);
-    check(`${at} a tap gives a project the whole picture`, (await bands(pg)) === 6);
+    check(
+      `${at} a tap gives a project the whole picture, and says it is chosen`,
+      (await bands(pg)) === 6 &&
+        (await says(pg)).startsWith("Lyngby Hovedgade 22: ") &&
+        (await lyngby.getAttribute("aria-pressed")) === "true",
+      await says(pg),
+    );
     await to(pg, "Altaner").tap();
     await settled(pg);
     check(

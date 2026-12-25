@@ -177,7 +177,9 @@ export function PlanRates({
       el.scrollLeft = Math.max(0, at.offsetLeft + at.offsetWidth / 2 - names() - (el.clientWidth - names()) * (2 / 3));
     };
     let follow = true;
+    let seen = el.clientWidth;
     const measure = () => {
+      seen = el.clientWidth;
       const months = el.querySelector<HTMLElement>(".rates-months");
       const width = months ? months.getBoundingClientRect().width / count : LABEL_ROOM;
       setPx((p) => (p === width ? p : width));
@@ -185,8 +187,9 @@ export function PlanRates({
     };
     bring();
     measure();
+    // Only a scroll the person makes: one a resize makes comes a frame later, at another width, as on Tidslinje.
     const onScroll = () => {
-      follow = inSight();
+      if (el.clientWidth === seen) follow = inSight();
     };
     el.addEventListener("scroll", onScroll, { passive: true });
     const watch = new ResizeObserver(measure);
@@ -588,10 +591,10 @@ export function PlanRates({
                           {p.number === null ? null : (
                             <span className="min-w-[2.4em] text-ink-3 tabular-nums @max-[520px]/work:hidden">{p.number}</span>
                           )}
-                          {/* On a phone the name has the room of its number, on two lines rather than cut. */}
+                          {/* On two lines rather than cut; on a phone it has the room of its number too. */}
                           <span
                             title={p.name}
-                            className="truncate @max-[520px]/work:line-clamp-3 @max-[520px]/work:whitespace-normal @max-[520px]/work:text-note @max-[520px]/work:leading-[1.25]"
+                            className="line-clamp-2 leading-[1.25] @max-[520px]/work:line-clamp-3 @max-[520px]/work:text-note"
                           >
                             {p.name || p.number}
                           </span>

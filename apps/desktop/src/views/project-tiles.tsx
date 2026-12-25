@@ -128,7 +128,6 @@ export function ProjectTiles({
           <Gauge
             now={m.now === null ? null : Number(m.now)}
             sold={m.sold === null ? null : Number(m.sold)}
-            top={m.top}
             className="w-[46%] max-w-[230px] shrink-0"
           />
         </span>
@@ -189,7 +188,7 @@ export function ProjectTiles({
       ) : (
         <Tile name={w.budget} icon="budget" tone={(used ?? 0) > 100 ? "bad" : "good"} go={() => go("costs")} className="tile-worst">
           <span className="grid flex-1 place-items-center pt-1">
-            <Ring percent={used} over className="w-[104px] @min-[860px]/work:w-[118px]">
+            <Ring percent={used} over of={used === null ? undefined : w.ofSpent} className="w-[104px] @min-[860px]/work:w-[118px]">
               <span className={cn("font-bold text-[21px] tracking-[-0.03em] tabular-nums", (used ?? 0) > 100 && "text-bad")}>
                 {used === null ? "–" : formatPercent(lang, String(used), 0)}
               </span>
@@ -278,9 +277,21 @@ function Columns({ t, lang, k }: { t: DesktopUi; lang: Lang; k: Kalkyle }) {
       {DRAWN.map((step) => {
         const v = k.cost[step];
         return (
-          <span key={step} className="grid min-w-0 flex-1 justify-items-center gap-1.5">
+          <span
+            key={step}
+            className={cn(
+              "grid min-w-0 flex-1 justify-items-center gap-1.5",
+              step === "actual" && "border-border border-l pl-3 @min-[860px]/work:pl-4",
+            )}
+          >
             <Dg lang={lang} ratio={k.dg[step]} />
-            <ColumnBar k={k} step={step} top={top} className="h-[168px] @min-[860px]/work:h-[244px]" />
+            {/* What is realised so far is no plan for all of it: drawn lighter, so its DG isn't read as where the job ends. */}
+            <ColumnBar
+              k={k}
+              step={step}
+              top={top}
+              className={cn("h-[168px] @min-[860px]/work:h-[244px]", step === "actual" && "opacity-50 forced-colors:opacity-100")}
+            />
             <span className="mt-0.5 max-w-full truncate font-medium text-note text-ink">{w.short[step]}</span>
             <span className="-mt-1.5 max-w-full truncate text-note text-ink-3 tabular-nums">
               {v.state === "amount" ? cost(v.amount) : "–"}

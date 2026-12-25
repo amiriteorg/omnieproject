@@ -24,6 +24,8 @@ const KINDS = 6;
 /** What is left, among the kinds' keys. */
 const DB = "db";
 const zero = parseDecimal("0");
+const GAIN = { "--tint": "var(--gain)" } as CSSProperties;
+const COST = { "--tint": "var(--series-cost)" } as CSSProperties;
 
 /** The kind's name: the sheet's own word, or Omnie's for the ones every sheet has. */
 export function kindName(t: DesktopUi, k: Pick<FlowKind, "of" | "label">): string {
@@ -67,19 +69,25 @@ export function MoneyFlowChart({
   open: (key: string) => void;
 }) {
   const c = t.keyFigures.flow;
-  const flow = useMemo(() => gathered(all, PROJECTS, KINDS), [all]);
+  const everyone = useMemo(() => gathered(all, PROJECTS, KINDS), [all]);
   const [box, width] = useWidth(200);
   const [chosen, setChosen] = useState<Chosen>(NOTHING);
   const [over, setOver] = useState<{ readonly project: string; readonly kind: string } | null>(null);
   const chart = useRef<HTMLDivElement>(null);
-  const one = flow.projects.find((p) => p.key === chosen.project) ?? null;
-  const kind = chosen.kind === DB || flow.kinds.some((k) => k.key === chosen.kind) ? chosen.kind : null;
+  const one = everyone.projects.find((p) => p.key === chosen.project) ?? null;
+  const kind = chosen.kind === DB || everyone.kinds.some((k) => k.key === chosen.kind) ? chosen.kind : null;
 
   const narrow = width < 560;
+  // On a phone one flow at a time: forty bands crossing in a hand's width are a tangle nobody reads. All of them together, or
+  // the project pressed in the row over it.
+  const flow = useMemo(
+    () => (narrow ? { ...everyone, projects: one ? [one] : gathered(all, 1, KINDS).projects } : everyone),
+    [narrow, everyone, one, all],
+  );
   // A name's room: enough for a finger, on a phone and a tablet alike.
   const pitch = width < 340 ? 64 : narrow ? 58 : 46;
   const rows = Math.max(flow.projects.length, flow.kinds.length + 1);
-  const height = 24 + pitch * (rows - 1) + (narrow ? 200 : 300);
+  const height = 24 + pitch * (rows - 1) + (narrow ? 130 : 300);
   const side = narrow ? Math.min(118, Math.max(104, Math.round(width * 0.33))) : Math.min(220, Math.round(width * 0.27));
 
   const data = useMemo(() => {
@@ -98,7 +106,7 @@ export function MoneyFlowChart({
     };
   }, [flow, one]);
 
-  const colourOf = useMemo(() => new Map(flow.projects.map((p) => [p.key, tint(colours.get(p.number))])), [flow, colours]);
+  const colourOf = useMemo(() => new Map(everyone.projects.map((p) => [p.key, tint(colours.get(p.number))])), [everyone, colours]);
   const state = (l: LinkShape): LinkState => {
     if (over) return l.source === over.project && l.target === over.kind ? "lit" : "faded";
     if (kind) return l.target === kind ? "lit" : "faded";
@@ -181,12 +189,37 @@ export function MoneyFlowChart({
           </span>
         ) : null}
       </div>
+      {narrow && everyone.projects.length > 1 ? (
+        <fieldset
+          aria-label={c.projects}
+          className="flow-picks -mx-4 mt-1 flex min-w-0 gap-2 overflow-x-auto border-0 px-4 py-1 [scrollbar-width:none]"
+        >
+          {everyone.projects.map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              aria-pressed={one?.key === p.key}
+              onClick={() => pressProject(p.key)}
+              style={colourOf.get(p.key) ?? COST}
+              className={cn(
+                "flow-pick flex h-[44px] shrink-0 cursor-pointer items-center gap-2 rounded-full border-0 bg-surface-2 px-4 font-medium text-body text-ink",
+                one?.key === p.key && "outline-2 outline-ink -outline-offset-2 outline-solid",
+              )}
+            >
+              <span aria-hidden="true" className="size-[10px] rounded-full bg-[var(--tint)] forced-colors:bg-[CanvasText]" />
+              {projectName(t, p)}
+            </button>
+          ))}
+        </fieldset>
+      ) : null}
       <div ref={box} className="mt-3">
         <SankeyChart
+          // Another picture altogether, not the one there with most of its bands leaving.
+          key={narrow ? "one" : "each"}
           data={data}
           width={width}
           height={height}
-          margin={{ top: 12, bottom: 12, left: side, right: side }}
+          margin={{ top: 12, bottom: narrow ? 28 : 12, left: side, right: side }}
           nodeWidth={width < 340 ? 6 : narrow ? 8 : 12}
           nodePadding={pitch}
           over={
@@ -195,6 +228,7 @@ export function MoneyFlowChart({
               lang={lang}
               flow={flow}
               one={one}
+              whole={narrow}
               kind={kind}
               over={over}
               side={side}
@@ -210,7 +244,8 @@ export function MoneyFlowChart({
         >
           <SankeyLink
             state={state}
-            look={(l) => colourOf.get(l.source)}
+            // Everyone's together are in nobody's colour: what is left in the one green, what it costs in grey.
+            look={(l) => colourOf.get(l.source) ?? (l.target === DB ? GAIN : COST)}
             className={(l, s) =>
               cn(
                 "flow-band fill-[var(--tint)] forced-colors:fill-[CanvasText]",
@@ -232,7 +267,7 @@ export function MoneyFlowChart({
             }}
           />
           <SankeyNode
-            look={(n) => (n.side === "from" ? colourOf.get(n.id) : undefined)}
+            look={(n) => (n.side === "from" ? (colourOf.get(n.id) ?? COST) : undefined)}
             className={(n) =>
               cn(
                 "forced-colors:fill-[CanvasText]",
@@ -258,6 +293,7 @@ function Names({
   lang,
   flow,
   one,
+  whole,
   kind,
   over,
   side,
@@ -273,6 +309,8 @@ function Names({
   lang: Lang;
   flow: MoneyFlow;
   one: FlowProject | null;
+  /** One flow at a time, chosen in the row over it: its name is a name, not a button. */
+  whole: boolean;
   kind: string | null;
   over: { readonly project: string; readonly kind: string } | null;
   side: number;
@@ -289,7 +327,10 @@ function Names({
   const id = useId();
   const [at, setAt] = useState<Readonly<Record<"from" | "to", string | null>>>({ from: null, to: null });
   const middle = useMemo(() => new Map(placed.nodes.map((n) => [n.id, (n.y0 + n.y1) / 2 + margin.top])), [placed, margin]);
-  const lists = { from: flow.projects.map((p) => p.key), to: [DB, ...flow.kinds.map((k) => k.key)] };
+  const lists: Record<"from" | "to", string[]> = {
+    from: whole ? [] : flow.projects.map((p) => p.key),
+    to: [DB, ...flow.kinds.map((k) => k.key)],
+  };
   const stop = (of: "from" | "to") => {
     const kept = at[of];
     return kept !== null && lists[of].includes(kept) ? kept : lists[of][0];
@@ -360,8 +401,21 @@ function Names({
   const hundred = (d: Dec) => fill(c.hundred, { amount: said(lang, d) });
   return (
     <div ref={box}>
-      <ul aria-label={c.projects} className="m-0 list-none p-0">
-        {flow.projects.map((p) => {
+      {whole
+        ? flow.projects.map((p) => (
+            <p
+              key={p.key}
+              className="flow-whole absolute top-0 left-0 m-0 grid content-center justify-items-end gap-px px-1.5 text-right text-note leading-[1.2] max-[360px]:px-1"
+              style={{ width: side - 6, height: pitch * 2, transform: `translateY(${(middle.get(p.key) ?? 0) - pitch}px)` }}
+            >
+              <span className={cn(main, "text-ink-2")}>{one ? projectName(t, one) : t.tiles.everyProject}</span>
+              <span className={figure}>{headlineMoney(lang, p.sold)}</span>
+              <span className="sr-only">{c.soldSaid}</span>
+            </p>
+          ))
+        : null}
+      <ul aria-label={c.projects} hidden={whole} className="m-0 list-none p-0">
+        {(whole ? [] : flow.projects).map((p) => {
           const part = asked === null ? null : perHundred(partOf(p, asked), p.sold);
           const lost = p.db.isNegative() && !p.db.isZero();
           return name(

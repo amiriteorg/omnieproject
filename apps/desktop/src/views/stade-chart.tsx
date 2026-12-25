@@ -569,7 +569,9 @@ export function MoneyChart({
             const over = barPath(x(i), barW, zero - 1, num(mm.over) > 0 ? y(num(mm.over)) : zero - 1, true);
             const under = barPath(x(i), barW, zero + 1, num(mm.under) > 0 ? y(-num(mm.under)) : zero + 1, true);
             return (
-              <g key={mm.month} data-month={mm.month}>
+              // Drawn anew at another width (measured once it is there): a bar glides to another height, never sideways, where
+              // for a third of a second it stood under another month.
+              <g key={`${mm.month} ${width}`} data-month={mm.month}>
                 {num(room.over) > 0 ? (
                   <path
                     key="over"

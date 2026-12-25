@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CostLine, Figure, Finances, PlanMonth, ProjectRow, SheetValue } from "./ipc.ts";
-import { initials, margin, monthPoints, percentOf, worstLine } from "./pictures.ts";
+import { arc, gaugeTop, initials, margin, monthPoints, percentOf, roundUnder, worstLine } from "./pictures.ts";
 
 // Invented lines only.
 
@@ -64,7 +64,7 @@ describe("the DG's gauge", () => {
   it("says where it ends, where it was sold and how far it moved, below 0 where worse", () => {
     // Sold at 1000 with 800 of cost: 20,0. Glas ends at 350 against 300, so 850: 15,0.
     const m = margin(project("1000", "800", [line("Glas", 300, 350), line("Stål", 500, 100)]));
-    expect(m).toEqual({ now: "15.0", sold: "20.0", moved: "-5.0", top: 25 });
+    expect(m).toEqual({ now: "15.0", sold: "20.0", moved: "-5.0" });
   });
   it("says no move where there is none", () => {
     expect(margin(project("1000", "800", [line("Glas", 300, 100), line("Stål", 500, 100)])).moved).toBeNull();
@@ -123,5 +123,40 @@ describe("shares and marks", () => {
   });
   it("takes a person's first and last initials", () => {
     expect([initials("Mads Kjær"), initials("Østen"), initials("Anna Maria af Holm"), initials("  ")]).toEqual(["MK", "Ø", "AH", ""]);
+  });
+});
+
+describe("what a picture measures by", () => {
+  it("has one end for every gauge, so the same DG is as long on each, and room for one past it", () => {
+    expect(gaugeTop(13.3, 20.4)).toBe(30);
+    expect(gaugeTop(4.1, null)).toBe(30);
+    expect(gaugeTop(-6, 18)).toBe(30);
+    expect(gaugeTop(22, 41.5)).toBe(50);
+  });
+  it("draws a share as long as it is, its round ends inside it", () => {
+    const end = (stroke: number) => (stroke / (2 * Math.PI * (50 - stroke / 2))) * 100;
+    for (const [percent, stroke] of [
+      [95, 11],
+      [30, 11],
+      [72, 14],
+    ] as const) {
+      const a = arc(percent, stroke);
+      // From the first round end's edge to the last's.
+      expect(a.round).toBe(true);
+      expect(a.length + end(stroke)).toBeCloseTo(percent, 6);
+      expect(a.start - end(stroke) / 2).toBeCloseTo(0, 6);
+    }
+  });
+  it("cuts one too short for round ends straight, and closes a whole one", () => {
+    expect(arc(3, 11)).toEqual({ length: 3, start: 0, round: false });
+    expect(arc(4, 11).length).toBeLessThan(1);
+    expect(arc(100, 11)).toEqual({ length: 100, start: 0, round: false });
+    expect(arc(0, 11).length).toBe(0);
+  });
+  it("measures by one round amount, near the top and under it", () => {
+    expect(roundUnder(7_175_500)).toBe(5_000_000);
+    expect(roundUnder(1_700_000)).toBe(1_000_000);
+    expect(roundUnder(2_300_000)).toBe(2_000_000);
+    expect(roundUnder(0)).toBeNull();
   });
 });

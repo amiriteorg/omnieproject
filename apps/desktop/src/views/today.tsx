@@ -806,7 +806,8 @@ function DecideRow({
             {found.map((text) => (
               <span key={text} title={text} className="mt-0.5 flex min-w-0 items-start gap-1.5 text-warn">
                 <Icon name="attention" size={13} className="mt-[3px] shrink-0" />
-                <span className="line-clamp-1">{text}</span>
+                {/* Whole, always: it is why not to press the button beside it. */}
+                <span className="min-w-0">{text}</span>
               </span>
             ))}
           </>

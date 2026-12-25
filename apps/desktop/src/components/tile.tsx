@@ -4,7 +4,7 @@ import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNo
 import { type Tone, ToneDisc, WASH } from "@/components/tone.tsx";
 import { Icon, type IconName } from "@/icons.tsx";
 import { headlineAmount, headlineMoney } from "@/lib/finances.ts";
-import type { MonthPoint } from "@/lib/pictures.ts";
+import { arc, gaugeTop, type MonthPoint, roundUnder } from "@/lib/pictures.ts";
 import { type Finger, sideways } from "@/lib/sideways.ts";
 import { cn } from "@/lib/utils.ts";
 
@@ -113,6 +113,7 @@ export function Ring({
   percent,
   over = false,
   stroke = 11,
+  of,
   className,
   children,
 }: {
@@ -120,51 +121,72 @@ export function Ring({
   /** More than the whole is a fault (a budget overspent), drawn in red. */
   over?: boolean;
   stroke?: number;
+  /** What it is a share of, in one small word under the figure: the same ring says spent, done and invoiced on three places. */
+  of?: string | undefined;
   className?: string;
   children?: ReactNode;
 }) {
   const used = Math.min(100, percent ?? 0);
-  const past = over && percent !== null && percent > 100 ? Math.min(100, Math.max(4, percent - 100)) : 0;
+  const past = over && percent !== null && percent > 100 ? Math.min(100, percent - 100) : 0;
   const circle = { cx: 50, cy: 50, r: 50 - stroke / 2, fill: "none", strokeWidth: stroke, pathLength: 100 };
+  const drawn = (share: number) => {
+    const a = arc(share, stroke);
+    return {
+      strokeLinecap: a.round ? ("round" as const) : ("butt" as const),
+      strokeDasharray: `${a.length} 100`,
+      strokeDashoffset: -a.start,
+    };
+  };
   return (
     <span className={cn("share relative grid aspect-square place-items-center", className)}>
       <svg viewBox="0 0 100 100" aria-hidden="true" className="absolute inset-0 size-full -rotate-90">
         <circle {...circle} className="picture-rest stroke-[var(--tint-soft)]" />
         {used > 0 ? (
-          <circle
-            {...circle}
-            strokeLinecap="round"
-            strokeDasharray={`${used} 100`}
-            className="tile-draw stroke-[var(--tint)] forced-colors:stroke-[CanvasText]"
-          />
+          <circle {...circle} {...drawn(used)} className="tile-draw stroke-[var(--tint)] forced-colors:stroke-[CanvasText]" />
         ) : null}
-        {past > 0 ? (
-          <circle
-            {...circle}
-            strokeLinecap="round"
-            strokeDasharray={`${past} 100`}
-            className="stroke-[var(--bad)] forced-colors:stroke-[Highlight]"
-          />
-        ) : null}
+        {past > 0 ? <circle {...circle} {...drawn(past)} className="stroke-[var(--bad)] forced-colors:stroke-[Highlight]" /> : null}
       </svg>
-      {children}
+      {of ? (
+        <span className="grid justify-items-center gap-0.5 leading-none">
+          {children}
+          <span aria-hidden="true" className="ring-of text-[11px] text-ink-2 leading-none">
+            {of}
+          </span>
+        </span>
+      ) : (
+        children
+      )}
     </span>
   );
 }
 
-/** The DG on half a ring: where it ends in the tile's colour, and what is gone since it was sold, or gained, beside it. */
-export function Gauge({ now, sold, top, className }: { now: number | null; sold: number | null; top: number; className?: string }) {
+/** Half of a gauge's line, on its own scale of 100: how far a round end reaches past where the line stops. */
+const GAUGE_END = (11 / (2 * Math.PI * 42)) * 100;
+
+/** The DG on half a ring: where it ends in the tile's colour, what is gone since it was sold beside it, and a mark across it
+ * at what it was sold at. Every gauge has the same end (`gaugeTop`). */
+export function Gauge({ now, sold, className }: { now: number | null; sold: number | null; className?: string }) {
+  const top = gaugeTop(now, sold);
   const at = (v: number) => Math.min(100, Math.max(0, (v / top) * 100));
+  const upTo = (v: number) => `${Math.max(0.01, v - GAUGE_END)} 100`;
+  const turn = (v: number) => `rotate(${(v / 100) * 180} 50 50)`;
   const [n, s] = [now === null ? 0 : at(now), sold === null ? 0 : at(sold)];
   const arc = { d: "M8 50 A42 42 0 0 1 92 50", fill: "none", strokeWidth: 11, strokeLinecap: "round" as const, pathLength: 100 };
   return (
     <svg viewBox="0 0 100 57" aria-hidden="true" className={className}>
       <path {...arc} className="picture-rest stroke-[var(--tint-soft)]" />
       {now !== null && s > n ? (
-        <path {...arc} strokeDasharray={`${s} 100`} className="stroke-[var(--gone)] forced-colors:stroke-[Highlight]" />
+        <path {...arc} strokeDasharray={upTo(s)} className="stroke-[var(--gone)] forced-colors:stroke-[Highlight]" />
       ) : null}
       {n > 0 ? (
-        <path {...arc} strokeDasharray={`${n} 100`} className="tile-draw stroke-[var(--tint)] forced-colors:stroke-[CanvasText]" />
+        <path {...arc} strokeDasharray={upTo(n)} className="tile-draw stroke-[var(--tint)] forced-colors:stroke-[CanvasText]" />
+      ) : null}
+      {sold !== null && s > 0 ? (
+        <path
+          d="M1.5 50H14.5"
+          transform={turn(s)}
+          className="gauge-sold fill-none stroke-[1.8] stroke-ink [stroke-linecap:round] forced-colors:stroke-[CanvasText]"
+        />
       ) : null}
     </svg>
   );
@@ -223,25 +245,23 @@ export function Months({ t, lang, points, tall = false }: { t: FirstUi; lang: La
     e.preventDefault();
     to(next);
   };
-  // More than a year of them: the year with the month, as two of them have the same name.
-  const long = points.length > 12;
-  const short = (month: string) => {
-    const [name = month] = formatMonth(lang, month, "short").split(" ");
-    return long ? `${name} ${month.slice(2, 4)}` : name;
-  };
+  // With its year, always: "dec." on its own is this December to whoever reads it in December.
+  const short = (month: string) => formatMonth(lang, month, "short");
+  // One round amount to measure by.
+  const line1 = roundUnder(most);
   const full = (amount: string) => headlineMoney(lang, parseDecimal(amount));
   return (
     <div className="months flex min-h-0 flex-1 flex-col">
       <div className="mt-1 flex flex-wrap items-baseline gap-x-5 gap-y-1">
         {(
           [
-            [t.tiles.spent, point.spent, "bg-[var(--tint)] forced-colors:bg-[CanvasText]"],
+            [t.tiles.spentAll, point.spent, "bg-[var(--series-cost)] forced-colors:bg-[CanvasText]"],
             ...(both
               ? [
                   [
-                    t.columns.invoiced,
+                    t.tiles.invoicedAll,
                     point.invoiced ?? "0",
-                    "bg-[var(--fill)] forced-colors:border-2 forced-colors:border-[Highlight] forced-colors:bg-[Canvas]",
+                    "bg-[var(--series-invoiced)] forced-colors:border-2 forced-colors:border-[Highlight] forced-colors:bg-[Canvas]",
                   ] as const,
                 ]
               : []),
@@ -269,13 +289,25 @@ export function Months({ t, lang, points, tall = false }: { t: FirstUi; lang: La
         })}
       >
         <div ref={plot} className={cn("relative mx-4 min-h-[110px] flex-1", tall && "min-h-[200px]")}>
+          {line1 === null ? null : (
+            <span
+              aria-hidden="true"
+              className="months-scale absolute -inset-x-4 border-border border-t text-note text-ink-3 tabular-nums"
+              style={{ top: `${y(String(line1))}%` }}
+            >
+              <span className="absolute bottom-0.5 left-0">{headlineAmount(lang, parseDecimal(String(line1)), largest)}</span>
+            </span>
+          )}
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" className="absolute inset-0 size-full overflow-visible">
-            <path d={`${line((p) => p.spent)}L100 100L0 100Z`} className="fill-[var(--tint-soft)] forced-colors:fill-none" />
-            <path d={line((p) => p.spent)} className="months-line stroke-[var(--tint)] forced-colors:stroke-[CanvasText]" />
+            <path
+              d={`${line((p) => p.spent)}L100 100L0 100Z`}
+              className="fill-[color-mix(in_srgb,var(--series-cost)_20%,var(--surface))] forced-colors:fill-none"
+            />
+            <path d={line((p) => p.spent)} className="months-line stroke-[var(--series-cost)] forced-colors:stroke-[CanvasText]" />
             {both ? (
               <path
                 d={line((p) => p.invoiced ?? "0")}
-                className="months-line stroke-[var(--fill)] forced-colors:stroke-[Highlight] forced-colors:[stroke-dasharray:9_7]"
+                className="months-line stroke-[var(--series-invoiced)] forced-colors:stroke-[Highlight] forced-colors:[stroke-dasharray:9_7]"
               />
             ) : null}
           </svg>
@@ -297,16 +329,16 @@ export function Months({ t, lang, points, tall = false }: { t: FirstUi; lang: La
               className={cn(
                 "absolute size-[12px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-[var(--surface)]",
                 i === 0
-                  ? "bg-[var(--tint)] forced-colors:bg-[CanvasText]"
-                  : "bg-[var(--fill)] forced-colors:border-2 forced-colors:border-[Highlight] forced-colors:bg-[Canvas]",
+                  ? "bg-[var(--series-cost)] forced-colors:bg-[CanvasText]"
+                  : "bg-[var(--series-invoiced)] forced-colors:border-2 forced-colors:border-[Highlight] forced-colors:bg-[Canvas]",
               )}
               style={{ left: `${x(at)}%`, top: `${y(v)}%` }}
             />
           ))}
         </div>
         <div className="relative mx-4 h-[38px] text-note text-ink-3">
-          {at / last > 0.2 ? <span className="absolute top-3 left-0 -translate-x-1/2">{short(points[0]?.month ?? "")}</span> : null}
-          {at / last < 0.8 ? <span className="absolute top-3 right-0 translate-x-1/2">{short(points[last]?.month ?? "")}</span> : null}
+          {at / last > 0.35 ? <span className="absolute top-3 -left-4">{short(points[0]?.month ?? "")}</span> : null}
+          {at / last < 0.65 ? <span className="absolute top-3 -right-4">{short(points[last]?.month ?? "")}</span> : null}
           <span
             role="slider"
             tabIndex={0}
@@ -320,9 +352,9 @@ export function Months({ t, lang, points, tall = false }: { t: FirstUi; lang: La
               invoiced: full(point.invoiced ?? "0"),
             })}
             onKeyDown={keys}
-            className="months-knob absolute top-0 grid h-[34px] min-w-[58px] -translate-x-1/2 cursor-grab place-items-center rounded-full bg-primary px-2.5 font-semibold text-note text-primary-foreground active:cursor-grabbing"
+            className="months-knob absolute top-0 grid h-[34px] w-[84px] -translate-x-1/2 cursor-grab place-items-center rounded-full bg-primary px-2.5 font-semibold text-note text-primary-foreground active:cursor-grabbing"
             // At either end it stays on the tile.
-            style={{ left: `clamp(13px, ${x(at)}%, calc(100% - 13px))` }}
+            style={{ left: `clamp(26px, ${x(at)}%, calc(100% - 26px))` }}
           >
             {short(point.month)}
           </span>

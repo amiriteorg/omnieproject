@@ -92,6 +92,7 @@ export function StadeTiles({
               colour={colours.get(r.project ?? "")}
               percent={percent}
               centre={said ?? "–"}
+              of={s.tiles.of}
               said={said === null ? s.noMonths : fill(s.tiles.done, { percent: said })}
               go={r.open}
               line={

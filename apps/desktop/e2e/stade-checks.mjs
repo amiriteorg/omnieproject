@@ -222,6 +222,29 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
     );
   const settled = (pg) => pg.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
   const ticks = (pg) => pg.locator(".stade-money-chart svg text").allTextContents();
+  // The bars are never drawn under another month's name, not on the way in either: every shape they have had, from the first.
+  {
+    const first = await page();
+    await first.addInitScript(() => {
+      window.slid = 0;
+      const look = () => {
+        window.slid = Math.max(
+          window.slid,
+          document.getAnimations().filter((a) => a instanceof CSSTransition && a.effect?.target?.classList.contains("money-bar")).length,
+        );
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await first.reload();
+    await toStade(first);
+    await first.locator(".money-bar").first().waitFor();
+    await first.setViewportSize({ width: 1100, height: 900 });
+    await first.waitForTimeout(500);
+    const slid = await first.evaluate(() => window.slid);
+    check("Hvor er pengene's bars never slide sideways as the page comes or changes its width", slid === 0, `${slid} moving`);
+    await first.close();
+  }
   const pg = await page();
   await toStade(pg);
   // Short, in the unit of the larger (the owner's decision 17 of 2026-12-21); the key figures under it are exact.
@@ -307,8 +330,8 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
     const said = spaced((await money.getAttribute("aria-valuetext")) ?? "");
     // A month no project has reached says so, with no figures, where it said 0 (the audit of 2026-12-21, charts 9).
     const none = said.includes("Intet projekt med stade");
-    const under = none ? "0" : (/Underfaktureret ([\d.]+)/.exec(said)?.[1] ?? "?");
-    const over = none ? "0" : (/Overfaktureret ([\d.]+)/.exec(said)?.[1] ?? "?");
+    const under = none ? "0" : (/Ikke faktureret ([\d.]+)/.exec(said)?.[1] ?? "?");
+    const over = none ? "0" : (/Faktureret forud ([\d.]+)/.exec(said)?.[1] ?? "?");
     const drawn = chart.bars[month];
     if ((under === "0") !== (drawn.under === 0) || (over === "0") !== (drawn.over === 0))
       wrong.push(`${month}: ${under}/${over} drawn ${drawn.under}/${drawn.over}`);

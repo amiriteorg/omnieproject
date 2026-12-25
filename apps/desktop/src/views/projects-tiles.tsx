@@ -110,7 +110,12 @@ export function ProjectsTiles({
                     className="absolute top-2.5 right-2.5 max-[360px]:top-1.5 max-[360px]:right-1.5 max-[360px]:size-[24px]"
                   />
                 ) : null}
-                <Ring percent={used} over className="w-[108px] shrink-0 max-[360px]:w-[92px] @min-[860px]/work:w-[128px]">
+                <Ring
+                  percent={used}
+                  over
+                  of={used === null ? undefined : t.tiles.ofSpent}
+                  className="w-[108px] shrink-0 max-[360px]:w-[92px] @min-[860px]/work:w-[128px]"
+                >
                   <span className={cn("font-bold text-[22px] tracking-[-0.035em] tabular-nums", over && "text-bad")}>
                     {used === null ? (
                       <Icon name={STATUS_ICON[p.status]} size={24} className={STATUS_TONE[p.status]} />

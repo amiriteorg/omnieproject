@@ -328,6 +328,11 @@ export const desktopDaFirst: FirstUi = {
     everything: "Alt",
     more: "{name}: se tallene",
     spent: "Brugt",
+    /** In a ring, under its figure: what it is a share of. */
+    ofSpent: "brugt",
+    /** Month by month as they add up. */
+    spentAll: "Brugt i alt",
+    invoicedAll: "Faktureret i alt",
     budget: "Budget",
     month: "Måned",
     monthSaid: "{month}: brugt {spent}, faktureret {invoiced}",

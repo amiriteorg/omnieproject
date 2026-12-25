@@ -973,8 +973,8 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       .evaluateAll((es) => [...new Set(es.filter((e) => !e.getAttribute("class")?.includes("/")).map((e) => getComputedStyle(e).fill))]);
   const pairs = [
     [".in-out-chart", "Godkendt fra underentreprenører", "series-cost"],
-    [".stade-money-chart", "Underfaktureret", "series-earned"],
-    [".stade-money-chart", "Overfaktureret", "series-invoiced"],
+    [".stade-money-chart", "Ikke faktureret", "series-earned"],
+    [".stade-money-chart", "Faktureret forud", "series-invoiced"],
   ];
   const off = [];
   for (const [chart, words, series] of pairs) {

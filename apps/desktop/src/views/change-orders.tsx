@@ -8,7 +8,7 @@ import { GridComing } from "../components/grid-coming.tsx";
 import { LookPicker } from "../components/look-button.tsx";
 import { Answer, EMPTY, PAGE_BODY, PageHead, TD, TH } from "../components/page.tsx";
 import { KpiStrip, PANEL_FOOT, Panel, Reading } from "../components/panel.tsx";
-import { CARDS, CardTile, CountTile, LEAD } from "../components/record-tiles.tsx";
+import { CARDS, CardTile, CountTile, LEAD, SplitBar } from "../components/record-tiles.tsx";
 import { StateChip } from "../components/state-chip.tsx";
 import { ExportButton, Kpi, Money } from "../components.tsx";
 import { Icon } from "../icons.tsx";
@@ -33,6 +33,7 @@ import { cn } from "../lib/utils.ts";
 // A type only: the project's page's way to Budgetter.
 import type { ToBudgets } from "./project-budget.tsx";
 import { retryable } from "./retryable.ts";
+import { OPEN_PART } from "./subcontracts-chart.tsx";
 import { Note } from "./to-fix.tsx";
 
 // Where the organization's records can be had (the web build and the demo), the change orders kept in Omnie lead the page
@@ -176,6 +177,28 @@ export function ChangeOrdersView({
     { key: "unsigned", label: t.changeOrders.unsigned, title: t.changeOrders.unsignedTitle, icon: "signature", tone: "text-ink-2" },
     { key: "not-invoiced", label: t.changeOrders.notInvoiced, title: t.changeOrders.notInvoicedTitle, icon: "pending", tone: "text-ink-2" },
   ] as const;
+  // All of them as one bar, in the colours a payment plan has (views/rate-track.tsx): only where every amount is known.
+  const kroner = (figure: Total) => (figure.amount.state === "known" ? Number(figure.amount.amount) : null);
+  const amounts = register.entries.map((e) => (e.order.amount.state === "amount" ? Number(e.order.amount.amount) : null));
+  const [unsignedSum, openSum, unknownSum] = [kroner(total.unsigned), kroner(total.notInvoiced), kroner(total.invoicedUnknown)];
+  const split =
+    unsignedSum === null || openSum === null || unknownSum !== 0 || amounts.some((a) => a === null || a < 0)
+      ? []
+      : [
+          { key: "unsigned", size: unsignedSum, look: "bg-[var(--amber)]", name: t.changeOrders.tiles.unsigned },
+          {
+            key: "not-invoiced",
+            size: openSum,
+            look: cn("[--part:var(--series-invoiced)]", OPEN_PART),
+            name: t.changeOrders.tiles.notInvoiced,
+          },
+          {
+            key: "invoiced",
+            size: amounts.reduce<number>((n, a) => n + (a ?? 0), 0) - unsignedSum - openSum,
+            look: "bg-series-invoiced",
+            name: t.changeOrders.tiles.invoiced,
+          },
+        ];
   const inProjects = new Set(register.entries.map((e) => e.row.key)).size;
   const all = register.entries.length;
   const summary =
@@ -260,6 +283,7 @@ export function ChangeOrdersView({
                   {lead("not-invoiced", total.notInvoiced, counts.unsigned === 0)}
                 </div>
               ) : null}
+              <SplitBar keys parts={split} />
               <ul className={cn("tiles change-cards", CARDS)}>
                 {shown.map((e) => {
                   const why = amountWhy(t, e.order.amount);

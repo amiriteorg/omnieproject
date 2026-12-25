@@ -14,8 +14,8 @@ import { cn } from "../lib/utils.ts";
 import { MoneyFlowChart } from "./money-flow.tsx";
 
 // Nøgletal as tiles (the owner's "Go" of 2026-12-23): where the margin ends, on a gauge; what should have been invoiced and
-// what waits to be approved; each project's DG as a column in its colour, what is gone from it since it was sold in red on
-// top; and every project's months, with the line to drag. Each tile leads to its section, where the exact figures are.
+// what waits to be approved; each project's DG as a bar in its colour, what is gone from it since it was sold in red after
+// it; and every project's months, with the line to drag. Each tile leads to its section, where the exact figures are.
 
 /** An amount on a tile: "–" while it isn't known. */
 const large = (lang: Lang, d: Dec | null) => (d === null ? "–" : headlineMoney(lang, d));
@@ -68,7 +68,6 @@ export function KeyFiguresTiles({
   const k = t.keyFigures;
   const colours = useMemo(() => projectColours(numbers), [numbers]);
   const months = useMemo(() => monthPoints(finances, currentMonth(new Date(`${today}T12:00:00Z`))), [finances, today]);
-  const top = Math.max(10, ...[sold, expected].map((d) => (d === null ? 0 : Number(d) * 1.4)));
   const share = invoicedShare === null ? null : Number(invoicedShare.toFixed(1));
   const flat = moved === null || moved.toDecimalPlaces(1).isZero();
   return (
@@ -121,7 +120,6 @@ export function KeyFiguresTiles({
           <Gauge
             now={expected === null ? null : Number(expected)}
             sold={sold === null ? null : Number(sold)}
-            top={top}
             className="w-[46%] max-w-[230px] shrink-0"
           />
         </span>
@@ -228,8 +226,13 @@ export function KeyFiguresTiles({
   );
 }
 
-/** Each project's DG as a column in its colour: as expected, and on top of it what is gone since it was sold. The most
- * fallen first; past what the tile has room for they are scrolled to, sideways. */
+/** At most this many bars; the rest are in the list the tile leads to. */
+const BARS = 8;
+/** And on a phone: the most fallen are the first. */
+const FEW = 5;
+
+/** Each project's DG as a bar in its colour, by its name: as expected, what is gone since it was sold in red after it, and a
+ * mark at what it was sold at. The most fallen first. */
 function Columns({
   t,
   lang,
@@ -245,48 +248,56 @@ function Columns({
 }) {
   const c = t.keyFigures.margins;
   const most = Math.max(1, ...rows.flatMap((r) => [Number(r.soldRatio), Number(r.expectedRatio)]));
-  const h = (v: number) => `${(Math.max(0, v) / most) * 100}%`;
+  const w = (v: number) => `${(Math.max(0, v) / most) * 100}%`;
   const pct = (d: Dec) => formatPercent(lang, d.toFixed(1), 1);
   return (
-    <ul className="m-0 mt-3 flex min-h-0 flex-1 list-none gap-1 overflow-x-auto p-0 [scrollbar-width:none] @min-[560px]/tiles:gap-3">
-      {rows.map((r) => {
+    <ul className="m-0 mt-2 flex min-h-0 flex-1 list-none flex-col justify-between p-0">
+      {rows.slice(0, BARS).map((r, i) => {
         const [sold, now] = [Number(r.soldRatio), Number(r.expectedRatio)];
-        const fell = r.moved.lt(0);
         const name = r.name || r.number;
+        const bad = now < 0 || r.moved.lt(-2);
         return (
-          <li key={r.key} className="flex min-w-[34px] flex-1" style={tint(colours.get(r.number))}>
+          <li key={r.key} style={tint(colours.get(r.number))} className={cn(i >= FEW && "@max-[560px]/tiles:hidden")}>
             <button
               type="button"
               onClick={() => open(r.key)}
               title={`${name}: ${pct(r.soldRatio)} → ${pct(r.expectedRatio)}`}
               aria-label={`${name}: ${c.sold} ${pct(r.soldRatio)}, ${c.expected} ${pct(r.expectedRatio)}`}
-              className="flex min-w-0 flex-1 cursor-pointer flex-col rounded-[12px] border-0 bg-transparent p-0 text-center hover:bg-hover"
+              className="-mx-2 grid w-[calc(100%+16px)] min-h-[32px] cursor-pointer grid-cols-[38%_1fr_44px] items-center gap-2.5 rounded-[10px] border-0 bg-transparent px-2 py-0.5 text-left hover:bg-hover pointer-coarse:min-h-[44px]"
             >
               <span
                 aria-hidden="true"
-                className={cn("font-semibold text-note tabular-nums", now < 0 || r.moved.lt(-2) ? "text-bad" : "text-ink")}
+                className="line-clamp-2 max-[420px]:line-clamp-3 whole-name hyphens-none break-words text-body text-ink leading-[1.2] max-[340px]:text-note"
               >
-                {pct(r.expectedRatio).replace(/^-/, "−").replace(/\s*%$/, "")}
+                {name}
               </span>
-              <span aria-hidden="true" className="relative mt-1 min-h-[120px] w-full flex-1">
-                {fell ? (
+              <span aria-hidden="true" className="relative h-[16px]">
+                {r.moved.lt(0) ? (
                   <span
-                    className="absolute inset-x-0 bottom-0 rounded-[8px] bg-[var(--gone)] forced-colors:border forced-colors:border-[CanvasText]"
-                    style={{ height: h(sold) }}
+                    className="absolute inset-y-0 left-0 rounded-[5px] bg-[var(--gone)] forced-colors:border forced-colors:border-[CanvasText]"
+                    style={{ width: w(sold) }}
                   />
                 ) : null}
                 <span
-                  className="absolute inset-x-0 bottom-0 min-h-[4px] rounded-[8px] bg-[var(--tint)] forced-colors:bg-[CanvasText]"
-                  style={{ height: h(now) }}
+                  className="kf-bar absolute inset-y-0 left-0 min-w-[4px] rounded-[5px] bg-[var(--tint)] forced-colors:bg-[CanvasText]"
+                  style={{ width: w(now) }}
+                />
+                <span
+                  className="kf-sold absolute -inset-y-[3px] w-[2px] -translate-x-1/2 rounded-full bg-ink outline-1 outline-[var(--surface)] outline-solid forced-colors:bg-[CanvasText]"
+                  style={{ left: w(sold) }}
                 />
               </span>
-              <span aria-hidden="true" className="mt-1.5 truncate text-note text-ink-3 tabular-nums">
-                {r.number}
+              <span aria-hidden="true" className={cn("text-right font-semibold text-body tabular-nums", bad ? "text-bad" : "text-ink")}>
+                {pct(r.expectedRatio).replace(/^-/, "−").replace(/\s*%$/, "")}
               </span>
             </button>
           </li>
         );
       })}
+      <li aria-hidden="true" className="flex items-center gap-1.5 pt-1.5 text-note text-ink-3">
+        <span className="h-[12px] w-[2px] rounded-full bg-ink forced-colors:bg-[CanvasText]" />
+        {c.sold}
+      </li>
     </ul>
   );
 }

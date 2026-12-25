@@ -258,6 +258,18 @@ Datakilder, Fejl i Budgetark and an empty Regneark are drawn too: two fields tha
 (`components/pairing-picture.tsx`), a sheet as a page with its corner folded, green or amber, a cell shown under its column and beside its
 row, and a small sheet for each way to begin (`components/sheet-pictures.tsx`). A drawn cell never says a value: it is where, not what.
 
+**A picture is exact, and says what it is of** (the second review of 2026-12-25, by someone who hadn't drawn them):
+1. **A ring** is drawn as far as its figure, its round ends inside it (`arc`, lib/pictures.ts), and says in one word under the figure what it is
+   a share of (`of`), where its tile's name doesn't: brugt on Projekter, udført on Stade, faktureret on Betalingsplaner.
+2. **A gauge** ends at 30 % everywhere (`gaugeTop`), so one DG is one length, with a mark across it at what was sold.
+3. **Money over months** wears the series' colours, never a project's: spent `series-cost`, invoiced `series-invoiced`. It says "i alt" where it adds
+   up, has the year on every month named, and one round amount to measure by (`roundUnder`).
+4. **A bar on a track is a share.** A size beside others stands on nothing. What is so far, beside plans for the whole, is drawn lighter.
+5. **A bar never moves sideways:** at another width it is drawn anew; only its height glides.
+6. **On a phone, one flow at a time:** every project's together, in green and grey, or the one pressed, in its colour.
+7. **A project by its name**, not its number alone, where there is room for one. Red is on the amount that is wrong, not on the whole it is part of.
+On the tiles, Stade says "Ikke faktureret" and "Faktureret forud"; its list and records keep the glossary's Underfaktureret and Overfaktureret.
+
 What a picture draws is worked out by the same rules as the part it leads to (`lib/pictures.ts`), and a drawing is never alone: a
 screen reader is told the same in words.
 

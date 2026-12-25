@@ -942,6 +942,7 @@ export function CrewView({
                       thisWeek={thisWeek}
                       span={taken}
                       double={new Set(doubles.filter((d) => d.person.id === person.id).map((d) => d.week))}
+                      working={clashes.some((c) => c.person.id === person.id)}
                       onPerson={() => setEditing({ kind: "person", person })}
                       held={held}
                       take={take}
@@ -1268,6 +1269,7 @@ function Row({
   thisWeek,
   span,
   double,
+  working,
   held,
   take,
   onBarKey,
@@ -1291,6 +1293,8 @@ function Row({
   /** The weeks taken above: their column tinted, as their numbers are underlined. */
   span: { readonly from: string; readonly to: string } | null;
   double: ReadonlySet<string>;
+  /** On a project in a week they are away all of. */
+  working: boolean;
   held: Held | null;
   take: (e: ReactPointerEvent<HTMLElement>, a: CrewAssignment, stretch: boolean) => void;
   onBarKey: (e: ReactKeyboardEvent<HTMLElement>, a: CrewAssignment) => void;
@@ -1323,7 +1327,8 @@ function Row({
     held && held.was.person === person.id && !sameAssignment(held.was, held.now) ? placeRow([held.was], start, weeks.length)[0] : undefined;
   // Named by what it shows first, its name and trade (WCAG 2.5.3, label in name), then what it does.
   const seen = person.role ? `${person.name} ${person.role}` : person.name;
-  const name = fill(t.crew.editPerson, { name: double.size > 0 ? `${seen}, ${t.crew.doubleMark}` : seen });
+  const marks = [double.size > 0 ? t.crew.doubleMark : null, working ? t.crew.awayMark : null].filter((m) => m !== null);
+  const name = fill(t.crew.editPerson, { name: [seen, ...marks].join(", ") });
   return (
     <li ref={row} data-glide={person.id} aria-current={found ? "true" : undefined} className="crew-row border-border border-b">
       {/* The name (and trade) opens the person, pinned while the weeks scroll; its focus ring is drawn inside it. */}
@@ -1346,8 +1351,8 @@ function Row({
             <span className="crew-role text-note text-ink-3">{person.role}</span>
           </>
         ) : null}
-        {double.size > 0 ? (
-          <span className="crew-double-mark inline-flex self-center text-warn" title={t.crew.doubleMark}>
+        {marks.length > 0 ? (
+          <span className="crew-double-mark inline-flex self-center text-warn" title={marks.join(", ")}>
             <Icon name="over" size={14} />
           </span>
         ) : null}
