@@ -6,6 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Tillæg by what each needs, and Stade's two rings.** Tillæg is one bar, then Ikke underskrevet, Ikke faktureret and Faktureret, each with its sum over
+  its change orders, the largest first; those written in Omnie stand the same way, from draft to signed. A state is said once, not on every card. On
+  Stade a thinner blue ring inside each project's shows how much is invoiced, so work not invoiced yet is seen before it is read.
 - **Kalkulationer is the sale from left to right.** One bar of all of it, then each stage with its sum over its calculations, the dearest first, each
   with a bar as long as it is dear. Only what is out of step is said on a row: a won one that isn't approved yet. More than eight in a stage are one
   press away. On a phone the stages' lists stand one under the other.

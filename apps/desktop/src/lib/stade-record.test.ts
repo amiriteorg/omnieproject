@@ -5,9 +5,11 @@ import {
   addMonth,
   addPart,
   economicInvoiced,
+  invoicedShare,
   monthToAdd,
   newStade,
   removePart,
+  type StadeRow,
   sheetInvoiced,
   stadeFlaws,
   stadeMonthFor,
@@ -251,5 +253,25 @@ describe("where the money is", () => {
       // December: one has it, one is still to reach it, the done one isn't counted either way.
       ["2026-12", 1, 1],
     ]);
+  });
+});
+
+describe("what is invoiced of the project, beside the work done", () => {
+  const row = (percent: string | null, earned: string, difference: string | null) =>
+    ({
+      month: "2026-11",
+      percent: percent === null ? null : parseDecimal(percent),
+      earned: parseDecimal(earned),
+      invoiced: null,
+      billing: difference === null ? null : { state: "under", difference: parseDecimal(difference) },
+      note: "",
+    }) as StadeRow;
+  it("is to the work done as its amount is", () => {
+    expect(invoicedShare(row("74", "740000", "-296000"))).toBe(44.4);
+    expect(invoicedShare(row("50", "500000", "81000"))).toBe(58.1);
+    expect(invoicedShare(row("100", "1000", "0"))).toBe(100);
+  });
+  it("isn't said where either isn't known", () => {
+    for (const r of [row(null, "1", "0"), row("50", "0", "0"), row("50", "10", null), null, undefined]) expect(invoicedShare(r)).toBeNull();
   });
 });

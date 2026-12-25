@@ -576,8 +576,8 @@ const RECORDS = [
   ["stade", ".stade-rings li", ".stade-rings", 60],
   ["noegletal", ".kf-tiles .tile", ".kf-tiles", 50],
   ["underentreprenoerer", ".ue-rings li", ".ue-rings", 90],
-  ["tillaeg", ".change-cards li", ".change-cards", 90],
-  ["kalkulationer", ".calculation-cards li", ".calculation-cards", 60],
+  ["tillaeg", ".change-stages li", ".change-stages", 90],
+  ["kalkulationer", ".stages li", ".stages", 60],
   ["timer", ".hours-people li", ".hours-people", 50],
   ["tilbud", ".quote-tiles .tile", ".quote-tiles", 65],
   ["budgetter", ".budgets-lead .tile", null, 90],
@@ -611,7 +611,7 @@ for (const [name, options] of [
   check("…pressed, the ring opens every figure", await pg.locator(".quotes-where").isVisible());
 
   await go(pg, "kalkulationer");
-  const off = await pg.locator(".calculation-cards li").evaluateAll((l) => {
+  const off = await pg.locator(".stages li").evaluateAll((l) => {
     const all = l
       .map((e) => {
         const bar = e.querySelector(".card-size");
@@ -893,16 +893,16 @@ for (const [name, options] of [
 
   // Kalkulationer: a stage is a filter.
   await go(pg, "kalkulationer");
-  const cards = pg.locator(".calculation-cards li");
+  const cards = pg.locator(".stages li");
   const every = await cards.count();
-  const lost = pg.locator(".calculations-lead").getByRole("button", { name: /^Tabt/ });
+  const lost = pg.locator(".stages-lead").getByRole("button", { name: /^Tabt/ });
   await lost.click();
   const shown = await cards.allInnerTexts();
   check(
     "a stage's tile shows its calculations, and says it is pressed",
     shown.length === 5 &&
       shown.length < every &&
-      (await pg.locator(".calculation-stage").evaluateAll((l) => l.map((e) => e.getAttribute("aria-label")).join())) === "Tabt" &&
+      (await pg.locator(".stages .stage").evaluateAll((l) => l.map((e) => e.getAttribute("aria-label")).join())) === "Tabt" &&
       (await lost.getAttribute("aria-pressed")) === "true",
     `${shown.length} of ${every}`,
   );
@@ -1205,8 +1205,33 @@ for (const theme of ["light", "dark"]) {
   check("a price's bar stands on nothing, so it isn't read as progress", track === "rgba(0, 0, 0, 0)", track);
   await pg.context().close();
   const orders = await open("tillaeg", PHONE);
-  const three = await orders.locator(".change-lead ~ .split .split-bar > span").evaluateAll((l) => l.map((e) => e.dataset.part));
-  check("the change orders are one bar: unsigned, not invoiced, invoiced", three.join() === "unsigned,not-invoiced,invoiced", three.join());
+  const three = await orders.locator(".change-stages .split-bar > span").evaluateAll((l) => l.map((e) => e.dataset.part));
+  check("the change orders are one bar: unsigned, not invoiced, invoiced", three.join() === "unsigned,not-invoiced,settled", three.join());
+  const stands = await orders
+    .locator(".change-stages .stage")
+    .evaluateAll((l) => l.map((e) => [e.getAttribute("aria-label"), e.querySelectorAll("li").length, e.innerText.replace(/\s+/g, " ")]));
+  check(
+    "each change order stands under what it needs, with its project and what it is, and says its state once",
+    stands.map(([name, n]) => `${name} ${n}`).join() === "Ikke underskrevet 2,Ikke faktureret 2,Faktureret 4" &&
+      /Strandvejen 12 9\.800 Aftaleseddel nr\. 02 Flytning af nedløb/.test(stands[0][2]) &&
+      stands.every(([name, , said]) => said.split(name).length === 2),
+    JSON.stringify(stands),
+  );
+  const unsigned = orders.locator(".stages-lead").getByRole("button", { name: /^Ikke underskrevet/ });
+  await unsigned.click();
+  check("a change order's stage, pressed, is shown alone", (await orders.locator(".change-stages .stage").count()) === 1);
+  await unsigned.click();
+  await orders
+    .locator(".stages-lead")
+    .getByRole("button", { name: /^Faktureret/ })
+    .click();
+  check(
+    "and so is what is invoiced, its tile alone on ink",
+    (await orders.locator(".stages-lead > .bg-primary").evaluateAll((l) => l.map((e) => e.innerText.split("\n")[0]).join())) ===
+      "Faktureret" &&
+      (await orders.locator(".change-stages .stage").evaluateAll((l) => l.map((e) => e.getAttribute("aria-label")).join())) ===
+        "Faktureret",
+  );
   await orders.context().close();
 }
 {
@@ -1253,6 +1278,31 @@ for (const theme of ["light", "dark"]) {
       under[1][0] === (await hue("Strandvejen 12")) &&
       Math.abs(under[0][1] - 77) <= 1,
     JSON.stringify(under),
+  );
+  // What is invoiced, as a ring inside the work done: the two as far apart as the amount under them is of the job.
+  const inside = await stade.locator(".stade-rings li").evaluateAll((l) =>
+    l.map((e) => {
+      const drawn = (svg) => {
+        const [rest, part] = svg.querySelectorAll("circle");
+        const box = rest.getBoundingClientRect();
+        // The round ends reach past the dash on both sides, by what the drawing takes off it.
+        const dash = Number.parseFloat(part.getAttribute("stroke-dasharray"));
+        return { share: Math.round(dash - 2 * Number(part.getAttribute("stroke-dashoffset"))), wide: box.width };
+      };
+      const [outer, inner] = [...e.querySelectorAll("svg[viewBox='0 0 100 100']")].map(drawn);
+      const text = e.querySelector(".ring-of").parentElement.getBoundingClientRect();
+      return { said: e.innerText.replace(/\s+/g, " "), outer: outer.share, inner: inner.share, room: inner.wide * 0.8 - text.width };
+    }),
+  );
+  check(
+    "Stade draws what is invoiced inside the work done, and says both",
+    inside.length === 4 &&
+      inside.every((r) => {
+        const [, done, invoiced] = /(\d+) % udført, (\d+) % faktureret/.exec(r.said) ?? [];
+        return Math.abs(r.outer - done) <= 1 && Math.abs(r.inner - invoiced) <= 1 && r.room > 0;
+      }) &&
+      /Udført Faktureret/.test(flat(await stade.locator(".stade-key").innerText())),
+    JSON.stringify(inside),
   );
   await stade.context().close();
 
@@ -1326,11 +1376,9 @@ for (const theme of ["light", "dark"]) {
   }
 
   const calcs = await open("kalkulationer", DESK);
-  const road = await calcs.locator(".calculation-stage").evaluateAll((l) =>
+  const road = await calcs.locator(".stages .stage").evaluateAll((l) =>
     l.map((e) => {
-      const tile = [...document.querySelectorAll(".calculations-lead > *")].find((x) =>
-        x.textContent.startsWith(e.getAttribute("aria-label")),
-      );
+      const tile = [...document.querySelectorAll(".stages-lead > *")].find((x) => x.textContent.startsWith(e.getAttribute("aria-label")));
       const [box, over] = [e.getBoundingClientRect(), tile.getBoundingClientRect()];
       return {
         stage: e.getAttribute("aria-label"),

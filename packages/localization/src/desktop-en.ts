@@ -650,6 +650,7 @@ const EN = {
     },
     /** On its tiles and cards, in a word or two. */
     tiles: { unsigned: "Unsigned", notInvoiced: "Not invoiced", invoiced: "Invoiced", unknown: "Invoiced unknown" },
+    showAll: "Show all {count}",
     unsignedTotal: "Not signed",
     notInvoicedTotal: "Not marked, not invoiced",
     notInvoicedIs: "What is left to invoice of them",

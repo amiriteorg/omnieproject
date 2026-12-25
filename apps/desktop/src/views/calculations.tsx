@@ -7,11 +7,9 @@ import { GridComing } from "../components/grid-coming.tsx";
 import { LookPicker } from "../components/look-button.tsx";
 import { Answer, EMPTY, LINK, PAGE_BODY, PageHead, ROW_LINK, TD, TH } from "../components/page.tsx";
 import { Panel, Reading } from "../components/panel.tsx";
-import { CountTile, SplitBar } from "../components/record-tiles.tsx";
-import { tint } from "../components/tile.tsx";
-import type { Tone } from "../components/tone.tsx";
+import { OUTLINE, type StageOf, Stages } from "../components/stages.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { Icon, type IconName } from "../icons.tsx";
+import { Icon } from "../icons.tsx";
 import { calculationOf, newCalculation, newId } from "../lib/calculation.ts";
 import { headlineAmount, headlineMoney } from "../lib/finances.ts";
 import { useLook } from "../lib/look.ts";
@@ -61,81 +59,12 @@ type List =
     };
 
 /** How a stage looks: on its tile, on the bar of them all, and on each of its calculations. */
-const STAGE: Readonly<Record<QuoteStage, { readonly icon: IconName; readonly tone: Tone; readonly bar: string }>> = {
+const STAGE: Readonly<Record<QuoteStage, Pick<StageOf<QuoteStage>, "icon" | "tone" | "bar">>> = {
   draft: { icon: "calculation", tone: "plain", bar: "bg-ink-3" },
   sent: { icon: "quote", tone: "out", bar: "bg-[var(--accent)]" },
   won: { icon: "check", tone: "good", bar: "bg-gain" },
-  // Out of the running: only its outline.
-  lost: { icon: "close", tone: "plain", bar: "border-[1.5px] border-line-strong border-solid" },
+  lost: { icon: "close", tone: "plain", bar: OUTLINE },
 };
-
-/** Where a stage's list stands on a wide window: under its tile. */
-const COLUMN: Readonly<Record<QuoteStage, string>> = {
-  draft: "@min-[860px]/work:col-span-1 @min-[860px]/work:col-start-1",
-  sent: "@min-[860px]/work:col-span-1 @min-[860px]/work:col-start-2",
-  won: "@min-[860px]/work:col-span-1 @min-[860px]/work:col-start-3",
-  lost: "@min-[860px]/work:col-span-1 @min-[860px]/work:col-start-4",
-};
-
-/** How many of a stage are shown before it is chosen: a firm's lost ones of many years are one press away. */
-const FEW = 8;
-
-/** A calculation in its stage: its name and price, and a bar as long as it is dear beside the dearest of them all. Drawn on nothing: a
- * track behind it would read as how far the work has come. */
-function StageRow({
-  name,
-  colour,
-  marked = false,
-  amount: says,
-  size = null,
-  look = "",
-  note,
-  warn = false,
-  go,
-}: {
-  name: string;
-  colour?: number | undefined;
-  /** It has a project: that one's mark before the name. */
-  marked?: boolean;
-  amount: ReactNode;
-  /** In percent of the dearest. */
-  size?: number | null;
-  look?: string;
-  /** What its stage doesn't say of it. */
-  note: string | null;
-  warn?: boolean;
-  go: () => void;
-}) {
-  return (
-    <li className="grid min-w-0 border-border border-t first:border-t-0" style={tint(colour)}>
-      <button
-        type="button"
-        onClick={go}
-        className="grid min-h-[52px] min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_auto] content-center gap-x-3 gap-y-1.5 border-0 bg-transparent px-4 py-2.5 text-left font-normal text-body text-ink hover:bg-hover"
-      >
-        <span className="flex min-w-0 gap-2">
-          {marked ? <span aria-hidden="true" className="mt-[5px] size-[10px] shrink-0 rounded-full bg-[var(--tint)]" /> : null}
-          <span className="whole-name line-clamp-2 min-w-0 hyphens-none break-words font-medium leading-[1.35]">{name}</span>
-        </span>
-        <span className="whitespace-nowrap font-semibold tabular-nums">{says}</span>
-        {size === null ? null : (
-          <span aria-hidden="true" className="col-span-2 block h-[8px]">
-            <span
-              className={cn("card-size block h-full rounded-full forced-colors:bg-[CanvasText]", look)}
-              style={{ width: `${Math.max(4, size)}%` }}
-            />
-          </span>
-        )}
-        {note ? (
-          <span className={cn("col-span-2 flex items-center gap-1.5 text-note", warn ? "text-warn" : "text-ink-3")}>
-            {warn ? <Icon name="attention" size={14} className="shrink-0" /> : null}
-            {note}
-          </span>
-        ) : null}
-      </button>
-    </li>
-  );
-}
 
 export function CalculationsView({
   t,
@@ -327,12 +256,6 @@ export function CalculationsView({
   const tiles = look === "tiles" && ready !== null && ready.records.length > 0;
   const grid = look === "grid" && ready !== null && ready.records.length > 0;
   const stageOf = (r: RecordHead): QuoteStage => ready?.sales.get(r.id)?.stage ?? "draft";
-  /** The largest price in kroner of them all, whichever are shown: a card's bar is measured against it. */
-  const dearest = Math.max(1, ...[...(ready?.sales.values() ?? [])].map((s) => Number(s.value ?? 0)));
-  const kronerOf = (id: string) => {
-    const at = ready?.sales.get(id)?.price;
-    return at?.currency === "DKK" ? Number(at.amount) : 0;
-  };
   const inStage = (at: QuoteStage) => (ready?.records ?? []).filter((r) => stageOf(r) === at);
   const stages = ["draft", "sent", "won", "lost"] as const;
   /** What a stage's calculations come to in kroner. */
@@ -407,134 +330,62 @@ export function CalculationsView({
             </Answer>
           ) : null}
           {tiles ? (
-            // The sale as a road from left to right: one bar of all of it, then each stage with its sum over its calculations, the
-            // dearest first. On a phone the stages stand two by two, and their lists one under the other.
-            <div className="calculation-stages grid grid-cols-2 gap-2.5 @min-[860px]/work:grid-cols-4 @min-[860px]/work:gap-4">
-              {list.cut ? null : (
-                <div className="col-span-full grid empty:hidden">
-                  <SplitBar
-                    parts={stages.map((at) => ({
-                      key: at,
-                      size: Number(worth(at)),
-                      // The tones of the tiles under it, in their order.
-                      look: at === "lost" ? "border-2 border-line-strong border-solid" : STAGE[at].bar,
-                      name: t.quotes.stages[at],
-                    }))}
-                  />
-                </div>
-              )}
-              {list.cut ? null : (
-                <div className="tiles calculations-lead contents">
-                  {stages.map((at) => {
-                    const count = inStage(at).length;
-                    const value = worth(at);
-                    return (
-                      <CountTile
-                        key={at}
-                        name={t.quotes.stages[at]}
-                        icon={STAGE[at].icon}
-                        tone={count === 0 ? "plain" : STAGE[at].tone}
-                        dark={stage === at}
-                        pressed={stage === at}
-                        go={count === 0 ? undefined : () => setStage(stage === at ? null : at)}
-                        beside={<span className={cn("text-body tabular-nums", stage === at ? "opacity-70" : "text-ink-3")}>{count}</span>}
-                      >
-                        {value.isZero() ? "–" : headlineAmount(lang, value, value)}
-                      </CountTile>
-                    );
-                  })}
-                </div>
-              )}
-              {stages
-                .filter((at) => (stage === null || stage === at) && (inStage(at).length > 0 || (at === "draft" && fresh.length > 0)))
-                .map((at) => {
-                  const all = [...inStage(at)].sort((x, y) => kronerOf(y.id) - kronerOf(x.id));
-                  const alone = stage === at || list.cut;
-                  const shown = alone ? all : all.slice(0, FEW);
-                  return (
-                    <section
-                      key={at}
-                      aria-label={t.quotes.stages[at]}
-                      className={cn(
-                        "calculation-stage col-span-full min-w-0 self-start overflow-hidden rounded-[24px] bg-card py-1.5",
-                        !alone && COLUMN[at],
-                      )}
-                    >
-                      {/* Under its own tile it needs no name; one under the other on a phone, it does. */}
-                      <h2
-                        className={cn(
-                          "m-0 flex items-center gap-2 px-4 pt-2 pb-1 font-medium text-body text-ink-2",
-                          !list.cut && "@min-[860px]/work:hidden",
-                        )}
-                      >
-                        <span aria-hidden="true" className={cn("size-[10px] rounded-[3px]", STAGE[at].bar)} />
-                        {t.quotes.stages[at]}
-                      </h2>
-                      <ul
-                        className={cn(
-                          "calculation-cards m-0 grid list-none p-0",
-                          alone && "@min-[700px]/work:grid-cols-2 @min-[1100px]/work:grid-cols-3",
-                        )}
-                      >
-                        {at === "draft"
-                          ? fresh.map((d) => (
-                              <StageRow
-                                key={d.opened.kind === "new" ? d.opened.key : ""}
-                                name={d.working.title.trim() || c.newTitle}
-                                amount="–"
-                                note={c.newDraft}
-                                go={() => open(d.opened)}
-                              />
-                            ))
-                          : null}
-                        {shown.map((r) => {
-                          const price = list.sales.get(r.id)?.price;
-                          const kroner = kronerOf(r.id);
-                          // The stage says the rest: only what is out of step with it is said on the row.
-                          const note =
-                            at === "won" && r.state !== "approved"
-                              ? c.notApproved
-                              : at !== "won" && r.state === "approved"
-                                ? c.state.approved
-                                : null;
-                          return (
-                            <StageRow
-                              key={r.id}
-                              name={r.title}
-                              colour={r.project === null ? undefined : colours.get(r.project)}
-                              marked={r.project !== null}
-                              amount={
-                                price ? (
-                                  <>
-                                    {amount(lang, parseDecimal(price.amount)).replace(/[,.]00$/, "")}
-                                    {price.currency === "DKK" ? null : <span className="text-note"> {price.currency}</span>}
-                                  </>
-                                ) : (
-                                  "–"
-                                )
-                              }
-                              size={kroner > 0 ? (kroner / dearest) * 100 : null}
-                              look={STAGE[at].bar}
-                              warn={at === "won" && note !== null}
-                              note={[note, kept.has(r.id) ? c.unsaved : null].filter(Boolean).join(" · ") || null}
-                              go={() => open({ kind: "stored", id: r.id })}
-                            />
-                          );
-                        })}
-                      </ul>
-                      {shown.length < all.length ? (
-                        <button
-                          type="button"
-                          onClick={() => setStage(at)}
-                          className="stage-all flex min-h-[44px] w-full cursor-pointer items-center border-0 border-border border-t border-solid bg-transparent px-4 text-left font-medium text-body text-ink-2 hover:bg-hover hover:text-ink"
-                        >
-                          {fill(c.showAll, { count: all.length })}
-                        </button>
-                      ) : null}
-                    </section>
-                  );
-                })}
-            </div>
+            <Stages
+              chosen={stage}
+              choose={setStage}
+              whole={!list.cut}
+              showAll={(count) => fill(c.showAll, { count })}
+              stages={stages.map((at) => {
+                const value = worth(at);
+                return {
+                  key: at,
+                  name: t.quotes.stages[at],
+                  ...STAGE[at],
+                  value: value.isZero() ? "–" : headlineAmount(lang, value, value),
+                  items: [
+                    ...(at === "draft"
+                      ? fresh.map((d) => ({
+                          key: d.opened.kind === "new" ? d.opened.key : "",
+                          name: d.working.title.trim() || c.newTitle,
+                          amount: "–",
+                          size: null,
+                          note: c.newDraft,
+                          go: () => open(d.opened),
+                        }))
+                      : []),
+                    ...inStage(at).map((r) => {
+                      const price = list.sales.get(r.id)?.price;
+                      // The stage says the rest: only what is out of step with it is said on the row.
+                      const early = at === "won" && r.state !== "approved";
+                      return {
+                        key: r.id,
+                        name: r.title,
+                        colour: r.project === null ? undefined : colours.get(r.project),
+                        marked: r.project !== null,
+                        amount: price ? (
+                          <>
+                            {amount(lang, parseDecimal(price.amount)).replace(/[,.]00$/, "")}
+                            {price.currency === "DKK" ? null : <span className="text-note"> {price.currency}</span>}
+                          </>
+                        ) : (
+                          "–"
+                        ),
+                        size: price?.currency === "DKK" ? Number(price.amount) : null,
+                        warn: early,
+                        note:
+                          [
+                            early ? c.notApproved : at !== "won" && r.state === "approved" ? c.state.approved : null,
+                            kept.has(r.id) ? c.unsaved : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ") || null,
+                        go: () => open({ kind: "stored", id: r.id }),
+                      };
+                    }),
+                  ],
+                };
+              })}
+            />
           ) : grid ? (
             <Suspense fallback={<GridComing />}>
               <CalculationsGrid

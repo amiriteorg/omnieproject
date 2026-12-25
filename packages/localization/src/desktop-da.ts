@@ -218,6 +218,7 @@ export const desktopDa: DesktopUi = {
     },
     /** On its tiles and cards, in a word or two. */
     tiles: { unsigned: "Ikke underskrevet", notInvoiced: "Ikke faktureret", invoiced: "Faktureret", unknown: "Faktureret ukendt" },
+    showAll: "Vis alle {count}",
     unsignedTotal: "Ikke underskrevet",
     notInvoicedTotal: "Ikke markeret, ikke faktureret",
     notInvoicedIs: "Det, der mangler at blive faktureret af dem",
