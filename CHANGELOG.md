@@ -6,6 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **A project's panels have room.** On a phone, a panel's button no longer lies over the figures under it: it stands beside the name, or on a line
+  of its own. The payment plan's total stands under its amounts, and Filer's cards no longer touch the panel's edge. Tidslinje keeps this month in
+  view while the window changes its size.
 - **Every Excel file in one place.** Regneark lists the Budgetarks over the other workbooks, each with its project, how it stands and when it was
   last changed. Add one or many at once, or drop them on the page: a Budgetark goes to its project by itself, and a newer one takes the older one's
   place whatever it is called, with Fortryd. A sheet is paired, looked at, copied, saved or removed from its own line. Any other workbook can be

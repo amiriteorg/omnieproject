@@ -267,6 +267,33 @@ for (const width of [760, 390]) {
     return now.left >= names.right && now.left <= scroll.right;
   });
   check("after an error and a retry, narrowing still brings this month into view", inView);
+  // The window drawn narrow in one go, another width every frame: each scroll is told of a frame late, at a width that is
+  // no longer the one it was made at, and was taken for the person's own (2026-12-25: the months stood at next autumn).
+  await pg.setViewportSize({ width: 1440, height: 820 });
+  await pg.waitForTimeout(200);
+  const seen = await pg.evaluate(async () => {
+    const scroll = document.querySelector(".tl-scroll");
+    // Between two frames, as a window's own resizing is: before the scroll of the frame past is told of.
+    const frame = () =>
+      new Promise((r) => {
+        const after = new MessageChannel();
+        after.port1.onmessage = r;
+        requestAnimationFrame(() => after.port2.postMessage(0));
+      });
+    for (const width of [700, 620, 540, 460, 380, 330]) {
+      scroll.style.width = `${width}px`;
+      await frame();
+    }
+    for (let i = 0; i < 10; i++) await frame();
+    const now = document.querySelector(".tl-now").getBoundingClientRect().left;
+    const ok = now >= document.querySelector(".tl-name-head").getBoundingClientRect().right && now <= scroll.getBoundingClientRect().right;
+    const at = `scrolled ${Math.round(scroll.scrollLeft)}`;
+    scroll.style.width = "";
+    return [ok, at];
+  });
+  check("resized frame after frame, this month is still in view", seen[0], seen[1]);
+  await pg.setViewportSize({ width: 700, height: 820 });
+  await pg.waitForTimeout(300);
   // Scrolled away on purpose, a small resize leaves it alone.
   await pg.evaluate(() => {
     document.querySelector(".tl-scroll").scrollLeft = 0;

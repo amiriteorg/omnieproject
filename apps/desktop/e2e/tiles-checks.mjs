@@ -200,6 +200,67 @@ for (const [name, options] of [
   await pg.context().close();
 }
 
+// A panel's buttons are never over its words: on a phone they lay on the figures under them (2026-12-25). Nor is there a
+// panel whose cards stand on its lower edge, nor a total that isn't under its amounts.
+for (const [name, options] of [
+  ["a phone", PHONE],
+  ["a tablet held upright", { ...PHONE, viewport: { width: 820, height: 1180 } }],
+  ["a computer", DESK],
+]) {
+  const pg = await open("projekter/036", options);
+  const [over, near, buttons] = [[], [], []];
+  for (const part of ["kalkyle", "resultat", "betaling", "stade", "hold", "kilder"]) {
+    await go(pg, `projekter/036/${part}`);
+    const found = await pg.evaluate(() => {
+      const seen = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+      const words = (root) => {
+        const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        const all = [];
+        while (walk.nextNode()) {
+          const el = walk.currentNode.parentElement;
+          if (!walk.currentNode.data.trim() || !seen(el) || el.getBoundingClientRect().width < 3) continue;
+          const range = document.createRange();
+          range.selectNodeContents(walk.currentNode);
+          for (const r of range.getClientRects()) if (r.width > 2) all.push([r, walk.currentNode]);
+        }
+        return all;
+      };
+      const out = { over: [], near: [], buttons: 0 };
+      for (const head of document.querySelectorAll("main [data-fold-head]")) {
+        if (!seen(head)) continue;
+        const panel = head.parentElement;
+        const text = words(panel);
+        for (const b of head.querySelectorAll(".fold-rest button, .fold-rest a")) {
+          if (!seen(b)) continue;
+          out.buttons++;
+          const r = b.getBoundingClientRect();
+          for (const [t, node] of text)
+            if (!b.contains(node) && t.left < r.right - 1 && t.right > r.left + 1 && t.top < r.bottom - 1 && t.bottom > r.top + 1)
+              out.over.push(`${b.textContent.trim()} on ${node.data.trim()}`);
+        }
+        for (const card of panel.querySelectorAll(".cards > *"))
+          if (panel.getBoundingClientRect().bottom - card.getBoundingClientRect().bottom < 12) out.near.push(head.innerText);
+      }
+      return out;
+    });
+    over.push(...found.over);
+    near.push(...found.near);
+    buttons.push(found.buttons);
+  }
+  check(
+    `on ${name}, no panel's button lies over its words`,
+    over.length === 0 && buttons.some((n) => n > 0),
+    over.join(" | ") || buttons.join(", "),
+  );
+  check(`on ${name}, no panel's cards stand on its edge`, near.length === 0, near.join(" | "));
+  await go(pg, "projekter/036/betaling");
+  const rights = await pg.evaluate(() =>
+    [...document.querySelectorAll(".pp-amount, .pp-total > :last-child")].map((e) => Math.round(e.getBoundingClientRect().right)),
+  );
+  check(`on ${name}, the payment plan's total is under its amounts`, rights.length > 3 && new Set(rights).size === 1, rights.join(", "));
+  await pg.context().close();
+}
+
 // The line through the months: by keyboard, and dragged.
 {
   const pg = await open("projekter/036");

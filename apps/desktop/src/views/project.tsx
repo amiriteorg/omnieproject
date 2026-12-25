@@ -701,7 +701,7 @@ export function ProjectView({
                     ) : null}
                     <Panel className="sources" aria-labelledby="sources-title">
                       <PanelHead id="sources-title" title={t.project.sources} says={row.plan?.file} />
-                      <div className="cards mt-3 px-5 grid grid-cols-[repeat(auto-fill,minmax(min(320px,100%),1fr))] gap-4">
+                      <div className="cards mt-3 px-5 pb-5 grid grid-cols-[repeat(auto-fill,minmax(min(320px,100%),1fr))] gap-4">
                         <Panel as="article" className="grid content-start gap-1.5 px-5 py-4">
                           <h3 className="m-0 font-semibold text-body text-ink">{t.project.budgetark}</h3>
                           {row.plan ? (
