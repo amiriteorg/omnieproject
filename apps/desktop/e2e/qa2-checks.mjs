@@ -328,8 +328,8 @@ for (const width of [1280, 900]) {
   await pg.locator(".crumbs").waitFor();
   await pg.locator("main").getByRole("button", { name: "Eksportér" }).click();
   await pg.getByRole("menuitem", { name: "Excel-projektmappe (.xlsx)" }).click();
-  const said = pg.locator(".export-said");
-  await pg.getByText(/^Gemt som /).waitFor();
+  const said = pg.locator(".export-said").filter({ hasText: /^Gemt som / });
+  await said.waitFor();
   const r = await said.evaluate((el) => {
     // The file's name as drawn, in whatever holds it: inside the line's box, and not cut.
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -387,19 +387,19 @@ for (const width of [1280, 900]) {
 }
 
 {
-  // (8) Fejl i Budgetark names a cell once, with Hent nye tal beside the file.
+  // (8) Fejl i Budgetark names a cell once, with Hent nyeste beside the file.
   const pg = await page({ place: "toFix" });
   const panel = pg.locator(".to-fix").first();
   await panel.waitFor();
   const body = await text(panel);
   check("a problem names its cell once", body.includes(": F42") && body.split("F42").length === 2, body);
   const before = await pg.evaluate(() => window.__reads);
-  const again = panel.getByRole("button", { name: "Hent nye tal" });
+  const again = panel.getByRole("button", { name: "Hent nyeste" });
   if (await again.count()) {
     await again.click();
     await pg.waitForTimeout(200);
   }
-  check("…and Hent nye tal beside it reads the sheets again", (await pg.evaluate(() => window.__reads)) === before + 1);
+  check("…and Hent nyeste beside it reads the sheets again", (await pg.evaluate(() => window.__reads)) === before + 1);
   await close(pg);
 }
 

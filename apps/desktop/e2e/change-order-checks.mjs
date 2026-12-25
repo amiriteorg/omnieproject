@@ -274,7 +274,7 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
     "each sheet that can't be listed in full says so",
     foot.includes("038 Østerbrogade 88: 2 tillæg mere i arket vises ikke og er ikke talt med.") &&
       foot.includes("039 Amagerbrogade 140: en linje under Indtægter kan ikke læses, så et tillæg kan mangle.") &&
-      foot.includes("1 Budgetark er læst, før tillæg blev talt med, så dets kendes ikke. Hent nye tal.") &&
+      foot.includes("1 Budgetark er læst, før tillæg blev talt med, så dets kendes ikke. Hent nyeste.") &&
       foot.includes("1 projekt har ingen tillæg i Budgetarket: 045 Vesterbrogade 21."),
     foot,
   );

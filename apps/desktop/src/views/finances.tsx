@@ -251,7 +251,7 @@ function CostRow({
 const METER_COL = "meter-col w-[22%] min-w-[150px] @max-[820px]/work:w-[1%] @max-[820px]/work:min-w-0";
 
 /** A cost type's name, as the cost table heads its group: the sheet's own label, or what Omnie calls the kind. */
-export function groupName(t: DesktopUi, group: CostGroup): string {
+export function groupName(t: DesktopUi, group: Pick<CostGroup, "kind" | "label">): string {
   return group.kind === "sheet" ? (group.label ?? t.finances.groups.other) : t.finances.groups[group.kind];
 }
 

@@ -1,6 +1,7 @@
 import { DEFAULT_LANG, firstDesktopUi, hasFirstDesktopUi, type Lang, loadDesktopUi } from "@omnie/localization";
 import { type ReactNode, Suspense, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ConsentNotice } from "./components/consent-notice.tsx";
+import { Fresh, type Freshness } from "./components/fresh.tsx";
 import { LoadBoundary, LoadFailed } from "./components/load-boundary.tsx";
 import { LINK, TrailWord } from "./components/page.tsx";
 import { AboutWord } from "./components/panel.tsx";
@@ -10,6 +11,7 @@ import { useUpdater } from "./components/update.tsx";
 import { errorText, withoutTryAgain } from "./components.tsx";
 import { addressOf, atAddress } from "./lib/address.ts";
 import { adjustPortfolio } from "./lib/adjust.ts";
+import { changedBetween } from "./lib/changed.ts";
 import { keepClearOfBar } from "./lib/clear-of-bar.ts";
 import { canClose } from "./lib/closes.ts";
 import { commitmentsTotal, moveState, orphanCommitments, withCommitments } from "./lib/commitments.ts";
@@ -142,6 +144,8 @@ export interface Loaded {
   readonly error: string | null;
   readonly loading: boolean;
   readonly reload: () => Promise<void>;
+  /** Read again because the person asked: which projects changed (components/fresh.tsx). */
+  readonly again: Freshness["again"];
 }
 
 // Opening the list is what reads e-conomic (ADR-0002): once on start, then when the person asks.
@@ -149,24 +153,31 @@ function usePortfolio(): Loaded {
   const [data, setData] = useState<Portfolio | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const reload = useCallback(async () => {
+  const shown = useRef<Portfolio | null>(null);
+  const again = useCallback(async () => {
     setLoading(true);
     try {
-      setData(await api.portfolio());
+      const next = await api.portfolio();
+      const was = shown.current;
+      shown.current = next;
+      setData(next);
       setError(null);
+      return was ? changedBetween(was, next) : [];
     } catch (e) {
       setError(errorCode(e));
+      return null;
     } finally {
       setLoading(false);
     }
   }, []);
+  const reload = useCallback(async () => void (await again()), [again]);
   useEffect(() => {
     void reload();
   }, [reload]);
   // The web build: another tab of this person changed a file, so the list is read again (ADR-0009 decision 3). A change to
   // budget edits, phases or the crew plan is for their own views, which read them again; the list is made of the Budgetarks.
   useEffect(() => onExternalChange((file) => (isRecordFile(file) ? undefined : void reload())), [reload]);
-  return { data, error, loading, reload };
+  return { data, error, loading, reload, again };
 }
 
 /**
@@ -413,8 +424,12 @@ export function App() {
     [committing.projects, read.data],
   );
   const loaded: Loaded = useMemo(
-    () => ({ data: adjusted, error: read.error, loading: read.loading, reload: read.reload }),
-    [adjusted, read.error, read.loading, read.reload],
+    () => ({ data: adjusted, error: read.error, loading: read.loading, reload: read.reload, again: read.again }),
+    [adjusted, read.error, read.loading, read.reload, read.again],
+  );
+  const fresh: Freshness = useMemo(
+    () => ({ loading: loaded.loading, retrievedAt: loaded.data?.retrievedAt ?? null, again: loaded.again }),
+    [loaded],
   );
   // The projects' phases (phases.rs): kept on this computer only and shown by the webview alone, never sent anywhere.
   const phasing = usePhases();
@@ -585,7 +600,7 @@ export function App() {
   const go = (to: Place, section?: Section) => setView(to === "settings" ? { kind: "settings", section } : { kind: to });
   // Budgetter's chunk told what to open, then opened: the list where it can't be loaded, which its own load boundary then
   // says. From the project's page and Tillæg.
-  const toBudgets = (target: BudgetsTarget) =>
+  const toBudgets = (target: BudgetsTarget | null) =>
     void import("./views/budgets.tsx")
       .then((m) => m.showInBudgets(target))
       .catch(() => {})
@@ -684,7 +699,7 @@ export function App() {
   // A fitter (module 7): their own page, laid out for a phone, in place of the office's places.
   if (recordsRole === "fitter") {
     return (
-      <Above about={t.app.about} trail={t.app.breadcrumb}>
+      <Above about={t.app.about} trail={t.app.breadcrumb} fresh={fresh}>
         <LoadBoundary t={t} resetKey="fitter" reloads>
           <Suspense fallback={<Loading text={t.app.loading} />}>
             <FitterApp
@@ -710,7 +725,7 @@ export function App() {
   }
 
   return (
-    <Above about={t.app.about} trail={t.app.breadcrumb}>
+    <Above about={t.app.about} trail={t.app.breadcrumb} fresh={fresh}>
       {/* The first stop: past the sidebar's places to the page's heading (the audit of 2026-12-21, shell 4). */}
       <button
         type="button"
@@ -1153,11 +1168,14 @@ export function App() {
   );
 }
 
-/** What every page's pieces read from above: the word the ⓘ beside a title says, and what the way back is called. */
-function Above({ about, trail, children }: { about: string; trail: string; children: ReactNode }) {
+/** What every page's pieces read from above: the word the ⓘ beside a title says, what the way back is called, and how the
+ * figures are read again. */
+function Above({ about, trail, fresh, children }: { about: string; trail: string; fresh: Freshness; children: ReactNode }) {
   return (
     <AboutWord.Provider value={about}>
-      <TrailWord.Provider value={trail}>{children}</TrailWord.Provider>
+      <TrailWord.Provider value={trail}>
+        <Fresh.Provider value={fresh}>{children}</Fresh.Provider>
+      </TrailWord.Provider>
     </AboutWord.Provider>
   );
 }

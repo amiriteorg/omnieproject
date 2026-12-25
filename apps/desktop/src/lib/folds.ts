@@ -7,6 +7,7 @@ export const COST_LINES = "costs-title";
 
 /** The sections that fold, each by its heading's id, in the page's order. */
 export const FOLDS: readonly string[] = [
+  "kalkyle-title",
   "months-title",
   "since-close-title",
   "figures-title",

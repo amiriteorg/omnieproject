@@ -144,12 +144,19 @@ interface ProjectSpec {
   readonly name: string;
   /** e-conomic's project number, where the project is there. */
   readonly economic: string | null;
+  /** Revideret projekt's cost, in kroner. */
   readonly costBudget: number;
   readonly contract: number;
   /** How far along the work is, 0–1: what share of each line's budget is spent, before its overrun. */
   readonly done: number;
   /** A line's cost to date over (or under) its share, in percent, by line name. */
   readonly overrun?: Readonly<Record<string, number>>;
+  /** Budget reg.: what each line's budget was moved by after the project started, in kroner; the revised budget is its
+   * share, and Budget PROJEKT that less this. */
+  readonly corrections?: Readonly<Record<string, number>>;
+  /** Budget SALG: what the sales calculation had a line at beyond Budget PROJEKT. Absent, the column is empty, as it is in
+   * a firm whose sales calculation is somewhere else. */
+  readonly sold?: Readonly<Record<string, number>>;
   /** The first month of the sheet's month columns, from this month (-6: six months ago), and how many there are. */
   readonly start: number;
   readonly months: number;
@@ -172,6 +179,8 @@ const PROJECTS: readonly ProjectSpec[] = [
     contract: 1_840_000,
     done: 0.93,
     overrun: { Glas: 18, "Montage altaner (Timeløn)": 17, Stål: 9 },
+    corrections: { Glas: 14_000, "Montage altaner (Timeløn)": 10_000, iBond: -4_000 },
+    sold: { Stål: 12_000, Glas: 15_000, "Stillads og platform": -7_000 },
     start: -8,
     months: 10,
     bookedThisMonth: 1.6,
@@ -191,6 +200,8 @@ const PROJECTS: readonly ProjectSpec[] = [
     contract: 2_310_000,
     done: 0.58,
     overrun: { Stål: -3, "Montage altaner (Timeløn)": -4 },
+    corrections: { Stål: -15_000, VVS: 15_000 },
+    sold: { Glas: 9_000, Hårdtræ: -9_000 },
     start: -5,
     months: 9,
     bookedThisMonth: 2.4,
@@ -209,6 +220,8 @@ const PROJECTS: readonly ProjectSpec[] = [
     contract: 3_120_000,
     done: 0.27,
     overrun: { Glas: 4 },
+    corrections: {},
+    sold: { Stål: 22_000, Affald: -4_000 },
     start: -3,
     months: 11,
     bookedThisMonth: 3.1,
@@ -226,6 +239,8 @@ const PROJECTS: readonly ProjectSpec[] = [
     contract: 1_460_000,
     done: 1,
     overrun: { "Montage altaner (Timeløn)": 11, "Stillads og platform": 22, Affald: 15 },
+    corrections: { "Stillads og platform": 6_000, iBond: -6_000 },
+    sold: { "Montage altaner (Timeløn)": 12_000 },
     start: -11,
     months: 10,
     bookedThisMonth: 0.4,
@@ -255,6 +270,8 @@ const PROJECTS: readonly ProjectSpec[] = [
     contract: 1_690_000,
     done: 0.71,
     overrun: { Glas: -6, Stål: 2 },
+    corrections: { Glas: -10_000, Elektriker: 10_000 },
+    sold: { VVS: 5_000, Elektriker: 3_000 },
     start: -6,
     months: 8,
     bookedThisMonth: 1.9,
@@ -324,17 +341,27 @@ function makeProject(spec: ProjectSpec, now: number): Made {
     const b = budgets.get(line.name) ?? 0n;
     return pct(b, spec.done * (100 + (spec.overrun?.[line.name] ?? 0)));
   };
+  const correction = (line: LineSpec) => kr(spec.corrections?.[line.name] ?? 0);
+  const project = (line: LineSpec) => (budgets.get(line.name) ?? 0n) - correction(line);
+  const soldAt = (line: LineSpec) => (spec.sold ? project(line) + kr(spec.sold[line.name] ?? 0) : null);
+  const steps = (sold: bigint | null, own: bigint, moved: bigint) => ({
+    ...(sold === null ? {} : { sold: amount(sold) }),
+    project: amount(own),
+    ...(moved === 0n ? {} : { adjustment: amount(moved) }),
+  });
   const groups: CostGroup[] = TEMPLATE.map((g) => {
     const lines: CostLine[] = g.lines.map((l) => ({
       number: l.number,
       name: l.name,
       labour: l.labour ?? false,
       figures: costFigures(budgets.get(l.name) ?? 0n, spent(l)),
+      steps: steps(soldAt(l), project(l), correction(l)),
     }));
     const budget = sum(g.lines.map((l) => budgets.get(l.name) ?? 0n));
     return { kind: g.kind, label: g.label, lines, total: costFigures(budget, sum(g.lines.map(spent))) };
   });
   const toDate = sum(specs.map(spent));
+  const projectOre = sum(specs.map(project));
 
   // The months: recorded up to last month, the cost to date spread over them (a little before the start, for design).
   const first = now + spec.start;
@@ -459,7 +486,7 @@ function makeProject(spec: ProjectSpec, now: number): Made {
     name: spec.name,
     file: `${spec.number} - ${spec.name}.xlsx`,
     revenue: money(contractOre + signedChanges),
-    costBudgetProject: money(budgetOre),
+    costBudgetProject: money(projectOre),
     unsigned: {
       count: unsignedChanges.length,
       revenue: unsignedChanges.length === 0 ? null : money(sum(unsignedChanges.map((c) => kr(c.amount)))),
@@ -471,11 +498,30 @@ function makeProject(spec: ProjectSpec, now: number): Made {
     },
     costToDate: money(toDate),
     needsAttention: spec.problem !== undefined,
-    problems: spec.problem ? [{ ...spec.problem, cell: toDateCell(groups, spec.problem.params.label ?? "") }] : [],
+    problems: [],
     moreProblems: 0,
     finances: {
       groups,
       total: costFigures(budgetOre, toDate),
+      totalSteps: steps(spec.sold ? sum(specs.map((l) => soldAt(l) ?? 0n)) : null, projectOre, budgetOre - projectOre),
+      income: [
+        {
+          label: "Entreprisesum",
+          cell: "B4",
+          signed: true,
+          steps: steps(spec.sold ? contractOre : null, contractOre, 0n),
+          revised: amount(contractOre),
+          toDate: amount(invoicedTotal - sum(changeOrders.map((c) => (c.toDate.state === "amount" ? toOre(c.toDate.amount) : 0n)))),
+        },
+        ...changeOrders.map((c) => ({
+          label: c.label,
+          cell: c.cell,
+          signed: c.signed,
+          steps: { project: c.amount },
+          revised: c.amount,
+          toDate: c.toDate,
+        })),
+      ],
       moreLines: 0,
       beforeStart: { cost: amount(beforeStartCost), revenue: beforeStartRevenue === 0n ? BLANK : amount(beforeStartRevenue) },
       months,
@@ -499,7 +545,8 @@ function makeProject(spec: ProjectSpec, now: number): Made {
           invoiced: invoicedTotal,
           invoices,
         };
-  return { plan, invoiced: invoicedTotal, economic };
+  const problems = spec.problem ? [{ ...spec.problem, cell: toDateCell(plan, spec.problem.params.label ?? "") }] : [];
+  return { plan: { ...plan, problems }, invoiced: invoicedTotal, economic };
 }
 
 /** The offer a project was sold on (Tilbud), its lines adding up to the contract incl. VAT, and its calculation
@@ -689,7 +736,9 @@ export function portfolio(c: DemoCompany, pairings: Pairings, retrievedAt: Date)
     const source = chosen === null || chosen === undefined ? undefined : economic.find((e) => e.number === chosen);
     if (source) taken.add(source.number);
     const revenue = known(toOre(plan.revenue ?? "0"), "budgetark");
-    const costBudget = known(toOre(plan.costBudgetProject ?? "0"), "budgetark");
+    // Revideret projekt, as overview.rs takes it.
+    const budget = plan.finances.total.budget;
+    const costBudget = known(budget.state === "amount" ? toOre(budget.amount) : 0n, "budgetark");
     const costToDate = source ? known(source.cost, "economic") : known(toOre(plan.costToDate ?? "0"), "budgetark");
     const invoiced = source ? known(source.invoiced, "economic") : known(sheetInvoiced, "budgetark");
     const row = {

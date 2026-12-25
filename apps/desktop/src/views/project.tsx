@@ -1,15 +1,19 @@
 import { type DesktopUi, fill, formatMoney, formatPercent, type Lang } from "@omnie/localization";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Folding, SaysOf, useFolds } from "../components/fold.tsx";
+import { FreshButton } from "../components/fresh.tsx";
 import { LookButton } from "../components/look-button.tsx";
 import { LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton } from "../components/panel.tsx";
 import { bringTo } from "../components/section-bar.tsx";
-import { BudgetBar, DrawScope, Kpi, Money, StatusBadge, sourceNote } from "../components.tsx";
+import { tint } from "../components/tile.tsx";
+import { BudgetBar, DrawScope, ExportButton, Kpi, Money, StatusBadge, sourceNote } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { contributionRatio, soldAs } from "../lib/contribution.ts";
+import { financesReport, kalkyleTable } from "../lib/export.ts";
+import { currentMonth } from "../lib/finances.ts";
 import { allOpen, COST_LINES, OPENABLE } from "../lib/folds.ts";
-import { capabilities, type EconomicProject, type Figure, type Portfolio, type ProjectRow } from "../lib/ipc.ts";
+import { capabilities, type Figure, type Portfolio, type ProjectRow } from "../lib/ipc.ts";
 import { useLook } from "../lib/look.ts";
 import { openAtTop } from "../lib/open-at-top.ts";
 import { economicInvoiced } from "../lib/payment-plan.ts";
@@ -27,9 +31,11 @@ import type { Committing } from "./commitments.tsx";
 import { CommitmentsPanel } from "./commitments-panel.tsx";
 import { ProjectCrew } from "./crew.tsx";
 import { differsToOre, EconomicCosts } from "./economic.tsx";
+import { useEconomicRead } from "./economic-read.ts";
 import { SectionBar, WhereWeEnd } from "./ending.tsx";
 import { FinancesSection, ProjectMonths } from "./finances.tsx";
 import { HoursPanel } from "./hours.tsx";
+import { KalkylePanel } from "./kalkyle.tsx";
 import { OfferPanel } from "./offer.tsx";
 import { Pairing } from "./pairing.tsx";
 import { PaymentPlanPanel } from "./payment-plan.tsx";
@@ -203,13 +209,11 @@ export function ProjectView({
   const { db } = original;
   const dg = contributionRatio(db, original.revenue);
   const [asking, setAsking] = useState(false);
-  // The last read of Fra e-conomic, for the pairing it was read for: a figure read for an earlier pairing is never
-  // set beside this one's.
-  const pairing = `${row.economic?.connectionId ?? ""}/${row.economic?.sourceProjectId ?? ""}`;
-  const [economicRead, setEconomicRead] = useState<{ pairing: string; read: EconomicProject } | null>(null);
+  // The project read in e-conomic, for Kalkyle, Fra e-conomic and the payment plan alike.
+  const economic = useEconomicRead(row, data);
+  const { read } = economic;
   // What the project's stade says of its invoicing, told by its panel further down: Hvor ender vi? leads with it.
   const [stadeSays, setStadeSays] = useState<StadeWord>(budgets && toStade ? "reading" : null);
-  const read = economicRead?.pairing === pairing ? economicRead.read : null;
   // What e-conomic says is invoiced, for Betalingsplan and its export: that read's, else (or where the list was read
   // since) the project card's (DESK-075).
   const invoicedInEconomic = economicInvoiced(row, read, {
@@ -234,6 +238,7 @@ export function ProjectView({
   const toSources = () => bringTo(body.current?.querySelector<HTMLElement>("#sources-title") ?? null, "start");
   // Without a Budgetark there is no cost budget, budget left or contribution to draw: said once, with the way to it, in
   // place of two panels of dashes (the audit of 2026-12-21, shell 5).
+  const finances = row.plan?.finances ?? null;
   const noSheet = row.costBudget.state === "missing" && row.costBudget.reason === "no-budgetark";
   // Budgeted in Omnie, and e-conomic doesn't have it yet: nothing spent or invoiced to hold against it.
   const unspent = row.budget !== undefined && row.economic === null;
@@ -241,6 +246,8 @@ export function ProjectView({
   const [look, setLook] = useLook("project");
   const whole = part === null && look === "list";
   const tiles = part === null && look === "tiles";
+  // Kalkyle is as wide as its sheet: the other projects step aside for it.
+  const beside = !whole && part !== "costs";
   const only = useMemo(() => (whole ? null : new Set<string>(part === null ? [] : SECTIONS_OF[part])), [whole, part]);
   const folds = useFolds(body, t.project.foldLook, only, (section) => {
     const to = section === null ? null : partOf(section);
@@ -256,7 +263,9 @@ export function ProjectView({
   const colour = useMemo(() => projectColours(data.projects.map((p) => p.number)).get(row.number), [data.projects, row.number]);
   /** Two sections side by side, where both are open: a row beside an open section leaves a hole. */
   const pair = (...ids: readonly string[]) =>
-    only === null && ids.every((id) => folds.open.has(id)) ? PAIR : "empty:hidden [&:not(:has(>:not([hidden])))]:hidden";
+    only === null && ids.every((id) => folds.open.has(id))
+      ? PAIR
+      : "grid grid-cols-[minmax(0,1fr)] gap-4 empty:hidden [&:not(:has(>:not([hidden])))]:hidden [&>*]:my-0!";
   // Opened from a scrolled list or another project, a project's page always starts at its top.
   // biome-ignore lint/correctness/useExhaustiveDependencies: again as another part of it is shown.
   useLayoutEffect(() => openAtTop(), [part]);
@@ -271,8 +280,8 @@ export function ProjectView({
         <section className={asking ? "view asking" : "view"}>
           <div className={cn(PAGE_BODY, !whole && "in-tiles")} ref={body}>
             <PageHead
-              // From a part, back to the project's tiles; from those, to where the project was opened.
-              parent={part === null ? { label: parent, go: back } : { label: t.tiles.overview, go: () => toPart(null) }}
+              // To where the project was opened, from any part of it: its tiles are the first of its tabs.
+              parent={{ label: parent, go: back }}
               title={row.name || row.number}
               headingRef={heading}
               beside={
@@ -302,23 +311,32 @@ export function ProjectView({
                 )
               }
               actions={
-                // Nothing to do there, no row for it: the name then stands beside the way back.
-                !capabilities.ai && !whole ? undefined : (
-                  <>
-                    {capabilities.ai ? (
-                      <QuietButton ref={askButton} onClick={() => setAsking((a) => !a)} aria-expanded={asking}>
-                        <Icon name="ask" size={15} />
-                        {t.ai.ask}
-                      </QuietButton>
-                    ) : null}
-                    {whole ? <LookButton to="tiles" label={t.tiles.asTiles} press={() => setLook("tiles")} /> : null}
-                  </>
-                )
+                <>
+                  <FreshButton t={t} lang={lang} tight also={read ? economic.fetchNow : undefined} />
+                  {capabilities.ai ? (
+                    <QuietButton ref={askButton} onClick={() => setAsking((a) => !a)} aria-expanded={asking}>
+                      <Icon name="ask" size={15} />
+                      {t.ai.ask}
+                    </QuietButton>
+                  ) : null}
+                  {whole ? <LookButton to="tiles" label={t.tiles.asTiles} press={() => setLook("tiles")} /> : null}
+                </>
               }
             />
 
-            <div className={whole ? undefined : "grid gap-6 min-[1280px]:grid-cols-[250px_minmax(0,1fr)]"}>
-              {whole ? null : (
+            {whole ? null : (
+              <PartsBar
+                t={t}
+                part={part}
+                go={toPart}
+                all={() => {
+                  setLook("list");
+                  toPart(null);
+                }}
+              />
+            )}
+            <div className={whole ? undefined : cn("grid gap-6", beside && "min-[1280px]:grid-cols-[250px_minmax(0,1fr)]")}>
+              {!beside ? null : (
                 <div className="beside-at sticky top-[calc(var(--bar)+8px)] max-h-[calc(100dvh-var(--bar)-24px)] self-start overflow-y-auto [scrollbar-width:none] max-[1280px]:hidden">
                   <ProjectsBeside t={t} lang={lang} projects={data.projects} current={row.key} open={toProject} />
                 </div>
@@ -340,18 +358,6 @@ export function ProjectView({
                     toPlan={toPaymentPlans ? (id) => toPaymentPlans({ kind: "plan", id }) : null}
                   />
                 ) : null}
-                {whole ? null : (
-                  <PartsBar
-                    t={t}
-                    part={part}
-                    go={toPart}
-                    all={() => {
-                      setLook("list");
-                      toPart(null);
-                    }}
-                    className={tiles ? "mt-4" : "mb-3"}
-                  />
-                )}
                 {/* Every section stays on the page, unseen where it isn't asked for: it reads what it reads, and tells the tiles. */}
                 <div hidden={tiles} className={cn("sections", part !== null && "of-part")}>
                   {shows("to-fix") && row.plan && fixes.length + row.plan.moreProblems > 0 ? (
@@ -375,9 +381,45 @@ export function ProjectView({
                     <WhereWeEnd t={t} lang={lang} row={row} stade={stadeSays} />
                   </div>
 
-                  {/* Then the lines over budget, and every line once asked for: what there is to do something about. */}
-                  <div hidden={!shows(COST_LINES)}>
-                    <FinancesSection t={t} lang={lang} row={row} editing={editing} economicInvoiced={invoicedInEconomic} />
+                  {/* Its Kalkyle, as the Budgetark sets it out, is a part of its own; on Alt, the lines over budget, and every line
+                      once asked for, with Kalkyle folded under them. */}
+                  {whole ? (
+                    <FinancesSection t={t} lang={lang} row={row} editing={editing.from("finances")} economicInvoiced={invoicedInEconomic} />
+                  ) : null}
+                  <div hidden={!whole && !shows(COST_LINES)} style={whole ? undefined : tint(colour)}>
+                    <KalkylePanel
+                      key={row.key}
+                      t={t}
+                      lang={lang}
+                      row={row}
+                      editing={whole ? editing.from("kalkyle") : editing}
+                      economic={economic}
+                      budgets={budgets}
+                      looked={part === "costs"}
+                      main={!whole}
+                      toSources={toSources}
+                      // On Alt the sheet and the export are the page's own, over the cost table.
+                      actions={(k) =>
+                        whole ? null : (
+                          <>
+                            {row.plan ? <OpenSheets t={t} lang={lang} file={row.plan.file} label={t.kalkyle.openSheet} /> : null}
+                            {finances || k ? (
+                              <ExportButton
+                                t={t}
+                                lang={lang}
+                                words={() => [t.export.finances, row.number, row.name]}
+                                report={() => {
+                                  const more = finances
+                                    ? financesReport(t, lang, row, finances, currentMonth(new Date()), invoicedInEconomic)
+                                    : { heading: [`${row.number} ${row.name}`.trim()], tables: [] };
+                                  return k ? { ...more, tables: [kalkyleTable(t, k, !row.plan), ...more.tables] } : more;
+                                }}
+                              />
+                            ) : null}
+                          </>
+                        )
+                      }
+                    />
                   </div>
 
                   {/* The rest, each under its heading with its one figure, in the order the section bar names them: the money, then who
@@ -538,6 +580,7 @@ export function ProjectView({
                         project={row.number}
                         revenue={row.revenue}
                         costBudget={row.costBudget}
+                        quiet={!whole}
                         {...budgets}
                       />
                     ) : null}
@@ -552,7 +595,7 @@ export function ProjectView({
                     lang={lang}
                     row={row}
                     data={data}
-                    onRead={(got) => setEconomicRead(got ? { pairing, read: got } : null)}
+                    economic={economic}
                   />
 
                   {/* The workbook's payment plan and hours (views/payment-plan.tsx, views/hours.tsx): the sheet's invoicing is set

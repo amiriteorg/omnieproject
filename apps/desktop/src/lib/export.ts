@@ -22,6 +22,7 @@ import {
 import { type Entry, invoicedText, signedText } from "./change-orders.ts";
 import { columnsOf } from "./finances.ts";
 import type { CostFigures, CostLine, Figure, Finances, MonthFigures, ProjectRow, SheetValue, UnplacedEdit } from "./ipc.ts";
+import { type Kalkyle, type KalkyleGroup, STEPS, type Step } from "./kalkyle.ts";
 import { type EconomicInvoiced, paymentStatus, type Reconciliation, reconcileInvoiced, sheetInvoiced, toOreText } from "./payment-plan.ts";
 import { isPhase, phaseName } from "./phases.ts";
 import { monthAt, type TimelineRow, underWay } from "./timeline.ts";
@@ -600,6 +601,53 @@ function monthRows(t: DesktopUi, lang: Lang, finances: Finances, now: string, su
   });
 }
 
+/** Where a column of a Kalkyle is from, in words; `own`: its budget is Omnie's, not a Budgetark's. */
+export function kalkyleSource(t: DesktopUi, k: Kalkyle, step: Step, own: boolean): string {
+  const w = t.kalkyle;
+  if (step === "sold") return k.soldFrom ? w.from[k.soldFrom] : w.noSold;
+  if (step === "actual") return k.actualFrom === "economic" ? t.project.economic : w.from.sheet;
+  return own ? w.from.own : w.from.sheet;
+}
+
+/** What a block of cost lines is called. */
+const groupName = (t: DesktopUi, g: Pick<KalkyleGroup, "kind" | "label">): string =>
+  g.kind === "sheet" ? (g.label ?? t.finances.groups.other) : t.finances.groups[g.kind];
+
+/** A project's Kalkyle as the page sets it out: the income, each block with its lines, then costs, DB and DG, in the five
+ * columns and what is left. Under it, where each column is from. */
+export function kalkyleTable(t: DesktopUi, k: Kalkyle, own: boolean): ExportTable {
+  const w = t.kalkyle;
+  const cellsOf = (cells: Kalkyle["cost"], rest: SheetValue | null) =>
+    withNote(t, [...STEPS.map((s) => cells[s]), ...(rest ? [rest] : [{ state: "blank" } as const])]);
+  const rows: ExportRow[] = k.income.map((l) => {
+    const cells = [null, text(l.label || w.contract), ...cellsOf(l.cells, null)];
+    if (!l.signed) cells[cells.length - 1] = text(w.unsigned);
+    return plain(cells);
+  });
+  rows.push({ cells: [null, text(w.revenue), ...cellsOf(k.revenue, null)], look: "strong" });
+  for (const g of k.groups) {
+    for (const l of g.lines) rows.push(plain([text(l.source.number ?? ""), text(l.source.name), ...cellsOf(l.cells, l.rest)]));
+    if (g.lines.length > 1) rows.push({ cells: [null, text(groupName(t, g)), ...cellsOf(g.cells, g.rest)], look: "strong" });
+  }
+  if (k.unplaced) {
+    const types = k.unplaced.types.map((c) => `${c.number ?? ""} ${c.name ?? ""}`.trim()).join(", ");
+    rows.push(plain([null, text(w.elsewhere), null, null, null, null, amount(k.unplaced.amount), null, types ? text(types) : null]));
+  }
+  rows.push({ cells: [null, text(w.cost), ...cellsOf(k.cost, k.rest)], look: "strong" });
+  rows.push({ cells: [null, text(w.db), ...cellsOf(k.db, null)], look: "strong" });
+  const dg = STEPS.map((s) => (s === "correction" ? null : k.dg[s])).map((r) => (r === null ? null : percent(r)));
+  rows.push({ cells: [null, text(w.dg), ...dg, null, null], look: "strong" });
+  return {
+    sheet: w.title,
+    title: w.title,
+    header: [t.columns.number, w.line, ...STEPS.map((s) => w.columns[s]), w.rest, t.export.note],
+    rows,
+    notes: STEPS.filter((s) => s !== "correction").map((s) => `${w.columns[s]}: ${kalkyleSource(t, k, s, own)}`),
+    freezeColumns: 0,
+    reads: { lead: [1], quiet: [0, 8] },
+  };
+}
+
 /** One project's finances from its Budgetark: its cost lines, block by block, then its months, and, where the sheet
  * names unsigned changes, Til underskrift. Each table under its own title, as the page shows them; months not yet
  * reached carry no running totals, as on the page.
@@ -624,7 +672,7 @@ export function financesReport(
   const costs: ExportRow[] = [];
   const notes: string[] = [];
   for (const group of finances.groups) {
-    const name = group.kind === "sheet" ? (group.label ?? t.finances.groups.other) : t.finances.groups[group.kind];
+    const name = groupName(t, group);
     for (const line of group.lines) {
       const f = line.figures;
       costs.push(

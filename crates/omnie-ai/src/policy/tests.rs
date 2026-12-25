@@ -461,7 +461,8 @@ fn a_budgetarks_problems_never_reach_a_model() {
 #[test]
 fn a_budgetarks_cost_lines_and_months_dont_reach_a_model() {
     use omnie_core::overview::{
-        CostFigures, CostGroup, CostLine, Finances, GroupKind, MonthFigures, PlanMonth, SheetValue,
+        BudgetSteps, CostFigures, CostGroup, CostLine, Finances, GroupKind, IncomeLine, MonthFigures, PlanMonth,
+        SheetValue,
     };
     let mut with_finances = plan();
     with_finances.finances = Finances {
@@ -473,10 +474,26 @@ fn a_budgetarks_cost_lines_and_months_dont_reach_a_model() {
                 name: "Fortrolig leverandør".into(),
                 labour: false,
                 figures: CostFigures::new(SheetValue::of(a("918273.64")), SheetValue::of(a("5"))),
+                steps: BudgetSteps {
+                    sold: SheetValue::of(a("918273.64")),
+                    ..Default::default()
+                },
             }],
             total: CostFigures::new(SheetValue::of(a("918273.64")), SheetValue::of(a("5"))),
         }],
         total: CostFigures::new(SheetValue::of(a("918273.64")), SheetValue::of(a("5"))),
+        total_steps: BudgetSteps {
+            project: SheetValue::of(a("918273.64")),
+            ..Default::default()
+        },
+        income: vec![IncomeLine {
+            label: "Entreprisesum".into(),
+            cell: "B4".into(),
+            signed: true,
+            steps: BudgetSteps::default(),
+            revised: SheetValue::of(a("918273.64")),
+            to_date: SheetValue::Blank,
+        }],
         more_lines: 0,
         before_start: MonthFigures::default(),
         months: vec![PlanMonth {

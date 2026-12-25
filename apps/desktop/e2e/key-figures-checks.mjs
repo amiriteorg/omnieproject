@@ -111,11 +111,11 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   check(
     // The QC of 2026-12-20: Projekter's Solgt (14.395.800), the project without a Budgetark in it; DG and DB without it.
     "sold: Projekter's Solgt, its DG and DB, and the project without a DG said",
-    sold === "Solgt 14.395.800,00 kr. DG 18,3 % · DB 2.595.800,00 kr. · 1 projekt uden DG",
+    sold === "Solgt 14.395.800,00 kr. DG 18,5 % · DB 2.615.800,00 kr. · 1 projekt uden DG",
     sold,
   );
   const expected = await figure(pg, "Forventet DG");
-  check("expected DG, and how far it moved since it was sold", expected === "Forventet DG 17,1 % -1,2 procentpoint siden salget", expected);
+  check("expected DG, and how far it moved since it was sold", expected === "Forventet DG 17,1 % -1,4 procentpoint siden salget", expected);
   const invoiced = await figure(pg, "Faktureret");
   check(
     "invoiced, as a share of the approved revenue, with its meter",
@@ -149,7 +149,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   check(
     "DG per project: every project with a Budgetark, the most fallen first",
     lines.length === 7 &&
-      lines[0]?.startsWith("036 Strandvejen 12: DG 19,3 % som solgt, 13,3 % forventet nu, -6,0 procentpoint.") &&
+      lines[0]?.startsWith("036 Strandvejen 12: DG 20,4 % som solgt, 13,3 % forventet nu, -7,1 procentpoint.") &&
       lines[1]?.startsWith("041 Frederiksberg Allé 3, bagbygning: DG 18,6 % som solgt, 14,5 % forventet nu, -4,1 procentpoint.") &&
       lines.slice(2).every((l) => l.includes("uændret")),
     lines.join(" / "),
@@ -163,9 +163,9 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   );
   check(
     "the page's one sentence: where DG ends, and how far under the sale",
-    flat(await pg.locator(".kf-says").innerText()) === "DG ender på 17,1 %, 1,2 procentpoint under salget",
+    flat(await pg.locator(".kf-says").innerText()) === "DG ender på 17,1 %, 1,4 procentpoint under salget",
   );
-  check("its name for a screen reader says the whole line", (await fallen.getAttribute("title"))?.endsWith("−6,0 procentpoint.") ?? false);
+  check("its name for a screen reader says the whole line", (await fallen.getAttribute("title"))?.endsWith("−7,1 procentpoint.") ?? false);
   // Under DG pr. projekt, once; the Ordrebogen above says it under its own figures (order-book-checks.mjs).
   check("the chart of what moved the margin stands under the answer, before the figures", await pictureFirst(pg));
   check("the project left out is said, and why", (await pg.locator(".kf-margins").getByText("Ikke med: 1 uden Budgetark.").count()) === 1);
@@ -231,7 +231,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   const first = flat(await look.locator(":scope > ul > li").first().innerText());
   check(
     "each said in words with its icon: the fall in DG, over budget, a subcontractor beyond the work, invoiced behind the work",
-    first.includes("DG er faldet 6,0 procentpoint siden salget") &&
+    first.includes("DG er faldet 7,1 procentpoint siden salget") &&
       // The QC of 2026-12-20: with its amount, the words of the project's page; in whole kroner (the owner,
       // 2026-12-21), the exact amount a press away and in the export.
       first.includes("Over budget med 50.827 kr.") &&
@@ -704,7 +704,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     labels[0] === "Sold" &&
       labels[1] === "Expected DG" &&
       (await pg.locator(".kf-margins").getByText("Not included: 1 without a Budgetark.").count()) === 1 &&
-      first === "036 Strandvejen 12: DG 19.3% as sold, 13.3% expected now, -6.0 pp.",
+      first === "036 Strandvejen 12: DG 20.4% as sold, 13.3% expected now, -7.1 pp.",
     `${labels.join(" | ")} / ${first}`,
   );
   const fits = await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
@@ -1247,7 +1247,7 @@ for (const theme of ["light", "dark"]) {
     names.join(",") === "DG pr. projekt,Fra salg til DB,Ordrebogen, krone for krone,At se på,Ind og ud,Hvor er pengene,Alle projekter",
     names.join(","),
   );
-  // From the page's heading: Eksportér, the way to the tiles, then the bar.
+  // From the page's heading: Eksportér, the way to the tiles, Hent nyeste, then the bar.
   await pg.getByRole("heading", { name: PLACE, level: 1 }).focus();
   let tabs = 0;
   for (; tabs < 10; tabs++) {
@@ -1262,9 +1262,9 @@ for (const theme of ["light", "dark"]) {
   });
   check(
     "a chart is a few Tabs away: the bar, then Enter brings its heading to the top, with the focus",
-    // Eksportér and the way to the tiles, then the bar's sections up to it, one Tab each: nothing else on the way (the first
+    // Eksportér, the way to the tiles and Hent nyeste, then the bar's sections up to it, one Tab each: nothing else on the way (the first
     // chart, the Ordrebogen, is the bar's first).
-    tabs === 2 + names.indexOf("Hvor er pengene") &&
+    tabs === 3 + names.indexOf("Hvor er pengene") &&
       names.length <= 7 &&
       /^H[23]$/.test(at.tag ?? "") &&
       at.text?.startsWith("Hvor er pengene") &&

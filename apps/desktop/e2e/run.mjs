@@ -49,6 +49,8 @@ const WEB_BUILD_ONLY = [
   // Nøgletal's Ordrebogen: the demo's projects, too.
   "order-book-checks.mjs",
   "money-flow-checks.mjs",
+  // A project's five columns, changed in their cells.
+  "kalkyle-checks.mjs",
   "workflow-checks.mjs",
   "reopen-checks.mjs",
   "hours-period-checks.mjs",

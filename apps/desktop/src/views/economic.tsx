@@ -1,5 +1,4 @@
 import { type DesktopUi, fill, formatAgo, formatDate, formatMoney, formatPercent, type Lang } from "@omnie/localization";
-import { useEffect, useRef, useState } from "react";
 import { FoldSays, FoldTitle, useFold } from "../components/fold.tsx";
 import { AboutButton, AboutText, Kept, Panel, QuietButton, useAbout } from "../components/panel.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
@@ -8,10 +7,11 @@ import { Skeleton } from "../components/ui/skeleton.tsx";
 import { Amount, errorText, Money, unbroken } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { againstContract, compareCosts } from "../lib/cost-compare.ts";
-import { api, type EconomicCostLine, type EconomicProject, errorCode, type Finances, type Portfolio, type ProjectRow } from "../lib/ipc.ts";
+import type { EconomicCostLine, Finances, Portfolio, ProjectRow } from "../lib/ipc.ts";
 import { decimal } from "../lib/portfolio-months.ts";
 import { scaled } from "../lib/sort.ts";
 import { cn } from "../lib/utils.ts";
+import type { EconomicRead } from "./economic-read.ts";
 import { SheetAmount } from "./finances.tsx";
 
 /** Units (10⁻¹² kr., lib/sort.ts) rounded to whole øre, half away from zero: each figure as it is shown, so what is
@@ -270,72 +270,33 @@ function OfContract({
 }
 
 // Fra e-conomic, on a paired project's page: its costs by cost type and what it has invoiced, read from e-conomic
-// when the person asks (ADR-0002: never on a schedule), up to today. Not kept, and never sent to an AI (economic.rs).
+// when the person asks, or opens Kalkyle (ADR-0002: never on a schedule), up to today. Not kept, and never sent to an AI (economic.rs).
 // Each half shows where the connection gives it; the panel shows where it gives either.
-
-/** Today where the person is, as e-conomic dates are written. */
-function today(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
 
 export function EconomicCosts({
   t,
   lang,
   row,
   data,
-  onRead,
+  economic,
 }: {
   t: DesktopUi;
   lang: Lang;
   row: ProjectRow;
   data: Portfolio;
-  /** Told what a read brought (null after one that failed), so the page's key figures can say where they differ. */
-  onRead?: (read: EconomicProject | null) => void;
+  /** The page's one read of the project in e-conomic (economic-read.ts). */
+  economic: EconomicRead;
 }) {
-  const [read, setRead] = useState<EconomicProject | null>(null);
-  const [reading, setReading] = useState(false);
-  // Re-paired, this panel is replaced (keyed by the pairing); a read it started then lands nowhere, never as the new
-  // pairing's.
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  const [error, setError] = useState<string | null>(null);
+  const { read, reading, error, fetchNow } = economic;
   const about = useAbout();
   const fold = useFold("economic-costs");
   // Only where the project is paired, and its connection lets a read through: a button that can only fail isn't
   // offered.
-  const connection = data.connections.find((c) => c.id === row.economic?.connectionId);
-  if (!row.economic || !connection || !(connection.canReadCosts || connection.canReadInvoiced)) return null;
+  if (!economic.gives) return null;
   // What the panel gives: what the last read brought, else what the connection says it grants. The intro says it, so
   // it never contradicts the figures under it.
-  const gives = read
-    ? { costs: read.lines !== null && read.total !== null, invoiced: read.netInvoiced !== null }
-    : { costs: connection.canReadCosts, invoiced: connection.canReadInvoiced };
+  const gives = read ? { costs: read.lines !== null && read.total !== null, invoiced: read.netInvoiced !== null } : economic.gives;
   const intro = !gives.costs ? t.economic.introInvoiced : !gives.invoiced ? t.economic.introCosts : t.economic.intro;
-  const fetchNow = async () => {
-    setReading(true);
-    try {
-      // Its invoices one by one too, where the connection gives them, for the payment plan beside it (module 5d).
-      const got = await api.economicProject(row.key, today(), connection.canReadInvoices === true);
-      if (!mounted.current) return;
-      setRead(got);
-      onRead?.(got);
-      setError(null);
-    } catch (e) {
-      if (!mounted.current) return;
-      // Figures from an earlier read aren't left under a read that failed.
-      setRead(null);
-      onRead?.(null);
-      setError(errorCode(e));
-    } finally {
-      setReading(false);
-    }
-  };
   // Beside the Budgetark where it has cost lines to compare with (not where its text was too much to read them).
   const sheet = row.plan?.finances;
   const finances = sheet && !sheet.leftOut && sheet.groups.some((g) => g.lines.length > 0) ? sheet : null;

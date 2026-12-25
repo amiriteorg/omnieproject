@@ -2,6 +2,7 @@ import { type DesktopUi, fill, formatMonth, formatPercent, type Lang, LOCALES } 
 import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Loaded } from "../app.tsx";
 import { AddFiles, EmptyPlace } from "../components/empty-place.tsx";
+import { FreshButton } from "../components/fresh.tsx";
 import { Answer, CHIP, EMPTY, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { ChartKey, PANEL_FOOT, Panel, PRESSED, QuietButton } from "../components/panel.tsx";
 import { ExportButton, Meter, STATUS_ICON, STATUS_TONE, usedPercent } from "../components.tsx";
@@ -445,6 +446,7 @@ export function TimelineView({
                     )
                   }
                 />
+                <FreshButton t={t} lang={lang} />
               </>
             ) : null
           }

@@ -3,6 +3,7 @@ import { Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState 
 import { flushSync } from "react-dom";
 import type { Loaded } from "../app.tsx";
 import { FilterTabs } from "../components/filter-tabs.tsx";
+import { FreshButton } from "../components/fresh.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
 import { LoadBoundary } from "../components/load-boundary.tsx";
 import { LookPicker } from "../components/look-button.tsx";
@@ -733,6 +734,7 @@ export function ProjectsView({
                 </QuietButton>
               ) : null}
               {projects.length > 0 ? <LookPicker t={t} look={look} set={setLook} /> : null}
+              <FreshButton t={t} lang={lang} />
             </>
           }
         />

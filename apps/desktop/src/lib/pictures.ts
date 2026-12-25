@@ -1,5 +1,5 @@
 import { contributionRatio, soldAs } from "./contribution.ts";
-import { type BridgeStep, bridge, forecast, overruns, wholeKroner } from "./forecast.ts";
+import { forecast, overruns } from "./forecast.ts";
 import type { Figure, Finances, ProjectRow, SheetValue } from "./ipc.ts";
 import { scaled } from "./sort.ts";
 
@@ -48,31 +48,6 @@ export function worstLine(row: ProjectRow): Worst | null {
     budget: budget.state === "amount" ? Number(budget.amount) : 0,
     spent: toDate.state === "amount" ? Number(toDate.amount) : 0,
   };
-}
-
-export interface Fall {
-  readonly start: string;
-  readonly end: string;
-  /** What moved it, the largest first, as many as there is room for; the rest as one. */
-  readonly steps: readonly { readonly step: BridgeStep | null; readonly amount: string; readonly from: number; readonly to: number }[];
-}
-
-/** From the DB sold at to the one it ends at, in at most `max` steps; null where nothing moved it or it isn't known. */
-export function fall(row: ProjectRow, max = 4): Fall | null {
-  const found = row.plan ? bridge(row.plan, row.costToDate, row.commitments) : null;
-  if (!found) return null;
-  const b = wholeKroner(found);
-  const size = (s: BridgeStep) => Math.abs(Number(s.amount));
-  const ranked = [...b.steps].sort((x, y) => size(y) - size(x));
-  const shown = b.steps.length <= max ? b.steps : b.steps.filter((s) => ranked.indexOf(s) < max - 1);
-  let at = Number(b.start);
-  const steps: { step: BridgeStep | null; amount: string; from: number; to: number }[] = shown.map((step) => {
-    const from = at;
-    at += Number(step.amount);
-    return { step, amount: step.amount, from, to: at };
-  });
-  if (shown.length < b.steps.length) steps.push({ step: null, amount: String(Number(b.end) - at), from: at, to: Number(b.end) });
-  return { start: b.start, end: b.end, steps };
 }
 
 export interface MonthPoint {

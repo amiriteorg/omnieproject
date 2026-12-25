@@ -30,8 +30,8 @@ import { differsToOre } from "./economic.tsx";
 // Budgetter, makes the sold calculation waiting for it into one, or makes a revision that takes the change orders in.
 // Only where there is a store of records (the portal's web build, the demo); the desktop app has none and shows nothing.
 
-/** Where the project's page sends the person: a budget in Budgetter, or a sold calculation made into one there. */
-export type ToBudgets = (target: BudgetsTarget) => void;
+/** Where the project's page sends the person: a budget in Budgetter, a sold calculation made into one there, or its list. */
+export type ToBudgets = (target: BudgetsTarget | null) => void;
 
 type Read = { readonly state: "loading" } | BudgetsRead;
 
@@ -46,6 +46,7 @@ export function ProjectBudgetPanel({
   project,
   revenue,
   costBudget,
+  quiet = false,
   orgId,
   waiting,
   role,
@@ -58,6 +59,8 @@ export function ProjectBudgetPanel({
   /** The project's own Solgt and Omkostningsbudget, which the budget in force is set beside. */
   revenue: Figure;
   costBudget: Figure;
+  /** Nothing said where there is nothing in Omnie: the project's budget is its Budgetark, shown right above. */
+  quiet?: boolean;
   /** The organization whose records these are (the portal session's); null in the demo. */
   orgId: string | null;
   /** Who is signed in isn't known yet: the records are asked for once it is. */
@@ -121,6 +124,8 @@ export function ProjectBudgetPanel({
     : [];
   // The project's change orders beside the budget in force: the signed ones it doesn't take in, and those with the customer.
   const beside = ready ? changeOrdersBeside(project, ready.changeOrders, current?.budget ?? null) : null;
+
+  if (quiet && read.state !== "failed" && !chain && waitingFor.length === 0 && unreadable === 0 && !beside?.waiting.length) return null;
 
   return (
     <Panel aria-labelledby="project-budget-title" className="project-budget mb-4 grid gap-3 pb-4">

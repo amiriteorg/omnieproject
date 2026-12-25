@@ -12,6 +12,7 @@ import {
 } from "@omnie/localization";
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Loaded } from "../app.tsx";
+import { FreshButton } from "../components/fresh.tsx";
 import { LookButton } from "../components/look-button.tsx";
 import { Answer, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { ChartKey, KpiStrip, PANEL_FOOT, Panel, PanelHead, PanelLoading, QuietButton } from "../components/panel.tsx";
@@ -160,54 +161,58 @@ export function KeyFiguresView({
   // The organization's records, where it has them: undefined while that is asked, false where none.
   const [hasRecords, setHasRecords] = useState<boolean | undefined>(undefined);
   const [read, setRead] = useState<RecordsRead>({ state: "loading" });
-  const reread = useCallback(async () => {
-    if (waiting) return;
-    const records = offered ? await recordsHere(orgId) : null;
-    setHasRecords(records !== null);
-    if (!records) return;
-    setRead({ state: "loading" });
-    const day = localToday();
-    const month = currentMonth(new Date());
-    // Hours by the period the organization approves them by: its settings first, a calendar month where it has none.
-    const hours = withHours ? hoursOf(await readOrgSettings(records)) : null;
-    const months = hours === null || isCalendarMonths(hours.period);
-    const [stades, firms, plans, team] = await Promise.all([
-      readStades(records),
-      readSubcontracts(records, day),
-      readPlanRows(records),
-      hours ? readTeam(records, months ? monthPeriod(month) : periodOf(hours.period, day)) : null,
-    ]);
-    const failed =
-      stades.state === "failed"
-        ? stades.failure
-        : firms.state === "failed"
-          ? firms.failure
-          : plans.state === "failed"
-            ? plans.failure
-            : team?.state === "failed"
-              ? team.failure
-              : null;
-    if (failed || stades.state === "failed" || firms.state === "failed" || plans.state === "failed" || team?.state === "failed") {
-      if (failed) setRead({ state: "failed", failure: failed });
-      return;
-    }
-    setRead({
-      state: "ready",
-      stades: stades.kept,
-      firms: firms.firms,
-      plans: plans.plans,
-      late:
-        team && hours
-          ? months
-            ? lateMonths(team.drafts, month, day).map((l) => ({ period: monthPeriod(l.month), month: true, count: l.names.length }))
-            : latePeriods(team, hours.period, hours.dueDays, team.period, day).map((l) => ({
-                period: l.period,
-                month: false,
-                count: l.names.length,
-              }))
-          : null,
-    });
-  }, [offered, orgId, waiting, withHours]);
+  /** `quiet`: what is shown stays until the new is here. */
+  const reread = useCallback(
+    async (quiet = false) => {
+      if (waiting) return;
+      const records = offered ? await recordsHere(orgId) : null;
+      setHasRecords(records !== null);
+      if (!records) return;
+      if (!quiet) setRead({ state: "loading" });
+      const day = localToday();
+      const month = currentMonth(new Date());
+      // Hours by the period the organization approves them by: its settings first, a calendar month where it has none.
+      const hours = withHours ? hoursOf(await readOrgSettings(records)) : null;
+      const months = hours === null || isCalendarMonths(hours.period);
+      const [stades, firms, plans, team] = await Promise.all([
+        readStades(records),
+        readSubcontracts(records, day),
+        readPlanRows(records),
+        hours ? readTeam(records, months ? monthPeriod(month) : periodOf(hours.period, day)) : null,
+      ]);
+      const failed =
+        stades.state === "failed"
+          ? stades.failure
+          : firms.state === "failed"
+            ? firms.failure
+            : plans.state === "failed"
+              ? plans.failure
+              : team?.state === "failed"
+                ? team.failure
+                : null;
+      if (failed || stades.state === "failed" || firms.state === "failed" || plans.state === "failed" || team?.state === "failed") {
+        if (failed) setRead({ state: "failed", failure: failed });
+        return;
+      }
+      setRead({
+        state: "ready",
+        stades: stades.kept,
+        firms: firms.firms,
+        plans: plans.plans,
+        late:
+          team && hours
+            ? months
+              ? lateMonths(team.drafts, month, day).map((l) => ({ period: monthPeriod(l.month), month: true, count: l.names.length }))
+              : latePeriods(team, hours.period, hours.dueDays, team.period, day).map((l) => ({
+                  period: l.period,
+                  month: false,
+                  count: l.names.length,
+                }))
+            : null,
+      });
+    },
+    [offered, orgId, waiting, withHours],
+  );
   useEffect(() => {
     void reread();
   }, [reread]);
@@ -530,6 +535,7 @@ export function KeyFiguresView({
                   setLook(tiles ? "list" : "tiles");
                 }}
               />
+              <FreshButton t={t} lang={lang} also={() => reread(true)} />
             </>
           }
         />

@@ -25,7 +25,11 @@ export interface LastChange {
   readonly label: string;
   readonly said: "saved" | "removed" | "kept" | "undone";
   readonly before: BudgetEdit | null;
+  /** Which of a page's two places for it (`from`) made it; absent where the page has the one. */
+  readonly place?: Place | undefined;
 }
+/** Where a page can change a budget: in the cost table, and in Kalkyle under it. */
+export type Place = "kalkyle" | "finances";
 
 export interface BudgetEditing {
   readonly edits: readonly BudgetEdit[];
@@ -48,6 +52,8 @@ export interface BudgetEditing {
   ) => Promise<string | null>;
   readonly remove: (project: string, line: LineRef, label: string) => Promise<string | null>;
   readonly undo: () => Promise<string | null>;
+  /** The same, for one of two places on a page: its `last` is what was done there, so that a change is said once. */
+  readonly from: (place: Place) => BudgetEditing;
 }
 
 const sameRef = (a: LineRef, b: LineRef) => a.number === b.number && a.name === b.name;
@@ -89,6 +95,7 @@ export function useBudgetEdits(): BudgetEditing {
       live = false;
     };
   }, [reads]);
+  const place = useRef<Place | undefined>(undefined);
   // Each change answers with every edit as saved: kept, and remembered for the change after it.
   const set = useCallback<BudgetEditing["set"]>(async (who, line, amount, note, sheet, label, said = "saved") => {
     const project = who.project;
@@ -98,7 +105,7 @@ export function useBudgetEdits(): BudgetEditing {
       const list = (await api.budgetEditSet(who, line, amount, note, sheet, said === "kept" ? (was?.at ?? null) : null)).edits;
       current.current = list;
       setEdits(list);
-      setLast({ project, line, label, said, before: was });
+      setLast({ project, line, label, said, before: was, place: place.current });
       return null;
     } catch (e) {
       return errorCode(e);
@@ -110,7 +117,7 @@ export function useBudgetEdits(): BudgetEditing {
       const list = (await api.budgetEditRemove(project, line)).edits;
       current.current = list;
       setEdits(list);
-      setLast({ project, line, label, said: "removed", before: was });
+      setLast({ project, line, label, said: "removed", before: was, place: place.current });
       return null;
     } catch (e) {
       return errorCode(e);
@@ -126,13 +133,28 @@ export function useBudgetEdits(): BudgetEditing {
         : await api.budgetEditRemove(project, line);
       current.current = after.edits;
       setEdits(after.edits);
-      setLast({ project, line, label, said: "undone", before: null });
+      setLast({ project, line, label, said: "undone", before: null, place: last.place });
       return null;
     } catch (e) {
       return errorCode(e);
     }
   }, [last]);
-  return { edits, ready, problem, last, retry, set, remove, undo };
+  const plain = { edits, ready, problem, retry, undo };
+  const placed = (at: Place | undefined): BudgetEditing => ({
+    ...plain,
+    // One made where the page had the one place is said in the cost table, the first of the two.
+    last: at === undefined || (last?.place ?? "finances") === at ? last : null,
+    set: (...change) => {
+      place.current = at;
+      return set(...change);
+    },
+    remove: (...change) => {
+      place.current = at;
+      return remove(...change);
+    },
+    from: placed,
+  });
+  return placed(undefined);
 }
 
 /** What the list and a project's key figure say where edits made for another project of the number wait to be kept:

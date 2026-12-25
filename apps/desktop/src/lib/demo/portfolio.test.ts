@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CostFigures, Figure, SheetValue } from "../ipc.ts";
+import type { BudgetSteps, CostFigures, Figure, SheetValue } from "../ipc.ts";
 import { company, crew, economicProject, money, phases, portfolio, toOre, totals } from "./portfolio.ts";
 import { demoView } from "./sheet.ts";
 
@@ -43,11 +43,11 @@ describe("the demo company", () => {
     for (const { plan } of withProblem) {
       for (const problem of plan.problems) {
         const cell = problem.cell ?? "";
-        expect(cell).toMatch(/^D\d+$/);
+        expect(cell).toMatch(/^G\d+$/);
         const rows = demoView(plan, 0).sheet?.rows ?? [];
         const row = rows[Number(cell.slice(1)) - 1] ?? [];
         expect(row[1]).toBe(problem.params.label);
-        expect(rows[2]?.[3]).toBe("Til dato");
+        expect(rows[2]?.[6]).toBe("Til dato");
       }
     }
   });
@@ -64,7 +64,12 @@ describe("the demo company", () => {
       expect(f.groups.reduce((a, g) => a + ore(g.total.budget), 0n)).toBe(ore(f.total.budget));
       expect(f.groups.reduce((a, g) => a + ore(g.total.toDate), 0n)).toBe(ore(f.total.toDate));
       expect(plan.costToDate).toBe(money(ore(f.total.toDate)));
-      expect(plan.costBudgetProject).toBe(money(ore(f.total.budget)));
+      // Budget PROJEKT and what was regulated since come to the revised budget, line by line and in all.
+      const own = (x: { steps?: BudgetSteps | undefined }) => ore(x.steps?.project) + (x.steps?.adjustment ? ore(x.steps.adjustment) : 0n);
+      for (const l of f.groups.flatMap((g) => g.lines)) expect(own(l)).toBe(ore(l.figures.budget));
+      expect(own({ steps: f.totalSteps })).toBe(ore(f.total.budget));
+      expect(plan.costBudgetProject).toBe(money(ore(f.totalSteps?.project)));
+      expect((f.income ?? []).filter((l) => l.signed).reduce((a, l) => a + ore(l.revised), 0n)).toBe(toOre(plan.revenue ?? ""));
     }
   });
 

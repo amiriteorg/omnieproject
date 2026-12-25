@@ -154,7 +154,9 @@ for (const [name, options] of [
   );
   check(
     "only that part is shown",
-    (await pg.locator("#months-title").isVisible()) === false && (await pg.locator("#ending-title").isVisible()),
+    (await pg.locator("#costs-title").isVisible()) === false &&
+      (await pg.locator("#project-payment-plan").isVisible()) === false &&
+      (await pg.locator("#ending-title").isVisible()),
   );
   check("which part it is is marked", flat(await pg.locator(".parts [aria-current]").innerText()) === "Resultat");
   await pg.goBack();
@@ -167,6 +169,9 @@ for (const [name, options] of [
   check("the ring of what is invoiced says a percent", /\d+ %/.test(invoiced), invoiced);
 
   for (const [word, heading] of [
+    ["kalkyle", "#costs-title"],
+    ["resultat", "#months-title"],
+    // As they were called before 2026-12-25, in links and bookmarks.
     ["omkostninger", "#costs-title"],
     ["maaneder", "#months-title"],
     ["betaling", "#project-payment-plan"],
@@ -562,11 +567,16 @@ for (const [name, options] of [
   const spot = await pg.locator(".cell-spot").evaluate((e) => {
     const at = e.querySelector(".cell-spot-at").getBoundingClientRect();
     const head = (text) => [...e.children].find((c) => c.textContent === text)?.getBoundingClientRect();
-    return { cell: e.dataset.cell, under: Math.abs(head("D").left - at.left) < 1, beside: Math.abs(head("9").top - at.top) < 1 };
+    const [, column, row] = /^([A-Z]+)(\d+)$/.exec(e.dataset.cell);
+    return {
+      cell: e.dataset.cell,
+      under: Math.abs((head(column)?.left ?? -99) - at.left) < 1,
+      beside: Math.abs((head(row)?.top ?? -99) - at.top) < 1,
+    };
   });
   check(
     "…and the cell is drawn under its column and beside its row",
-    spot.cell === "D9" && spot.under && spot.beside,
+    spot.cell === "G13" && spot.under && spot.beside,
     JSON.stringify(spot),
   );
   await pg

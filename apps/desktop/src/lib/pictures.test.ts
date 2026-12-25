@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CostLine, Figure, Finances, PlanMonth, ProjectRow, SheetValue } from "./ipc.ts";
-import { fall, initials, margin, monthPoints, percentOf, worstLine } from "./pictures.ts";
+import { initials, margin, monthPoints, percentOf, worstLine } from "./pictures.ts";
 
 // Invented lines only.
 
@@ -37,7 +37,7 @@ function project(revenue: string | null, original: string | null, lines: CostLin
       problems: [],
       moreProblems: 0,
       finances: {
-        // Each line a cost type of its own: the fall has a step for each.
+        // Each line a cost type of its own: so each is one of its own.
         groups: lines.map((l) => ({ kind: "sheet", label: null, lines: [l], total: { budget: blank, toDate: blank, left: blank } })),
         total: { budget: a(String(sum("budget"))), toDate: a(String(sum("toDate"))), left: a(String(sum("budget") - sum("toDate"))) },
         moreLines: 0,
@@ -81,28 +81,6 @@ describe("the line furthest past its budget", () => {
   });
   it("is nothing where no line is over", () => {
     expect(worstLine(project("1000", "800", [line("Glas", 300, 300)]))).toBeNull();
-  });
-});
-
-describe("the DB's fall", () => {
-  it("goes from the DB sold at to the one it ends at, each step from where the last ended", () => {
-    const f = fall(project("1000", "800", [line("Glas", 300, 350), line("Stål", 500, 520)]));
-    expect(f?.start).toBe("200");
-    expect(f?.end).toBe("130");
-    expect(f?.steps[0]?.from).toBe(200);
-    expect(f?.steps.at(-1)?.to).toBe(130);
-    f?.steps.slice(1).forEach((s, i) => {
-      expect(s.from).toBe(f.steps[i]?.to);
-    });
-  });
-  it("folds what there is no room for into one step, and still ends where the forecast does", () => {
-    const lines = [line("A", 100, 150), line("B", 100, 140), line("C", 100, 130), line("D", 100, 120), line("E", 100, 110)];
-    const all = fall(project("1000", "500", lines), 20);
-    const few = fall(project("1000", "500", lines), 2);
-    expect(few?.steps).toHaveLength(2);
-    expect(few?.steps.at(-1)?.step).toBeNull();
-    expect(few?.steps.at(-1)?.to).toBe(Number(few?.end));
-    expect(few?.end).toBe(all?.end);
   });
 });
 

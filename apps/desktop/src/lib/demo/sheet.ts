@@ -1,7 +1,7 @@
 // The demo's sheet view: an invented Budgetark's sheets, made from its plan (./portfolio.ts), as the Rust side's
 // `view_workbook` would answer for a workbook that holds them. Nothing is read: the figures are the plan's own.
 
-import type { CostFigures, CostGroup, Plan, SheetValue, ViewCell, WorkbookView } from "../ipc.ts";
+import type { BudgetSteps, Plan, SheetValue, ViewCell, WorkbookView } from "../ipc.ts";
 
 const SHEETS = [
   { name: "Budget PROJEKT", hidden: false },
@@ -10,49 +10,87 @@ const SHEETS = [
 ] as const;
 
 const value = (v: SheetValue): ViewCell => (v.state === "amount" ? { n: v.amount } : v.state === "error" ? { e: "#VALUE!" } : null);
-const figures = (f: CostFigures): ViewCell[] => [value(f.budget), value(f.toDate), value(f.left)];
 
 type Shown = { rows: ViewCell[][]; formulas: [number, number, string][] };
 
-/** Where a cost line's "Til dato" stands in Budget PROJEKT as `budget` lays it out (three rows of heading, a row per group with
- * a name, a row per line; "Til dato" in column D), so a demo problem names a cell the viewer shows. Null where no line has
- * the name. */
-export function toDateCell(groups: readonly CostGroup[], name: string): string | null {
-  let row = 3;
-  for (const group of groups) {
-    if (group.label !== null) row += 1;
-    for (const line of group.lines) {
-      row += 1;
-      if (line.name === name) return `D${row}`;
-    }
-  }
-  return null;
+/** The sheet's columns, as a firm's Budgetark has them: SALG and PROJEKT, what was regulated, and what it comes to. */
+const COLUMNS = ["Nr.", "Post", "Budget SALG", "Budget PROJEKT", "Budget reg.", "Revideret projekt", "Til dato", "Rest"] as const;
+const LETTERS = ["C", "D", "E", "F", "G", "H"] as const;
+
+/** A line's six figures, and in the revised budget and the rest how the sheet works them out. */
+function line(shown: Shown, number: string | null, label: string, steps: BudgetSteps | undefined, revised: SheetValue, toDate: SheetValue) {
+  const at = shown.rows.length + 1;
+  const units = (v: SheetValue) => (v.state === "amount" ? Number(v.amount) : 0);
+  const rest: ViewCell = { n: String(Math.round((units(revised) - units(toDate)) * 100) / 100) };
+  shown.formulas.push([at - 1, 5, `D${at}+E${at}`], [at - 1, 7, `F${at}-G${at}`]);
+  const step = (v: SheetValue | undefined) => value(v ?? { state: "blank" });
+  shown.rows.push([number, label, step(steps?.sold), step(steps?.project), step(steps?.adjustment), value(revised), value(toDate), rest]);
 }
 
+/** A row adding up others, column by column. */
+function total(shown: Shown, label: string, of: (letter: string) => string, over: readonly number[]) {
+  const at = shown.rows.length;
+  const add = (c: number) =>
+    over.reduce((sum, r) => {
+      const cell = shown.rows[r]?.[c];
+      return sum + (cell !== null && typeof cell === "object" && "n" in cell ? Number(cell.n) : 0);
+    }, 0);
+  LETTERS.forEach((letter, i) => {
+    shown.formulas.push([at, i + 2, of(letter)]);
+  });
+  shown.rows.push([null, label, ...LETTERS.map((_, i): ViewCell => ({ n: String(Math.round(add(i + 2) * 100) / 100) }))]);
+}
+
+const EMPTY: ViewCell[] = COLUMNS.map(() => null);
+
 function budget(plan: Plan): Shown {
-  const formulas: [number, number, string][] = [];
-  const rows: ViewCell[][] = [
-    [`${plan.number} ${plan.name}`, null, null, null, null],
-    [null, null, null, null, null],
-    ["Nr.", "Post", "Budget", "Til dato", "Rest"],
-  ];
-  for (const group of plan.finances.groups) {
-    if (group.label !== null) rows.push([null, group.label, null, null, null]);
-    for (const line of group.lines) {
-      // Rest is the budget less what is spent, as a Budgetark works it out.
-      formulas.push([rows.length, 4, `C${rows.length + 1}-D${rows.length + 1}`]);
-      rows.push([line.number, line.name, ...figures(line.figures)]);
+  const f = plan.finances;
+  const shown: Shown = { rows: [[`${plan.number} ${plan.name}`, ...EMPTY.slice(1)], [...EMPTY], [...COLUMNS]], formulas: [] };
+  const counted: number[] = [];
+  for (const l of f.income ?? []) {
+    if (l.signed) counted.push(shown.rows.length);
+    line(shown, null, l.label, l.steps, l.revised, l.toDate);
+  }
+  total(shown, "Indtægter i alt", (c) => counted.map((r) => `${c}${r + 1}`).join("+"), counted);
+  const revenue = shown.rows.length;
+  shown.rows.push([...EMPTY]);
+  const first = shown.rows.length;
+  const lines: number[] = [];
+  for (const group of f.groups) {
+    if (group.label !== null) shown.rows.push([null, group.label, ...EMPTY.slice(2)]);
+    for (const l of group.lines) {
+      lines.push(shown.rows.length);
+      line(shown, l.number, l.name, l.steps, l.figures.budget, l.figures.toDate);
     }
   }
-  const last = rows.length;
-  for (const [c, col] of [
-    [2, "C"],
-    [3, "D"],
-    [4, "E"],
-  ] as const)
-    formulas.push([last, c, `SUM(${col}4:${col}${last})`]);
-  rows.push([null, "Omkostninger i alt", ...figures(plan.finances.total)]);
-  return { rows, formulas };
+  const last = shown.rows.length;
+  total(shown, "Omkostninger i alt", (c) => `SUM(${c}${first + 1}:${c}${last})`, lines);
+  return withResult(shown, revenue, last + 1);
+}
+
+/** Dækningsbidrag under the two totals, by their rows' numbers. */
+function withResult(shown: Shown, revenue: number, cost: number): Shown {
+  const at = shown.rows.length;
+  const n = (row: number, c: number) => {
+    const cell = shown.rows[row - 1]?.[c];
+    return cell !== null && typeof cell === "object" && "n" in cell ? Number(cell.n) : 0;
+  };
+  shown.rows.push([
+    null,
+    "Dækningsbidrag",
+    ...LETTERS.map((_, i): ViewCell => ({ n: String(Math.round((n(revenue, i + 2) - n(cost, i + 2)) * 100) / 100) })),
+  ]);
+  LETTERS.forEach((letter, i) => {
+    shown.formulas.push([at, i + 2, `${letter}${revenue}-${letter}${cost}`]);
+  });
+  return shown;
+}
+
+/** The cell of a cost line's "Til dato" as `budget` lays the sheet out, so a demo problem names a cell the viewer shows. Null
+ * where no line has the name. */
+export function toDateCell(plan: Plan, name: string): string | null {
+  const at = budget(plan).rows.findIndex((r) => r[1] === name);
+  return at === -1 ? null : `G${at + 1}`;
 }
 
 function months(plan: Plan): Shown {
