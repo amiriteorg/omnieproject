@@ -338,10 +338,14 @@ export function TimelineView({
     };
     follow.current = true;
     bringIntoView();
+    // Only a scroll the person makes: one the resizing itself makes arrives a frame later, when the window may have
+    // another width again, and would else be taken for theirs and end the following.
+    let width = el.clientWidth;
     const onScroll = () => {
-      follow.current = inView();
+      if (el.clientWidth === width) follow.current = inView();
     };
     const watch = new ResizeObserver(() => {
+      width = el.clientWidth;
       if (follow.current && !inView()) bringIntoView();
     });
     el.addEventListener("scroll", onScroll, { passive: true });

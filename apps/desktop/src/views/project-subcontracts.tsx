@@ -128,7 +128,7 @@ export function ProjectSubcontractsPanel({
           </Button>
         }
       />
-      <KpiStrip label={p.title} className="mx-5 mb-4">
+      <KpiStrip label={p.title} className="mx-5 mt-3 mb-4">
         <Key label={p.contract} value={money(lang, sum(rows.map((r) => r.figures.contract)))} note={p.contractNote} />
         <Key
           label={p.earned}

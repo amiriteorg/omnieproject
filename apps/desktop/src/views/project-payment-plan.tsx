@@ -200,7 +200,7 @@ export function ProjectPaymentPlanPanel({
             </Button>
           }
         />
-        <KpiStrip label={p.project.title} className="mx-5 mb-5">
+        <KpiStrip label={p.project.title} className="mx-5 mt-3 mb-5">
           {/* A sum stated is Aftalt i alt, the contract with its tillæg, as the Faktureringsskema's panel calls it: two
               panels on the page never call different figures Kontraktsum (the owner's decision 16 of 2026-12-21). */}
           <Key

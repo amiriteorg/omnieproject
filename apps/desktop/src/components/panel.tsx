@@ -140,9 +140,17 @@ export function PanelHead({
   const about = useAbout();
   const fold = useFold(id);
   return (
-    <header data-fold-head="" className={cn("flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-5 pt-4", className)}>
-      <div className="grid min-w-0 gap-1">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+    // On a touch screen its buttons are 44 px: its name's line is as tall, so they stand on one line, and where they don't fit
+    // beside it they have a line of their own. Never a negative margin: wrapped, it laid them over the figures under them.
+    <header
+      data-fold-head=""
+      className={cn(
+        "group/head flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-5 pt-4 pointer-coarse:has-[.fold-rest_[data-slot=button]]:pt-1.5",
+        className,
+      )}
+    >
+      <div className="grid min-w-0 gap-1 pointer-coarse:group-has-[.fold-rest_[data-slot=button]]/head:gap-0">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 pointer-coarse:group-has-[.fold-rest_[data-slot=button]]/head:min-h-11">
           <h2
             id={id}
             className="m-0 flex scroll-mt-[64px] flex-wrap items-center gap-2 font-semibold text-title text-ink tracking-[-0.01em]"
@@ -161,10 +169,7 @@ export function PanelHead({
       </div>
       <FoldSays fold={fold}>{says ?? description}</FoldSays>
       {children}
-      {actions ? (
-        // On a touch screen its buttons are taller than the title: taken back, so the two stand on one line.
-        <div className="fold-rest flex flex-wrap items-center gap-2 pointer-coarse:has-[[data-slot=button]]:-my-2.5">{actions}</div>
-      ) : null}
+      {actions ? <div className="fold-rest flex flex-wrap items-center gap-2">{actions}</div> : null}
     </header>
   );
 }

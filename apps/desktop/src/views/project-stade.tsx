@@ -185,7 +185,7 @@ export function ProjectStadePanel({
       />
       {newest === null ? null : (
         <>
-          <KpiStrip label={s.project.title} className="mx-5 mb-4">
+          <KpiStrip label={s.project.title} className="mx-5 mt-3 mb-4">
             <Key
               label={s.columns.stade}
               value={newest.percent === null ? null : formatPercent(lang, newest.percent.toFixed())}

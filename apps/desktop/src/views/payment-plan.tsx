@@ -94,14 +94,14 @@ function Status({ t, lang, item }: { t: DesktopUi; lang: Lang; item: PaymentItem
   return <span className="pp-status text-ink-3">{t.payments.status.nothing}</span>;
 }
 
-/** The rows of one kind under a quiet heading: label, amount ex. VAT, status; one grid, each row a subgrid of it, so
- * amounts and states line up down the list. Under a 620px work area the status goes under the label. */
+/** The rows of one kind under a quiet heading: label, amount ex. VAT, status; every kind and the total are subgrids of one
+ * grid (`.pp-rows`), so amounts and states line up down the list. Under a 620px work area the status goes under the label. */
 function Rows({ t, lang, title, items }: { t: DesktopUi; lang: Lang; title: string; items: readonly PaymentItem[] }) {
   if (items.length === 0) return null;
   return (
-    <section className="pp-group mt-[14px] px-5" aria-label={title}>
-      <h3 className={cn(H3, "mb-[6px]")}>{title}</h3>
-      <ul className="m-0 grid max-w-[980px] list-none grid-cols-[minmax(0,1fr)_auto_minmax(0,auto)] gap-x-5 p-0 @max-[620px]/work:grid-cols-[minmax(0,1fr)_auto]">
+    <section className="pp-group col-span-full mt-[14px] grid grid-cols-subgrid" aria-label={title}>
+      <h3 className={cn(H3, "col-span-full mb-[6px]")}>{title}</h3>
+      <ul className="col-span-full m-0 grid list-none grid-cols-subgrid p-0">
         {items.map((item) => (
           <li
             key={item.cell}
@@ -313,12 +313,16 @@ export function PaymentPlanPanel({
         <p className="m-0 mt-[14px] px-5 text-body text-ink-3">{t.payments.leftOut}</p>
       ) : (
         <>
-          <Rows t={t} lang={lang} title={t.payments.milestones} items={milestones} />
-          <Rows t={t} lang={lang} title={t.payments.changeOrders} items={changeOrders} />
-          <p className="pp-total m-0 mt-[6px] flex max-w-[980px] justify-between gap-5 border-line-strong border-t px-5 pt-[8px] pb-[14px] font-semibold text-body tabular-nums">
-            <span>{t.payments.total}</span>
-            <SheetAmount t={t} lang={lang} value={plan.total} />
-          </p>
+          <div className="pp-rows mx-5 mb-[14px] grid max-w-[980px] grid-cols-[minmax(0,1fr)_auto_minmax(0,auto)] gap-x-5 @max-[620px]/work:grid-cols-[minmax(0,1fr)_auto]">
+            <Rows t={t} lang={lang} title={t.payments.milestones} items={milestones} />
+            <Rows t={t} lang={lang} title={t.payments.changeOrders} items={changeOrders} />
+            <p className="pp-total col-span-full m-0 mt-[6px] grid grid-cols-subgrid border-line-strong border-t pt-[8px] font-semibold text-body tabular-nums">
+              <span>{t.payments.total}</span>
+              <span className="whitespace-nowrap text-right">
+                <SheetAmount t={t} lang={lang} value={plan.total} />
+              </span>
+            </p>
+          </div>
           {plan.moreItems > 0 ? (
             <p className="m-0 px-5 pb-3 text-body text-ink-3">{fill(t.payments.moreItems, { count: plan.moreItems })}</p>
           ) : null}

@@ -504,7 +504,7 @@ Six sizes, tokens in `index.css` (`--type-*`), and no others:
     room under it. Its amounts are short and say their currency ("592 t kr.", "DKK 592k": `headlineMoney`); the exact ones stand under it.
   - The bar's buttons, fields and choices are 28px (44px to a finger). A filter over a list is 28px too. A bar with nothing but
     its title is not drawn where the top bar already says it.
-  - A section's heading is `title`/600 (`PanelHead`), a part's in it `body`/600 (`H3`). What a section is stands behind its ⓘ.
+  - A section's heading is `title`/600 (`PanelHead`), a part's in it `body`/600 (`H3`). What a section is stands behind its ⓘ. On a touch screen the heading's line is as tall as its 44px buttons; where they don't fit beside it they take a line of their own, never a negative margin.
   - A list's heads and cells are `TH` and `TD`; every table's first words stand where the heading's do, 18px in on their tile, its last figures as far from its other edge (`.table-edge` where it scrolls in a box of its own).
   - What takes a line away is the bin; the cross closes. A way back names its list ("Alle stader").
 - **A record** (a calculation): its work at the left, and what it is and where it stands in a quiet column at the right (260px),
