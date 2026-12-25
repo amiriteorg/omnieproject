@@ -185,7 +185,9 @@ export function When({ lang, at }: { lang: Lang; at: string }) {
 }
 
 const QUIET_LINK = "cursor-pointer border-0 bg-transparent p-0 text-left underline-offset-4 hover:underline";
-const NAME = `${QUIET_LINK} max-w-full font-medium text-body text-ink [overflow-wrap:anywhere] pointer-coarse:min-h-[28px]`;
+/** A finger high, on a line no taller for it. */
+const FINGER = "pointer-coarse:-my-2 pointer-coarse:inline-flex pointer-coarse:min-h-[44px] pointer-coarse:items-center";
+const NAME = `${QUIET_LINK} ${FINGER} max-w-full font-medium text-body text-ink [overflow-wrap:anywhere]`;
 export const FileName = ({ open, children }: { open: (() => void) | null; children: string }) =>
   open ? (
     <button type="button" className={NAME} onClick={open}>
@@ -309,7 +311,7 @@ export function BudgetRows({
                 row ? (
                   <span className="flex min-w-0 items-center gap-1.5 text-body text-ink-2 @max-[760px]/work:hidden">
                     {namesProject(file, row.number, row.name) ? null : (
-                      <button type="button" className={`${QUIET_LINK} truncate`} onClick={() => ways.toProject(row.key)}>
+                      <button type="button" className={`${QUIET_LINK} ${FINGER} truncate`} onClick={() => ways.toProject(row.key)}>
                         {`${row.number} ${row.name}`}
                       </button>
                     )}
@@ -330,7 +332,7 @@ export function BudgetRows({
                   <button
                     type="button"
                     aria-expanded={pairing === file}
-                    className="cursor-pointer rounded-full border-0 bg-transparent p-0 pointer-coarse:min-h-[24px]"
+                    className={`cursor-pointer rounded-full border-0 bg-transparent p-0 ${FINGER}`}
                     onClick={() => setPairing((was) => (was === file ? null : file))}
                   >
                     <StateChip tone={tone} icon={icon}>
