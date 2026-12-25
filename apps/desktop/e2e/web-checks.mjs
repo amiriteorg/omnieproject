@@ -852,7 +852,7 @@ async function child(url, fixtures) {
   }
 
   // 8a¼. Regneark holds every Excel file (the owner, 2026-12-25): a newer sheet of a project takes the older one's place
-  // whatever it is called, one that is no Budgetark is kept beside them, and what was done is taken back with Fortryd.
+  // whatever it is called, one that is no Budgetark is refused by name, and what was done is taken back with Fortryd.
   // The copies are as they were when it ends, for the sections below count them.
   {
     const before = await copiesOf();
@@ -907,28 +907,25 @@ async function child(url, fixtures) {
       return (await names()).join() === listed.join();
     };
     check("Fortryd gives the older one back", await back(manifestName(manifest, first.id)), (await names()).join(", "));
-    // Together with one that is there already, so that it is listed rather than opened.
-    await give([first.id, other.id]);
-    const book = page.locator(".workbooks .file-row");
-    await book.waitFor({ timeout: 15_000 });
+    // With no one signed in there is no shelf for other workbooks (workbook-checks.mjs has them): said, and nothing kept.
+    await give([other.id]);
+    const refused = page.locator("main .banner.critical");
+    await refused.waitFor({ timeout: 15_000 });
     check(
-      "a workbook that is no Budgetark is kept beside them",
-      (await book.innerText()).includes(other.file) && (await names()).join() === listed.join(),
-      (await book.allInnerTexts()).join(" | "),
+      "a workbook that is no Budgetark is refused by name, and nothing is changed",
+      (await refused.innerText()).includes(other.file) && (await names()).join() === listed.join(),
+      await refused.innerText(),
     );
-    trying.add(page);
-    await book.getByRole("button", { name: /^Fjern/ }).click();
-    const dialog = page.getByRole("alertdialog");
-    await dialog.getByRole("button", { name: /^Fjern/ }).click();
-    await dialog.waitFor({ state: "detached", timeout: 5000 });
-    trying.delete(page);
-    await book.waitFor({ state: "detached" });
     const secondName = manifestName(manifest, second.id);
+    // A Radix menu: its scroll lock's <style> is refused by the CSP as a dialog's is (8c), let pass while it is open.
+    trying.add(page);
     await files
       .filter({ hasText: secondName })
       .getByRole("button", { name: /^Mere om/ })
       .click();
     await page.getByRole("menuitem", { name: "Fjern fra Omnie" }).click();
+    await page.getByRole("menu").waitFor({ state: "detached", timeout: 5000 });
+    trying.delete(page);
     await files.filter({ hasText: secondName }).waitFor({ state: "detached", timeout: 15_000 });
     check("a Budgetark is removed from its menu, and Fortryd gives it back", await back(secondName), (await names()).join(", "));
     const after = await copiesOf();
