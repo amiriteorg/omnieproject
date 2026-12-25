@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { SaysOf } from "../components/fold.tsx";
 import { H3 } from "../components/page.tsx";
 import { PANEL_FOOT, Panel, PanelHead, SourceFile } from "../components/panel.tsx";
+import { StateChip } from "../components/state-chip.tsx";
 import { Money, TAG, unbroken } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import type { PaymentItem, ProjectRow, SheetValue } from "../lib/ipc.ts";
@@ -11,12 +12,14 @@ import {
   type EconomicInvoiced,
   nextInstalment,
   paymentStatus,
+  plansAgree,
   type Reconciliation,
   reconcileInvoiced,
   sheetInvoiced,
   statedMismatches,
 } from "../lib/payment-plan.ts";
 import { cn } from "../lib/utils.ts";
+import { RateTrack } from "./rate-track.tsx";
 
 // Betalingsplan on a project's page: the workbook's Faktureringsskema, read beside its Budgetark. The contract sum,
 // what is invoiced and what is left, the next instalment, then each instalment and change order with its amount ex.
@@ -71,27 +74,17 @@ function invoicedText(t: DesktopUi, lang: Lang, item: PaymentItem): string {
   return parts.join(" · ");
 }
 
-/** A row's state as a status: the icon and word, green for invoiced; Ink 2 with the clock for not yet; Ink 3 for a row
- * with nothing to invoice. */
+/** A row's state as the tiles have it (components/state-chip.tsx): invoiced with its tick on green, not yet with the clock,
+ * a row with nothing to invoice in words alone. */
 function Status({ t, lang, item }: { t: DesktopUi; lang: Lang; item: PaymentItem }) {
   const status = paymentStatus(item);
-  if (status === "invoiced") {
-    return (
-      <span className="pp-status inline-flex items-start gap-[6px] text-good">
-        <Icon name="onTrack" size={15} className="mt-[2px]" />
-        <span>{invoicedText(t, lang, item)}</span>
-      </span>
-    );
-  }
-  if (status === "not-invoiced") {
-    return (
-      <span className="pp-status inline-flex items-start gap-[6px] text-ink-2">
-        <Icon name="pending" size={15} className="mt-[2px]" />
-        <span>{t.payments.status["not-invoiced"]}</span>
-      </span>
-    );
-  }
-  return <span className="pp-status text-ink-3">{t.payments.status.nothing}</span>;
+  if (status === "nothing") return <span className="pp-status text-ink-3">{t.payments.status.nothing}</span>;
+  const done = status === "invoiced";
+  return (
+    <StateChip wrap className="pp-status" tone={done ? "good" : "plain"} icon={done ? "check" : "pending"}>
+      {done ? invoicedText(t, lang, item) : t.payments.status["not-invoiced"]}
+    </StateChip>
+  );
 }
 
 /** The rows of one kind under a quiet heading: label, amount ex. VAT, status; every kind and the total are subgrids of one
@@ -113,7 +106,7 @@ function Rows({ t, lang, title, items }: { t: DesktopUi; lang: Lang; title: stri
             <span className="pp-amount whitespace-nowrap text-right tabular-nums">
               <SheetAmount t={t} lang={lang} value={item.exclVat} />
             </span>
-            <span className="pp-state text-body tabular-nums @max-[620px]/work:col-span-full">
+            <span className="pp-state text-body tabular-nums @max-[620px]/work:col-span-full @max-[620px]/work:mt-1">
               <Status t={t} lang={lang} item={item} />
             </span>
           </li>
@@ -150,11 +143,25 @@ function Dash({ t }: { t: DesktopUi }) {
  * e-conomic says with where and when it was read, and the difference; then the same, to the øre (green, with its
  * icon), or which is higher and by how much (amber, with its icon) and what to look at, never which is right; or, not
  * compared, a dash for each figure not known with why under it. */
-function Reconcile({ t, lang, check }: { t: DesktopUi; lang: Lang; check: Reconciliation }) {
+function Reconcile({ t, lang, check, quiet }: { t: DesktopUi; lang: Lang; check: Reconciliation; quiet: boolean }) {
   const r = t.payments.reconcile;
   const { sheet, economic } = check;
   const economicNote = economic.state === "known" ? (economic.from === "invoices" ? r.fromInvoices : r.fromCard) : r.why[economic.why];
   const when = economic.state === "known" ? fill(r.readAgo, { ago: formatAgo(lang, economic.readAt, new Date()) }) : undefined;
+  // On the project's Betaling tab: where the two agree, that is all there is to say.
+  if (quiet && check.outcome === "same" && !(economic.state === "known" && economic.from === "card" && economic.newerThanRead)) {
+    return (
+      <p
+        className="pp-reconcile pp-reconcile-status m-0 [p+&]:mt-3 flex flex-wrap items-center gap-x-2 px-5 pb-1 text-note text-ink-3"
+        role="status"
+      >
+        <StateChip tone="good" icon="check">
+          {unbroken(r.same)}
+        </StateChip>
+        {when}
+      </p>
+    );
+  }
   return (
     <section className="pp-reconcile mt-[16px] px-5" aria-labelledby="pp-reconcile-title">
       <h3 id="pp-reconcile-title" className={cn(H3, "mb-[8px]")}>
@@ -227,6 +234,8 @@ export function PaymentPlanPanel({
   row,
   economic,
   actions = null,
+  quiet = false,
+  beside = null,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -235,6 +244,10 @@ export function PaymentPlanPanel({
   economic: EconomicInvoiced;
   /** What to do from its head: making the project's payment plan in Omnie, where it has none (project-payment-plan.tsx). */
   actions?: ReactNode;
+  /** On the project's Betaling tab: the picture in place of the figures, and what agrees said in a line. */
+  quiet?: boolean;
+  /** Omnie's own plan, over it on that tab: this one is then a line that says whether the two agree, and opens. */
+  beside?: { readonly planned: string; readonly invoiced: string } | null;
 }) {
   const plan = row.plan?.paymentPlan;
   if (!row.plan || !plan) return null;
@@ -277,38 +290,67 @@ export function PaymentPlanPanel({
   const next = nextInstalment(plan);
   const mismatches = statedMismatches(plan);
   const check = reconcileInvoiced(sheetInvoiced(plan), economic);
-  return (
-    <Panel className="payment-plan mt-4" aria-labelledby="payments-title">
-      {head}
-      <dl className="pp-figures m-0 mt-[14px] grid grid-cols-4 gap-x-6 gap-y-4 px-5 @max-[760px]/work:grid-cols-2">
-        {plan.contract ? (
-          <PlanFigure label={t.payments.contract}>
-            <SheetAmount t={t} lang={lang} value={plan.contract.amount} />
-          </PlanFigure>
-        ) : null}
-        <PlanFigure label={t.payments.agreed}>
-          <SheetAmount t={t} lang={lang} value={plan.total} />
-        </PlanFigure>
-        <PlanFigure label={t.payments.invoiced}>
-          <SheetAmount t={t} lang={lang} value={plan.invoiced.state === "blank" ? { state: "amount", amount: "0" } : plan.invoiced} />
-        </PlanFigure>
-        <PlanFigure label={t.payments.left} note={t.payments.leftIs}>
-          <SheetAmount t={t} lang={lang} value={plan.notInvoiced} />
-        </PlanFigure>
-      </dl>
-      {milestones.length > 0 ? (
-        <p className="pp-next m-0 mt-[14px] flex flex-wrap items-baseline gap-x-2 px-5 text-body">
-          <span className="font-medium text-ink-2">{t.payments.next}:</span>
-          {next ? (
-            <span className="tabular-nums">
-              <Label t={t} label={next.label} /> · <SheetAmount t={t} lang={lang} value={next.exclVat} />
-            </span>
-          ) : (
-            <span className="text-ink-3">{t.payments.nextNone}</span>
-          )}
-        </p>
+  const amountOf = (v: SheetValue) => (v.state === "amount" ? v.amount : v.state === "blank" ? "0" : null);
+  // Beside Omnie's plan: whether the two come to the same, agreed and invoiced, and e-conomic says nothing else.
+  const fine =
+    beside !== null &&
+    plansAgree(plan, beside) &&
+    mismatches.length === 0 &&
+    check.outcome !== "sheet-higher" &&
+    check.outcome !== "economic-higher";
+  const drawn = quiet && beside === null && !plan.leftOut;
+  const body = (
+    <>
+      {drawn ? (
+        <RateTrack
+          t={t}
+          lang={lang}
+          left={<SheetAmount t={t} lang={lang} value={plan.notInvoiced} />}
+          parts={[
+            ...plan.items.map((i) => ({
+              key: i.cell,
+              // An invoiced row without its amount isn't known; one not invoiced and left blank is nothing yet.
+              amount: i.exclVat.state === "blank" && i.invoice ? null : amountOf(i.exclVat),
+              state: i.invoice ? ("invoiced" as const) : ("coming" as const),
+            })),
+            // Rows past what is read: the bar isn't all of it, so no share is said.
+            ...(plan.moreItems > 0 ? [{ key: "more", amount: null, state: "coming" as const }] : []),
+          ]}
+        />
       ) : null}
-      <Reconcile t={t} lang={lang} check={check} />
+      {drawn || fine ? null : (
+        <>
+          <dl className="pp-figures m-0 mt-[14px] grid grid-cols-4 gap-x-6 gap-y-4 px-5 @max-[760px]/work:grid-cols-2">
+            {plan.contract ? (
+              <PlanFigure label={t.payments.contract}>
+                <SheetAmount t={t} lang={lang} value={plan.contract.amount} />
+              </PlanFigure>
+            ) : null}
+            <PlanFigure label={t.payments.agreed}>
+              <SheetAmount t={t} lang={lang} value={plan.total} />
+            </PlanFigure>
+            <PlanFigure label={t.payments.invoiced}>
+              <SheetAmount t={t} lang={lang} value={plan.invoiced.state === "blank" ? { state: "amount", amount: "0" } : plan.invoiced} />
+            </PlanFigure>
+            <PlanFigure label={t.payments.left} note={t.payments.leftIs}>
+              <SheetAmount t={t} lang={lang} value={plan.notInvoiced} />
+            </PlanFigure>
+          </dl>
+          {milestones.length > 0 ? (
+            <p className="pp-next m-0 mt-[14px] flex flex-wrap items-baseline gap-x-2 px-5 text-body">
+              <span className="font-medium text-ink-2">{t.payments.next}:</span>
+              {next ? (
+                <span className="tabular-nums">
+                  <Label t={t} label={next.label} /> · <SheetAmount t={t} lang={lang} value={next.exclVat} />
+                </span>
+              ) : (
+                <span className="text-ink-3">{t.payments.nextNone}</span>
+              )}
+            </p>
+          ) : null}
+        </>
+      )}
+      <Reconcile t={t} lang={lang} check={check} quiet={quiet} />
       {plan.leftOut ? (
         <p className="m-0 mt-[14px] px-5 text-body text-ink-3">{t.payments.leftOut}</p>
       ) : (
@@ -368,6 +410,32 @@ export function PaymentPlanPanel({
           <p className="pp-also m-0 text-ink-3">{fill(t.payments.also, { sheets: plan.also.join(", ") })}</p>
         ) : null}
       </div>
+    </>
+  );
+  if (quiet && beside) {
+    return (
+      // Where the two don't agree, it is open from the first: which is right is the person's to see.
+      <Panel className="payment-plan" aria-labelledby="payments-title">
+        <details className="pp-sheet" open={!fine}>
+          <summary className="flex w-full min-h-[52px] cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-1 px-5 py-2 text-ink">
+            <Icon name="sheet" size={16} className="flex-none text-ink-3" />
+            <h2 id="payments-title" className="m-0 scroll-mt-[64px] font-semibold text-title tracking-[-0.01em]">
+              {t.payments.inExcel}
+            </h2>
+            <StateChip className="pp-agrees ml-auto" tone={fine ? "good" : "warn"} icon={fine ? "check" : "attention"}>
+              {fine ? t.payments.agrees : t.payments.differs}
+            </StateChip>
+          </summary>
+          {actions}
+          {body}
+        </details>
+      </Panel>
+    );
+  }
+  return (
+    <Panel className="payment-plan mt-4" aria-labelledby="payments-title">
+      {head}
+      {body}
     </Panel>
   );
 }

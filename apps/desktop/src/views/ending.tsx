@@ -574,10 +574,13 @@ export function WhereWeEnd({
   lang,
   row,
   stade = null,
+  quiet = false,
 }: {
   t: DesktopUi;
   lang: Lang;
   row: ProjectRow;
+  /** On the project's Resultat tab: the answer and its picture, and what they are made of one press away. */
+  quiet?: boolean;
   /** What the project's stade says of its invoicing, where it has one: said first (the audit of 2026-12-21, money 8). */
   stade?: StadeWord;
 }) {
@@ -618,30 +621,11 @@ export function WhereWeEnd({
     // "No line over its budget" is said by the cost table right under this: once is enough.
     (none && far === null) ||
     (!drawn && (regulated !== null || f.adjusted !== null || f.committed !== null || top.length > 0));
-  return (
-    <Panel className="ending mb-4 pb-4" aria-labelledby="ending-title">
-      <header className="ending-head flex items-center gap-2.5 px-5 pt-4">
-        <h2 id="ending-title" className="m-0 scroll-mt-[64px] font-semibold text-title text-ink tracking-[-0.005em]">
-          {t.project.endTitle}
-        </h2>
-        <span className={TAG}>{t.project.endForecast}</span>
-      </header>
-      {/* The answer, first: said again to a screen reader as it changes, when a cost type is taken hold of. */}
-      {says === null ? null : (
-        <Answer live flush className="ending-says px-5 pt-2 pb-2">
-          {says.head}
-          {says.most === null ? null : (
-            <>
-              . <span className="mt-0.5 block font-normal text-body text-ink-2 leading-[1.5] tracking-normal">{says.most}</span>
-            </>
-          )}
-        </Answer>
-      )}
-      {/* The picture right under the answer: what moved it, before any other figure (the audit of 2026-12-22), and what it
-          comes to under it. */}
-      {b === null ? null : <DbBridge t={t} lang={lang} b={b} row={row} bad={fellFar(row, f.result)} open={open} setOpen={setOpen} />}
-      {far === null ? null : <HowFar t={t} lang={lang} s={far} />}
-      <Verdict t={t} lang={lang} row={row} expected={f.result} pictured={pictured} />
+  // Never what may make the forecast wrong: e-conomic not read is said where it is seen.
+  const notRead = row.costToDate.state === "missing" && row.costToDate.reason === "not-read";
+  const tucked = quiet && pictured && says !== null && f.result.state === "known" && !notRead;
+  const figures = (
+    <>
       {/* The two amounts behind it, on the same four columns as the key figures under them, and no louder: the sentence
           above is the answer (the owner, 2026-12-22: "my eyes dont know where to go"). */}
       <dl className="ending-figures m-0 mb-4 grid grid-cols-4 gap-x-8 gap-y-5 px-5 pt-3 @max-[900px]/work:grid-cols-2 @max-[480px]/work:gap-x-4">
@@ -677,6 +661,37 @@ export function WhereWeEnd({
         />
       </dl>
       <Pace t={t} lang={lang} row={row} expectedCost={f.cost} stade={stade} />
+    </>
+  );
+  return (
+    <Panel className="ending mb-4 pb-4" aria-labelledby="ending-title">
+      <header className="ending-head flex items-center gap-2.5 px-5 pt-4">
+        <h2 id="ending-title" className="m-0 scroll-mt-[64px] font-semibold text-title text-ink tracking-[-0.005em]">
+          {t.project.endTitle}
+        </h2>
+        <span className={TAG}>{t.project.endForecast}</span>
+      </header>
+      {/* The answer, first: said again to a screen reader as it changes, when a cost type is taken hold of. */}
+      {says === null ? null : (
+        <Answer live flush className="ending-says px-5 pt-2 pb-2">
+          {says.head}
+          {says.most === null ? null : (
+            <>
+              . <span className="mt-0.5 block font-normal text-body text-ink-2 leading-[1.5] tracking-normal">{says.most}</span>
+            </>
+          )}
+        </Answer>
+      )}
+      {/* The picture right under the answer: what moved it, before any other figure (the audit of 2026-12-22), and what it
+          comes to under it. */}
+      {b === null ? null : <DbBridge t={t} lang={lang} b={b} row={row} bad={fellFar(row, f.result)} open={open} setOpen={setOpen} />}
+      {far === null ? null : <HowFar t={t} lang={lang} s={far} />}
+      {tucked ? null : (
+        <>
+          <Verdict t={t} lang={lang} row={row} expected={f.result} pictured={pictured} />
+          {figures}
+        </>
+      )}
       {/* Hvorfor: under a hairline, a quiet heading, then the regulation and the lines furthest past their budget, where
           the bridge doesn't draw them; nothing where it has nothing more to say. */}
       {why ? (
@@ -760,7 +775,8 @@ export function WhereWeEnd({
       <div className={cn("ending-rule px-5 pb-4 text-note text-ink-3", why && "pt-3")}>
         {/* How the forecast is made, and the two costs to date it had to choose between (the cost table says them too). */}
         <details className={METHOD}>
-          <summary>{t.project.howForecast}</summary>
+          <summary>{tucked ? t.project.endBehind : t.project.howForecast}</summary>
+          {tucked ? <div className="-mx-5 text-ink">{figures}</div> : null}
           {original === null ? null : <p className={cn(METHOD_TEXT, "verdict-original tabular-nums")}>{original}</p>}
           {differs ? (
             <p className={METHOD_TEXT}>

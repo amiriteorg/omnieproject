@@ -110,7 +110,13 @@ const overflowing = (pg, selector) =>
     .locator(".payment-plan .pp-status")
     .first()
     .evaluate((e) => ({
-      green: e.classList.contains("text-good"),
+      // As it is drawn: the tick's own colour is more green than red or blue (the class it had was a grey).
+      green: (() => {
+        const [r, g, b] = getComputedStyle(e.querySelector("svg"))
+          .color.match(/[\d.]+/g)
+          .map(Number);
+        return g > r + 20 && g > b + 20;
+      })(),
       icon: e.querySelector("svg") !== null,
       word: e.innerText.startsWith("Faktureret"),
     }));

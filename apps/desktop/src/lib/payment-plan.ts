@@ -42,6 +42,14 @@ export function differenceToOre(a: string, b: string): string | null {
   return x === null || y === null ? null : decimal(toOre(x) - toOre(y));
 }
 
+/** Whether the sheet's plan comes to the same as Omnie's, to the øre: what is agreed and what is invoiced. A blank total is
+ * nothing yet; one that can't be read, or that doesn't count an invoiced row without its amount, agrees with nothing. */
+export function plansAgree(sheet: PaymentPlan, omnie: { readonly planned: string; readonly invoiced: string }): boolean {
+  const same = (v: SheetValue, amount: string) =>
+    v.state === "amount" ? differenceToOre(v.amount, amount) === "0" : v.state === "blank" && scaled(amount) === 0n;
+  return sheet.invoicedWithoutAmount === 0 && same(sheet.total, omnie.planned) && same(sheet.invoiced, omnie.invoiced);
+}
+
 // Faktureret against e-conomic (DESK-075, a first slice of PAY-001 / FIN-003): what the sheet says is invoiced beside
 // what e-conomic says, on one basis. Both are excl. VAT and in kroner, which the code makes sure of:
 // - the sheet's: its invoiced rows' amounts under "Faktureret ekskl. moms" (omnie_files::template::payment_plan), the
