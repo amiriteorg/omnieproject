@@ -7,9 +7,9 @@ use std::path::Path;
 
 use omnie_core::Amount;
 use omnie_core::overview::{
-    CHANGE_ORDERS_SHOWN, COST_LINES_SHOWN, ChangeOrder, ChangeOrders, CostFigures, CostGroup, CostLine, Finances,
-    GroupKind, MONTHS_SHOWN, MonthFigures, PROBLEMS_SHOWN, Plan, PlanMonth, PlanProblem, Reconciliation, SheetValue,
-    UNSIGNED_SHOWN, Unknown, UnsignedChange, UnsignedChanges,
+    BudgetSteps, CHANGE_ORDERS_SHOWN, COST_LINES_SHOWN, ChangeOrder, ChangeOrders, CostFigures, CostGroup, CostLine,
+    Finances, GroupKind, IncomeLine, MONTHS_SHOWN, MonthFigures, PROBLEMS_SHOWN, Plan, PlanMonth, PlanProblem,
+    Reconciliation, SheetValue, UNSIGNED_SHOWN, Unknown, UnsignedChange, UnsignedChanges,
 };
 use omnie_core::sheets::{HoursPlan, Offer, PaymentPlan};
 use serde::{Deserialize, Serialize};
@@ -857,8 +857,22 @@ fn finances(project: &BudgetarkProject) -> Finances {
         })
         .collect();
 
+    let sold_col = col(ColumnRole::Sold);
+    let steps_of = |line: &Line| BudgetSteps {
+        sold: bad.value(line, line.sold.as_ref(), sold_col),
+        project: bad.value(line, line.project.as_ref(), project_col),
+        adjustment: bad.value(line, line.adjustment.as_ref(), adjustment_col),
+    };
+    let steps: Vec<BudgetSteps> = project.categories.iter().map(|c| steps_of(&c.line)).collect();
+
     let mut groups: Vec<CostGroup> = Vec::new();
-    for (category, figures) in project.categories.iter().zip(&figures).take(COST_LINES_SHOWN) {
+    for ((category, figures), steps) in project
+        .categories
+        .iter()
+        .zip(&figures)
+        .zip(&steps)
+        .take(COST_LINES_SHOWN)
+    {
         let (kind, label) = match &category.group {
             GroupKey::Sheet { label } => (GroupKind::Sheet, Some(cut(label, NAME_CHARS))),
             GroupKey::OtherExternal => (GroupKind::OtherExternal, None),
@@ -875,6 +889,7 @@ fn finances(project: &BudgetarkProject) -> Finances {
             name: cut(name, NAME_CHARS),
             labour: category.labour,
             figures: *figures,
+            steps: *steps,
         };
         match groups.last_mut() {
             Some(group) if group.kind == kind && group.label == label => group.lines.push(line),
@@ -939,9 +954,38 @@ fn finances(project: &BudgetarkProject) -> Finances {
     if bad.outside_the_lines(project, to_date_col) {
         total = CostFigures::new(total.budget, SheetValue::Error);
     }
+    let mut total_steps = BudgetSteps::sum(&steps);
+    for (value, col) in [
+        (&mut total_steps.sold, sold_col),
+        (&mut total_steps.project, project_col),
+        (&mut total_steps.adjustment, adjustment_col),
+    ] {
+        if bad.outside_the_lines(project, col) {
+            *value = SheetValue::Error;
+        }
+    }
+    let income = std::iter::once((&project.contract, true))
+        .chain(
+            project
+                .changes
+                .iter()
+                .take(CHANGE_ORDERS_SHOWN)
+                .map(|c| (&c.line, c.signed)),
+        )
+        .map(|(line, signed)| IncomeLine {
+            label: cut(&line.label, NAME_CHARS),
+            cell: line.cell.clone(),
+            signed,
+            steps: steps_of(line),
+            revised: budget(line),
+            to_date: bad.value(line, line.to_date.as_ref(), to_date_col),
+        })
+        .collect();
     Finances {
         groups,
         total,
+        total_steps,
+        income,
         more_lines: project.categories.len().saturating_sub(COST_LINES_SHOWN),
         before_start,
         months,
@@ -2641,6 +2685,104 @@ mod tests {
         assert_eq!(project.cost_total.adjustment.as_deref(), Some("200"));
         let s = |a: Option<Amount>| a.map(|a| a.to_string());
         assert_eq!(s(to_plan("x.xlsx", &project).cost_budget).as_deref(), Some("800"));
+    }
+
+    // The owner's columns (2026-12-25): Salgskalkyle, Projektkalkyle and Korrektion, line by line, as the sheet has them.
+    #[test]
+    fn each_line_carries_the_columns_before_revideret_projekt() {
+        let row = |label: &str, cells: [Option<Cell>; 5]| {
+            let mut row = vec![None, t(label)];
+            row.extend(cells);
+            row
+        };
+        let sheet = Sheet {
+            name: "Forside".into(),
+            hidden: false,
+            date1904: false,
+            rows: vec![
+                vec![None, t("001 - Testvej 1")],
+                row(
+                    "Altaner",
+                    [
+                        t("Budget SALG"),
+                        t("Budget PROJEKT"),
+                        t("Budget reg."),
+                        t("Revideret projekt"),
+                        t("Indt./udg. til dato"),
+                    ],
+                ),
+                vec![None, t("Indtægter")],
+                row("Entreprisesum", [n("1000"), n("1000"), None, n("1000"), n("500")]),
+                row(
+                    "Aftaleseddel nr. 1 (ikke underskrevet)",
+                    [None, n("50"), None, n("50"), None],
+                ),
+                row("Indtægter i alt", [n("1000"), n("1050"), None, n("1050"), n("500")]),
+                row("1 - Materialer", [n("400"), n("380"), n("20"), n("400"), n("300")]),
+                row(
+                    "2 - Glas",
+                    [
+                        Some(Cell::Error { text: "#REF!".into() }),
+                        n("220"),
+                        None,
+                        n("220"),
+                        None,
+                    ],
+                ),
+                row("Omkostninger i alt", [n("400"), n("600"), n("20"), n("620"), n("300")]),
+            ],
+        };
+        let f = to_plan("x.xlsx", &parse_budgetark(&sheet, &ParseOptions::default()).unwrap()).finances;
+        let v = |x: &str| SheetValue::of(Amount::parse(x).unwrap());
+        let lines: Vec<&CostLine> = f.groups.iter().flat_map(|g| &g.lines).collect();
+        assert_eq!(
+            lines.iter().map(|l| l.steps).collect::<Vec<_>>(),
+            [
+                BudgetSteps {
+                    sold: v("400"),
+                    project: v("380"),
+                    adjustment: v("20")
+                },
+                BudgetSteps {
+                    sold: SheetValue::Error,
+                    project: v("220"),
+                    adjustment: SheetValue::Blank
+                },
+            ]
+        );
+        // An error in one line leaves that column's sum unknown, and the others known.
+        assert_eq!(
+            f.total_steps,
+            BudgetSteps {
+                sold: SheetValue::Error,
+                project: v("600"),
+                adjustment: v("20")
+            }
+        );
+        assert_eq!(
+            f.income
+                .iter()
+                .map(|l| (
+                    l.cell.as_str(),
+                    l.signed,
+                    l.steps.sold,
+                    l.steps.project,
+                    l.revised,
+                    l.to_date
+                ))
+                .collect::<Vec<_>>(),
+            [
+                ("B4", true, v("1000"), v("1000"), v("1000"), v("500")),
+                ("B5", false, SheetValue::Blank, v("50"), v("50"), SheetValue::Blank),
+            ]
+        );
+        // A blank column takes no room in what is sent, and one read back is blank.
+        let json = serde_json::to_string(&lines[1].steps).unwrap();
+        assert_eq!(
+            json,
+            r#"{"sold":{"state":"error"},"project":{"state":"amount","amount":"220"}}"#
+        );
+        assert_eq!(serde_json::from_str::<BudgetSteps>(&json).unwrap(), lines[1].steps);
     }
 
     // The review of #56: without Revideret projekt, an error in Budget PROJEKT or Budget reg. leaves the cost budget

@@ -225,6 +225,11 @@ pub enum SheetValue {
 }
 
 impl SheetValue {
+    /// Nothing in the cell. Taken by reference, for serde's `skip_serializing_if`.
+    pub fn is_blank(&self) -> bool {
+        matches!(self, SheetValue::Blank)
+    }
+
     /// An amount, or [`SheetValue::TooLarge`] past what can be written.
     pub fn of(amount: Amount) -> SheetValue {
         if amount.to_contract_string().is_some() {
@@ -280,6 +285,13 @@ pub struct Finances {
     pub groups: Vec<CostGroup>,
     /// Every cost line in the sheet added up, those past [`COST_LINES_SHOWN`] too.
     pub total: CostFigures,
+    /// The same sum for the columns before Revideret projekt.
+    #[serde(default, skip_serializing_if = "BudgetSteps::is_blank")]
+    pub total_steps: BudgetSteps,
+    /// The contract and its change orders (the first [`CHANGE_ORDERS_SHOWN`]) in the sheet's order; empty in a Plan from
+    /// before they were carried.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub income: Vec<IncomeLine>,
     /// How many cost lines there are past [`COST_LINES_SHOWN`].
     pub more_lines: usize,
     /// Før opstart: what was booked and invoiced before the first month column.
@@ -336,6 +348,53 @@ pub struct CostLine {
     pub name: String,
     pub labour: bool,
     pub figures: CostFigures,
+    /// How its revised budget came to be: sold, project and regulation, each as the sheet has it.
+    #[serde(default, skip_serializing_if = "BudgetSteps::is_blank")]
+    pub steps: BudgetSteps,
+}
+
+/// The columns before Revideret projekt: Budget SALG (the sales calculation), Budget PROJEKT (the project's) and Budget
+/// reg. (the correction). Each as the sheet has it, blank where it isn't filled in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BudgetSteps {
+    #[serde(default, skip_serializing_if = "SheetValue::is_blank")]
+    pub sold: SheetValue,
+    #[serde(default, skip_serializing_if = "SheetValue::is_blank")]
+    pub project: SheetValue,
+    #[serde(default, skip_serializing_if = "SheetValue::is_blank")]
+    pub adjustment: SheetValue,
+}
+
+impl BudgetSteps {
+    pub fn is_blank(&self) -> bool {
+        *self == BudgetSteps::default()
+    }
+
+    /// Several lines added up: a blank adds nothing, and an unknown part makes the sum unknown.
+    pub fn sum<'a>(parts: impl IntoIterator<Item = &'a BudgetSteps>) -> BudgetSteps {
+        parts.into_iter().fold(BudgetSteps::default(), |a, b| BudgetSteps {
+            sold: a.sold.plus(b.sold),
+            project: a.project.plus(b.project),
+            adjustment: a.adjustment.plus(b.adjustment),
+        })
+    }
+}
+
+/// One revenue line of the sheet, the contract's or a change order's, column by column.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IncomeLine {
+    pub label: String,
+    /// The label's cell, "B5".
+    pub cell: String,
+    /// False where the label says it isn't signed, as in [`ChangeOrder::signed`]; the contract's is true.
+    pub signed: bool,
+    pub steps: BudgetSteps,
+    /// Revideret projekt, or where blank, Budget PROJEKT plus Budget reg.
+    pub revised: SheetValue,
+    /// Indt. til dato.
+    pub to_date: SheetValue,
 }
 
 /// What a cost line, or a sum of them, has as budget, as spent and as left.
@@ -1240,10 +1299,27 @@ mod tests {
                     name: "Beton".into(),
                     labour: false,
                     figures: CostFigures::new(v("100.5"), v("120")),
+                    steps: BudgetSteps {
+                        sold: v("90"),
+                        project: v("95"),
+                        adjustment: v("5.5"),
+                    },
                 }],
                 total: CostFigures::new(v("100.5"), SheetValue::Error),
             }],
             total: CostFigures::new(v("100.5"), v("120")),
+            total_steps: BudgetSteps {
+                sold: SheetValue::Error,
+                ..Default::default()
+            },
+            income: vec![IncomeLine {
+                label: "Entreprisesum".into(),
+                cell: "B4".into(),
+                signed: true,
+                steps: BudgetSteps::default(),
+                revised: v("200"),
+                to_date: SheetValue::Blank,
+            }],
             more_lines: 2,
             before_start: MonthFigures {
                 cost: v("5"),
