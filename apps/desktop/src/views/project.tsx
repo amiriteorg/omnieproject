@@ -76,6 +76,7 @@ function Stand({
   extra,
   wide = false,
   third = false,
+  quiet = false,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -93,6 +94,8 @@ function Stand({
   wide?: boolean;
   /** The third of the row, beneath the two where the page is narrow. */
   third?: boolean;
+  /** On the project's Resultat tab: the figure and its bar; how it is worked out is on Alt. Why there is none is said. */
+  quiet?: boolean;
 }) {
   const over = figure.state === "known" && figure.amount.startsWith("-");
   return (
@@ -100,7 +103,7 @@ function Stand({
       className={cn(
         "stand flex flex-col px-5 pt-4 pb-5",
         wide && "wide col-span-full",
-        third && "@min-[1100px]/work:col-span-1 @max-[1100px]/work:col-span-full",
+        third && !quiet && "@min-[1100px]/work:col-span-1 @max-[1100px]/work:col-span-full",
       )}
     >
       <h2 className={cn("stand-title m-0 flex items-center gap-[7px] font-semibold text-title", over ? "neg text-bad" : "text-ink")}>
@@ -121,7 +124,7 @@ function Stand({
       </p>
       {/* Room for two lines in every panel, so the bars beneath line up whether a panel has a line more or not. */}
       <div className="stand-notes mb-[18px] grid flex-1 content-start text-body text-ink-3">
-        <p className="stand-note m-0">{sourceNote(t, figure, formula)}</p>
+        {quiet && figure.state === "known" ? null : <p className="stand-note m-0">{sourceNote(t, figure, formula)}</p>}
         {extra ? <p className="stand-note m-0">{extra}</p> : null}
       </div>
       <BudgetBar
@@ -230,6 +233,18 @@ export function ProjectView({
   };
   const askButton = useRef<HTMLButtonElement>(null);
   const label = row.name ? `${row.number} ${row.name}` : row.number;
+  // Keyed by the pairing, so figures read for one e-conomic project (or a read still under way) never show under another
+  // the project has been paired with since.
+  const economicCosts = (
+    <EconomicCosts
+      key={`${row.economic?.connectionId ?? ""}/${row.economic?.sourceProjectId ?? ""}`}
+      t={t}
+      lang={lang}
+      row={row}
+      data={data}
+      economic={economic}
+    />
+  );
   // Opened, the page's heading takes the focus, so the keyboard starts on the page rather than nowhere (the
   // element that opened it is gone).
   const heading = useRef<HTMLHeadingElement>(null);
@@ -239,6 +254,12 @@ export function ProjectView({
   // Without a Budgetark there is no cost budget, budget left or contribution to draw: said once, with the way to it, in
   // place of two panels of dashes (the audit of 2026-12-21, shell 5).
   const finances = row.plan?.finances ?? null;
+  // A key figure that needs a word: e-conomic's card and its bookings disagree, or the budget was edited in Omnie.
+  const odd =
+    cardDiffers(row.costToDate, read?.total ?? null, t.project.bookedSays) !== null ||
+    cardDiffers(row.invoiced, read?.netInvoiced ?? null, t.project.invoicesSay) !== null ||
+    row.adjusted?.sheetCostBudget !== undefined ||
+    otherProjectNotes(t, row).length > 0;
   const noSheet = row.costBudget.state === "missing" && row.costBudget.reason === "no-budgetark";
   // Budgeted in Omnie, and e-conomic doesn't have it yet: nothing spent or invoiced to hold against it.
   const unspent = row.budget !== undefined && row.economic === null;
@@ -378,7 +399,7 @@ export function ProjectView({
 
                   {/* The answer first: where it ends, and why; then the figures it stands on. */}
                   <div hidden={!shows("ending-title")}>
-                    <WhereWeEnd t={t} lang={lang} row={row} stade={stadeSays} />
+                    <WhereWeEnd t={t} lang={lang} row={row} stade={stadeSays} quiet={!whole} />
                   </div>
 
                   {/* Its Kalkyle, as the Budgetark sets it out, is a part of its own; on Alt, the lines over budget, and every line
@@ -450,56 +471,67 @@ export function ProjectView({
                     <div className="px-5 pt-4">
                       {/* A key figure from e-conomic's project card says so where the last read of its bookings or invoices, below,
             came to something else: never two "e-conomic" figures that silently disagree. */}
-                      <KpiStrip label={t.project.figures}>
-                        <Kpi
-                          t={t}
-                          lang={lang}
-                          label={t.columns.revenue}
-                          figure={row.revenue}
-                          notes={[unsignedNote(t, lang, row.plan, row.revenue), sourceNote(t, row.revenue)].filter((n) => n !== null)}
-                        />
-                        {/* Edited in Omnie: said so, with the Budgetark's own cost budget under it. */}
-                        <Kpi
-                          t={t}
-                          lang={lang}
-                          label={t.columns.costBudget}
-                          figure={row.costBudget}
-                          notes={[
-                            sourceNote(t, row.costBudget),
-                            ...(row.costBudget.state === "known" &&
-                            row.costBudget.source === "omnie" &&
-                            row.adjusted?.sheetCostBudget.state === "known"
-                              ? [fill(t.adjust.sheet, { amount: formatMoney(lang, row.adjusted.sheetCostBudget.amount, "DKK") })]
-                              : []),
-                            // Edits made for another project of the number: not in this figure until kept, and said.
-                            ...otherProjectNotes(t, row),
-                          ]}
-                        />
-                        <Kpi
-                          t={t}
-                          lang={lang}
-                          label={t.columns.costToDate}
-                          figure={row.costToDate}
-                          notes={[
-                            sourceNote(t, row.costToDate),
-                            cardDiffers(row.costToDate, read?.total ?? null, t.project.bookedSays),
-                          ].filter((n) => n !== null)}
-                        />
-                        <Kpi
-                          t={t}
-                          lang={lang}
-                          label={t.columns.invoiced}
-                          figure={row.invoiced}
-                          notes={[
-                            sourceNote(t, row.invoiced),
-                            cardDiffers(row.invoiced, read?.netInvoiced ?? null, t.project.invoicesSay),
-                          ].filter((n) => n !== null)}
-                        />
-                      </KpiStrip>
+                      {/* On the Resultat tab the bars under it have the same four, so it is there only where one needs a word. */}
+                      {!whole && !odd ? null : (
+                        <KpiStrip label={t.project.figures}>
+                          <Kpi
+                            t={t}
+                            lang={lang}
+                            label={t.columns.revenue}
+                            figure={row.revenue}
+                            notes={[unsignedNote(t, lang, row.plan, row.revenue), sourceNote(t, row.revenue)].filter((n) => n !== null)}
+                          />
+                          {/* Edited in Omnie: said so, with the Budgetark's own cost budget under it. */}
+                          <Kpi
+                            t={t}
+                            lang={lang}
+                            label={t.columns.costBudget}
+                            figure={row.costBudget}
+                            notes={[
+                              sourceNote(t, row.costBudget),
+                              ...(row.costBudget.state === "known" &&
+                              row.costBudget.source === "omnie" &&
+                              row.adjusted?.sheetCostBudget.state === "known"
+                                ? [fill(t.adjust.sheet, { amount: formatMoney(lang, row.adjusted.sheetCostBudget.amount, "DKK") })]
+                                : []),
+                              // Edits made for another project of the number: not in this figure until kept, and said.
+                              ...otherProjectNotes(t, row),
+                            ]}
+                          />
+                          <Kpi
+                            t={t}
+                            lang={lang}
+                            label={t.columns.costToDate}
+                            figure={row.costToDate}
+                            notes={[
+                              sourceNote(t, row.costToDate),
+                              cardDiffers(row.costToDate, read?.total ?? null, t.project.bookedSays),
+                            ].filter((n) => n !== null)}
+                          />
+                          <Kpi
+                            t={t}
+                            lang={lang}
+                            label={t.columns.invoiced}
+                            figure={row.invoiced}
+                            notes={[
+                              sourceNote(t, row.invoiced),
+                              cardDiffers(row.invoiced, read?.netInvoiced ?? null, t.project.invoicesSay),
+                            ].filter((n) => n !== null)}
+                          />
+                        </KpiStrip>
+                      )}
 
-                      <div className="stands mb-4 grid grid-cols-2 gap-x-14 gap-y-4 @min-[1100px]/work:grid-cols-3 @max-[820px]/work:grid-cols-1">
+                      <div
+                        className={cn(
+                          "stands mb-4 grid gap-y-4",
+                          whole
+                            ? "grid-cols-2 gap-x-14 @min-[1100px]/work:grid-cols-3 @max-[820px]/work:grid-cols-1"
+                            : "grid-cols-3 gap-x-4 @max-[640px]/work:grid-cols-1",
+                        )}
+                      >
                         {noSheet || unspent ? null : (
                           <Stand
+                            quiet={!whole}
                             t={t}
                             lang={lang}
                             title={t.columns.budgetLeft}
@@ -519,6 +551,7 @@ export function ProjectView({
                         )}
                         {unspent ? null : (
                           <Stand
+                            quiet={!whole}
                             t={t}
                             lang={lang}
                             title={t.columns.leftToInvoice}
@@ -543,6 +576,7 @@ export function ProjectView({
                           </p>
                         ) : (
                           <Stand
+                            quiet={!whole}
                             t={t}
                             lang={lang}
                             third
@@ -587,16 +621,7 @@ export function ProjectView({
                     <ToSign t={t} lang={lang} plan={row.plan} />
                   </div>
 
-                  {/* Keyed by the pairing, so figures read for one e-conomic project (or a read still under way) never show
-            under another the project has been paired with since. */}
-                  <EconomicCosts
-                    key={`${row.economic?.connectionId ?? ""}/${row.economic?.sourceProjectId ?? ""}`}
-                    t={t}
-                    lang={lang}
-                    row={row}
-                    data={data}
-                    economic={economic}
-                  />
+                  {whole ? economicCosts : null}
 
                   {/* The workbook's payment plan and hours (views/payment-plan.tsx, views/hours.tsx): the sheet's invoicing is set
             beside e-conomic's, the last read of its invoices or else its project card. */}
@@ -620,14 +645,27 @@ export function ProjectView({
                       }
                       sheet={
                         row.plan?.paymentPlan
-                          ? (actions) => <PaymentPlanPanel t={t} lang={lang} row={row} economic={invoicedInEconomic} actions={actions} />
+                          ? (actions, beside) => (
+                              <PaymentPlanPanel
+                                t={t}
+                                lang={lang}
+                                row={row}
+                                economic={invoicedInEconomic}
+                                actions={actions}
+                                quiet={!whole}
+                                beside={beside ?? null}
+                              />
+                            )
                           : null
                       }
                       onNext={setRate}
+                      quiet={!whole}
                     />
                   ) : (
-                    <PaymentPlanPanel t={t} lang={lang} row={row} economic={invoicedInEconomic} />
+                    <PaymentPlanPanel t={t} lang={lang} row={row} economic={invoicedInEconomic} quiet={!whole} />
                   )}
+                  {/* On the Betaling tab, after the plan it is read beside: until it is asked for, it is only the asking. */}
+                  {whole ? null : economicCosts}
                   {/* Its stade (module 6): how far the work has got beside what is invoiced, by the same read of e-conomic. */}
                   {budgets && toStade ? (
                     <ProjectStadePanel

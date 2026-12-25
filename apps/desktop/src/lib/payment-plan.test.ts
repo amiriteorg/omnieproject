@@ -7,6 +7,7 @@ import {
   economicInvoiced,
   nextInstalment,
   paymentStatus,
+  plansAgree,
   reconcileInvoiced,
   type SheetInvoiced,
   sheetInvoiced,
@@ -313,5 +314,23 @@ describe("byKind and differenceToOre", () => {
     expect(differenceToOre("0.3", "0.1")).toBe("0.2");
     expect(differenceToOre("100000000000000000.005", "0")).toBe("100000000000000000.01");
     expect(differenceToOre("x", "1")).toBeNull();
+  });
+});
+
+describe("plansAgree", () => {
+  const omnie = { planned: "1884000", invoiced: "1700000" };
+  const sheet = (total: SheetValue, invoiced: SheetValue, extra: Partial<PaymentPlan> = {}) => plan([], { total, invoiced, ...extra });
+
+  it("agrees where what is agreed and what is invoiced are the same to the øre", () => {
+    expect(plansAgree(sheet(v("1884000.00"), v("1700000.004")), omnie)).toBe(true);
+    expect(plansAgree(sheet(v("1884000"), { state: "blank" }), { ...omnie, invoiced: "0" })).toBe(true);
+  });
+
+  it("disagrees on either, and on what can't be read or isn't filled in", () => {
+    expect(plansAgree(sheet(v("1840000"), v("1700000")), omnie)).toBe(false);
+    expect(plansAgree(sheet(v("1884000"), v("1700000.01")), omnie)).toBe(false);
+    expect(plansAgree(sheet(v("1884000"), { state: "blank" }), omnie)).toBe(false);
+    expect(plansAgree(sheet({ state: "error" }, v("1700000")), omnie)).toBe(false);
+    expect(plansAgree(sheet(v("1884000"), v("1700000"), { invoicedWithoutAmount: 1 }), omnie)).toBe(false);
   });
 });

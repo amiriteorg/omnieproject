@@ -123,6 +123,7 @@
 @source "./views/pairing.tsx";
 @source "./views/file-list.tsx";
 @source "./views/kalkyle.tsx";
+@source "./views/rate-track.tsx";
 
 /* Monochrome (the owner, 2026-12-22: "remove nonsense, back to monochrome like the reference", and "I still want a
    beautiful light mode"). Dark: a near-black ground, one grey step per layer, white figures and bars. Light is drawn for
@@ -1399,15 +1400,18 @@ html:has(.save-bar) {
   margin-block: 0;
 }
 
+/* A place's name is whole in any window: what is said beside it gives way (Tidslinje's was "Tidsli…" on a tablet held
+   upright, the audit of 2026-12-25). */
+.page-bar:not(.of-record) > .view-title > h1 {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
 /* A place on a phone: its name is always whole. Its strong button is its sign alone (the word stays for a screen reader),
    and what still doesn't fit beside the name goes under it. */
 @media (max-width: 600px) {
   .page-bar:not(.of-record) > .view-title {
     flex: 1 0 auto;
-    max-width: 100%;
-  }
-  .page-bar:not(.of-record) > .view-title > h1 {
-    flex-shrink: 0;
     max-width: 100%;
   }
   /* Where its records are kept is behind the ⓘ beside it here; a screen reader is still told on the spot. */

@@ -1,0 +1,77 @@
+import { type DesktopUi, formatPercent, type Lang } from "@omnie/localization";
+import type { ReactNode } from "react";
+import { ChartKey } from "../components/panel.tsx";
+import type { RateState } from "../lib/plan-rates.ts";
+import { type RateSize, share } from "../lib/rate-track.ts";
+import { cn } from "../lib/utils.ts";
+import { OPEN_PART } from "./subcontracts-chart.tsx";
+
+// A project's payment plan as a picture (its Betaling tab): what is left to invoice, how far the invoicing has got, and
+// the plan as one bar, each instalment as wide as its amount. Invoiced is filled, to come is open, overdue is red, as
+// Betalingsplaner's Rater has them. The words and figures carry it; the bar is drawn for the eye.
+
+const PART: Record<RateState, string> = {
+  invoiced: "bg-series-invoiced forced-colors:forced-color-adjust-none forced-colors:bg-[Highlight]",
+  overdue: "bg-bad forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]",
+  coming: cn("[--part:var(--series-invoiced)]", OPEN_PART),
+};
+const SWATCH = "size-[10px] rounded-[3px]";
+
+export function RateTrack({
+  t,
+  lang,
+  left,
+  parts,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  /** What is left to invoice, as it is written. */
+  left: ReactNode;
+  /** The plan's instalments and change orders, in its order; one whose amount isn't known isn't drawn, nor counted. */
+  parts: readonly RateSize[];
+}) {
+  const { drawn, percent } = share(parts);
+  const r = t.paymentPlans.rates;
+  const has = (state: RateState) => drawn.some((p) => p.state === state);
+  return (
+    <div className="rate-track px-5 pt-3 pb-4">
+      <dl className="m-0 mb-3 flex items-end justify-between gap-4">
+        <div className="min-w-0">
+          <dt className="text-body text-ink-3">{t.payments.left}</dt>
+          <dd className="rate-left m-0 mt-1 whitespace-nowrap font-semibold text-[30px] text-ink leading-[1.1] tracking-[-0.03em] tabular-nums">
+            {left}
+          </dd>
+        </div>
+        {percent === null ? null : (
+          <div className="flex-none text-right">
+            <dt className="text-body text-ink-3">{t.payments.invoiced}</dt>
+            <dd className="rate-percent m-0 mt-1 font-semibold text-lead text-ink leading-[1.2] tabular-nums">
+              {formatPercent(lang, percent, 0)}
+            </dd>
+          </div>
+        )}
+      </dl>
+      {drawn.length === 0 ? null : (
+        <>
+          <div aria-hidden="true" className="rate-bar mb-3 flex h-[32px] gap-[3px]">
+            {drawn.map((p) => (
+              <span
+                key={p.key}
+                data-state={p.state}
+                className={cn("block h-full min-w-[4px] rounded-[6px]", PART[p.state])}
+                style={{ flex: `${p.size} 1 0` }}
+              />
+            ))}
+          </div>
+          <ChartKey
+            keys={[
+              ...(has("invoiced") ? [[cn(SWATCH, PART.invoiced), r.invoiced] as const] : []),
+              ...(has("overdue") ? [[cn(SWATCH, PART.overdue), r.overdue] as const] : []),
+              ...(has("coming") ? [[cn(SWATCH, PART.coming), r.coming] as const] : []),
+            ]}
+          />
+        </>
+      )}
+    </div>
+  );
+}

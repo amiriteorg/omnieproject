@@ -1,9 +1,12 @@
-import { parseDecimal } from "@omnie/finance";
-import { type DesktopUi, fill, formatAgo, type Lang } from "@omnie/localization";
+import { type ProjectPaymentPlan, parseDecimal } from "@omnie/finance";
+import { type DesktopUi, fill, formatAgo, formatDateShort, type Lang } from "@omnie/localization";
 import { type ReactNode, useEffect, useState } from "react";
 import { SaysOf } from "../components/fold.tsx";
+import { H3 } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, Reading } from "../components/panel.tsx";
+import { StateChip } from "../components/state-chip.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { Money } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { paidFromOf, useOrgSettings } from "../lib/org-settings.ts";
 import type { EconomicInvoiced } from "../lib/payment-plan.ts";
@@ -22,11 +25,13 @@ import {
   soldFor,
 } from "../lib/payment-plan-record.ts";
 import { localToday } from "../lib/phases.ts";
+import { rateState } from "../lib/plan-rates.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 import { amount, Key, money } from "./calculation-editor.tsx";
 // A type only, gone from the built page: Betalingsplaner's chunk loads when it is opened, not with the project's.
 import type { PlansTarget } from "./payment-plans.tsx";
+import { RateTrack } from "./rate-track.tsx";
 
 // The project's payment plan kept in Omnie, on its page (module 5): its contract sum, what is planned, invoiced and left
 // to invoice, and the next instalment, with the way to it in Betalingsplaner; or, without one, the way to make it. Beside
@@ -61,6 +66,7 @@ export function ProjectPaymentPlanPanel({
   invoices = null,
   sheet,
   onNext,
+  quiet = false,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -77,9 +83,11 @@ export function ProjectPaymentPlanPanel({
   /** The project's invoices one by one, from the page's last read of e-conomic where it gave them (module 5d). */
   invoices?: PlanInvoices | null;
   /** The Budgetark's payment plan, with what to do here in its head; null where the Budgetark has none. */
-  sheet: ((actions: ReactNode) => ReactNode) | null;
+  sheet: ((actions: ReactNode, beside?: { readonly planned: string; readonly invoiced: string }) => ReactNode) | null;
   /** Told the next instalment, as the plan is read; null where there is none. */
   onNext?: (next: NextRate | null) => void;
+  /** On the project's Betaling tab: the plan as a picture and its instalments, and the Budgetark's as one line. */
+  quiet?: boolean;
 }) {
   const p = t.paymentPlans;
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
@@ -186,8 +194,10 @@ export function ProjectPaymentPlanPanel({
       <Panel aria-labelledby="project-payment-plan" className="project-payment-plan">
         <PanelHead
           id="project-payment-plan"
-          title={p.project.title}
-          description={fill(p.project.next, { next: nextText(t, lang, next) })}
+          // One plan is shown, so it is called what it is; the Budgetark's under it says it is Excel's.
+          title={quiet ? t.payments.title : p.project.title}
+          // On the tab the list says it: what comes next is the first that isn't invoiced.
+          description={quiet ? undefined : fill(p.project.next, { next: nextText(t, lang, next) })}
           says={
             <>
               <SaysOf>{p.toInvoice}</SaysOf>
@@ -200,26 +210,44 @@ export function ProjectPaymentPlanPanel({
             </Button>
           }
         />
-        <KpiStrip label={p.project.title} className="mx-5 mt-3 mb-5">
-          {/* A sum stated is Aftalt i alt, the contract with its tillæg, as the Faktureringsskema's panel calls it: two
+        {quiet ? (
+          <>
+            <RateTrack
+              t={t}
+              lang={lang}
+              left={<Money lang={lang} amount={plan.figures.toInvoice.toFixed()} currency={plan.plan.currency} />}
+              parts={plan.plan.milestones.map((m) => ({ key: m.id, amount: m.amount, state: rateState(m, localToday()) }))}
+            />
+            <Rates t={t} lang={lang} plan={plan.plan} />
+          </>
+        ) : (
+          <KpiStrip label={p.project.title} className="mx-5 mt-3 mb-5">
+            {/* A sum stated is Aftalt i alt, the contract with its tillæg, as the Faktureringsskema's panel calls it: two
               panels on the page never call different figures Kontraktsum (the owner's decision 16 of 2026-12-21). */}
-          <Key
-            label={plan.plan.contract.kind === "stated" ? p.editor.agreed.sum : p.editor.contractSum}
-            value={sum ? money(lang, sum) : null}
-            note={sum ? (plan.plan.contract.kind === "stated" ? p.editor.agreed.note : p.exclVat) : p.unknown}
-          />
-          <Key label={p.planned} value={money(lang, plan.figures.planned)} note={p.exclVat} />
-          <Key label={p.invoiced} value={money(lang, plan.figures.invoiced)} note={p.exclVat} />
-          <Key label={p.toInvoice} value={money(lang, plan.figures.toInvoice)} note={p.exclVat} />
-        </KpiStrip>
+            <Key
+              label={plan.plan.contract.kind === "stated" ? p.editor.agreed.sum : p.editor.contractSum}
+              value={sum ? money(lang, sum) : null}
+              note={sum ? (plan.plan.contract.kind === "stated" ? p.editor.agreed.note : p.exclVat) : p.unknown}
+            />
+            <Key label={p.planned} value={money(lang, plan.figures.planned)} note={p.exclVat} />
+            <Key label={p.invoiced} value={money(lang, plan.figures.invoiced)} note={p.exclVat} />
+            <Key label={p.toInvoice} value={money(lang, plan.figures.toInvoice)} note={p.exclVat} />
+          </KpiStrip>
+        )}
         {known === null ? null : (
           <p
-            className={`project-payment-plan-economic m-0 px-5 pb-4 text-body ${difference === null ? "text-ink-2" : "text-warn"}`}
+            className={cn("project-payment-plan-economic m-0 px-5 pb-4 text-body", difference === null ? "text-ink-2" : "text-warn")}
             role="status"
           >
-            {difference === null
-              ? fill(p.project.same, { amount: amount(lang, parseDecimal(known)) })
-              : fill(p.project.differs, { economic: amount(lang, parseDecimal(known)), plan: amount(lang, plan.figures.invoiced) })}
+            {difference !== null ? (
+              fill(p.project.differs, { economic: amount(lang, parseDecimal(known)), plan: amount(lang, plan.figures.invoiced) })
+            ) : quiet ? (
+              <StateChip tone="good" icon="check">
+                {t.payments.reconcile.same}
+              </StateChip>
+            ) : (
+              fill(p.project.same, { amount: amount(lang, parseDecimal(known)) })
+            )}
           </p>
         )}
         {said === null && marked > 0 ? (
@@ -244,7 +272,47 @@ export function ProjectPaymentPlanPanel({
           </p>
         )}
       </Panel>
-      {sheet?.(null)}
+      {sheet?.(null, quiet ? { planned: plan.figures.planned.toFixed(), invoiced: plan.figures.invoiced.toFixed() } : undefined)}
     </>
+  );
+}
+
+/** The plan's instalments, in its order: what each is, its amount, and where it stands, by its icon, word and colour. */
+function Rates({ t, lang, plan }: { t: DesktopUi; lang: Lang; plan: ProjectPaymentPlan }) {
+  const today = localToday();
+  const r = t.paymentPlans.rates;
+  return (
+    <section className="plan-rates px-5 pb-4" aria-label={r.title}>
+      <h3 className={cn(H3, "mb-[6px]")}>{r.title}</h3>
+      <ul className="m-0 grid list-none grid-cols-[minmax(0,1fr)_auto_minmax(0,auto)] gap-x-5 p-0 @max-[620px]/work:grid-cols-[minmax(0,1fr)_auto]">
+        {plan.milestones.map((m) => {
+          const state = rateState(m, today);
+          const due = m.due === null ? null : formatDateShort(lang, m.due);
+          return (
+            <li
+              key={m.id}
+              data-state={state}
+              className="col-span-full grid grid-cols-subgrid items-baseline border-border border-t py-[8px] text-body first:border-t-0"
+            >
+              <span className="[overflow-wrap:anywhere]">{m.name}</span>
+              <span className="whitespace-nowrap text-right font-medium tabular-nums">
+                <Money lang={lang} amount={m.amount} currency={plan.currency} />
+              </span>
+              <span className="tabular-nums @max-[620px]/work:col-span-full @max-[620px]/work:mt-1">
+                <StateChip
+                  wrap
+                  tone={state === "invoiced" ? "good" : state === "overdue" ? "bad" : "plain"}
+                  icon={state === "invoiced" ? "check" : state === "overdue" ? "attention" : "pending"}
+                >
+                  {state === "invoiced"
+                    ? [r.invoiced, fill(t.payments.invoiceNumber, { number: m.invoice ?? "" })].join(" · ")
+                    : [state === "overdue" ? r.overdue : r.coming, ...(due === null ? [] : [due])].join(" ")}
+                </StateChip>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

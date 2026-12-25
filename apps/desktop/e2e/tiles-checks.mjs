@@ -253,11 +253,76 @@ for (const [name, options] of [
     over.join(" | ") || buttons.join(", "),
   );
   check(`on ${name}, no panel's cards stand on its edge`, near.length === 0, near.join(" | "));
-  await go(pg, "projekter/036/betaling");
+  await go(pg, "projekter/039/betaling");
   const rights = await pg.evaluate(() =>
     [...document.querySelectorAll(".pp-amount, .pp-total > :last-child")].map((e) => Math.round(e.getBoundingClientRect().right)),
   );
   check(`on ${name}, the payment plan's total is under its amounts`, rights.length > 3 && new Set(rights).size === 1, rights.join(", "));
+  await pg.context().close();
+}
+
+// Betaling: one plan, drawn as a bar of its instalments, with the Budgetark's as a line that says whether it agrees; and
+// Resultat: the answer and its picture, with the figures behind them one press away (the audit of 2026-12-25).
+for (const [name, options, most] of [
+  // The words of each tab: they were 205 and 218 on a phone, 205 and 237 on a computer.
+  ["a phone", PHONE, [100, 155]],
+  ["a computer", DESK, [100, 175]],
+]) {
+  const wordsOf = (pg) => pg.locator(".sections").evaluate((e) => (e.innerText.match(/\S*[\p{L}\p{N}]\S*/gu) ?? []).length);
+  const pg = await open("projekter/046/betaling", options);
+  const states = await pg.locator(".rate-bar > span").evaluateAll((l) => l.map((e) => [e.dataset.state, e.getBoundingClientRect().width]));
+  const listed = await pg.locator(".plan-rates li").evaluateAll((l) => l.map((e) => e.dataset.state));
+  const amounts = await pg
+    .locator(".plan-rates li > span:nth-child(2)")
+    .evaluateAll((l) => l.map((e) => Number(e.innerText.replace(/[^\d,]/g, "").replace(",", "."))));
+  const [bar, sum] = [states.reduce((n, s) => n + s[1], 0), amounts.reduce((n, a) => n + a, 0)];
+  check(
+    `on ${name}, Betaling draws each instalment by its amount and state, as its list has them`,
+    states.length > 3 &&
+      states.map((s) => s[0]).join() === listed.join() &&
+      states.every((s, i) => Math.abs(s[1] / bar - amounts[i] / sum) < 0.02) &&
+      listed.includes("overdue"),
+    `${listed.join(", ")}; ${amounts.join(", ")}`,
+  );
+  check(
+    `on ${name}, it says what is left and how much is invoiced`,
+    /^760\.500(,00)? kr\.$/.test(flat(await pg.locator(".rate-left").innerText())) &&
+      flat(await pg.locator(".rate-percent").innerText()) === "57 %",
+    `${await pg.locator(".rate-left").innerText()}, ${await pg.locator(".rate-percent").innerText()}`,
+  );
+  const said = await wordsOf(pg);
+  check(`on ${name}, Betaling is at most ${most[0]} words`, said <= most[0], `${said}`);
+  const sheet = pg.locator(".pp-sheet");
+  check(
+    `on ${name}, the Budgetark's plan is one line that says it agrees`,
+    (await sheet.getAttribute("open")) === null && flat(await sheet.locator("> summary").innerText()).endsWith("Stemmer"),
+    flat(await sheet.locator("> summary").innerText()),
+  );
+  await sheet.locator("> summary").click();
+  check(`on ${name}, and opens to its own instalments`, await sheet.locator(".pp-row").first().isVisible());
+  const badMoney = await audit(pg);
+  check(`on ${name}, Betaling with it open has no axe violation`, badMoney.length === 0, badMoney.join(" | "));
+  await go(pg, "projekter/036/resultat");
+  const [n, figures, drawn] = [await wordsOf(pg), await pg.locator(".ending-figures").isVisible(), await pg.locator(".bridge-row").count()];
+  check(
+    `on ${name}, Resultat opens on its picture, in at most ${most[1]} words, the figures behind it folded`,
+    n <= most[1] && !figures && drawn > 4,
+    `${n} words`,
+  );
+  await pg.locator(".ending-rule > details > summary").click();
+  check(`on ${name}, and they are one press away`, await pg.locator(".ending-figures").isVisible());
+  await pg.context().close();
+}
+
+// Every place's name is whole on a tablet held upright, whatever is said beside it.
+{
+  const pg = await open("tidslinje", { ...PHONE, viewport: { width: 820, height: 1180 } });
+  const cut = [];
+  for (const place of ["tidslinje", "bemanding", "tilbud", "kalkulationer", "underentreprenoerer", "timer", "regneark", "noegletal"]) {
+    await go(pg, place);
+    if (await pg.locator("main h1").evaluate((e) => e.scrollWidth > e.clientWidth + 1)) cut.push(place);
+  }
+  check("on a tablet, every place's name is whole", cut.length === 0, cut.join(", "));
   await pg.context().close();
 }
 

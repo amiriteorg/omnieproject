@@ -57,6 +57,7 @@ export const desktopDa: DesktopUi = {
     bookedSays: "Bogføringen siger {amount}: se Tal fra e-conomic",
     invoicesSay: "Fakturaerne siger {amount}: se Tal fra e-conomic",
     howForecast: "Sådan laves prognosen",
+    endBehind: "Tallene bag",
     stadeUnder: "Stade, {month}: underfaktureret {amount}",
     stadeOver: "Stade, {month}: overfaktureret {amount}",
     stadeEven: "Stade, {month}: faktureringen følger stadet.",
@@ -953,6 +954,10 @@ export const desktopDa: DesktopUi = {
     title: "Betalingsplan",
     intro: "Raterne og tillæggene, som arbejdsbogens Faktureringsskema har dem, ekskl. moms.",
     source: "Faktureringsskema",
+    /** The Budgetark's plan under Omnie's, as one line that opens. */
+    inExcel: "Faktureringsskema i Excel",
+    agrees: "Stemmer",
+    differs: "Afviger",
     contract: "Kontraktsum",
     invoiced: "Faktureret",
     left: "Mangler at fakturere",

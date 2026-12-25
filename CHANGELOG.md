@@ -6,6 +6,10 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Betaling and Resultat are pictures first.** A project's Betaling shows what is left to invoice and the plan as one bar, each instalment as wide as
+  its amount: invoiced filled, to come open, overdue red, with the list under it. The Budgetark's plan is one line that says whether it agrees, and
+  opens; where it doesn't agree it is open already. Resultat is the answer, its picture and three bars, with the figures behind them one press away.
+  Alt still has all of it. On a tablet, Tidslinje's name is whole.
 - **A project's panels have room.** On a phone, a panel's button no longer lies over the figures under it: it stands beside the name, or on a line
   of its own. The payment plan's total stands under its amounts, and Filer's cards no longer touch the panel's edge. Tidslinje keeps this month in
   view while the window changes its size.
