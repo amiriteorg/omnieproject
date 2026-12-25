@@ -6,6 +6,10 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Every Excel file in one place.** Regneark lists the Budgetarks over the other workbooks, each with its project, how it stands and when it was
+  last changed. Add one or many at once, or drop them on the page: a Budgetark goes to its project by itself, and a newer one takes the older one's
+  place whatever it is called, with Fortryd. A sheet is paired, looked at, copied, saved or removed from its own line. Any other workbook can be
+  given a project. Se på leaves only those with something to do, and more than eight files can be searched.
 - **Kalkyle: the project as your Excel sheet sets it out.** Every project has it as a part of its own: Salgskalkyle, Projektkalkyle, Korrektion,
   Revideret projektkalkyle and Realiseret in e-conomic, line by line, with the income over the costs and DB and DG under them. The five are drawn
   as columns over their figures, and as a tile on the project's overview. A correction or a revised budget is typed in its cell, Enter goes a line

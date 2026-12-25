@@ -851,6 +851,89 @@ async function child(url, fixtures) {
     );
   }
 
+  // 8a¼. Regneark holds every Excel file (the owner, 2026-12-25): a newer sheet of a project takes the older one's place
+  // whatever it is called, one that is no Budgetark is refused by name, and what was done is taken back with Fortryd.
+  // The copies are as they were when it ends, for the sections below count them.
+  {
+    const before = await copiesOf();
+    // By its address: with no one signed in, as here, the menu leaves out the records' places.
+    await page.evaluate(() => {
+      location.hash = "#/regneark";
+    });
+    await page.getByRole("heading", { level: 1, name: "Regneark" }).waitFor();
+    const files = page.locator(".budget-files .file-row");
+    await files.first().waitFor({ timeout: 15_000 });
+    const names = async () =>
+      (
+        await files
+          .locator("button")
+          .filter({ hasText: /\.xlsx$/ })
+          .allInnerTexts()
+      )
+        .map((n) => n.trim())
+        .sort();
+    const give = (ids) => page.locator("main input[type=file]").setInputFiles(ids.map(file));
+    const said = page.locator("main .banner.note, main .banner.warning");
+    const undo = said.getByRole("button", { name: "Fortryd" });
+    const [first, second] = good;
+    const newer = manifest.find(
+      (m) => m.kind === "workbook" && !good.some((g) => g.id === m.id) && expectedOf(m.id).ok?.number === first.plan.number,
+    );
+    const other = manifest.find((m) => m.kind === "workbook" && expectedOf(m.id).error === "not-a-budgetark");
+    const listed = await names();
+    check(
+      "Regneark lists every Budgetark in the browser",
+      good.every((g) => listed.includes(manifestName(manifest, g.id))),
+      listed.join(", "),
+    );
+    await give([newer.id]);
+    await undo.waitFor({ timeout: 15_000 });
+    await page.waitForFunction(
+      (n) => [...document.querySelectorAll(".budget-files .file-row")].some((r) => r.textContent.includes(n)),
+      newer.file,
+    );
+    const replaced = await names();
+    check(
+      "a newer sheet of the project takes the older one's place, whatever it is called",
+      replaced.includes(newer.file) && !replaced.includes(manifestName(manifest, first.id)) && replaced.length === listed.length,
+      replaced.join(", "),
+    );
+    const back = async (name) => {
+      await undo.click();
+      await page.waitForFunction(
+        (n) => [...document.querySelectorAll(".budget-files .file-row")].some((r) => r.textContent.includes(n)),
+        name,
+      );
+      return (await names()).join() === listed.join();
+    };
+    check("Fortryd gives the older one back", await back(manifestName(manifest, first.id)), (await names()).join(", "));
+    // With no one signed in there is no shelf for other workbooks (workbook-checks.mjs has them): said, and nothing kept.
+    await give([other.id]);
+    const refused = page.locator("main .banner.critical");
+    await refused.waitFor({ timeout: 15_000 });
+    check(
+      "a workbook that is no Budgetark is refused by name, and nothing is changed",
+      (await refused.innerText()).includes(other.file) && (await names()).join() === listed.join(),
+      await refused.innerText(),
+    );
+    const secondName = manifestName(manifest, second.id);
+    // A Radix menu: its scroll lock's <style> is refused by the CSP as a dialog's is (8c), let pass while it is open.
+    trying.add(page);
+    await files
+      .filter({ hasText: secondName })
+      .getByRole("button", { name: /^Mere om/ })
+      .click();
+    await page.getByRole("menuitem", { name: "Fjern fra Omnie" }).click();
+    await page.getByRole("menu").waitFor({ state: "detached", timeout: 5000 });
+    trying.delete(page);
+    await files.filter({ hasText: secondName }).waitFor({ state: "detached", timeout: 15_000 });
+    check("a Budgetark is removed from its menu, and Fortryd gives it back", await back(secondName), (await names()).join(", "));
+    const after = await copiesOf();
+    check("the browser holds the same copies as before", after.length === before.length, `${before.join(", ")} → ${after.join(", ")}`);
+    await toSettings(page);
+    await page.getByTestId("file-list").waitFor({ timeout: 15_000 });
+  }
+
   // 8b. What can't work in the web version isn't offered, and nothing warns of it: no AI, no update. The capabilities say
   // so; the browser's name is never asked. What the web build keeps itself since W2b (the crew plan, budget edits and
   // phases) is offered, as on the desktop: 8d uses it; and exporting since W2d, which 8b1 uses.

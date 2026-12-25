@@ -919,6 +919,12 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
   words or figures beside it or on the last page, so it holds in black and white and read aloud.
 - **A chart is never parted from its heading,** and a chart of rows repeats its axis on each page.
 
+#### Regneark: every Excel file
+- **One page (the owner, 2026-12-25: "better management of the excel files"):** Budgetark first, then Andre regneark. A line is the file's name, whole, on its project's colour; its project; how it stands, as a chip with icon and word (Klar, 1 at rette, Ikke parret); when it was last changed; and ⋯. On a phone the name stands over the rest.
+- **Adding:** one filled button, or a drop anywhere on the page, for any number of files. What a file is, Omnie finds out itself (`lib/budget-files.ts`): a Budgetark whose project number is there already takes that one's place, any other workbook goes on the shelf. One line says what came of it, with Fortryd; each file refused is named with why.
+- **In its own line:** what a sheet lacks is done where it is listed. Pairing opens under the name; the ⋯ has Åbn, Gå til projektet, Se hvad der skal rettes, Skift parring, Arbejd i en kopi, Gem en kopi, Tilføj en nyere and Fjern fra Omnie, which is taken back with Fortryd rather than asked about.
+- **Only what is needed:** the filter (Alle, Budgetark, Andre, Se på) where there is something to choose between, the search from nine files. The files come together once all are read, so nothing moves under a finger.
+
 #### Regneark: rows, columns and sheets
 
 - **Rows and columns:** one icon button beside Σ opens a menu; the same items, after Klip, Kopiér and Sæt ind, are in the menu

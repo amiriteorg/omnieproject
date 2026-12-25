@@ -801,6 +801,13 @@ export interface WebSource {
   /** Whether the saved settings can't be used (they are reported, not replaced). */
   readonly settingsUnreadable: boolean;
 }
+/** One file of the Budgetark source, without what is in it. */
+export interface BudgetFileAt {
+  readonly file: string;
+  readonly size: number;
+  /** When it was last changed; a copy's, when it was added. */
+  readonly modified: string;
+}
 /** What the browser keeps for the web build, as `web_storage` answers. */
 export interface WebStorage {
   /** Whether the browser promised to keep it (`navigator.storage.persist()`); if not, it may clear it when short of space. */
@@ -852,6 +859,13 @@ export const api = {
   allowBudgetFolder: () => invoke<"granted" | "prompt" | "denied">("allow_budget_folder"),
   /** The web build only. */
   webStorage: () => invoke<WebStorage>("web_storage"),
+  /** The web build only (and the demo): the source's files, with when each was changed. */
+  budgetFiles: () => invoke<readonly BudgetFileAt[]>("budget_files"),
+  /** The web build only: one file of the source as it is. */
+  budgetFileBytes: (file: string) => invoke<Uint8Array>("budget_file_bytes", { file }),
+  /** The web build only: the project a picked file is the Budgetark of, before it is added. */
+  identifyBudgetBytes: (file: string, bytes: Uint8Array) =>
+    invoke<{ readonly number: string; readonly name: string }>("identify_budget_bytes", { file, bytes }),
   /** The web build, where the Budgetarks are added files: removes Omnie's copy of one. Never a folder's file. */
   removeBudgetFile: (file: string) => invoke<null>("remove_budget_file", { file }),
   aiSettings: () => invoke<AiSettings>("ai_settings"),

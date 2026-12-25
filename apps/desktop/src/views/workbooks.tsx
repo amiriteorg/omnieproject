@@ -3,12 +3,22 @@ import { FileError, makeWorkbook, platformCompression } from "@omnie/workbook";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { capabilities } from "#transport";
 import { Confirm } from "../components/confirm.tsx";
-import { DropHint, useFileDrop } from "../components/file-pick.tsx";
-import { LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
-import { Panel, QuietButton, Reading } from "../components/panel.tsx";
+import { DropHint, useFilesDrop } from "../components/file-pick.tsx";
+import { type FilterTab, FilterTabs } from "../components/filter-tabs.tsx";
+import { FreshButton } from "../components/fresh.tsx";
+import { LINK, PAGE_BODY, PageHead, QUIET_FIELD } from "../components/page.tsx";
+import { Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { ProjectField } from "../components/project-field.tsx";
 import { StartTile } from "../components/sheet-pictures.tsx";
+import { StateChip } from "../components/state-chip.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { Input } from "../components/ui/input.tsx";
+import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
+import { budgetFiles, wantsCare } from "../lib/budget-files.ts";
+import { api, errorCode, type Portfolio } from "../lib/ipc.ts";
+import { projectColours } from "../lib/project-colours.ts";
+import { cn } from "../lib/utils.ts";
 import { saveBytes } from "../lib/web/save.ts";
 import { Desk, NOTHING } from "../lib/workbooks/desk.ts";
 import { giveBack, type Handed, handed } from "../lib/workbooks/handoff.ts";
@@ -26,12 +36,15 @@ import {
   type Working,
 } from "../lib/workbooks/shared.ts";
 import { browserShelf, passingShelf, type Shelf, type Shelved } from "../lib/workbooks/shelf.ts";
+import { addBudgetarks, BudgetRows, FileName, FileRow, sortOut, type Told, useBudgetSource, When } from "./excel-files.tsx";
 import { WorkbookPage } from "./workbook.tsx";
 import { Asked, Clashes, Versions } from "./workbook-shared.tsx";
 
 // Regneark (ADR-0012): any Excel workbook, opened as it is, worked in, and saved back as Excel with everything else in it
 // untouched. The file and what is changed stay in the person's own browser, until they share it with the office. A shared one
 // is saved as every other record is, with Gem, as a version; what isn't saved yet is kept in the browser meanwhile.
+//
+// The Budgetarks are listed over them (excel-files.tsx), so every Excel file is in one place, whichever it is.
 
 /** The most a file may weigh: far past any workbook of sums, and short of what would hold the page up. */
 const MOST = 40 * 1024 * 1024;
@@ -64,6 +77,11 @@ let left: Open | null = null;
 
 const today = () => new Date().toISOString();
 
+/** What the list shows: every file, one kind of them, or those with something to do about them. */
+type Kind = "all" | "budget" | "others" | "care";
+/** Files enough to look for one by its name. */
+const MANY = 8;
+
 /** What is asked over the page. */
 type Asking =
   | { readonly kind: "share" }
@@ -86,6 +104,12 @@ export function WorkbooksView({
   waiting,
   orgId,
   role,
+  data,
+  failed,
+  reload,
+  toProject,
+  toFix,
+  toFolder,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -93,8 +117,18 @@ export function WorkbooksView({
   waiting: boolean;
   orgId: string | null;
   role: string | null;
+  /** The projects and the Budgetarks they are read from. */
+  data: Portfolio | null;
+  /** The sheets could not be read: said over the page, which has the other workbooks as ever. */
+  failed: boolean;
+  reload: () => Promise<void>;
+  toProject: (key: string) => void;
+  toFix: () => void;
+  /** Where the folder the Budgetarks are read from is chosen. */
+  toFolder: () => void;
 }) {
   const w = t.workbooks;
+  const f = w.files;
   const english = lang === "en";
   const shelf = useMemo<Shelf | null>(() => {
     if (capabilities.demo) {
@@ -149,10 +183,10 @@ export function WorkbooksView({
     setAsking(null);
     setOpen(it);
   };
-  const fromFile = async (name: string, bytesOf: () => Promise<ArrayBuffer | Uint8Array>, size: number) => {
-    if (!shelf || opening !== null) return;
-    setProblem(null);
-    if (size > MOST) return setProblem(w.problems["too-large"]);
+  /** A file put on the shelf: ready to be opened, or why it can't be. */
+  const shelve = async (name: string, bytesOf: () => Promise<ArrayBuffer | Uint8Array>, size: number, project: string | null = null) => {
+    if (!shelf) return { opened: null, wrong: w.shelfClosed };
+    if (size > MOST) return { opened: null, wrong: `${name}: ${w.problems["too-large"]}` };
     setOpening(name);
     try {
       const bytes = new Uint8Array(await bytesOf());
@@ -165,15 +199,27 @@ export function WorkbooksView({
         sheets: desk.sheets.filter((s) => !s.hidden).length,
         formulas: desk.proof.formulas,
         same: desk.proof.same,
+        project,
       };
       // One that can't be kept can still be worked in and saved.
-      await shelf.add(book, bytes).catch(() => setProblem(w.notKeptNow));
-      show({ from: null, owner: owner ?? "", book, desk, bytes, key: book.id, shared: null });
+      const wrong = await shelf.add(book, bytes).then(
+        () => null,
+        () => w.notKeptNow,
+      );
+      return { opened: { book, desk, bytes }, wrong };
     } catch (e) {
-      setProblem(`${name}: ${explained(e)}`);
+      return { opened: null, wrong: `${name}: ${explained(e)}` };
     } finally {
       setOpening(null);
     }
+  };
+  /** The same, and opened. */
+  const fromFile = async (...file: Parameters<typeof shelve>) => {
+    if (opening !== null) return;
+    setProblem(null);
+    const { opened, wrong } = await shelve(...file);
+    if (wrong !== null) setProblem(wrong);
+    if (opened) show({ from: null, owner: owner ?? "", ...opened, key: opened.book.id, shared: null });
   };
   /** A view opened as the spreadsheet it is. Not on the shelf until something is changed in it. */
   const fromView = async (it: Handed) => {
@@ -258,7 +304,40 @@ export function WorkbooksView({
     if (wrong) setSaid({ text: wrong, alert: true });
     return wrong;
   };
-  const dropping = useFileDrop(shelf !== null && open === null, (file) => void fromFile(file.name, () => file.arrayBuffer(), file.size));
+  const budget = useBudgetSource(data);
+  const [told, setTold] = useState<Told | null>(null);
+  const [kind, setKind] = useState<Kind>("all");
+  const [query, setQuery] = useState("");
+  const busy = opening !== null;
+  /** Any Excel files, as they are given: a Budgetark goes to its project, and another is opened, or, one of several, listed. */
+  const takeFiles = async (files: readonly File[]) => {
+    if (busy || files.length === 0) return;
+    setProblem(null);
+    setTold(null);
+    setOpening(files[0]?.name ?? "");
+    const { budgetarks, others } = await sortOut(files);
+    if (budgetarks.length > 0) setTold(await addBudgetarks(t, budgetarks, data, budget, reload));
+    setOpening(null);
+    const [only] = others;
+    if (!only) return;
+    // Without a shelf only the Budgetarks have a place here.
+    if (shelf === null) return setProblem(others.map((o) => `${o.name}: ${t.sources.fileProblem["not-a-budgetark"]}`).join(" · "));
+    if (others.length === 1 && budgetarks.length === 0) return fromFile(only.name, () => only.arrayBuffer(), only.size);
+    const wrongs: string[] = [];
+    const names: string[] = [];
+    for (const file of others) {
+      const { wrong } = await shelve(file.name, () => file.arrayBuffer(), file.size);
+      if (wrong === null) names.push(file.name);
+      else wrongs.push(wrong);
+    }
+    if (wrongs.length > 0) setProblem(wrongs.join(" "));
+    await read();
+    if (names.length === 0) return;
+    // After what was said of the Budgetarks among them, which can still be taken back.
+    const said = fill(names.length === 1 ? f.bookAdded : f.booksAdded, { count: names.length, name: names[0] ?? "" });
+    setTold((was) => ({ ...was, text: was ? `${was.text} ${said}` : said }));
+  };
+  const dropping = useFilesDrop(open === null && (shelf !== null || budget.takes), (files) => void takeFiles(files));
 
   // Kept as it is changed: at once where the page is left, else once the typing rests.
   const waitingToKeep = useRef<{ readonly timer: ReturnType<typeof setTimeout>; readonly keep: () => void } | null>(null);
@@ -316,7 +395,7 @@ export function WorkbooksView({
   const share = async (name?: string): Promise<string | null> => {
     const it = now.current;
     if (!it || !office) return w.shared.failure.unavailable;
-    const sent = await toSend(it.desk, { name: name ?? it.book.name, project: null }, it.bytes, null);
+    const sent = await toSend(it.desk, { name: name ?? it.book.name, project: it.book.project ?? null }, it.bytes, null);
     if (!sent) return w.shared.failure["too-large"];
     const version = it.desk.version;
     const got = await office.add(sent);
@@ -615,6 +694,21 @@ export function WorkbooksView({
     );
   }
   const openOffice = (id: string) => fromOffice(id).then((wrong) => wrong && setProblem(wrong));
+  /** Which project one belongs to: said beside it in this browser, and saved as a version where the office shares it. */
+  const place = async ({ id, name }: { readonly id: string; readonly name: string }, head: SharedHead | null, project: string | null) => {
+    setProblem(null);
+    if (!head) await shelf?.place(id, project).catch(() => setProblem(w.shelfClosed));
+    else if (office) {
+      const got = await office.open(id);
+      if (!got.ok) return setProblem(w.shared.failure[got.why]);
+      const { bytes, kept } = got.value;
+      const desk = await Desk.open(bytes, kept, english);
+      const saved = await saveShared(office, { id, name, project, desk, bytes, version: got.value.head.version }, english);
+      if (saved.kind === "failed") setProblem(w.shared.failure[saved.why]);
+      else if (saved.kind !== "saved") setProblem(w.shared.failure.unavailable);
+    }
+    await read();
+  };
   // The office's and this browser's own in one list, the newest first; one with changes not saved yet is there once.
   const mine = new Map((books ?? []).map((b) => [b.id, b]));
   const heads = theirs?.books ?? [];
@@ -635,137 +729,357 @@ export function WorkbooksView({
         ),
       0,
     );
-  // With none yet the page itself is the ways to begin, so the bar has none.
-  const empty = !waiting && !(shelf && books === null) && rows.length === 0;
-  const choose = (
-    <>
-      <QuietButton disabled={shelf === null || opening !== null} onClick={startNew}>
-        <Icon name="plus" />
-        {w.create}
-      </QuietButton>
-      <Button size="sm" disabled={shelf === null || opening !== null} onClick={() => picker.current?.click()}>
-        <Icon name="import" />
-        {w.open}
-      </Button>
-    </>
-  );
+  const reading = waiting || (shelf !== null && books === null);
+  const none = !reading && rows.length === 0;
+
+  // What the list shows of it all: one kind of file, and those the search finds, by the file's name or its project's.
+  const projects = (data?.projects ?? []).map(({ number, name }) => ({ number, name }));
+  const nameOf = new Map(projects.map((p) => [p.number, p.name]));
+  const colours = projectColours(projects.map((p) => p.number));
+  const sheets = data ? budgetFiles(data, budget.at) : [];
+  const words = query.trim().toLocaleLowerCase("da").split(/\s+/).filter(Boolean);
+  const found = (...of: readonly (string | null | undefined)[]) => {
+    const said = of.join(" ").toLocaleLowerCase("da");
+    return words.every((word) => said.includes(word));
+  };
+  const foundSheets = sheets.filter((s) => found(s.file, s.row?.number, s.row?.name));
+  const projectOf = (r: (typeof rows)[number]) => (r.head ? r.head.project : (r.own?.project ?? null));
+  const foundRows = rows.filter((r) => found((r.head ?? r.own)?.name, projectOf(r), nameOf.get(projectOf(r) ?? "")));
+  const counts = {
+    all: foundSheets.length + foundRows.length,
+    budget: foundSheets.length,
+    others: foundRows.length,
+    care: foundSheets.filter(wantsCare).length,
+  };
+  const tabs: readonly FilterTab<Kind>[] = [
+    { key: "all", label: f.all },
+    { key: "budget", label: f.budget, icon: "budget" },
+    { key: "others", label: f.others, icon: "sheet" },
+    { key: "care", label: f.care, icon: "attention", tone: "text-warn" },
+  ];
+  // A kind with nothing left in it gives way to every file.
+  const seen: Kind = counts[kind] === 0 ? "all" : kind;
+  const shownSheets = seen === "others" ? [] : seen === "care" ? foundSheets.filter(wantsCare) : foundSheets;
+  const shownRows = seen === "budget" || seen === "care" ? [] : foundRows;
+  const looking = words.length > 0;
+  const folder = budget.source?.mode === "folder" ? budget.source.name : null;
+  const pick = () => picker.current?.click();
+  const may = shelf !== null || budget.takes;
+  /** Under the Budgetarks the ways to begin are small. */
+  const few = sheets.length > 0;
+  const coming = (data === null && !failed) || reading;
+
   return (
     <div className={PAGE_BODY}>
-      <PageHead title={w.title} info={w.about} actions={empty ? null : choose} />
+      <PageHead
+        title={w.title}
+        info={w.about}
+        actions={
+          <>
+            {none ? null : (
+              <QuietButton disabled={shelf === null || busy} onClick={startNew}>
+                <Icon name="plus" />
+                {w.create}
+              </QuietButton>
+            )}
+            <Button size="sm" disabled={!may || busy} onClick={pick}>
+              <Icon name="import" />
+              {f.add}
+            </Button>
+            <FreshButton t={t} lang={lang} also={read} />
+          </>
+        }
+      />
       <input
         ref={picker}
         type="file"
-        accept=".xlsx,.xlsm"
+        multiple
+        accept={budget.takes ? ".xlsx,.xlsm,.xlsb,.xls,.ods" : ".xlsx,.xlsm"}
         hidden
         tabIndex={-1}
         aria-hidden="true"
         onChange={(e) => {
-          const file = e.target.files?.[0];
+          const files = [...(e.target.files ?? [])];
           e.target.value = "";
-          if (file) void fromFile(file.name, () => file.arrayBuffer(), file.size);
+          void takeFiles(files);
         }}
       />
-      {dropping ? <DropHint text={w.drop} /> : null}
+      {dropping ? <DropHint text={f.drop} /> : null}
       {problem ? (
         <p className="banner critical" role="alert">
           {problem}
         </p>
       ) : null}
-      {opening !== null ? <Reading>{w.opening}</Reading> : null}
-      {waiting || (shelf && books === null) ? (
-        <Reading>{w.reading}</Reading>
-      ) : rows.length === 0 ? (
-        <div className="workbooks-none grid gap-4">
-          <div className="grid gap-2.5 @min-[620px]/work:grid-cols-3 @min-[860px]/work:gap-4">
-            <StartTile
-              of="open"
-              name={w.open}
-              icon={<Icon name="import" />}
-              disabled={shelf === null || opening !== null}
-              go={() => picker.current?.click()}
-              strong
-            />
-            <StartTile of="new" name={w.create} icon={<Icon name="plus" />} disabled={shelf === null || opening !== null} go={startNew} />
-            {capabilities.demo ? (
-              <StartTile
-                of="example"
-                name={w.example}
-                icon={<Icon name="sheet" />}
-                disabled={opening !== null}
-                go={() => void import("../lib/demo/workbook.ts").then((m) => fromFile(m.EXAMPLE_NAME, m.exampleWorkbook, 0))}
-              />
-            ) : null}
-          </div>
-          <p className="m-0 px-1 text-ink-3">
-            {/* A finger has no file to drag. */}
-            <span className="pointer-coarse:hidden">{w.none}</span>
-            <span className="hidden pointer-coarse:inline">{w.noneTouch}</span>
-          </p>
+      {told ? (
+        <p className={`banner ${told.alert ? "warning" : "note"} mt-0 mb-4`} role={told.alert ? "alert" : "status"}>
+          {told.text}
+          {told.undo ? (
+            <>
+              {" "}
+              <button
+                type="button"
+                className={LINK}
+                onClick={() => {
+                  const { undo } = told;
+                  setTold(null);
+                  void undo?.().then(
+                    () => setTold({ text: f.undone }),
+                    (e: unknown) => setTold({ text: errorText(t, errorCode(e)), alert: true }),
+                  );
+                }}
+              >
+                {f.undo}
+              </button>
+            </>
+          ) : null}
+        </p>
+      ) : null}
+      {budget.source?.mode === "folder" && budget.source.permission !== "granted" && budget.source.name ? (
+        <div className="banner warning mt-0 mb-4 flex flex-wrap items-center gap-3">
+          <Button type="button" size="sm" onClick={() => void api.allowBudgetFolder().then(reload, () => undefined)}>
+            {fill(t.web.allowAccess, { folder: budget.source.name })}
+          </Button>
+          <span>{t.web.allowNote}</span>
         </div>
-      ) : (
-        <Panel className="workbooks overflow-hidden">
-          <ul className="m-0 list-none p-0">
-            {rows.map(({ head, own }) => {
-              const it = head ?? own;
-              if (!it) return null;
-              // Changes not saved yet are this browser's: opened as they were left.
-              const opens = own ? () => void again(own, head) : maySharedBooks(role, "read") ? () => void openOffice(it.id) : null;
-              const when = head
-                ? fill(w.shared.changedBy, { name: head.updatedByName, when: formatDateTime(lang, head.updatedAt) })
-                : fill(own?.changedAt ? w.changedAt : w.openedAt, { when: formatDateTime(lang, own?.changedAt ?? own?.openedAt ?? "") });
-              return (
-                <li key={it.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-border border-t px-5 py-3.5 first:border-t-0">
-                  <span className="text-ink-3" title={head ? w.shared.shared : undefined}>
-                    <Icon name={head ? "crew" : "sheet"} />
-                    {head ? <span className="sr-only">{w.shared.shared}</span> : null}
+      ) : null}
+      {opening !== null ? <Reading className="mb-4">{fill(f.adding, { name: opening })}</Reading> : null}
+
+      {/* The files come together, once the sheets and the workbooks are both read: nothing moves under a finger as they do. */}
+      {coming ? <Reading>{data === null ? t.app.reading : w.reading}</Reading> : null}
+      {!coming && sheets.length + rows.length > 0 ? (
+        <div className="excel-tools mb-4 flex empty:hidden flex-wrap items-center gap-3">
+          {/* Only where there is something to choose between. */}
+          {sheets.some(wantsCare) || (sheets.length > 0 && rows.length > 0) ? (
+            <FilterTabs label={f.show} tabs={tabs} counts={counts} chosen={seen} choose={setKind} back />
+          ) : null}
+          {sheets.length + rows.length > MANY || looking ? (
+            <span className="search relative flex items-center @max-[620px]/work:w-full">
+              <Icon name="search" size={15} className="pointer-events-none absolute left-2.5 text-ink-3" />
+              <Input
+                type="search"
+                value={query}
+                placeholder={f.find}
+                aria-label={f.find}
+                onChange={(e) => setQuery(e.target.value)}
+                className="h-8 w-[220px] bg-[var(--field-bg)] pl-8 text-body shadow-none placeholder:text-ink-3 dark:bg-[var(--field-bg)] @max-[620px]/work:w-full"
+              />
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+      {!coming && looking && counts.all === 0 ? <p className="m-0 px-1 text-ink-3">{f.nothing}</p> : null}
+
+      <div className="grid gap-4" hidden={coming}>
+        {data !== null && (shownSheets.length > 0 || (!looking && sheets.length === 0 && seen === "all")) ? (
+          <Panel aria-labelledby="excel-budget" className="overflow-clip pb-1">
+            <PanelHead
+              id="excel-budget"
+              title={f.budget}
+              info={<p>{t.sources.folderIntro}</p>}
+              actions={
+                folder ? (
+                  <span className="flex min-w-0 items-center gap-2 text-note text-ink-3">
+                    <Icon name="folder" size={15} />
+                    <span className="truncate">{fill(f.folder, { folder })}</span>
+                    <button type="button" className={LINK} onClick={toFolder}>
+                      {f.changeFolder}
+                    </button>
                   </span>
-                  <div className="min-w-0 flex-1 basis-[14rem]">
-                    {opens ? (
-                      <button type="button" className={`${LINK} max-w-full truncate text-left text-title text-ink`} onClick={opens}>
-                        {it.name}
-                      </button>
-                    ) : (
-                      <span className="block max-w-full truncate text-title text-ink">{it.name}</span>
-                    )}
-                    <p className="m-0 mt-0.5 text-note text-ink-3">
-                      {fill(it.sheets === 1 ? w.oneSheet : w.manySheets, { count: it.sheets })}
-                      {" · "}
-                      {fill(w.formulas, { count: formatAmount(lang, String(it.formulas), 0) })}
-                      {" · "}
-                      {when}
-                      {head && own ? <span className="text-warn"> · {w.shared.unsaved}</span> : null}
-                    </p>
-                  </div>
-                  {head ? (
-                    maySharedBooks(role, "erase") ? (
-                      <QuietButton
-                        aria-label={fill(w.shared.eraseLabel, { name: head.name })}
-                        title={w.shared.erase}
-                        onClick={() => setAsking({ kind: "erase", head })}
-                      >
-                        <Icon name="remove" />
-                      </QuietButton>
-                    ) : null
-                  ) : own ? (
-                    <Confirm
-                      trigger={
-                        <QuietButton aria-label={fill(w.removeLabel, { name: own.name })} title={w.remove}>
-                          <Icon name="remove" />
-                        </QuietButton>
-                      }
-                      title={fill(w.removeTitle, { name: own.name })}
-                      body={own.changedAt ? w.removeChanged : w.removeBody}
-                      action={w.remove}
-                      cancel={w.cancel}
-                      onConfirm={() => void shelf?.remove(own.id).then(read, () => setProblem(w.shelfClosed))}
-                    />
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        </Panel>
-      )}
+                ) : null
+              }
+            />
+            {sheets.length === 0 ? (
+              <div className="grid justify-items-center gap-1.5 px-5 pt-4 pb-9 text-center">
+                <Icon name="budget" size={28} className="text-ink-3" />
+                <p className="m-0 mt-1 font-semibold text-title text-ink">{budget.takes ? f.none : f.noneRead}</p>
+                {budget.takes ? <p className="m-0 max-w-[46ch] text-balance text-body text-ink-2">{f.noneHow}</p> : null}
+                {capabilities.folderPicker ? (
+                  <QuietButton className="mt-2" onClick={toFolder}>
+                    <Icon name="folder" />
+                    {f.chooseFolder}
+                  </QuietButton>
+                ) : null}
+              </div>
+            ) : (
+              <div className="mt-2">
+                <BudgetRows
+                  t={t}
+                  lang={lang}
+                  files={shownSheets}
+                  colours={colours}
+                  data={data}
+                  source={budget}
+                  reload={reload}
+                  tell={setTold}
+                  ways={{
+                    toProject,
+                    toFix,
+                    pick,
+                    work:
+                      shelf === null
+                        ? null
+                        : (name, bytes) => {
+                            const project = sheets.find((s) => s.file === name)?.row?.number ?? null;
+                            return fromFile(copyName(name), async () => bytes, bytes.length, project);
+                          },
+                  }}
+                />
+              </div>
+            )}
+          </Panel>
+        ) : null}
+
+        {none ? (
+          seen !== "all" || looking || shelf === null ? null : (
+            <div className="workbooks-none grid gap-3">
+              {sheets.length > 0 ? <h2 className="m-0 px-1 font-semibold text-title text-ink">{f.other}</h2> : null}
+              <div className={cn("grid gap-2.5 @min-[620px]/work:grid-cols-3 @min-[860px]/work:gap-4", few && "grid-cols-3")}>
+                <StartTile
+                  of="open"
+                  name={w.open}
+                  icon={<Icon name="import" />}
+                  disabled={shelf === null || busy}
+                  go={pick}
+                  strong={sheets.length === 0}
+                  small={few}
+                />
+                <StartTile
+                  of="new"
+                  name={w.create}
+                  icon={<Icon name="plus" />}
+                  disabled={shelf === null || busy}
+                  go={startNew}
+                  small={few}
+                />
+                {capabilities.demo ? (
+                  <StartTile
+                    of="example"
+                    name={w.example}
+                    icon={<Icon name="sheet" />}
+                    small={few}
+                    disabled={busy}
+                    go={() => void import("../lib/demo/workbook.ts").then((m) => fromFile(m.EXAMPLE_NAME, m.exampleWorkbook, 0))}
+                  />
+                ) : null}
+              </div>
+              <p className="m-0 px-1 text-ink-3">
+                {/* A finger has no file to drag. */}
+                <span className="pointer-coarse:hidden">{w.none}</span>
+                <span className="hidden pointer-coarse:inline">{w.noneTouch}</span>
+              </p>
+            </div>
+          )
+        ) : shownRows.length > 0 ? (
+          <Panel aria-labelledby="excel-others" className="workbooks overflow-clip pb-1">
+            <PanelHead id="excel-others" title={f.other} />
+            <ul className="m-0 mt-2 list-none p-0">
+              {shownRows.map(({ head, own }) => {
+                const it = head ?? own;
+                if (!it) return null;
+                // Changes not saved yet are this browser's: opened as they were left.
+                const opens = own ? () => void again(own, head) : maySharedBooks(role, "read") ? () => void openOffice(it.id) : null;
+                const project = head ? head.project : (own?.project ?? null);
+                const at = whenOf({ head, own });
+                const called = `excel-project-${it.id}`;
+                return (
+                  <FileRow
+                    key={it.id}
+                    icon="sheet"
+                    colour={project === null ? undefined : colours.get(project)}
+                    name={
+                      <>
+                        <FileName open={opens}>{it.name}</FileName>
+                        <p className="m-0 mt-0.5 text-note text-ink-3">
+                          {fill(it.sheets === 1 ? w.oneSheet : w.manySheets, { count: it.sheets })}
+                          {" · "}
+                          {fill(w.formulas, { count: formatAmount(lang, String(it.formulas), 0) })}
+                          {head ? ` · ${head.updatedByName}` : own?.changedAt ? ` · ${f.edited}` : null}
+                        </p>
+                      </>
+                    }
+                    project={
+                      projects.length > 0 && (!head || writes) ? (
+                        <>
+                          <label htmlFor={called} className="sr-only">
+                            {fill(f.projectOf, { name: it.name })}
+                          </label>
+                          <ProjectField
+                            t={t}
+                            id={called}
+                            projects={projects}
+                            value={project}
+                            none={f.noProject}
+                            disabled={busy}
+                            className={`${QUIET_FIELD} h-8 w-full pointer-coarse:h-[44px]`}
+                            onChange={(to) => void place(it, head, to)}
+                          />
+                        </>
+                      ) : project === null ? null : (
+                        <span className="text-body text-ink-2">{`${project} ${nameOf.get(project) ?? ""}`.trim()}</span>
+                      )
+                    }
+                    state={
+                      head && own ? (
+                        <>
+                          <StateChip tone="warn" icon="rename">
+                            {w.shared.unsaved}
+                          </StateChip>
+                          <span className="text-ink-3" title={w.shared.shared}>
+                            <Icon name="crew" size={15} />
+                            <span className="sr-only">{w.shared.shared}</span>
+                          </span>
+                        </>
+                      ) : head ? (
+                        <StateChip tone="good" icon="crew">
+                          {w.shared.shared}
+                        </StateChip>
+                      ) : (
+                        <StateChip tone="plain" icon="closed" className="px-0">
+                          {f.here}
+                        </StateChip>
+                      )
+                    }
+                    when={at === "" ? null : <When lang={lang} at={at} />}
+                    menu={
+                      head ? (
+                        maySharedBooks(role, "erase") ? (
+                          <QuietButton
+                            size="icon-sm"
+                            className="pointer-coarse:size-[44px]"
+                            aria-label={fill(w.shared.eraseLabel, { name: head.name })}
+                            title={w.shared.erase}
+                            onClick={() => setAsking({ kind: "erase", head })}
+                          >
+                            <Icon name="remove" />
+                          </QuietButton>
+                        ) : null
+                      ) : own ? (
+                        <Confirm
+                          trigger={
+                            <QuietButton
+                              size="icon-sm"
+                              className="pointer-coarse:size-[44px]"
+                              aria-label={fill(w.removeLabel, { name: own.name })}
+                              title={w.remove}
+                            >
+                              <Icon name="remove" />
+                            </QuietButton>
+                          }
+                          title={fill(w.removeTitle, { name: own.name })}
+                          body={own.changedAt ? w.removeChanged : w.removeBody}
+                          action={w.remove}
+                          cancel={w.cancel}
+                          onConfirm={() => void shelf?.remove(own.id).then(read, () => setProblem(w.shelfClosed))}
+                        />
+                      ) : null
+                    }
+                  />
+                );
+              })}
+            </ul>
+          </Panel>
+        ) : null}
+      </div>
       {theirs && theirs.erased.length > 0 ? (
         <details className="mt-4 text-note text-ink-3">
           <summary className="cursor-pointer">

@@ -1077,6 +1077,98 @@ const audit = async (pg) => {
   await pg.close();
 }
 
+// ── Every Excel file in one place: the Budgetarks over the other workbooks ─────────────────────────────────────────
+for (const [name, options] of [
+  ["a computer", {}],
+  ["a phone", { width: 390, height: 844, hasTouch: true, isMobile: true }],
+]) {
+  const pg = await page(options);
+  const files = pg.locator(".budget-files .file-row");
+  const line = (number) => files.filter({ hasText: `${number} - ` });
+  await files.first().waitFor();
+  const flat = (text) => text.replace(/\s+/g, " ").trim();
+  const past = () => pg.evaluate(() => document.scrollingElement.scrollWidth - innerWidth);
+  check(
+    `${name}: every Budgetark is listed with how it stands, none past the edge`,
+    (await files.count()) === 7 &&
+      /Klar/.test(await line("036").innerText()) &&
+      /1 at rette/.test(await line("039").innerText()) &&
+      /Ikke parret/.test(await line("044").innerText()) &&
+      (await past()) <= 0,
+    flat((await files.allInnerTexts()).join(" | ")),
+  );
+  await pg.getByRole("button", { name: /^Se på/ }).click();
+  check(`${name}: Se på leaves those with something to do`, (await files.count()) === 2, String(await files.count()));
+  await pg.getByRole("button", { name: /^Alle/ }).click();
+
+  // Paired where it is listed.
+  await line("044")
+    .getByRole("button", { name: /^Ikke parret/ })
+    .click();
+  await line("044").getByRole("combobox").selectOption({ index: 1 });
+  await line("044").getByRole("button", { name: "Par", exact: true }).click();
+  await line("044").getByText("Klar").waitFor();
+  check(`${name}: a sheet not paired is paired in its own line`, true);
+  await line("044").getByRole("button", { name: "Færdig" }).click();
+
+  // Opened as it is, and the focus back.
+  await line("036").getByRole("button", { name: "036 - Strandvejen 12.xlsx", exact: true }).click();
+  await pg.getByRole("dialog").getByRole("grid").or(pg.getByRole("dialog").getByRole("table")).first().waitFor();
+  await pg.keyboard.press("Escape");
+  await pg.getByRole("dialog").waitFor({ state: "detached" });
+  await pg.waitForTimeout(100);
+  check(
+    `${name}: a sheet opens as it is, and closed, the focus is back on it`,
+    (await pg.evaluate(() => document.activeElement?.textContent)) === "036 - Strandvejen 12.xlsx",
+  );
+
+  // Another workbook, said to belong to a project, found by the project's name.
+  await example(pg);
+  await pg.getByRole("button", { name: "Alle regneark" }).click();
+  const book = pg.locator(".workbooks .file-row");
+  await book.getByLabel(/^Projekt for /).selectOption("038");
+  check(
+    `${name}: a workbook is given a project`,
+    (await book.getByLabel(/^Projekt for /).inputValue()) === "038" && (await past()) <= 0,
+    await book.getByLabel(/^Projekt for /).inputValue(),
+  );
+  await book.getByRole("button", { name: /^Nyt tag/ }).click();
+  await pg.locator("#workbook-sheet").waitFor();
+  await pg.getByRole("button", { name: "Alle regneark" }).click();
+  check(`${name}: and still has it once opened and closed`, (await book.getByLabel(/^Projekt for /).inputValue()) === "038");
+  await pg
+    .locator('input[type="file"]')
+    .setInputFiles([1, 2].map((n) => ({ name: `brev ${n}.xlsx`, mimeType: "text/plain", buffer: Buffer.from("Kære kunde") })));
+  await pg.getByRole("alert").waitFor();
+  check(
+    `${name}: several files that aren't Excel are each said, and none is said to be added`,
+    /brev 1\.xlsx: .*brev 2\.xlsx: /.test(flat(await pg.getByRole("alert").innerText())) &&
+      (await pg.getByText("er tilføjet").count()) === 0,
+    flat(await pg.getByRole("alert").innerText()),
+  );
+  // With a second workbook there are files enough to look for one.
+  await pg.getByRole("button", { name: /^Nyt regneark/ }).click();
+  await pg.locator("#workbook-sheet").waitFor();
+  await pg.getByRole("button", { name: "Alle regneark" }).click();
+  const find = pg.getByLabel("Find en fil");
+  await find.fill("østerbro");
+  check(
+    `${name}: a search finds a project's files, whichever they are`,
+    (await files.count()) === 1 && (await book.count()) === 1,
+    `${await files.count()}, ${await book.count()}`,
+  );
+  await find.fill("");
+
+  // The project itself, from its file's menu.
+  await line("041")
+    .getByRole("button", { name: /^Mere om 041/ })
+    .click();
+  await pg.getByRole("menuitem", { name: "Gå til projektet" }).click();
+  await pg.getByRole("heading", { level: 1, name: /Frederiksberg Allé 3/ }).waitFor();
+  check(`${name}: a file's menu leads to its project`, true);
+  await pg.close();
+}
+
 for (const theme of ["light", "dark"]) {
   const pg = await page({ theme });
   const none = await audit(pg);

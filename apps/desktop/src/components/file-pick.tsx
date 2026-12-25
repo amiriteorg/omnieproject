@@ -42,9 +42,14 @@ export function FilePick({
 /** A file dragged over the window, while `enabled`: dropped anywhere, it is read as `onFile` says (and never opened by the
  * browser in the page's place). Answers whether one is being dragged over now. */
 export function useFileDrop(enabled: boolean, onFile: (file: File) => void): boolean {
+  return useFilesDrop(enabled, ([file]) => file && onFile(file));
+}
+
+/** The same with every file that is dropped. */
+export function useFilesDrop(enabled: boolean, onFiles: (files: readonly File[]) => void): boolean {
   const [over, setOver] = useState(false);
-  const latest = useRef(onFile);
-  latest.current = onFile;
+  const latest = useRef(onFiles);
+  latest.current = onFiles;
   useEffect(() => {
     if (!enabled) return;
     // Entering and leaving each element under the pointer: over the window while more were entered than left.
@@ -71,8 +76,8 @@ export function useFileDrop(enabled: boolean, onFile: (file: File) => void): boo
       e.preventDefault();
       depth = 0;
       setOver(false);
-      const file = e.dataTransfer?.files[0];
-      if (file) latest.current(file);
+      const given = [...(e.dataTransfer?.files ?? [])];
+      if (given.length > 0) latest.current(given);
     };
     window.addEventListener("dragenter", enter);
     window.addEventListener("dragleave", leave);
