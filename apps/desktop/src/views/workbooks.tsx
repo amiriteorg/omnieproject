@@ -18,6 +18,7 @@ import { Icon } from "../icons.tsx";
 import { budgetFiles, wantsCare } from "../lib/budget-files.ts";
 import { api, errorCode, type Portfolio } from "../lib/ipc.ts";
 import { projectColours } from "../lib/project-colours.ts";
+import { cn } from "../lib/utils.ts";
 import { saveBytes } from "../lib/web/save.ts";
 import { Desk, NOTHING } from "../lib/workbooks/desk.ts";
 import { giveBack, type Handed, handed } from "../lib/workbooks/handoff.ts";
@@ -104,6 +105,7 @@ export function WorkbooksView({
   orgId,
   role,
   data,
+  failed,
   reload,
   toProject,
   toFix,
@@ -117,6 +119,8 @@ export function WorkbooksView({
   role: string | null;
   /** The projects and the Budgetarks they are read from. */
   data: Portfolio | null;
+  /** The sheets could not be read: said over the page, which has the other workbooks as ever. */
+  failed: boolean;
   reload: () => Promise<void>;
   toProject: (key: string) => void;
   toFix: () => void;
@@ -761,6 +765,9 @@ export function WorkbooksView({
   const folder = budget.source?.mode === "folder" ? budget.source.name : null;
   const pick = () => picker.current?.click();
   const may = shelf !== null || budget.takes;
+  /** Under the Budgetarks the ways to begin are small. */
+  const few = sheets.length > 0;
+  const coming = (data === null && !failed) || reading;
 
   return (
     <div className={PAGE_BODY}>
@@ -775,7 +782,7 @@ export function WorkbooksView({
                 {w.create}
               </QuietButton>
             )}
-            <Button className="h-[36px] rounded-full px-3.5 text-body pointer-coarse:h-[44px]" disabled={!may || busy} onClick={pick}>
+            <Button size="sm" disabled={!may || busy} onClick={pick}>
               <Icon name="import" />
               {f.add}
             </Button>
@@ -837,7 +844,9 @@ export function WorkbooksView({
       ) : null}
       {opening !== null ? <Reading className="mb-4">{fill(f.adding, { name: opening })}</Reading> : null}
 
-      {sheets.length + rows.length > 0 ? (
+      {/* The files come together, once the sheets and the workbooks are both read: nothing moves under a finger as they do. */}
+      {coming ? <Reading>{data === null ? t.app.reading : w.reading}</Reading> : null}
+      {!coming && sheets.length + rows.length > 0 ? (
         <div className="excel-tools mb-4 flex empty:hidden flex-wrap items-center gap-3">
           {/* Only where there is something to choose between. */}
           {sheets.some(wantsCare) || (sheets.length > 0 && rows.length > 0) ? (
@@ -858,10 +867,10 @@ export function WorkbooksView({
           ) : null}
         </div>
       ) : null}
-      {looking && counts.all === 0 ? <p className="m-0 px-1 text-ink-3">{f.nothing}</p> : null}
+      {!coming && looking && counts.all === 0 ? <p className="m-0 px-1 text-ink-3">{f.nothing}</p> : null}
 
-      <div className="grid gap-4">
-        {shownSheets.length > 0 || (!looking && sheets.length === 0 && seen === "all") ? (
+      <div className="grid gap-4" hidden={coming}>
+        {data !== null && (shownSheets.length > 0 || (!looking && sheets.length === 0 && seen === "all")) ? (
           <Panel aria-labelledby="excel-budget" className="overflow-clip pb-1">
             <PanelHead
               id="excel-budget"
@@ -879,9 +888,7 @@ export function WorkbooksView({
                 ) : null
               }
             />
-            {data === null ? (
-              <Reading className="px-5 py-4">{t.app.reading}</Reading>
-            ) : sheets.length === 0 ? (
+            {sheets.length === 0 ? (
               <div className="grid justify-items-center gap-1.5 px-5 pt-4 pb-9 text-center">
                 <Icon name="budget" size={28} className="text-ink-3" />
                 <p className="m-0 mt-1 font-semibold text-title text-ink">{budget.takes ? f.none : f.noneRead}</p>
@@ -922,13 +929,11 @@ export function WorkbooksView({
           </Panel>
         ) : null}
 
-        {reading ? (
-          <Reading>{w.reading}</Reading>
-        ) : none ? (
+        {none ? (
           seen !== "all" || looking || shelf === null ? null : (
             <div className="workbooks-none grid gap-3">
               {sheets.length > 0 ? <h2 className="m-0 px-1 font-semibold text-title text-ink">{f.other}</h2> : null}
-              <div className="grid gap-2.5 @min-[620px]/work:grid-cols-3 @min-[860px]/work:gap-4">
+              <div className={cn("grid gap-2.5 @min-[620px]/work:grid-cols-3 @min-[860px]/work:gap-4", few && "grid-cols-3")}>
                 <StartTile
                   of="open"
                   name={w.open}
@@ -936,13 +941,22 @@ export function WorkbooksView({
                   disabled={shelf === null || busy}
                   go={pick}
                   strong={sheets.length === 0}
+                  small={few}
                 />
-                <StartTile of="new" name={w.create} icon={<Icon name="plus" />} disabled={shelf === null || busy} go={startNew} />
+                <StartTile
+                  of="new"
+                  name={w.create}
+                  icon={<Icon name="plus" />}
+                  disabled={shelf === null || busy}
+                  go={startNew}
+                  small={few}
+                />
                 {capabilities.demo ? (
                   <StartTile
                     of="example"
                     name={w.example}
                     icon={<Icon name="sheet" />}
+                    small={few}
                     disabled={busy}
                     go={() => void import("../lib/demo/workbook.ts").then((m) => fromFile(m.EXAMPLE_NAME, m.exampleWorkbook, 0))}
                   />

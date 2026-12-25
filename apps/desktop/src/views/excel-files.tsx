@@ -152,7 +152,7 @@ export function FileRow({
         >
           <Icon name={icon} size={18} />
         </span>
-        <div className="grid min-w-0 flex-1 items-center gap-x-4 gap-y-1 @min-[760px]/work:grid-cols-[minmax(0,1fr)_minmax(0,220px)_150px_120px]">
+        <div className="grid min-w-0 flex-1 items-center gap-x-4 gap-y-1 @min-[760px]/work:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_130px_76px]">
           <div className="min-w-0">{name}</div>
           <div className={cn("min-w-0 empty:hidden @min-[760px]/work:block!", !project && "@max-[760px]/work:hidden")}>{project}</div>
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">

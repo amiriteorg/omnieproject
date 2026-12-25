@@ -958,6 +958,7 @@ export function App() {
                     orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
                     role={recordsRole}
                     data={loaded.data}
+                    failed={loaded.error !== null}
                     reload={loaded.reload}
                     toProject={(key) => setView({ kind: "project", key, from: "projects" })}
                     toFix={() => setView({ kind: "toFix" })}

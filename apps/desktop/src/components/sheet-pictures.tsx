@@ -144,7 +144,7 @@ export function BookPicture({ of }: { of: "new" | "open" | "example" }) {
           <span
             key={`${r}:${c}`}
             className={cn(
-              "flex h-[22px] items-center px-1.5",
+              "flex h-[22px] items-center px-1.5 max-[620px]:in-[.start-small]:h-[13px] max-[620px]:in-[.start-small]:px-1",
               c > 0 && "justify-end",
               r === 0 && filled ? "bg-gain" : "bg-card",
               of === "new" && r === 0 && c === 0 && "outline-2 outline-[var(--accent)] -outline-offset-2",
@@ -173,6 +173,7 @@ export function StartTile({
   disabled,
   go,
   strong = false,
+  small = false,
 }: {
   of: "new" | "open" | "example";
   name: ReactNode;
@@ -180,6 +181,8 @@ export function StartTile({
   disabled: boolean;
   go: () => void;
   strong?: boolean;
+  /** Under what is there already, three on a line on a phone too. */
+  small?: boolean;
 }) {
   return (
     <button
@@ -188,6 +191,8 @@ export function StartTile({
       onClick={go}
       className={cn(
         "start-tile tile-press flex cursor-pointer flex-col gap-4 rounded-[24px] border-0 p-4 text-left font-semibold text-title disabled:cursor-default disabled:opacity-60 min-[900px]:p-5",
+        small &&
+          "start-small max-[620px]:gap-2.5 max-[620px]:rounded-[18px] max-[620px]:p-2.5 max-[620px]:text-body [&_svg]:max-[620px]:hidden",
         strong ? "bg-primary text-primary-foreground" : "bg-card text-ink",
       )}
     >
