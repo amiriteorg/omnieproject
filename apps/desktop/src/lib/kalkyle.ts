@@ -282,7 +282,9 @@ export function kalkyle({
   const signed = income.filter((l) => l.signed);
   const ofIncome = (s: Step) => sum(signed.map((l) => l.cells[s]));
   const invoiced = booked?.netInvoiced ?? null;
-  const approved = plan ? (plan.revenue === null ? BLANK : ({ state: "amount", amount: plan.revenue } as const)) : ofIncome("project");
+  // Absent in a Plan from before they were sent, as null is.
+  const signedFor = plan?.revenue ?? null;
+  const approved: SheetValue = plan ? (signedFor === null ? BLANK : { state: "amount", amount: signedFor }) : ofIncome("project");
   const revised = income.length > 0 ? ofIncome("revised") : approved;
   const revenue: Cells = {
     sold: inSheet ? ofIncome("sold") : (sold?.revenue ?? BLANK),
@@ -297,8 +299,8 @@ export function kalkyle({
           : ofFigure(row.invoiced),
   };
 
-  const projectCost: SheetValue =
-    plan && plan.costBudgetProject !== null ? { state: "amount", amount: plan.costBudgetProject } : (f.totalSteps?.project ?? BLANK);
+  const planned = plan?.costBudgetProject ?? null;
+  const projectCost: SheetValue = planned !== null ? { state: "amount", amount: planned } : (f.totalSteps?.project ?? BLANK);
   const revisedCost = row.costBudget.state === "known" ? ofFigure(row.costBudget) : f.total.budget;
   const actualCost: SheetValue =
     actualFrom === "economic" ? (bookedTotal === null ? BLANK : { state: "amount", amount: bookedTotal }) : f.total.toDate;

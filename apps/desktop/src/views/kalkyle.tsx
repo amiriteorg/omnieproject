@@ -208,7 +208,7 @@ export function KalkylePanel({
   const both = k !== null && row.plan !== null && row.costToDate.state === "known" && row.costToDate.source === "economic";
 
   return (
-    <Panel className="kalkyle pb-2" aria-labelledby={id} data-fold={main ? COST_LINES : undefined} aria-busy={reading}>
+    <Panel className="kalkyle pb-2" aria-labelledby={id} {...(main ? { "data-fold": COST_LINES } : {})} aria-busy={reading}>
       <PanelHead
         id={id}
         title={w.title}
@@ -247,7 +247,8 @@ export function KalkylePanel({
         </p>
       ) : null}
       <div className="mt-3 grid gap-2 empty:hidden">
-        <UnplacedEdits t={t} lang={lang} who={who} unplaced={row.adjusted?.unplaced ?? []} editing={editing} />
+        {/* On Alt the cost table over it says them. */}
+        {main ? <UnplacedEdits t={t} lang={lang} who={who} unplaced={row.adjusted?.unplaced ?? []} editing={editing} /> : null}
         <EditStatus t={t} project={who.project} editing={editing} undone={undone} />
       </div>
       <div ref={box} className="min-w-0">

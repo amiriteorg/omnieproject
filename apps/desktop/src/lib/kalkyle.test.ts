@@ -116,6 +116,10 @@ describe("a project's Kalkyle", () => {
     expect(lineNamed(k, "Glas")?.cells.correction).toEqual({ state: "blank" });
     expect(cells(k.cost).slice(1, 4)).toEqual(["1500000", "20000", "1520000"]);
     expect(k.revenue.revised).toEqual(amount("1884000"));
+    // Nor a figure out of one without its revenue and budget in Budget PROJEKT.
+    const { revenue: _r, costBudgetProject: _c, ...older } = row.plan;
+    const bare = made(kalkyle({ row: { ...row, plan: { ...older, finances: { ...finances, groups } } as unknown as typeof row.plan } }));
+    expect([bare.revenue.project.state, bare.cost.project.state, bare.cost.correction.state]).toEqual(["blank", "blank", "blank"]);
   });
 
   it("leaves a sum unknown where a line in it can't be read, never 0", () => {

@@ -27,7 +27,8 @@ const go = async (pg, number) => {
   await pg.goto("about:blank");
   await pg.goto(`${url}#/projekter/${number}`);
   await pg.locator("#ending-title").waitFor();
-  // The last to arrive: the records' panels.
+  // The last to arrive: the records' panels, and Kalkyle, which waits for what the project was sold on.
+  await pg.locator("#kalkyle-title").waitFor();
   await pg.locator("#fitters-title").waitFor();
   await pg.locator("#project-stade").waitFor();
 };

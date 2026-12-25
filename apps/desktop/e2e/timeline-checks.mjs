@@ -253,7 +253,7 @@ for (const width of [760, 390]) {
   await pg.evaluate(() => {
     window.__failNext = true;
   });
-  await pg.getByRole("button", { name: "Hent nyeste" }).click();
+  await pg.locator("main").getByRole("button", { name: "Hent nyeste" }).click();
   await pg.locator(".banner.critical").waitFor();
   check("a failed read keeps the rows under the banner", (await pg.locator(".tl-row").count()) === 5);
   await pg.getByRole("button", { name: "Prøv igen" }).click();

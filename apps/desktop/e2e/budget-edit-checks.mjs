@@ -263,7 +263,8 @@ const focusedId = (pg) => pg.evaluate(() => document.activeElement?.id ?? docume
   const why = await text(pg.locator("section.ending .ending-bridge"));
   check("and Hvor ender vi?'s bridge says how far the edits move the budget", why.includes("Budgettet rettet i Omnie −48.372 kr."), why);
   check("Glas is no longer over budget", !why.includes("14 Glas"), why);
-  const status = pg.locator(".edit-status");
+  // One of the page's two places for it (the cost table and Kalkyle) says it: the one it was done in.
+  const status = pg.locator(".edit-status:not(:empty)");
   check("what was done is said, with Fortryd", (await text(status)) === "Budgettet for 14 Glas er justeret. Fortryd", await text(status));
   check("the status line is a live region", (await status.getAttribute("role")) === "status");
 
@@ -302,7 +303,7 @@ const focusedId = (pg) => pg.evaluate(() => document.activeElement?.id ?? docume
   await form.getByRole("textbox", { name: "Revideret budget (kr.)" }).fill("260.000");
   await form.getByRole("button", { name: "Gem" }).click();
   await form.waitFor({ state: "detached" });
-  await pg.locator(".edit-status").getByRole("button", { name: "Fortryd" }).click();
+  await pg.locator(".edit-status:not(:empty)").getByRole("button", { name: "Fortryd" }).click();
   await pg.waitForFunction(() => window.__edits[0]?.amount === "250000");
   check(
     "Fortryd after a change sets the edit before it again, its note too",
@@ -337,9 +338,9 @@ const focusedId = (pg) => pg.evaluate(() => document.activeElement?.id ?? docume
   check(
     "its own button removes it: the sheet's figure is back, and it is said",
     (await text(budgetCell(glasRow(pg)))) === "201.628" &&
-      (await text(pg.locator(".edit-status"))) === "Justeringen af 14 Glas er fjernet. Fortryd" &&
+      (await text(pg.locator(".edit-status:not(:empty)"))) === "Justeringen af 14 Glas er fjernet. Fortryd" &&
       (await focusedId(pg)) === "cost-line-0-5-edit",
-    `${await text(pg.locator(".edit-status"))} ${await focusedId(pg)}`,
+    `${await text(pg.locator(".edit-status:not(:empty)"))} ${await focusedId(pg)}`,
   );
   await pg.close();
 }
@@ -547,8 +548,8 @@ const focusedId = (pg) => pg.evaluate(() => document.activeElement?.id ?? docume
   check(
     "the line says so in English",
     (await text(budgetCell(glasRow(pg)))) === "Adjusted in Omnie 250,001 Budgetark 201,628" &&
-      (await text(pg.locator(".edit-status"))) === "The budget for 14 Glas is adjusted. Undo",
-    `${await text(budgetCell(glasRow(pg)))} | ${await text(pg.locator(".edit-status"))}`,
+      (await text(pg.locator(".edit-status:not(:empty)"))) === "The budget for 14 Glas is adjusted. Undo",
+    `${await text(budgetCell(glasRow(pg)))} | ${await text(pg.locator(".edit-status:not(:empty)"))}`,
   );
   const why = await text(pg.locator("section.ending .ending-bridge"));
   check("and Hvor ender vi? too", why.includes("Budget edited in Omnie −DKK 48,372 In-house"), why);
@@ -741,7 +742,7 @@ for (const lang of ["da", "en"]) {
     await text(row.locator(".edited-note")),
   );
   // Fortryd puts it back as it was: for the project it was made for, with the time it was made, and not used.
-  await pg.locator(".edit-status").getByRole("button", { name: "Fortryd" }).click();
+  await pg.locator(".edit-status:not(:empty)").getByRole("button", { name: "Fortryd" }).click();
   await pg.waitForFunction(() => window.__edits[0]?.projectName === "Gammel Kongevej 1");
   check(
     "Fortryd after Behold justering puts the edit back with the time it was made",
@@ -801,7 +802,7 @@ for (const [lang, region, said, keep] of [
   await pg.locator("form.edit-form").getByRole("button", { name: "Fjern justering" }).click();
   await pg.getByRole("alertdialog").getByRole("button", { name: "Fjern justering" }).click();
   await pg.waitForFunction(() => window.__edits.length === 0);
-  await pg.locator(".edit-status").getByRole("button", { name: "Fortryd" }).click();
+  await pg.locator(".edit-status:not(:empty)").getByRole("button", { name: "Fortryd" }).click();
   await pg.waitForFunction(() => window.__edits.length === 1);
   check(
     "Fortryd after Fjern justering puts the edit back with its note and the time it was made",

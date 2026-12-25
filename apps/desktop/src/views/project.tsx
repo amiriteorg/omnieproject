@@ -312,7 +312,7 @@ export function ProjectView({
               }
               actions={
                 <>
-                  <FreshButton t={t} lang={lang} also={read ? economic.fetchNow : undefined} />
+                  <FreshButton t={t} lang={lang} tight also={read ? economic.fetchNow : undefined} />
                   {capabilities.ai ? (
                     <QuietButton ref={askButton} onClick={() => setAsking((a) => !a)} aria-expanded={asking}>
                       <Icon name="ask" size={15} />
@@ -383,37 +383,42 @@ export function ProjectView({
 
                   {/* Its Kalkyle, as the Budgetark sets it out, is a part of its own; on Alt, the lines over budget, and every line
                       once asked for, with Kalkyle folded under them. */}
-                  {whole ? <FinancesSection t={t} lang={lang} row={row} editing={editing} economicInvoiced={invoicedInEconomic} /> : null}
+                  {whole ? (
+                    <FinancesSection t={t} lang={lang} row={row} editing={editing.from("finances")} economicInvoiced={invoicedInEconomic} />
+                  ) : null}
                   <div hidden={!whole && !shows(COST_LINES)} style={whole ? undefined : tint(colour)}>
                     <KalkylePanel
                       key={row.key}
                       t={t}
                       lang={lang}
                       row={row}
-                      editing={editing}
+                      editing={whole ? editing.from("kalkyle") : editing}
                       economic={economic}
                       budgets={budgets}
                       looked={part === "costs"}
                       main={!whole}
                       toSources={toSources}
-                      actions={(k) => (
-                        <>
-                          {row.plan ? <OpenSheets t={t} lang={lang} file={row.plan.file} label={t.kalkyle.openSheet} /> : null}
-                          {finances || k ? (
-                            <ExportButton
-                              t={t}
-                              lang={lang}
-                              words={() => [t.export.finances, row.number, row.name]}
-                              report={() => {
-                                const more = finances
-                                  ? financesReport(t, lang, row, finances, currentMonth(new Date()), invoicedInEconomic)
-                                  : { heading: [`${row.number} ${row.name}`.trim()], tables: [] };
-                                return k ? { ...more, tables: [kalkyleTable(t, k, !row.plan), ...more.tables] } : more;
-                              }}
-                            />
-                          ) : null}
-                        </>
-                      )}
+                      // On Alt the sheet and the export are the page's own, over the cost table.
+                      actions={(k) =>
+                        whole ? null : (
+                          <>
+                            {row.plan ? <OpenSheets t={t} lang={lang} file={row.plan.file} label={t.kalkyle.openSheet} /> : null}
+                            {finances || k ? (
+                              <ExportButton
+                                t={t}
+                                lang={lang}
+                                words={() => [t.export.finances, row.number, row.name]}
+                                report={() => {
+                                  const more = finances
+                                    ? financesReport(t, lang, row, finances, currentMonth(new Date()), invoicedInEconomic)
+                                    : { heading: [`${row.number} ${row.name}`.trim()], tables: [] };
+                                  return k ? { ...more, tables: [kalkyleTable(t, k, !row.plan), ...more.tables] } : more;
+                                }}
+                              />
+                            ) : null}
+                          </>
+                        )
+                      }
                     />
                   </div>
 
@@ -575,7 +580,7 @@ export function ProjectView({
                         project={row.number}
                         revenue={row.revenue}
                         costBudget={row.costBudget}
-                        quiet={!whole && row.plan !== null}
+                        quiet={!whole}
                         {...budgets}
                       />
                     ) : null}

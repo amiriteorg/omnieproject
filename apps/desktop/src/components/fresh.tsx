@@ -24,12 +24,15 @@ export function FreshButton({
   t,
   lang,
   also,
+  tight = false,
   className,
 }: {
   t: FirstUi;
   lang: Lang;
   /** What else the page read itself, read again with it. */
   also?: (() => Promise<unknown>) | undefined;
+  /** Beside a record's name, which has the room first: its sign alone in a window that isn't wide. */
+  tight?: boolean;
   className?: string;
 }) {
   const fresh = useContext(Fresh);
@@ -63,14 +66,16 @@ export function FreshButton({
       <Button
         type="button"
         variant="ghost"
+        size="sm"
         aria-disabled={reading}
         aria-busy={reading}
         title={said && brought && brought.length > 0 ? brought.join(", ") : when}
         onClick={() => void press()}
         className={cn(
-          "fresh h-[36px] gap-2 rounded-full bg-card px-3.5 font-medium text-body text-ink hover:bg-hover pointer-coarse:h-[44px] dark:hover:bg-hover",
+          "fresh bg-card text-ink hover:bg-hover dark:hover:bg-hover",
           // On a phone it is its sign, until it has something to say.
-          said === null && "max-[600px]:size-[44px] max-[600px]:px-0",
+          said === null && "max-[600px]:min-w-[40px] max-[600px]:px-0",
+          said === null && tight && "max-[1100px]:px-2 max-[1100px]:pointer-coarse:min-w-[44px]",
           className,
         )}
       >
@@ -81,7 +86,9 @@ export function FreshButton({
         ) : (
           <Icon name="refresh" size={16} />
         )}
-        <span className={said === null ? "max-[600px]:sr-only" : undefined}>{reading ? w.reading : (said ?? w.refresh)}</span>
+        <span className={said === null ? (tight ? "max-[1100px]:sr-only" : "max-[600px]:sr-only") : undefined}>
+          {reading ? w.reading : (said ?? w.refresh)}
+        </span>
       </Button>
       <span className="sr-only" role="status">
         {said}

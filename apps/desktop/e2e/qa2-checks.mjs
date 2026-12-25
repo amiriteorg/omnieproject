@@ -328,8 +328,8 @@ for (const width of [1280, 900]) {
   await pg.locator(".crumbs").waitFor();
   await pg.locator("main").getByRole("button", { name: "Eksportér" }).click();
   await pg.getByRole("menuitem", { name: "Excel-projektmappe (.xlsx)" }).click();
-  const said = pg.locator(".export-said");
-  await pg.getByText(/^Gemt som /).waitFor();
+  const said = pg.locator(".export-said").filter({ hasText: /^Gemt som / });
+  await said.waitFor();
   const r = await said.evaluate((el) => {
     // The file's name as drawn, in whatever holds it: inside the line's box, and not cut.
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
