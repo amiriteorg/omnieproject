@@ -699,7 +699,7 @@ for (const reducedMotion of ["no-preference", "reduce"]) {
   await close(pg);
 }
 
-// The theme's tips sit above their own segment (centred on it), clear of Hent nye tal on the e-conomic card above, in both
+// The theme's tips sit above their own segment (centred on it), clear of Hent nyeste on the e-conomic card above, in both
 // themes and both languages, for each of the two.
 for (const [theme, lang, word] of [
   ["light", "da", "Mørk"],
@@ -725,12 +725,12 @@ for (const [theme, lang, word] of [
   const b = await trigger.boundingBox();
   const read = await pg
     .locator("aside")
-    .getByRole("button", { name: lang === "en" ? "Refresh figures" : "Hent nye tal" })
+    .getByRole("button", { name: lang === "en" ? "Get latest" : "Hent nyeste" })
     .boundingBox();
   const said = (await tip.innerText()).trim();
   const centre = Math.abs(t.x + t.width / 2 - (b.x + b.width / 2));
   check(
-    `the theme's tip (${word}) sits above its own segment, clear of ${lang === "en" ? "Refresh figures" : "Hent nye tal"} (${theme})`,
+    `the theme's tip (${word}) sits above its own segment, clear of ${lang === "en" ? "Get latest" : "Hent nyeste"} (${theme})`,
     said === word &&
       t.y + t.height <= b.y &&
       centre < 2 &&

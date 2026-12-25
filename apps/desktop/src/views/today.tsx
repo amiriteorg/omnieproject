@@ -2,6 +2,7 @@ import { type Dec, isCalendarMonths, parseDecimal, periodOf } from "@omnie/finan
 import { type DesktopUi, fill, formatDate, formatMonth, type Lang } from "@omnie/localization";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Loaded } from "../app.tsx";
+import { FreshButton } from "../components/fresh.tsx";
 import { Answer, FIELD, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { CountTile, LEAD } from "../components/record-tiles.tsx";
@@ -416,7 +417,11 @@ export function TodayView({
   );
   return (
     <div className={cn(PAGE_BODY, "today")}>
-      <PageHead title={t.app.today} summary={`${dayName.charAt(0).toUpperCase()}${dayName.slice(1)} ${formatDate(lang, today)}`} />
+      <PageHead
+        title={t.app.today}
+        summary={`${dayName.charAt(0).toUpperCase()}${dayName.slice(1)} ${formatDate(lang, today)}`}
+        actions={<FreshButton t={t} lang={lang} also={load} />}
+      />
       <p className="today-heard sr-only" role="status">
         {heard}
       </p>

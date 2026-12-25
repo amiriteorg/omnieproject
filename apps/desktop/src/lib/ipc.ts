@@ -283,8 +283,29 @@ export interface CostLine {
   readonly name: string;
   readonly labour: boolean;
   readonly figures: CostFigures;
+  /** How the sheet's own budget came to be, column by column; absent where each is blank, or in a Plan from before. */
+  readonly steps?: BudgetSteps;
   /** The budget edit made in Omnie that `figures.budget` is (lib/adjust.ts); never from Rust. */
   readonly edit?: PlacedEdit;
+}
+
+/** The columns before Revideret projekt: Budget SALG, Budget PROJEKT and Budget reg. An absent one is blank. */
+export interface BudgetSteps {
+  readonly sold?: SheetValue;
+  readonly project?: SheetValue;
+  readonly adjustment?: SheetValue;
+}
+
+/** One revenue line, the contract's or a change order's, column by column. */
+export interface IncomeLine {
+  readonly label: string;
+  /** The label's cell, "B5". */
+  readonly cell: string;
+  /** False where the sheet says it isn't signed. */
+  readonly signed: boolean;
+  readonly steps: BudgetSteps;
+  readonly revised: SheetValue;
+  readonly toDate: SheetValue;
 }
 
 /** A budget edit on the line it is for: `changed` where the Budgetark's own figure is no longer the one it was when the
@@ -322,6 +343,10 @@ export interface PlanMonth {
 export interface Finances {
   readonly groups: readonly CostGroup[];
   readonly total: CostFigures;
+  /** Every line's steps added up; absent as a line's are. */
+  readonly totalSteps?: BudgetSteps;
+  /** The contract and its change orders, in the sheet's order; absent in a Plan from before. */
+  readonly income?: readonly IncomeLine[];
   readonly moreLines: number;
   readonly beforeStart: MonthFigures;
   readonly months: readonly PlanMonth[];

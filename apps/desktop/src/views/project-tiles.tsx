@@ -3,21 +3,22 @@ import { type DesktopUi, fill, formatDate, formatPercent, formatPoints, type Lan
 import { type ReactNode, useMemo } from "react";
 import { Gauge, Months, Ring, Tile, TwoBars, tint } from "../components/tile.tsx";
 import { dgTone } from "../components/tone.tsx";
-import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
 import { currentMonth, headlineAmount } from "../lib/finances.ts";
 import type { ProjectRow } from "../lib/ipc.ts";
-import { type Fall, fall, initials, margin, monthPoints, percentOf, worstLine } from "../lib/pictures.ts";
+import { type Kalkyle, kalkyle } from "../lib/kalkyle.ts";
+import { initials, margin, monthPoints, percentOf, worstLine } from "../lib/pictures.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { PARTS, type Part } from "../lib/project-parts.ts";
+import { soldOffer } from "../lib/sold.ts";
 import { SOON } from "../lib/today.ts";
 import { cn } from "../lib/utils.ts";
-import { groupName } from "./finances.tsx";
+import { ColumnBar, Dg, DRAWN, tallest } from "./kalkyle.tsx";
 import type { NextRate } from "./project-payment-plan.tsx";
 import type { StadeWord } from "./project-stade.tsx";
 import { OpenSheets } from "./sheet-viewer.tsx";
 
-// A project as pictures (the owner's choice of 2026-12-23): where it ends, what went over, what is invoiced, its months with
+// A project as pictures (the owner's choice of 2026-12-23): where it ends, its Kalkyle's columns, what went over, what is invoiced, its months with
 // a line to drag, who is on it and what to do now. Each tile leads to its part of the project (lib/project-parts.ts), where
 // the exact figures are.
 
@@ -70,7 +71,7 @@ export function ProjectTiles({
   const w = t.tiles;
   const m = useMemo(() => margin(row), [row]);
   const worst = useMemo(() => worstLine(row), [row]);
-  const falls = useMemo(() => fall(row), [row]);
+  const k = useMemo(() => kalkyle({ row, sold: soldOffer(row) }), [row]);
   const months = useMemo(() => monthPoints(row.plan?.finances, currentMonth(new Date(`${today}T12:00:00Z`))), [row, today]);
   const used = percentOf(row.costToDate, row.costBudget);
   const invoiced = percentOf(row.invoiced, row.revenue);
@@ -80,7 +81,7 @@ export function ProjectTiles({
   const behind = stade !== null && typeof stade === "object" && stade.state !== "even" ? stade : null;
   // The last tile takes the room left in its row, two across on a phone and four on a wide window, so no hole is left.
   const small = [rate && toPlan, true, true, fixes > 0, crew && crew.length > 0, behind, row.plan].filter(Boolean).length;
-  const wide = 2 + small + (months.length > 1 ? 4 : 0) + (falls ? 4 : 0);
+  const wide = 2 + small + (months.length > 1 ? 4 : 0) + (k ? 4 : 0);
   const last = cn(
     small % 2 === 1 && "col-span-2",
     ["@min-[860px]/work:col-span-1", "@min-[860px]/work:col-span-4", "@min-[860px]/work:col-span-3", "@min-[860px]/work:col-span-2"][
@@ -132,6 +133,17 @@ export function ProjectTiles({
           />
         </span>
       </Tile>
+
+      {k ? (
+        <Tile
+          name={t.kalkyle.title}
+          icon="calculation"
+          go={() => go("costs")}
+          className="tile-kalkyle col-span-2 @min-[860px]/work:row-span-2"
+        >
+          <Columns t={t} lang={lang} k={k} />
+        </Tile>
+      ) : null}
 
       {rate && toPlan ? (
         <Tile
@@ -220,17 +232,11 @@ export function ProjectTiles({
           name={w.parts.months}
           icon="chartLine"
           live
-          go={() => go("months")}
+          go={() => go("ending")}
           said={fill(w.more, { name: w.parts.months })}
           className="tile-months col-span-2 @min-[860px]/work:row-span-2"
         >
           <Months t={t} lang={lang} points={months} />
-        </Tile>
-      ) : null}
-
-      {falls ? (
-        <Tile name="DB" go={() => go("ending")} className="tile-fall col-span-2 @max-[860px]/work:hidden @min-[860px]/work:row-span-2">
-          <Waterfall t={t} lang={lang} row={row} fall={falls} />
         </Tile>
       ) : null}
 
@@ -262,78 +268,42 @@ export function ProjectTiles({
   );
 }
 
-/** From the DB sold at to the one it ends at: two solid totals, and what moved it between them, down in red. */
-function Waterfall({ t, lang, row, fall: f }: { t: DesktopUi; lang: Lang; row: ProjectRow; fall: Fall }) {
-  const [start, end] = [Number(f.start), Number(f.end)];
-  const levels = [0, start, end, ...f.steps.map((s) => s.to)];
-  const [low, high] = [Math.min(...levels), Math.max(...levels)];
-  const span = high - low || 1;
-  const largest = parseDecimal(String(Math.round(Math.max(Math.abs(low), Math.abs(high)))));
-  const said = (amount: string) => headlineAmount(lang, parseDecimal(amount), largest);
-  const named = (i: number): string => {
-    const step = f.steps[i]?.step;
-    if (!step) return t.tiles.rest;
-    if (step.kind !== "type") return t.tiles.moves[step.kind];
-    const group = row.plan?.finances.groups[step.group];
-    return group ? groupName(t, group) : "";
-  };
-  const bar = (key: string, from: number, to: number, tone: string, value: string, name: string) => (
-    <span key={key} className="flex min-w-0 flex-1 flex-col">
-      <span aria-hidden="true" className="relative min-h-[120px] flex-1">
-        <span
-          className={cn("absolute inset-x-0 min-h-[4px] rounded-[8px]", tone)}
-          style={{ bottom: `${((Math.min(from, to) - low) / span) * 100}%`, height: `${(Math.abs(to - from) / span) * 100}%` }}
-        />
-      </span>
-      <span className="mt-2 font-semibold text-body tabular-nums">{value}</span>
-      <span className="truncate text-note text-ink-3" title={name}>
-        {name}
-      </span>
-    </span>
-  );
+/** Its Kalkyle's columns as bars, what is realised last: how the job was sold, budgeted and is going, in one look. */
+function Columns({ t, lang, k }: { t: DesktopUi; lang: Lang; k: Kalkyle }) {
+  const top = tallest(k);
+  const w = t.kalkyle;
+  const cost = (amount: string) => headlineAmount(lang, parseDecimal(amount), parseDecimal(String(Math.max(1, Math.round(top)))));
   return (
-    <span className="mt-3 flex flex-1 gap-2.5">
-      {bar("start", 0, start, "bg-[var(--fill)] forced-colors:bg-[CanvasText]", said(f.start), t.tiles.sold)}
-      {f.steps.map((s, i) =>
-        bar(
-          named(i) || String(i),
-          s.from,
-          s.to,
-          s.to < s.from ? "bg-bad forced-colors:bg-[Highlight]" : "bg-gain forced-colors:bg-[GrayText]",
-          `${s.to < s.from ? "" : "+"}${said(s.amount)}`,
-          named(i),
-        ),
-      )}
-      {bar("end", 0, end, "bg-[var(--fill)] forced-colors:bg-[CanvasText]", said(f.end), t.tiles.expected)}
+    <span className="mt-2 flex flex-1 items-end gap-3 @min-[860px]/work:gap-4">
+      {DRAWN.map((step) => {
+        const v = k.cost[step];
+        return (
+          <span key={step} className="grid min-w-0 flex-1 justify-items-center gap-1.5">
+            <Dg lang={lang} ratio={k.dg[step]} />
+            <ColumnBar k={k} step={step} top={top} className="h-[168px] @min-[860px]/work:h-[244px]" />
+            <span className="mt-0.5 max-w-full truncate font-medium text-note text-ink">{w.short[step]}</span>
+            <span className="-mt-1.5 max-w-full truncate text-note text-ink-3 tabular-nums">
+              {v.state === "amount" ? cost(v.amount) : "–"}
+            </span>
+          </span>
+        );
+      })}
     </span>
   );
 }
 
-/** The project's parts, and all of them on one page ("Alt"): under its tiles, and over each part. */
-export function PartsBar({
-  t,
-  part,
-  go,
-  all,
-  className,
-}: {
-  t: DesktopUi;
-  part: Part | null;
-  go: (part: Part) => void;
-  all: () => void;
-  className?: string;
-}) {
-  const chip = (key: string, name: string, here: boolean, press: () => void): ReactNode => (
-    <Button
+/** The project's tabs, in one quiet row under its name: its tiles, its parts, and all of them on one page ("Alt"). */
+export function PartsBar({ t, part, go, all }: { t: DesktopUi; part: Part | null; go: (part: Part | null) => void; all: () => void }) {
+  const tab = (key: string, name: string, here: boolean, press: () => void): ReactNode => (
+    <button
       key={key}
       type="button"
-      variant="ghost"
       aria-current={here ? "page" : undefined}
       onClick={press}
-      className="h-[40px] bg-card px-4 font-medium text-ink-2 hover:bg-card hover:text-ink aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground dark:hover:bg-card"
+      className="relative h-[44px] shrink-0 cursor-pointer border-0 bg-transparent px-0 font-medium text-[15px] text-ink-3 hover:text-ink aria-[current=page]:text-ink aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-0 aria-[current=page]:after:bottom-0 aria-[current=page]:after:h-[2px] aria-[current=page]:after:rounded-full aria-[current=page]:after:bg-[var(--fill)] forced-colors:aria-[current=page]:after:bg-[CanvasText]"
     >
       {name}
-    </Button>
+    </button>
   );
   return (
     <nav
@@ -343,13 +313,11 @@ export function PartsBar({
         const here = nav?.querySelector<HTMLElement>("[aria-current]");
         if (nav && here) nav.scrollLeft = here.offsetLeft - (nav.clientWidth - here.offsetWidth) / 2;
       }}
-      className={cn(
-        "parts relative -mx-[14px] flex gap-1.5 overflow-x-auto px-[14px] py-1 [scrollbar-width:none] min-[900px]:mx-0 min-[900px]:px-0",
-        className,
-      )}
+      className="parts relative -mx-[14px] mb-4 flex gap-6 overflow-x-auto border-border border-b px-[14px] [scrollbar-width:none] min-[900px]:mx-0 min-[900px]:mb-6 min-[900px]:gap-7 min-[900px]:px-0"
     >
-      {PARTS.map((p) => chip(p, t.tiles.parts[p], p === part, () => go(p)))}
-      {chip("all", t.tiles.everything, false, all)}
+      {tab("overview", t.tiles.overview, part === null, () => go(null))}
+      {PARTS.map((p) => tab(p, t.tiles.parts[p], p === part, () => go(p)))}
+      {tab("all", t.tiles.everything, false, all)}
     </nav>
   );
 }

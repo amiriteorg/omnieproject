@@ -224,7 +224,7 @@ for (const width of [760, 390]) {
   await pg.close();
 }
 {
-  // A failed "Hent nye tal" after a good read keeps the timeline under the banner; the scroll still follows this month.
+  // A failed "Hent nyeste" after a good read keeps the timeline under the banner; the scroll still follows this month.
   const pg = await browser.newPage({ viewport: { width: 1000, height: 820 } });
   await pg.addInitScript(
     ([pf, st, a]) => {
@@ -253,7 +253,7 @@ for (const width of [760, 390]) {
   await pg.evaluate(() => {
     window.__failNext = true;
   });
-  await pg.getByRole("button", { name: "Hent nye tal" }).click();
+  await pg.getByRole("button", { name: "Hent nyeste" }).click();
   await pg.locator(".banner.critical").waitFor();
   check("a failed read keeps the rows under the banner", (await pg.locator(".tl-row").count()) === 5);
   await pg.getByRole("button", { name: "Prøv igen" }).click();
