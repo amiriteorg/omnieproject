@@ -7,7 +7,7 @@ import { GridComing } from "../components/grid-coming.tsx";
 import { LookPicker } from "../components/look-button.tsx";
 import { Answer, EMPTY, LINK, PAGE_BODY, PageHead, ROW_LINK, TD, TH } from "../components/page.tsx";
 import { Panel, Reading } from "../components/panel.tsx";
-import { CARDS, CardTile, CountTile, LEAD } from "../components/record-tiles.tsx";
+import { CARDS, CardTile, CountTile, LEAD, SplitBar } from "../components/record-tiles.tsx";
 import { StateChip } from "../components/state-chip.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
@@ -342,6 +342,25 @@ export function CalculationsView({
                     );
                   })}
                 </div>
+              )}
+              {list.cut ? null : (
+                <SplitBar
+                  parts={(["draft", "sent", "won", "lost"] as const).map((at) => ({
+                    key: at,
+                    size: [...inStage(at)].reduce((n, r) => {
+                      const p = list.sales.get(r.id)?.price;
+                      return p?.currency === "DKK" ? n + Number(p.amount) : n;
+                    }, 0),
+                    // The tones of the tiles over it, in their order.
+                    look: {
+                      draft: "bg-ink-3",
+                      sent: "bg-[var(--accent)]",
+                      won: "bg-gain",
+                      lost: "border-2 border-line-strong border-solid",
+                    }[at],
+                    name: t.quotes.stages[at],
+                  }))}
+                />
               )}
               <ul className={cn("tiles calculation-cards", CARDS)}>
                 {fresh.map((d) => (

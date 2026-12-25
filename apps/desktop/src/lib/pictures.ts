@@ -13,8 +13,28 @@ export interface Margin {
   readonly sold: string | null;
   /** How many points it has moved since, below 0 where it is worse; null where it hasn't, or can't be told. */
   readonly moved: string | null;
-  /** The gauge's end, in percent: a round figure with room over the larger of the two. */
-  readonly top: number;
+}
+
+/** A gauge's end, in percent: 30 for every project, so the same DG is the same length wherever it is drawn; the next whole ten
+ * where one is past it. */
+export function gaugeTop(...ratios: readonly (number | null)[]): number {
+  return Math.max(30, Math.ceil(Math.max(...ratios.map((r) => r ?? 0)) / 10) * 10);
+}
+
+/** How a share is drawn on a ring of 100, `stroke` wide in a box of 100: its round ends lie inside it, never past it, so 95 % leaves
+ * 5 % open. Too short for round ends, it is cut straight. */
+export function arc(percent: number, stroke: number): { readonly length: number; readonly start: number; readonly round: boolean } {
+  if (percent >= 100) return { length: 100, start: 0, round: false };
+  const end = (stroke / (2 * Math.PI * (50 - stroke / 2))) * 100;
+  return percent > end ? { length: percent - end, start: end / 2, round: true } : { length: Math.max(0, percent), start: 0, round: false };
+}
+
+/** The gridline a chart up to `most` carries: the largest 1, 2 or 5 (times ten) under nine tenths of it; null where there is nothing. */
+export function roundUnder(most: number): number | null {
+  if (!(most > 0)) return null;
+  const room = most * 0.9;
+  const ten = 10 ** Math.floor(Math.log10(room));
+  return (room >= 5 * ten ? 5 : room >= 2 * ten ? 2 : 1) * ten;
 }
 
 const tenths = (ratio: string) => Math.round(Number(ratio) * 10);
@@ -24,8 +44,7 @@ export function margin(row: ProjectRow): Margin {
   const sold = contributionRatio(original.db, original.revenue);
   const now = row.plan ? forecast(row.plan, row.costToDate, row.commitments).ratio : null;
   const moved = now === null || sold === null ? 0 : tenths(now) - tenths(sold);
-  const most = Math.max(Number(now ?? 0), Number(sold ?? 0));
-  return { now, sold, moved: moved === 0 ? null : (moved / 10).toFixed(1), top: Math.max(10, Math.ceil((most * 1.2) / 5) * 5) };
+  return { now, sold, moved: moved === 0 ? null : (moved / 10).toFixed(1) };
 }
 
 export interface Worst {

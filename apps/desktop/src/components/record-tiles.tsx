@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { ChartKey } from "@/components/panel.tsx";
 import { bringTo } from "@/components/section-bar.tsx";
 import { Ring, Tile, tint } from "@/components/tile.tsx";
 import { type Tone, WASH } from "@/components/tone.tsx";
@@ -84,6 +85,7 @@ export function RingTile({
   over = false,
   tone = "plain",
   centre,
+  of,
   said,
   line,
   go,
@@ -96,6 +98,8 @@ export function RingTile({
   tone?: Tone;
   /** In the ring: the share, or an icon where there is none. */
   centre: ReactNode;
+  /** What it is a share of, in one small word under the figure. */
+  of?: string | undefined;
   /** The ring in words, for a screen reader. */
   said?: string | undefined;
   /** The one figure or word under its name. */
@@ -112,7 +116,12 @@ export function RingTile({
           tone === "bad" && WASH.bad,
         )}
       >
-        <Ring percent={percent} over={over} className="w-[108px] shrink-0 @min-[860px]/work:w-[128px]">
+        <Ring
+          percent={percent}
+          over={over}
+          of={percent === null ? undefined : of}
+          className="w-[108px] shrink-0 @min-[860px]/work:w-[128px]"
+        >
           <span className={cn("font-bold text-[22px] tracking-[-0.035em] tabular-nums", over && (percent ?? 0) > 100 && "text-bad")}>
             {centre}
           </span>
@@ -126,6 +135,35 @@ export function RingTile({
         </span>
       </button>
     </li>
+  );
+}
+
+/** Everything on the page as one bar, a part for each state it can be in: how large each is beside the others, before a figure
+ * is read. Drawn only: the tiles over it say the amounts, and `keys` what the parts are where the tiles don't. */
+export function SplitBar({
+  parts,
+  keys,
+}: {
+  parts: readonly { readonly key: string; readonly size: number; readonly look: string; readonly name: string }[];
+  keys?: boolean;
+}) {
+  const drawn = parts.filter((p) => p.size > 0);
+  if (drawn.length < 2) return null;
+  return (
+    <div aria-hidden="true" className="split tile rounded-[24px] bg-card p-4 min-[900px]:p-5">
+      <div className="split-bar flex h-[28px] gap-[3px]">
+        {drawn.map((p) => (
+          <span
+            key={p.key}
+            data-part={p.key}
+            title={p.name}
+            className={cn("block h-full min-w-[4px] rounded-[7px] forced-colors:border forced-colors:border-[CanvasText]", p.look)}
+            style={{ flex: `${p.size} 1 0` }}
+          />
+        ))}
+      </div>
+      {keys ? <ChartKey className="mt-3" keys={drawn.map((p) => [cn("size-[10px] rounded-[3px]", p.look), p.name] as const)} /> : null}
+    </div>
   );
 }
 
@@ -184,7 +222,8 @@ export function CardTile({
         <span className="mt-2 font-bold text-[24px] leading-tight tracking-[-0.03em] tabular-nums">{amount}</span>
         {what ? <span className="mt-0.5 line-clamp-2 text-note text-ink-2 leading-[1.35] [overflow-wrap:anywhere]">{what}</span> : null}
         {size ? (
-          <span aria-hidden="true" className="mt-2.5 block h-[8px] w-full overflow-clip rounded-full bg-[var(--track)]">
+          // On nothing: a track behind it would read as how far the work has come.
+          <span aria-hidden="true" className="mt-2.5 block h-[8px] w-full">
             <span
               className={cn("card-size block h-full rounded-full forced-colors:bg-[CanvasText]", SIZE[size.tone])}
               style={{ width: `${Math.max(4, size.percent)}%` }}

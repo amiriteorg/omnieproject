@@ -795,7 +795,7 @@ const burst = (pg) =>
         const box = tile.getBoundingClientRect();
         return [...tile.querySelectorAll("*")].some((e) => {
           // A drawing's own box, not its strokes: Firefox measures an arc's box wider than what is drawn.
-          if (e.closest(".kf-columns ul, .months, .sr-only") || e.ownerSVGElement) return false;
+          if (e.closest(".flow-picks, .months, .sr-only") || e.ownerSVGElement) return false;
           const r = e.getBoundingClientRect();
           return r.width > 0 && (r.right > box.right + 1 || r.left < box.left - 1 || r.bottom > box.bottom + 1);
         });
@@ -861,7 +861,7 @@ for (const [name, options] of [
   const behind = await rings.allInnerTexts();
   check(
     "Ikke faktureret shows the projects behind, and only those",
-    behind.length > 0 && behind.length < all && behind.every((x) => /bagud/.test(x)),
+    behind.length > 0 && behind.length < all && behind.every((x) => /ikke faktureret/.test(x)),
     behind.map(flat).join("; "),
   );
   await pg.locator(".stade-under").click();
@@ -1073,6 +1073,157 @@ for (const theme of ["light", "dark"]) {
     JSON.stringify(seen),
   );
   await pg.context().close();
+}
+
+// Every picture is as long as what it says (the second review of 2026-12-25), and says what it is of.
+{
+  const pg = await open("projekter", PHONE);
+  await pg.waitForTimeout(900);
+  // Where the drawn share ends, its round ends with it, of the whole ring.
+  const rings = await pg.locator(".share:has(.tile-draw)").evaluateAll((all) =>
+    all.map((ring) => {
+      const line = ring.querySelector(".tile-draw");
+      const css = getComputedStyle(line);
+      const [r, width] = [Number(line.getAttribute("r")), Number.parseFloat(css.strokeWidth)];
+      const drawn = Number.parseFloat(css.strokeDasharray);
+      const ends = css.strokeLinecap === "round" ? (width / (2 * Math.PI * r)) * 100 : 0;
+      return {
+        says: Number.parseInt(ring.textContent, 10),
+        drawn: Math.round((drawn + ends) * 10) / 10,
+        of: ring.querySelector(".ring-of")?.textContent,
+      };
+    }),
+  );
+  check(
+    "a ring is drawn as far as its figure says, and says it is what is spent",
+    rings.length >= 7 && rings.every((r) => Math.abs(r.drawn - Math.min(100, r.says)) < 0.2 && r.of === "brugt"),
+    JSON.stringify(rings),
+  );
+  await pg.context().close();
+
+  const ofs = [];
+  for (const place of ["stade", "betalingsplaner"]) {
+    const other = await open(place, PHONE);
+    ofs.push(await other.locator(".ring-of").first().textContent());
+    await other.context().close();
+  }
+  check("the same ring elsewhere says what else it is of", ofs.join() === "udført,faktureret", ofs.join());
+}
+{
+  // One DG is one length on every project's gauge: where what it was sold at is marked, against the figure in Nøgletal.
+  const turned = [];
+  for (const [place, sold] of [
+    ["projekter/036", 20.4],
+    ["projekter/041", null],
+  ]) {
+    const pg = await open(place, DESK);
+    const at = await pg.locator(".gauge-sold").getAttribute("transform");
+    turned.push([sold, Number.parseFloat(at.slice("rotate(".length))]);
+    await pg.context().close();
+  }
+  check(
+    "a gauge ends at 30 % on every project, so what was sold is marked where it belongs",
+    Math.abs(turned[0][1] - (20.4 / 30) * 180) < 0.6 && turned[1][1] > 0 && turned[1][1] < 180,
+    JSON.stringify(turned),
+  );
+
+  const pg = await open("noegletal", DESK);
+  await pg.waitForTimeout(600);
+  const bars = await pg.locator(".kf-columns li:has(button)").evaluateAll((all) =>
+    all.map((li) => {
+      const [name, bar, figure] = li.querySelector("button").children;
+      const box = bar.getBoundingClientRect();
+      const mark = bar.querySelector(".kf-sold").getBoundingClientRect();
+      return {
+        name: name.textContent,
+        now: Number(figure.textContent.replace(",", ".")),
+        drawn: bar.querySelector(".kf-bar").getBoundingClientRect().width / box.width,
+        sold: (mark.left + mark.width / 2 - box.left) / box.width,
+        said: li.querySelector("button").getAttribute("aria-label"),
+        cut: name.scrollHeight > name.clientHeight + 1,
+      };
+    }),
+  );
+  const per = bars[0].drawn / bars[0].now;
+  check(
+    "each project's DG stands by its name, as long as it is, with a mark at what it was sold at",
+    bars.length === 7 &&
+      bars.every((b) => {
+        const sold = Number(/([\d,]+)\s%/.exec(b.said)?.[1].replace(",", "."));
+        return !b.cut && /\p{L}/u.test(b.name) && Math.abs(b.drawn - b.now * per) < 0.01 && Math.abs(b.sold - sold * per) < 0.01;
+      }),
+    JSON.stringify(bars),
+  );
+  const months = pg.locator(".tile-months");
+  const words = flat(await months.innerText());
+  check(
+    "the months say they are in all, from which year, and one round amount to measure by",
+    /Brugt i alt/.test(words) &&
+      /Faktureret i alt/.test(words) &&
+      /dec\. 2025/.test(words) &&
+      /nov\. 2026/.test(words) &&
+      /5,0 mio\./.test(words),
+    words,
+  );
+  const token = (name) =>
+    pg.evaluate((n) => {
+      const probe = document.body.appendChild(document.createElement("i"));
+      probe.style.color = `var(--${n})`;
+      const { color } = getComputedStyle(probe);
+      probe.remove();
+      return color;
+    }, name);
+  const lines = await months.locator("path.months-line").evaluateAll((l) => l.map((e) => getComputedStyle(e).stroke));
+  check(
+    "what is spent is grey and what is invoiced blue, as on every other chart",
+    lines.join("|") === [await token("series-cost"), await token("series-invoiced")].join("|"),
+    lines.join("|"),
+  );
+  await pg.context().close();
+}
+{
+  // Tillæg and Kalkulationer in one bar, as large as the tiles over it say.
+  const pg = await open("kalkulationer", DESK);
+  const parts = await pg.locator(".split-bar > span").evaluateAll((l) => l.map((e) => [e.dataset.part, e.getBoundingClientRect().width]));
+  const wide = parts.reduce((n, p) => n + p[1], 0);
+  const said = { draft: 0.395, sent: 4.2, won: 8.7, lost: 6.4 };
+  const all = Object.values(said).reduce((n, v) => n + v, 0);
+  check(
+    "the calculations are one bar, each stage as large as its tile says",
+    parts.length === 4 && parts.every(([key, w]) => Math.abs(w / wide - said[key] / all) < 0.012),
+    JSON.stringify(parts),
+  );
+  const track = await pg
+    .locator(".card-size")
+    .first()
+    .evaluate((e) => getComputedStyle(e.parentElement).backgroundColor);
+  check("a price's bar stands on nothing, so it isn't read as progress", track === "rgba(0, 0, 0, 0)", track);
+  await pg.context().close();
+  const orders = await open("tillaeg", PHONE);
+  const three = await orders.locator(".change-lead ~ .split .split-bar > span").evaluateAll((l) => l.map((e) => e.dataset.part));
+  check("the change orders are one bar: unsigned, not invoiced, invoiced", three.join() === "unsigned,not-invoiced,invoiced", three.join());
+  await orders.context().close();
+}
+{
+  // What is overdue, not all that is left, is in red; and why not to approve is said whole.
+  const pg = await open("betalingsplaner", DESK);
+  const valby = flat(await pg.locator(".plans-rings li", { hasText: "Valby Langgade 60" }).innerText());
+  check("an overdue plan says how much of it is overdue", /592 t kr\. forfalden/.test(valby) && !/mangler/.test(valby), valby);
+  await pg.context().close();
+  const today = await open("i-dag", DESK);
+  const why = await today
+    .locator("li[data-task] .text-warn > span")
+    .evaluateAll((l) => l.map((e) => [e.textContent, e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1]));
+  check("a reason not to approve is never cut", why.length >= 3 && why.every(([, whole]) => whole), JSON.stringify(why));
+  await today.context().close();
+  const crew = await open("bemanding", DESK);
+  const jonas = await crew.locator(".crew-row", { hasText: "Jonas Dahl" }).locator(".crew-double-mark").getAttribute("title");
+  check(
+    "a person on a project while away has the mark in their row",
+    jonas === "Sat på, mens de er væk, i en af disse uger",
+    jonas ?? "none",
+  );
+  await crew.context().close();
 }
 
 // Nothing grows or slides for a person who has asked for less motion.

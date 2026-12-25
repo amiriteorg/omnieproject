@@ -94,16 +94,17 @@ export function PaymentPlansTiles({
           className={cn("plans-left every", soon ? "col-span-2" : "col-span-2 @min-[860px]/work:col-span-4")}
           beside={
             done === null ? undefined : (
-              <Ring percent={done} stroke={13} className="absolute! inset-y-0 right-4 my-auto w-[76px] min-[900px]:right-5">
-                <span className="font-bold text-body tabular-nums" title={p.invoiced}>
-                  <span aria-hidden="true">{formatPercent(lang, String(done), 0)}</span>
-                  <span className="sr-only">{fill(p.tiles.share, { percent: formatPercent(lang, String(done), 0) })}</span>
-                </span>
-              </Ring>
+              <Ring percent={done} stroke={13} className="absolute! inset-y-0 right-4 my-auto w-[76px] min-[900px]:right-5" />
             )
           }
         >
           {large(left)}
+          {/* What the ring beside it is of, in words: "73 %" on its own beside what is left read as what is left. */}
+          {done === null ? null : (
+            <span className="mt-1.5 block font-medium text-body text-ink-2 tracking-normal">
+              {fill(p.tiles.share, { percent: formatPercent(lang, String(done), 0) })}
+            </span>
+          )}
         </CountTile>
       </div>
       <ul className={cn("tiles plans-rings", ringsOf(plans.length))}>
@@ -111,6 +112,7 @@ export function PaymentPlansTiles({
           const part = share(r.invoiced, r.planned);
           const percent = part === null ? null : formatPercent(lang, String(part), 0);
           const behind = overdueOn(r.next, today);
+          const plain = (d: Dec) => (r.currency === "DKK" ? headlineAmount(lang, d, d) : `${headlineAmount(lang, d, d)} ${r.currency}`);
           return (
             <RingTile
               key={r.key}
@@ -118,6 +120,7 @@ export function PaymentPlansTiles({
               colour={colours.get(r.project ?? "")}
               percent={part}
               centre={percent ?? "–"}
+              of={p.tiles.of}
               said={percent === null ? undefined : fill(p.tiles.share, { percent })}
               tone={behind ? "bad" : "plain"}
               go={r.open}
@@ -135,12 +138,10 @@ export function PaymentPlansTiles({
                     </StateChip>
                   ) : (
                     <span className={cn(behind && "font-semibold text-bad")}>
-                      {fill(p.tiles.left, {
-                        amount:
-                          r.currency === "DKK"
-                            ? headlineAmount(lang, r.toInvoice, r.toInvoice)
-                            : `${headlineAmount(lang, r.toInvoice, r.toInvoice)} ${r.currency}`,
-                      })}
+                      {/* Overdue, how much of it is: in red, all that is left read as if all of it were. */}
+                      {behind
+                        ? fill(p.tiles.late, { amount: plain(overdueSum(r.milestones, today)) })
+                        : fill(p.tiles.left, { amount: plain(r.toInvoice) })}
                     </span>
                   )}
                 </>

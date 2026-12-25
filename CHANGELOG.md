@@ -6,6 +6,12 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **The pictures say what they show, and exactly.** A second pair of eyes went through every dashboard. Each ring says in a word what it is a share
+  of (brugt, udført, faktureret) and is drawn as far as its figure. Every DG gauge has the same end and a mark at what the job was sold at. DG pr.
+  projekt names the projects, each with that mark. Spent is grey and invoiced blue in every month chart, with the year, "i alt" and one round
+  amount to measure by. On a phone, Fra salg til DB is one flow that can be read, with each project a press away. Tillæg and Kalkulationer are
+  drawn as one bar. An overdue payment plan says how much is overdue, not all that is left. I dag says the whole reason not to approve an
+  invoice. Bemanding marks a person set on a project while away. Hvor er pengene's bars no longer slide in under another month.
 - **Betaling and Resultat are pictures first.** A project's Betaling shows what is left to invoice and the plan as one bar, each instalment as wide as
   its amount: invoiced filled, to come open, overdue red, with the list under it. The Budgetark's plan is one line that says whether it agrees, and
   opens; where it doesn't agree it is open already. Resultat is the answer, its picture and three bars, with the figures behind them one press away.
