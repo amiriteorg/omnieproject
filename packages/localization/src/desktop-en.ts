@@ -395,6 +395,15 @@ const EN = {
       linesOne: "1 more line over budget",
       economic: "Booked in e-conomic beyond the lines",
       committed: "Open commitments",
+      short: {
+        start: "Budget",
+        end: "Expected",
+        regulated: "Regulated",
+        adjusted: "Edited in Omnie",
+        economic: "e-conomic",
+        committed: "Committed",
+        rest: "Other",
+      },
     },
     standing: {
       title: "How far it is",

@@ -44,6 +44,15 @@ export const desktopDa: DesktopUi = {
       linesOne: "1 linje mere over budget",
       economic: "Bogført i e-conomic ud over linjerne",
       committed: "Åbne disponeringer",
+      short: {
+        start: "Budget",
+        end: "Forventet",
+        regulated: "Reguleret",
+        adjusted: "Rettet i Omnie",
+        economic: "e-conomic",
+        committed: "Disponeret",
+        rest: "Andet",
+      },
     },
     standing: {
       title: "Så langt er vi",

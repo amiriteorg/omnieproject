@@ -87,7 +87,7 @@ function toKrone(units: bigint): bigint {
 
 /** Whether the expected DG is more than FELL_POINTS under the one it was sold at, the rule Nøgletal flags a project by;
  * where no DG can be worked out, that it is worse is enough. */
-function fellFar(row: ProjectRow, expected: ProjectRow["revenue"]): boolean {
+export function fellFar(row: ProjectRow, expected: ProjectRow["revenue"]): boolean {
   const revenue = originalBudget(row.plan).revenue;
   const now = contributionRatio(expected, revenue);
   const was = contributionRatio(contribution(row.plan), revenue);

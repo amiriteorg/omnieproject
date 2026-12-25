@@ -1,6 +1,6 @@
 import { parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatDate, formatPercent, formatPoints, type Lang } from "@omnie/localization";
-import { type ReactNode, useMemo } from "react";
+import { type CSSProperties, type ReactNode, useMemo } from "react";
 import { SmallPapers } from "../components/sheet-pictures.tsx";
 import { Ring, Tile, tint } from "../components/tile.tsx";
 import { Gauge, TwoBars } from "../components/tile-charts.tsx";
@@ -8,6 +8,7 @@ import { Months } from "../components/tile-months.tsx";
 import { dgTone } from "../components/tone.tsx";
 import { Icon } from "../icons.tsx";
 import { currentMonth, headlineAmount } from "../lib/finances.ts";
+import { bridge, forecast } from "../lib/forecast.ts";
 import type { ProjectRow } from "../lib/ipc.ts";
 import { type Kalkyle, kalkyle } from "../lib/kalkyle.ts";
 import { margin, monthPoints, percentOf } from "../lib/pictures.ts";
@@ -15,9 +16,11 @@ import { projectColours } from "../lib/project-colours.ts";
 import { PARTS, type Part } from "../lib/project-parts.ts";
 import { type RateSize, share } from "../lib/rate-track.ts";
 import { soldOffer } from "../lib/sold.ts";
-import { initials, lastSpan, worstLine } from "../lib/tile-sums.ts";
+import { initials, lastSpan, type Moves, moves, worstLine } from "../lib/tile-sums.ts";
 import { SOON } from "../lib/today.ts";
 import { cn } from "../lib/utils.ts";
+import { fellFar } from "./ending.tsx";
+import { groupName } from "./finances.tsx";
 import { ColumnBar, Dg, DRAWN, Key, tallest } from "./kalkyle.tsx";
 import type { NextRate } from "./project-payment-plan.tsx";
 import type { StadeWord } from "./project-stade.tsx";
@@ -82,6 +85,11 @@ export function ProjectTiles({
   const worst = useMemo(() => worstLine(row), [row]);
   const k = useMemo(() => kalkyle({ row, sold: soldOffer(row) }), [row]);
   const months = useMemo(() => monthPoints(row.plan?.finances, currentMonth(new Date(`${today}T12:00:00Z`))), [row, today]);
+  // The same bridge as Resultat draws, by the same rule.
+  const moved = useMemo(() => {
+    const b = bridge(row.plan, row.costToDate, row.commitments);
+    return b && moves(b);
+  }, [row]);
   const used = percentOf(row.costToDate, row.costBudget);
   // Of the plan where there is one, so the figure is the bar's; else of the sale.
   const planned = plan ? share(plan).percent : null;
@@ -94,7 +102,11 @@ export function ProjectTiles({
   // Without a sheet there is no budget to have spent of: no ring for it.
   const budgeted = worst !== null || used !== null || row.plan !== null;
   const small = [budgeted, fixes > 0, crew && crew.length > 0, behind, row.plan].filter(Boolean).length;
-  const beside = months.length > 1;
+  // Two pictures stand side by side, over the small tiles; one alone has them beside it.
+  const pictures = (moved ? 1 : 0) + (months.length > 1 ? 1 : 0);
+  const beside = pictures === 1;
+  // Right under the Kalkyle, whatever comes before it.
+  const below = k ? "@min-[860px]/work:row-start-3" : "@min-[860px]/work:row-start-2";
   const last = cn(
     small % 2 === 1 && "col-span-2",
     ["@min-[860px]/work:col-span-1", "@min-[860px]/work:col-span-2", "@min-[860px]/work:col-span-3", "@min-[860px]/work:col-span-4"][
@@ -199,6 +211,21 @@ export function ProjectTiles({
         )}
       </Tile>
 
+      {moved ? (
+        <Tile
+          name={t.project.bridge.title}
+          icon="chartBar"
+          go={() => go("ending")}
+          className={cn(
+            "tile-why col-span-2 @min-[860px]/work:row-span-2",
+            below,
+            beside ? "@min-[860px]/work:col-start-3" : "@min-[860px]/work:col-start-1",
+          )}
+        >
+          <Why t={t} lang={lang} row={row} m={moved} />
+        </Tile>
+      ) : null}
+
       {worst ? (
         <Tile name={worst.name} icon="attention" tone="bad" go={() => go("costs")} className={first}>
           <span className="my-2.5 block">
@@ -279,11 +306,7 @@ export function ProjectTiles({
           live
           go={() => go("ending")}
           said={fill(w.more, { name: w.parts.months })}
-          className={cn(
-            "tile-months col-span-2 @min-[860px]/work:col-start-3 @min-[860px]/work:row-span-2",
-            // Right under the Kalkyle, whatever comes before it: the small tiles fill the two columns beside it.
-            k ? "@min-[860px]/work:row-start-3" : "@min-[860px]/work:row-start-2",
-          )}
+          className={cn("tile-months col-span-2 @min-[860px]/work:col-start-3 @min-[860px]/work:row-span-2", below)}
         >
           <Months t={t} lang={lang} points={months} />
         </Tile>
@@ -402,6 +425,126 @@ function Columns({ t, lang, k }: { t: DesktopUi; lang: Lang; k: Kalkyle }) {
     </span>
   );
 }
+
+/** What moves the DB from the budget to where it is expected to end: a column for each thing, hanging from where the one before it
+ * ended. On a phone the same, laid down: each with its whole name beside it. Drawn as in Resultat (views/ending.tsx `DbBridge`), where
+ * every line is. */
+function Why({ t, lang, row, m }: { t: DesktopUi; lang: Lang; row: ProjectRow; m: Moves }) {
+  const w = t.project.bridge.short;
+  const levels = [0, m.start, m.end, ...m.steps.map((s) => s.to)];
+  const low = Math.min(...levels);
+  const span = Math.max(...levels) - low || 1;
+  const at = (v: number) => (v - low) / span;
+  // One unit for all of it, said once, with what it comes to.
+  const said = (v: number) => headlineAmount(lang, parseDecimal(String(v)), parseDecimal(m.unit === 1 ? "1" : "10000"));
+  const digits = (v: number) => said(v).replace(/DKK\s/, "").split(/\s/)[0];
+  const bad = fellFar(row, forecast(row.plan, row.costToDate, row.commitments).result);
+  const by = m.end - m.start;
+  const nameOf = (step: Moves["steps"][number]["step"]) => {
+    if (step === null) return w.rest;
+    if (step.kind !== "type") return w[step.kind];
+    const group = row.plan?.finances.groups[step.group];
+    return group ? groupName(t, group) : w.rest;
+  };
+  const columns = [
+    { key: "start", name: w.start, from: 0, to: m.start, amount: m.start },
+    ...m.steps.map((s) => ({
+      key: s.step === null ? "rest" : s.step.kind === "type" ? `type-${s.step.group}` : s.step.kind,
+      name: nameOf(s.step),
+      from: s.from,
+      to: s.to,
+      amount: s.by,
+    })),
+    { key: "end", name: w.end, from: 0, to: m.end, amount: m.end },
+  ];
+  return (
+    <span className="flex flex-1 flex-col">
+      <span className="mt-2 flex items-baseline gap-1.5">
+        <span
+          className={cn(
+            "why-by font-bold text-[28px] leading-none tracking-[-0.04em] tabular-nums",
+            by > 0 ? "text-gain" : bad && "text-bad",
+          )}
+        >
+          {by > 0 ? "+" : ""}
+          {said(by)}
+        </span>
+        <span className="text-body text-ink-2">DB</span>
+      </span>
+      <span className="why-columns mt-auto grid gap-1.5 pt-4 text-note tabular-nums [--tall:150px] @min-[560px]/tiles:auto-cols-fr @min-[560px]/tiles:grid-flow-col @min-[560px]/tiles:gap-2 @min-[860px]/work:[--tall:200px]">
+        {columns.map((c, i) => {
+          const total = c.key === "start" || c.key === "end";
+          const up = !total && c.to > c.from;
+          return (
+            <span
+              key={c.key}
+              data-kind={total ? "total" : c.key}
+              className="why-column relative grid min-w-0 grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)_3.25rem] items-center gap-x-2 @min-[560px]/tiles:grid-cols-1 @min-[560px]/tiles:grid-rows-[calc(var(--tall)+20px)_1fr] @min-[560px]/tiles:items-start @min-[560px]/tiles:gap-y-1.5"
+              style={
+                {
+                  "--from": at(Math.min(c.from, c.to)),
+                  "--to": at(Math.max(c.from, c.to)),
+                  "--next": at(c.to),
+                } as CSSProperties
+              }
+            >
+              <span
+                className={cn(
+                  "why-name min-w-0 hyphens-auto break-words leading-[1.25] @min-[560px]/tiles:row-start-2 @min-[560px]/tiles:text-center",
+                  total ? "font-medium text-ink" : "text-ink-2",
+                )}
+              >
+                {c.name}
+              </span>
+              <span
+                aria-hidden="true"
+                className="relative h-[18px] @min-[560px]/tiles:col-start-1 @min-[560px]/tiles:row-start-1 @min-[560px]/tiles:h-full"
+              >
+                {c.key === "end" && m.start > m.end ? (
+                  <span
+                    className={cn(WHY_BAR, "why-gone border border-line-strong border-dashed")}
+                    style={{ "--from": at(Math.max(0, m.end)), "--to": at(m.start) } as CSSProperties}
+                  />
+                ) : null}
+                <span
+                  className={cn(
+                    WHY_BAR,
+                    "why-bar",
+                    total
+                      ? cn(
+                          c.to < 0 ? "bg-bad" : c.key === "start" ? "bg-[color-mix(in_srgb,var(--gain)_45%,var(--surface))]" : "bg-gain",
+                          "forced-colors:bg-[CanvasText]",
+                        )
+                      : up
+                        ? "border border-series-cost bg-transparent forced-colors:border-[CanvasText]"
+                        : cn(bad ? "bg-bad" : "bg-series-cost", "forced-colors:bg-[GrayText]"),
+                  )}
+                />
+                {/* Where the next one starts. */}
+                {i < columns.length - 1 ? (
+                  <span className="absolute bottom-[calc(var(--next)*var(--tall))] left-full hidden h-px w-2 bg-line-strong @min-[560px]/tiles:block" />
+                ) : null}
+              </span>
+              <span
+                className={cn(
+                  "why-amount text-right @min-[560px]/tiles:col-start-1 @min-[560px]/tiles:row-start-1 @min-[560px]/tiles:mb-[calc(var(--to)*var(--tall)+3px)] @min-[560px]/tiles:self-end @min-[560px]/tiles:text-center",
+                  total ? "font-semibold text-ink" : "text-ink-2",
+                )}
+              >
+                {up ? "+" : ""}
+                {digits(c.amount)}
+              </span>
+            </span>
+          );
+        })}
+      </span>
+    </span>
+  );
+}
+
+/** A bar from --from to --to of what there is room for: along the row on a phone, up the column elsewhere. */
+const WHY_BAR =
+  "absolute inset-y-0 left-[calc(var(--from)*100%)] w-[calc((var(--to)-var(--from))*100%)] min-w-[2px] rounded-[5px] @min-[560px]/tiles:inset-x-0 @min-[560px]/tiles:top-auto @min-[560px]/tiles:bottom-[calc(var(--from)*var(--tall))] @min-[560px]/tiles:h-[calc((var(--to)-var(--from))*var(--tall))] @min-[560px]/tiles:min-h-[2px] @min-[560px]/tiles:w-auto";
 
 /** The project's tabs, in one quiet row under its name: its tiles, its parts, and all of them on one page ("Alt"). */
 export function PartsBar({ t, part, go, all }: { t: DesktopUi; part: Part | null; go: (part: Part | null) => void; all: () => void }) {

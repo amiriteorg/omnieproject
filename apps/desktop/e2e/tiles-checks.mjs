@@ -1345,6 +1345,72 @@ for (const theme of ["light", "dark"]) {
   await time.context().close();
 }
 
+// What moves the DB, on the project's first page: columns that add up, each hanging from where the one before it ended.
+for (const [name, options, lang] of [
+  ["a phone", PHONE, "da"],
+  ["a computer", DESK, "da"],
+  ["a computer in English", DESK, "en"],
+]) {
+  const pg = await open("projekter/036", options, "light", lang);
+  const up = options === DESK;
+  const why = await pg.locator(".tile-why").evaluate((tile, vertical) => {
+    const number = (e) => Number(e.textContent.replace("\u2212", "-").replace(/[^\d-]/g, ""));
+    const size = (r) => (vertical ? r.height : r.width);
+    const all = [...tile.querySelectorAll(".why-column")];
+    const box = tile.getBoundingClientRect();
+    return {
+      by: number(tile.querySelector(".why-by")),
+      columns: all.map((c) => {
+        const bar = c.querySelector(".why-bar").getBoundingClientRect();
+        // Where it starts and ends along what is measured, the DB's zero first.
+        return {
+          says: number(c.querySelector(".why-amount")),
+          size: size(bar),
+          near: vertical ? -bar.bottom : bar.left,
+          far: vertical ? -bar.top : bar.right,
+        };
+      }),
+      inside: [...tile.querySelectorAll(".why-name, .why-amount")].every((e) => {
+        const r = e.getBoundingClientRect();
+        return r.left >= box.left && r.right <= box.right && r.bottom <= box.bottom && e.scrollWidth <= e.clientWidth + 1;
+      }),
+      names: [...tile.querySelectorAll(".why-name")].map((e) => e.textContent),
+    };
+  }, up);
+  const [first, ...steps] = why.columns;
+  const last = steps.pop();
+  const per = first.size / first.says;
+  check(
+    `on ${name}, a project's first page says what moves its DB, and it adds up`,
+    steps.length >= 2 &&
+      why.by === last.says - first.says &&
+      steps.reduce((n, s) => n + s.says, first.says) === last.says &&
+      new Set(why.names).size === why.names.length,
+    JSON.stringify(why),
+  );
+  check(
+    `on ${name}, each of its bars is as long as its amount and hangs from the one before it`,
+    [first, ...steps, last].every((c) => Math.abs(c.size - Math.abs(c.says) * per) < 1.5) &&
+      steps.every((c, i) => Math.abs(c.far - (i === 0 ? first.far : steps[i - 1].near)) < 1.5) &&
+      Math.abs(steps.at(-1).near - last.far) < 1.5,
+    JSON.stringify(why.columns),
+  );
+  check(`on ${name}, its names and amounts are whole`, why.inside, JSON.stringify(why.names));
+  await pg.locator(".tile-why").click();
+  const ends = flat(await pg.locator('.bridge-row[data-kind="total"]').last().innerText());
+  check(
+    `on ${name}, it leads to Resultat, which says the same`,
+    (await hash(pg)) === "#/projekter/036/resultat" && Math.round(Number(ends.replace(/\D/g, "")) / 1000) === last.says,
+    `${ends} | ${last.says}`,
+  );
+  await go(pg, "projekter/038");
+  check(
+    `on ${name}, a DB nothing has moved has no such picture`,
+    (await pg.locator(".tile-dg").isVisible()) && (await pg.locator(".tile-why").count()) === 0,
+  );
+  await pg.context().close();
+}
+
 // Nothing grows or slides for a person who has asked for less motion.
 {
   const pg = await open("projekter", { ...DESK, reducedMotion: "reduce" });
