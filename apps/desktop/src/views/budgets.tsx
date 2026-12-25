@@ -118,6 +118,8 @@ export function BudgetsView({
   const b = t.budgets;
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
   const [list, setList] = useState<List>({ state: "loading" });
+  /** What each sold calculation comes to, by its id. */
+  const [prices, setPrices] = useState<ReadonlyMap<string, Comes>>(new Map());
   const [opened, setOpenedNow] = useState<{ readonly at: OpenedBudget; readonly n: number } | null>(() =>
     lastOpened ? { at: lastOpened, n: 0 } : null,
   );
@@ -146,6 +148,9 @@ export function BudgetsView({
       if (!records) return;
       if (!quiet) setList({ state: "loading" });
       const got = await readBudgets(records);
+      // What each sold calculation comes to, with the list it orders and draws: after it, the rows changed places under the hand.
+      const sold = got.state === "ready" ? await pricesOf(records, readyForBudget(got.calculations, got.kept)) : null;
+      if (sold) setPrices(sold);
       if (got.state !== "failed" || !quiet) setList(got);
     },
     [records],
@@ -153,20 +158,7 @@ export function BudgetsView({
   useEffect(() => {
     void read();
   }, [read]);
-
-  // What each sold calculation comes to, for its bar: read after the list, its room kept until then.
   const waitingFor = useMemo(() => (list.state === "ready" ? readyForBudget(list.calculations, list.kept) : []), [list]);
-  const [prices, setPrices] = useState<ReadonlyMap<string, Comes>>(new Map());
-  useEffect(() => {
-    if (!records || waitingFor.length === 0) return;
-    let alive = true;
-    void pricesOf(records, waitingFor).then((p) => {
-      if (alive) setPrices(p);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [records, waitingFor]);
 
   const open = (at: OpenedBudget) => setOpened({ at, n: (opened?.n ?? 0) + 1 });
   // Back in the browser closes an open one too, to the list (lib/record-history.ts).
@@ -292,7 +284,7 @@ export function BudgetsView({
   const largestInForce = largestOf(inForce);
   // What they come to in all, once each one's price is read; how many, where one's isn't known.
   const soldAll = sold.length < waitingFor.length ? null : allOf(sold);
-  // The dearest first, once the prices are read.
+  // The dearest first; one without a price last.
   const worth = (c: RecordHead) => Number(prices.get(c.id)?.revenue ?? 0);
   const inOrder = [...waitingFor].sort((x, y) => worth(y) - worth(x));
   const dgOf = (ratio: Dec | null) =>
