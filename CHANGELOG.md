@@ -6,6 +6,10 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Why the DB moves, on a project's first page.** Overblik draws the way from the budgeted DB to the expected one: a column for each thing that takes
+  from it or adds to it, hanging from where the one before it ended, with what it comes to in one amount over them. On a phone the same lies down, each
+  with its whole name. At most four things; the smaller ones are taken together, and Resultat has every line. Where nothing has moved the DB there is no
+  such picture.
 - **One picture leads, and says whose the money is.** A large amount now has a bar under it, a part for each project in its colour, as large as its share:
   what is overdue, not invoiced, waiting to be approved or without a budget. A project's Overblik shows its payment plan as one bar, the work done beside
   what is invoiced, and the budget line that went over with both its amounts; the crew is named. Kalkyle's columns say the amount all of the column is,

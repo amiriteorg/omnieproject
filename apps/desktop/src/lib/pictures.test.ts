@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import type { Bridge } from "./forecast.ts";
 import type { CostLine, Figure, Finances, PlanMonth, ProjectRow, SheetValue } from "./ipc.ts";
 import { arc, margin, monthPoints, percentOf, roundUnder } from "./pictures.ts";
-import { gaugeTop, initials, lastSpan, perProject, worstLine } from "./tile-sums.ts";
+import { gaugeTop, initials, lastSpan, moves, perProject, worstLine } from "./tile-sums.ts";
 
 // Invented lines only.
 
@@ -186,5 +187,46 @@ describe("whose an amount is", () => {
       ["036", 15],
     ]);
     expect(perProject([])).toEqual([]);
+  });
+});
+
+describe("what moves the DB, in a few columns", () => {
+  const b = (start: string, end: string, ...steps: string[]): Bridge => ({
+    start,
+    end,
+    steps: steps.map((amount, group) => ({ kind: "type", amount, group, lines: [], more: null })),
+  });
+  const said = (m: ReturnType<typeof moves>) => m?.steps.map((s) => [s.step?.kind === "type" ? s.step.group : "rest", s.by]);
+
+  it("each step hangs from where the one before it ended, and what is shown adds up", () => {
+    const m = moves(b("384400", "250100", "-20400", "-52400", "-61500"));
+    expect(m).toMatchObject({ start: 384_000, end: 250_000, unit: 1000 });
+    expect(m?.steps[0]).toMatchObject({ from: 384_000, to: 364_000 });
+    expect(m?.steps.reduce((n, s) => n + s.by, m.start)).toBe(m?.end);
+  });
+
+  it("past the most columns, the smallest are one, last", () => {
+    const m = moves(b("500000", "300000", "-10000", "-90000", "-20000", "-50000", "-30000"));
+    expect(said(m)).toEqual([
+      [1, -90_000],
+      [3, -50_000],
+      [4, -30_000],
+      ["rest", -30_000],
+    ]);
+  });
+
+  it("a step under half a thousand is no column, and a small job is in kroner", () => {
+    expect(said(moves(b("500000", "449800", "-50000", "-200")))).toEqual([[0, -50_000]]);
+    expect(moves(b("4000", "3500", "-500"))).toMatchObject({ unit: 1, end: 3500, steps: [{ by: -500 }] });
+  });
+
+  it("down to a loss, and up", () => {
+    expect(moves(b("20000", "-15000", "-35000"))).toMatchObject({ end: -15_000, steps: [{ from: 20_000, to: -15_000 }] });
+    expect(said(moves(b("100000", "130000", "30000")))).toEqual([[0, 30_000]]);
+  });
+
+  it("nothing where nothing that can be seen has moved it", () => {
+    expect(moves(b("411000", "410000", "-1000"))).toBeNull();
+    expect(moves(b("0", "0", "-10", "10"))).not.toBeNull();
   });
 });

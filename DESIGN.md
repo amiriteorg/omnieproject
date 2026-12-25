@@ -274,6 +274,9 @@ row, and a small sheet for each way to begin (`components/sheet-pictures.tsx`). 
 9. **A caption is of all of what stands over it.** A column of cost and DB says the sale, not the cost. What is so far says "hidtil", in grey.
 10. **One colour, one meaning, for money:** DB `--gain`, cost `series-cost` (the project's own colour in its Kalkyle), invoiced `series-invoiced`, overdue
     and over budget red, lost an outline, people without work grey.
+11. **Why a figure moved is a waterfall:** what it was, a few things each hanging from where the one before it ended, what it is now, on one scale from
+    zero and in whole thousands that add up (`moves`, `Why`). At most four things, the rest as "Andet"; none where it hasn't moved by a fiftieth. Up
+    the page on a wide tile, along it on a phone, so no name is cut. Two pictures stand side by side; the small tiles fill the rows under them.
 On the tiles, Stade says "Ikke faktureret" and "Faktureret forud"; its list and records keep the glossary's Underfaktureret and Overfaktureret.
 
 What a picture draws is worked out by the same rules as the part it leads to (`lib/pictures.ts`), and a drawing is never alone: a

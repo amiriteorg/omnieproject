@@ -93,7 +93,8 @@ const COLUMNS = ["Salgskalkyle", "Projektkalkyle", "Korrektion", "Revideret", "R
   await cell("Revideret", "Glas").click();
   await pg.keyboard.type("3000000");
   await pg.keyboard.press("Enter");
-  await status.waitFor();
+  // This line's own notice: the one before it can still be up.
+  await status.filter({ hasText: "Glas" }).waitFor();
   await pg.keyboard.press("Escape");
   const dg = flat(
     await table
