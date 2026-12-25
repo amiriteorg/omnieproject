@@ -206,6 +206,13 @@ export interface StadeRow {
   readonly note: string;
 }
 
+/** What is invoiced in percent of the same value the work done is, to a tenth: as it is to the work done, so is its share to the
+ * work's. Null where either isn't known. */
+export function invoicedShare(row: StadeRow | null | undefined): number | null {
+  if (!row?.percent || !row.billing || row.earned.isZero()) return null;
+  return Math.round(Number(row.percent.times(row.billing.difference.div(row.earned).plus(1))) * 10) / 10;
+}
+
 export function stadeRows(stade: ProjectStade, invoicedBy: (month: string) => Invoiced | null): StadeRow[] {
   return stade.months.map((m) => {
     const f = monthFigures(stade.parts, m);

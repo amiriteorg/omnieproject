@@ -1,4 +1,4 @@
-import { type ChangeOrderTotal, changeOrderFigures, changeOrderTotals, type Dec } from "@omnie/finance";
+import { type ChangeOrderTotal, changeOrderFigures, changeOrderTotals, type Dec, parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localization";
 import { type ReactNode, Suspense, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { CHANGE_STATUS } from "../components/change-status.ts";
@@ -7,8 +7,7 @@ import { FilterTabs } from "../components/filter-tabs.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
 import { Answer, LINK, PAGE_BODY, PageHead, TD, TH } from "../components/page.tsx";
 import { AboutButton, AboutText, KpiStrip, Panel, Reading, useAbout } from "../components/panel.tsx";
-import { CARDS, CardTile, CountTile, LEAD } from "../components/record-tiles.tsx";
-import { StateChip } from "../components/state-chip.tsx";
+import { OUTLINE, type StageOf, Stages } from "../components/stages.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
 import { budgetsInForce, type Step } from "../lib/budget.ts";
@@ -28,7 +27,6 @@ import { headlineMoney } from "../lib/finances.ts";
 import type { Look } from "../lib/look.ts";
 import { useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
-import { perProject } from "../lib/tile-sums.ts";
 import { cn } from "../lib/utils.ts";
 import { amount, failureText, Key, money } from "./calculation-editor.tsx";
 import { ChangeOrderEditor, changeOrderDraftKey, keptChangeOrderDrafts, type OpenedChangeOrder } from "./change-order-editor.tsx";
@@ -45,6 +43,14 @@ const ChangeRecordsGrid = retryable(() => import("./change-orders-grid.tsx").the
 // project's budget in force yet, with the way to a revision that takes it in. Kept in the organization's store on the
 // portal (ADR-0010), or the demo's in the page's memory; the desktop app has none yet and shows the Budgetarks' alone.
 // What a role may do is the portal's to decide; the page offers only what it can.
+
+/** How each stage looks: on its tile, on the bar of them all, and on each of its change orders. */
+const STAGE: Readonly<Record<Exclude<ChangeOrderFilter, "all">, Pick<StageOf<string>, "icon" | "tone" | "bar">>> = {
+  draft: { icon: "calculation", tone: "plain", bar: "bg-ink-3" },
+  pending: { icon: "signature", tone: "warn", bar: "bg-[var(--amber)]" },
+  signed: { icon: "check", tone: "good", bar: "bg-gain" },
+  closed: { icon: "close", tone: "plain", bar: OUTLINE },
+};
 
 // The cost's column, from where the work area has room for it; narrower, the price and DB say enough.
 const COST_COLUMN = "hidden @min-[760px]/work:table-cell";
@@ -330,54 +336,53 @@ export function ChangeOrderRecordsPage({
                 {changeOrderListSays(t, lang, { pending: totals.pending, notInBudget, drafts: counts.draft })}
               </Answer>
               {tiles ? (
-                <>
-                  <div className={cn("tiles change-records-lead", LEAD)}>
-                    {(["pending", "signed"] as const).map((of) =>
-                      counts[of] === 0 ? null : (
-                        <CountTile
-                          key={of}
-                          name={r.filter[of]}
-                          icon={of === "pending" ? "signature" : "check"}
-                          tone={of === "pending" ? "warn" : "good"}
-                          dark={of === "pending"}
-                          pressed={filter === of}
-                          go={() => setChosen(filter === of ? "all" : of)}
-                          parts={perProject(
-                            rows.filter((x) => inChangeOrderFilter(of, x.status)).map((x) => [x.project ?? "", Number(x.revenue)] as const),
-                          ).map(([n, size]) => ({ colour: colours.get(n), size }))}
-                          className={cn(
-                            "col-span-2",
-                            of === "pending" && filter === of && "outline-2 outline-ink outline-offset-2 outline-solid",
-                          )}
-                        >
-                          {headlineMoney(lang, totals[of].revenue)}
-                        </CountTile>
-                      ),
-                    )}
-                  </div>
-                  <ul className={cn("tiles change-record-cards", CARDS)}>
-                    {shown.map((row) => (
-                      <CardTile
-                        key={row.key}
-                        name={projects.find((p) => p.number === row.project)?.name || row.project || "–"}
-                        colour={colours.get(row.project ?? "")}
-                        amount={amount(lang, row.revenue).replace(/[,.]00$/, "")}
-                        what={[row.number.trim() || r.editor.headingNew, row.description.split("\n")[0]?.trim()]
-                          .filter(Boolean)
-                          .join(" · ")}
-                        state={
-                          <>
-                            <StateChip wrap tone={CHANGE_STATUS[row.status][0]} icon={CHANGE_STATUS[row.status][1]}>
-                              {row.unsaved ? r.notSaved : r.status[row.status]}
-                            </StateChip>
-                            {row.inBudget === false ? <span className="w-full pt-1 font-medium text-warn">{r.notInBudget}</span> : null}
-                          </>
-                        }
-                        go={() => open(row.opened)}
-                      />
-                    ))}
-                  </ul>
-                </>
+                // By stage, those of a kind there are any of: written, with the customer, signed, and out of the running.
+                <Stages
+                  className="change-record-stages"
+                  chosen={filter === "all" ? null : filter}
+                  choose={(at) => setChosen(at ?? "all")}
+                  showAll={(count) => fill(t.changeOrders.showAll, { count })}
+                  stages={(["draft", "pending", "signed", "closed"] as const)
+                    .filter((at) => counts[at] > 0)
+                    .map((at) => {
+                      const of = rows.filter((x) => inChangeOrderFilter(at, x.status));
+                      return {
+                        key: at,
+                        name: r.filter[at],
+                        ...STAGE[at],
+                        dark: at === "pending",
+                        value: headlineMoney(
+                          lang,
+                          of.reduce<Dec>((n, x) => n.plus(x.revenue), parseDecimal("0")),
+                        ),
+                        items: of.map((row) => {
+                          const waits = row.inBudget === false;
+                          return {
+                            key: row.key,
+                            name: projects.find((p) => p.number === row.project)?.name || row.project || "–",
+                            colour: colours.get(row.project ?? ""),
+                            marked: true,
+                            amount: amount(lang, row.revenue).replace(/[,.]00$/, ""),
+                            size: Number(row.revenue),
+                            what: [row.number.trim() || r.editor.headingNew, row.description.split("\n")[0]?.trim()]
+                              .filter(Boolean)
+                              .join(" · "),
+                            // Its stage says it is a draft, or signed; what it doesn't say is said.
+                            warn: waits || row.status === "disputed",
+                            note:
+                              [
+                                at === "closed" || row.status === "disputed" ? r.status[row.status] : null,
+                                waits ? r.notInBudget : null,
+                                row.unsaved ? r.notSaved : null,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ") || null,
+                            go: () => open(row.opened),
+                          };
+                        }),
+                      };
+                    })}
+                />
               ) : grid ? (
                 <Suspense fallback={<GridComing />}>
                   <ChangeRecordsGrid

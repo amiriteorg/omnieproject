@@ -1,4 +1,5 @@
 import { type FirstUi, formatPercent, type Lang } from "@omnie/localization";
+import { arc } from "@/lib/pictures.ts";
 import { gaugeTop } from "@/lib/tile-sums.ts";
 import { cn } from "@/lib/utils.ts";
 
@@ -98,5 +99,28 @@ export function TwoBars({ bars }: { bars: readonly { readonly name: string; read
         </span>
       ))}
     </span>
+  );
+}
+
+/** What is invoiced, as a thinner ring inside a ring of the work done (components/tile.tsx `Ring`), from the same point and of the same
+ * whole. */
+export function InnerRing({ percent }: { percent: number }) {
+  const [stroke, r] = [6.5, 33];
+  // `arc` knows a ring that fills its box; this one is smaller, so its round ends are longer beside it.
+  const a = arc(Math.min(100, percent), stroke * ((50 - stroke / 2) / r));
+  const circle = { cx: 50, cy: 50, r, fill: "none", strokeWidth: stroke, pathLength: 100 };
+  return (
+    <svg viewBox="0 0 100 100" aria-hidden="true" className="ring-inside absolute inset-0 size-full -rotate-90">
+      <circle {...circle} className="stroke-[color-mix(in_srgb,var(--series-invoiced)_14%,transparent)]" />
+      {a.length > 0 ? (
+        <circle
+          {...circle}
+          strokeLinecap={a.round ? "round" : "butt"}
+          strokeDasharray={`${a.length} 100`}
+          strokeDashoffset={-a.start}
+          className="stroke-series-invoiced forced-colors:stroke-[Highlight]"
+        />
+      ) : null}
+    </svg>
   );
 }

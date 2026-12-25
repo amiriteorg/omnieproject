@@ -1,11 +1,12 @@
 import { type Dec, parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localization";
 import { type ReactNode, useMemo, useState } from "react";
+import { ChartKey } from "../components/panel.tsx";
 import { AddChips, CountTile, LEAD, RingTile, ringsOf } from "../components/record-tiles.tsx";
 import { StateChip } from "../components/state-chip.tsx";
 import { headlineAmount, headlineMoney } from "../lib/finances.ts";
 import { projectColours } from "../lib/project-colours.ts";
-import type { StadeRow } from "../lib/stade-record.ts";
+import { invoicedShare, type StadeRow } from "../lib/stade-record.ts";
 import type { StadeTotals } from "../lib/stade-says.ts";
 import { perProject } from "../lib/tile-sums.ts";
 import { cn } from "../lib/utils.ts";
@@ -72,6 +73,7 @@ export function StadeTiles({
   // A side that has come to nothing (its last project invoiced) lets go.
   const chosen = side !== null && stades.some((r) => on(r, side)) ? side : null;
   const shown = chosen === null ? stades : stades.filter((r) => on(r, chosen));
+  const invoicedWord = t.columns.invoiced.toLocaleLowerCase(lang);
   return (
     <>
       {totals ? (
@@ -80,11 +82,21 @@ export function StadeTiles({
           {lead("over", over, false)}
         </div>
       ) : null}
+      {shown.some((r) => invoicedShare(r.last) !== null) ? (
+        <ChartKey
+          className="stade-key px-1"
+          keys={[
+            ["size-[12px] rounded-full! border-[3px] border-ink-2 border-solid", s.earned],
+            ["size-[12px] rounded-full! border-[3px] border-series-invoiced border-solid", t.columns.invoiced],
+          ]}
+        />
+      ) : null}
       <ul className={cn("tiles stade-rings", ringsOf(shown.length))}>
         {shown.map((r) => {
           const percent = r.last?.percent == null ? null : Number(r.last.percent.toFixed(2));
           const said = percent === null ? null : formatPercent(lang, String(percent), 0);
           const billing = r.last?.billing;
+          const inside = invoicedShare(r.last);
           // What there is to look at, in words: a chip that is amber already draws its icon.
           const asked = r.unsaved ? s.notSaved : r.look === 0 ? null : r.look === 1 ? s.lookOne : fill(s.look, { count: r.look });
           return (
@@ -95,7 +107,15 @@ export function StadeTiles({
               percent={percent}
               centre={said ?? "–"}
               of={s.tiles.of}
-              said={said === null ? s.noMonths : fill(s.tiles.done, { percent: said })}
+              inside={inside}
+              said={
+                said === null
+                  ? s.noMonths
+                  : [
+                      fill(s.tiles.done, { percent: said }),
+                      ...(inside === null ? [] : [`${formatPercent(lang, String(inside), 0)} ${invoicedWord}`]),
+                    ].join(", ")
+              }
               go={r.open}
               line={
                 <>

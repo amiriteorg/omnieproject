@@ -1,4 +1,4 @@
-import { parseDecimal } from "@omnie/finance";
+import { type Dec, parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatAmount, formatMoney, type Lang } from "@omnie/localization";
 import { Suspense, useMemo, useState } from "react";
 import type { Loaded } from "../app.tsx";
@@ -8,8 +8,7 @@ import { GridComing } from "../components/grid-coming.tsx";
 import { LookPicker } from "../components/look-button.tsx";
 import { Answer, EMPTY, PAGE_BODY, PageHead, TD, TH } from "../components/page.tsx";
 import { KpiStrip, PANEL_FOOT, Panel, Reading } from "../components/panel.tsx";
-import { CARDS, CardTile, CountTile, LEAD, SplitBar } from "../components/record-tiles.tsx";
-import { StateChip } from "../components/state-chip.tsx";
+import { OUTLINE, type StageOf, Stages } from "../components/stages.tsx";
 import { ExportButton, Kpi, Money } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import {
@@ -18,6 +17,7 @@ import {
   gather,
   inFilter,
   invoicedText,
+  type Need,
   type Register,
   readInFull,
   sheetNumbers,
@@ -29,7 +29,6 @@ import { headlineMoney } from "../lib/finances.ts";
 import type { SheetValue } from "../lib/ipc.ts";
 import { useLook } from "../lib/look.ts";
 import { projectColours } from "../lib/project-colours.ts";
-import { perProject } from "../lib/tile-sums.ts";
 import { cn } from "../lib/utils.ts";
 // A type only: the project's page's way to Budgetter.
 import type { ToBudgets } from "./project-budget.tsx";
@@ -122,6 +121,15 @@ function Figures({ t, lang, total }: { t: DesktopUi; lang: Lang; total: ReturnTy
   );
 }
 
+const STAGES = ["unsigned", "not-invoiced", "invoiced-unknown", "settled"] as const satisfies readonly Need[];
+/** How each stage looks, in the colours a payment plan has (views/rate-track.tsx). */
+const STAGE: Readonly<Record<Need, Pick<StageOf<Need>, "icon" | "tone" | "bar">>> = {
+  unsigned: { icon: "signature", tone: "warn", bar: "bg-[var(--amber)]" },
+  "not-invoiced": { icon: "pending", tone: "out", bar: cn("[--part:var(--series-invoiced)]", OPEN_PART) },
+  "invoiced-unknown": { icon: "attention", tone: "warn", bar: OUTLINE },
+  settled: { icon: "check", tone: "good", bar: "bg-series-invoiced" },
+};
+
 /** Whether it is invoiced, in a word or two: the list's own column says it in full. */
 function invoicedShort(t: DesktopUi, lang: Lang, e: Register["entries"][number]): string {
   const w = t.changeOrders.tiles;
@@ -178,30 +186,20 @@ export function ChangeOrdersView({
     { key: "unsigned", label: t.changeOrders.unsigned, title: t.changeOrders.unsignedTitle, icon: "signature", tone: "text-ink-2" },
     { key: "not-invoiced", label: t.changeOrders.notInvoiced, title: t.changeOrders.notInvoicedTitle, icon: "pending", tone: "text-ink-2" },
   ] as const;
-  // All of them as one bar, in the colours a payment plan has (views/rate-track.tsx): only where every amount is known.
-  const kroner = (figure: Total) => (figure.amount.state === "known" ? Number(figure.amount.amount) : null);
-  const amounts = register.entries.map((e) => (e.order.amount.state === "amount" ? Number(e.order.amount.amount) : null));
-  const [unsignedSum, openSum, unknownSum] = [kroner(total.unsigned), kroner(total.notInvoiced), kroner(total.invoicedUnknown)];
-  const invoicedSum = amounts.reduce<number>((n, a) => n + (a ?? 0), 0) - (unsignedSum ?? 0) - (openSum ?? 0);
-  const split =
-    unsignedSum === null || openSum === null || unknownSum !== 0 || amounts.some((a) => a === null || a < 0)
-      ? []
-      : [
-          { key: "unsigned", size: unsignedSum, look: "bg-[var(--amber)]", name: t.changeOrders.tiles.unsigned },
-          {
-            key: "not-invoiced",
-            size: openSum,
-            look: cn("[--part:var(--series-invoiced)]", OPEN_PART),
-            name: t.changeOrders.tiles.notInvoiced,
-          },
-          {
-            key: "invoiced",
-            size: invoicedSum,
-            look: "bg-series-invoiced",
-            // The one of the three no tile says the amount of.
-            name: `${t.changeOrders.tiles.invoiced} ${headlineMoney(lang, parseDecimal(invoicedSum.toFixed(2)))}`,
-          },
-        ];
+  // As tiles they stand by stage: what each needs. Whether some are invoiced is a stage only where nobody can say.
+  const [settled, setSettled] = useState<Need | null>(null);
+  const inStage = (at: Need) => register.entries.filter((e) => e.need === at);
+  const stages = STAGES.filter((at) => at !== "invoiced-unknown" || inStage(at).length > 0);
+  const stage: Need | null = filter !== "all" ? filter : settled !== null && inStage(settled).length > 0 ? settled : null;
+  /** What a stage's come to; null where one's amount isn't known, or a sheet can't be read in full: never a sum short of what they hold. */
+  const worth = (at: Need): Dec | null => {
+    const figure = at === "unsigned" ? total.unsigned : at === "not-invoiced" ? total.notInvoiced : null;
+    if (figure) return figure.amount.state === "known" ? parseDecimal(figure.amount.amount) : null;
+    return inStage(at).reduce<Dec | null>(
+      (n, { order: { amount } }) => (n === null || amount.state !== "amount" ? null : n.plus(parseDecimal(amount.amount))),
+      parseDecimal("0"),
+    );
+  };
   const inProjects = new Set(register.entries.map((e) => e.row.key)).size;
   const all = register.entries.length;
   const summary =
@@ -225,26 +223,6 @@ export function ChangeOrdersView({
   const tiles = look === "tiles";
   const grid = look === "grid";
   const lookButton = <LookPicker t={t} look={look} set={setLook} />;
-  /** A lead tile: what is in a filter, as an amount, pressed to show only that; its count where the amount isn't known. */
-  const lead = (of: Exclude<Filter, "all">, figure: Total, dark: boolean) =>
-    counts[of] === 0 ? null : (
-      <CountTile
-        name={of === "unsigned" ? t.changeOrders.tiles.unsigned : t.changeOrders.tiles.notInvoiced}
-        icon={of === "unsigned" ? "signature" : "pending"}
-        tone={of === "unsigned" ? "warn" : "out"}
-        dark={dark}
-        pressed={filter === of}
-        go={() => setChosen(filter === of ? "all" : of)}
-        parts={perProject(
-          register.entries
-            .filter((e) => inFilter(of, e))
-            .map((e) => [e.row.number, e.order.amount.state === "amount" ? Number(e.order.amount.amount) : 0] as const),
-        ).map(([n, size]) => ({ colour: colours.get(n), size, name: projects?.find((p) => p.number === n)?.name }))}
-        className={cn("col-span-2", dark && filter === of && "outline-2 outline-ink outline-offset-2 outline-solid")}
-      >
-        {figure.amount.state === "known" ? headlineMoney(lang, parseDecimal(figure.amount.amount)) : counts[of]}
-      </CountTile>
-    );
   const exportButton =
     all > 0 ? (
       // The change orders as shown: the filter applies.
@@ -283,55 +261,57 @@ export function ChangeOrdersView({
         <>
           {says === null ? null : <Answer className={cn("change-orders-say", tiles && "sr-only")}>{says}</Answer>}
           {tiles ? (
-            <div className="grid gap-2.5 @min-[860px]/work:gap-4">
-              {counts.unsigned + counts["not-invoiced"] > 0 ? (
-                <div className={cn("tiles change-lead", LEAD)}>
-                  {lead("unsigned", total.unsigned, true)}
-                  {lead("not-invoiced", total.notInvoiced, counts.unsigned === 0)}
-                </div>
-              ) : null}
-              <SplitBar keys parts={split} />
-              <ul className={cn("tiles change-cards", CARDS)}>
-                {shown.map((e) => {
-                  const why = amountWhy(t, e.order.amount);
-                  const unsigned = !e.order.signed;
-                  return (
-                    <CardTile
-                      key={`${e.row.key} ${e.order.cell}`}
-                      name={e.row.name || e.row.number}
-                      colour={colours.get(e.row.number)}
-                      amount={
-                        why === null && e.order.amount.state === "amount" ? (
-                          <span className={cn(e.order.amount.amount.startsWith("-") && "text-bad")}>
-                            {formatAmount(lang, e.order.amount.amount)
+            <Stages
+              className="change-stages"
+              chosen={stage}
+              choose={(at) => {
+                const list = at === "unsigned" || at === "not-invoiced" ? at : null;
+                setChosen(list ?? "all");
+                setSettled(list === null ? at : null);
+              }}
+              showAll={(count) => fill(t.changeOrders.showAll, { count })}
+              stages={stages.map((at) => {
+                const items = inStage(at);
+                const sum = worth(at);
+                const w = t.changeOrders.tiles;
+                return {
+                  key: at,
+                  ...STAGE[at],
+                  dark: at === "unsigned" && items.length > 0,
+                  name: { unsigned: w.unsigned, "not-invoiced": w.notInvoiced, "invoiced-unknown": w.unknown, settled: w.invoiced }[at],
+                  // Where one amount isn't known, how many they are: never a sum short of what the sheets hold.
+                  value: sum === null ? items.length : headlineMoney(lang, sum),
+                  items: items.map((e) => {
+                    const why = amountWhy(t, e.order.amount);
+                    const of = e.order.amount.state === "amount" ? e.order.amount.amount : null;
+                    // Its stage says how it stands: only what that leaves out is said.
+                    const partly = at === "not-invoiced" && e.invoiced.state === "partly";
+                    return {
+                      key: `${e.row.key} ${e.order.cell}`,
+                      name: e.row.name || e.row.number,
+                      colour: colours.get(e.row.number),
+                      marked: true,
+                      amount:
+                        of === null ? (
+                          "–"
+                        ) : (
+                          <span className={cn(of.startsWith("-") && "text-bad")}>
+                            {formatAmount(lang, of)
                               .replace(/^-/, "\u2212")
                               .replace(/[,.]00$/, "")}
                           </span>
-                        ) : (
-                          "–"
-                        )
-                      }
-                      // The state under it says it is unsigned: not twice.
-                      what={unsigned ? e.order.label.replace(/\s*\([^()]*underskr[^()]*\)\s*$/iu, "") : e.order.label}
-                      state={
-                        why !== null ? (
-                          why
-                        ) : (
-                          <StateChip
-                            wrap
-                            tone={unsigned ? "warn" : e.invoiced.state === "yes" ? "good" : "out"}
-                            icon={unsigned ? "signature" : e.invoiced.state === "yes" ? "check" : "pending"}
-                          >
-                            {unsigned ? t.changeOrders.tiles.unsigned : invoicedShort(t, lang, e)}
-                          </StateChip>
-                        )
-                      }
-                      go={() => open(e.row.key)}
-                    />
-                  );
-                })}
-              </ul>
-            </div>
+                        ),
+                      size: of === null ? null : Number(of),
+                      // The stage says it is unsigned: not twice.
+                      what: at === "unsigned" ? e.order.label.replace(/\s*\([^()]*underskr[^()]*\)\s*$/iu, "") : e.order.label,
+                      warn: why !== null,
+                      note: why ?? (partly ? invoicedShort(t, lang, e) : null),
+                      go: () => open(e.row.key),
+                    };
+                  }),
+                };
+              })}
+            />
           ) : grid ? (
             <Suspense fallback={<GridComing />}>
               <ChangeSheetsGrid

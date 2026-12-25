@@ -9,6 +9,7 @@ import { localToday } from "../lib/phases.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import {
   economicInvoiced,
+  invoicedShare,
   readStades,
   STADE_KIND,
   type StadeProject,
@@ -111,12 +112,8 @@ export function ProjectStadePanel({
   const saysState = billing?.state ?? null;
   const saysAmount = billing?.difference.abs().toFixed() ?? null;
   const saysMonth = newest?.month ?? null;
-  // Of the same value: what is invoiced is to the work done as its share is to the work's.
   const done = newest?.percent == null ? null : Number(newest.percent.toFixed(1));
-  const invoicedShare =
-    done === null || !newest || !billing || newest.earned.isZero()
-      ? null
-      : Math.round(done * (1 + Number(billing.difference.div(newest.earned))) * 10) / 10;
+  const invoiced = invoicedShare(newest);
   const reading = records === undefined || (records !== null && read.state === "loading");
   const none = read.state === "ready" && kept === null;
   useEffect(() => {
@@ -130,10 +127,10 @@ export function ProjectStadePanel({
               state: saysState,
               amount: saysAmount,
               month: saysMonth,
-              shares: done === null || invoicedShare === null ? null : { done, invoiced: invoicedShare },
+              shares: done === null || invoiced === null ? null : { done, invoiced },
             },
       );
-  }, [reading, none, saysState, saysAmount, saysMonth, done, invoicedShare, onSays]);
+  }, [reading, none, saysState, saysAmount, saysMonth, done, invoiced, onSays]);
   useEffect(() => () => onSays?.(null), [onSays]);
 
   // No store of records here (the desktop app): nothing to show.

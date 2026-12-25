@@ -2,6 +2,7 @@ import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 
 import { ChartKey } from "@/components/panel.tsx";
 import { bringTo } from "@/components/section-bar.tsx";
 import { Ring, Tile, tint } from "@/components/tile.tsx";
+import { InnerRing } from "@/components/tile-charts.tsx";
 import { type Tone, WASH } from "@/components/tone.tsx";
 import { Icon, type IconName } from "@/icons.tsx";
 import { useRecordHistory } from "@/lib/record-history.ts";
@@ -129,6 +130,7 @@ export function RingTile({
   tone = "plain",
   centre,
   of,
+  inside,
   said,
   line,
   go,
@@ -143,6 +145,8 @@ export function RingTile({
   centre: ReactNode;
   /** What it is a share of, in one small word under the figure. */
   of?: string | undefined;
+  /** What is invoiced of the same whole, as a thinner ring inside it: how far the two are apart is seen before it is read. */
+  inside?: number | null | undefined;
   /** The ring in words, for a screen reader. */
   said?: string | undefined;
   /** The one figure or word under its name. */
@@ -165,7 +169,15 @@ export function RingTile({
           of={percent === null ? undefined : of}
           className="w-[108px] shrink-0 @min-[860px]/work:w-[128px]"
         >
-          <span className={cn("font-bold text-[22px] tracking-[-0.035em] tabular-nums", over && (percent ?? 0) > 100 && "text-bad")}>
+          {inside == null ? null : <InnerRing percent={inside} />}
+          <span
+            className={cn(
+              "font-bold tracking-[-0.035em] tabular-nums",
+              // The ring inside it takes some of the room.
+              inside == null ? "text-[22px]" : "text-[17px] @min-[860px]/work:text-[20px]",
+              over && (percent ?? 0) > 100 && "text-bad",
+            )}
+          >
             {centre}
           </span>
         </Ring>
@@ -210,78 +222,9 @@ export function SplitBar({
   );
 }
 
-/** The cards of records that are no share of anything: a change order, a calculation. */
+/** The cards of what is no share of anything: a person. */
 export const CARDS =
   "m-0 grid list-none grid-cols-2 gap-2.5 p-0 @min-[560px]/work:grid-cols-3 @min-[860px]/work:grid-cols-4 @min-[860px]/work:gap-4 @min-[1240px]/work:grid-cols-5";
-
-const SIZE: Readonly<Record<Tone, string>> = {
-  bad: "bg-bad",
-  warn: "bg-[var(--amber)]",
-  good: "bg-gain",
-  out: "bg-[var(--accent)]",
-  plain: "bg-ink-3",
-};
-
-/** A record as a card: whose it is, with the project's mark, its amount large, what it is in one or two lines, and where it
- * stands. All of it is one press. */
-export function CardTile({
-  name,
-  colour,
-  marked = true,
-  amount,
-  what,
-  size,
-  state,
-  go,
-  data,
-}: {
-  name: string;
-  colour?: number | undefined;
-  /** Its project's mark before the name. */
-  marked?: boolean;
-  amount: ReactNode;
-  what?: ReactNode;
-  /** How large it is beside the others, in percent of the largest, in the tone of where it stands; `out` of the running (lost), only
-   * its outline. Drawn only: the amount says it. */
-  size?: { readonly percent: number; readonly tone: Tone; readonly out?: boolean } | undefined;
-  /** Where it stands: a chip with an icon and a word (components/state-chip.tsx). */
-  state: ReactNode;
-  go: () => void;
-  /** What a check finds it by. */
-  data?: string;
-}) {
-  return (
-    <li className="grid min-w-0" style={tint(colour)} data-card={data}>
-      <button
-        type="button"
-        onClick={go}
-        className="tile tile-press flex min-h-[132px] min-w-0 cursor-pointer flex-col rounded-[24px] border-0 bg-card p-4 text-left font-normal text-ink max-[360px]:px-3 min-[900px]:p-5"
-      >
-        <span className="flex w-full min-w-0 items-center gap-2 font-medium text-body text-ink-2">
-          {marked ? <span aria-hidden="true" className="size-[10px] shrink-0 self-start rounded-full bg-[var(--tint)] mt-[4px]" /> : null}
-          <span className="line-clamp-2 min-w-0 whole-name hyphens-none break-words max-[340px]:text-note max-[420px]:line-clamp-3 leading-[1.3]">
-            {name}
-          </span>
-        </span>
-        <span className="mt-2 font-bold text-[24px] leading-tight tracking-[-0.03em] tabular-nums">{amount}</span>
-        {what ? <span className="mt-0.5 line-clamp-2 text-note text-ink-2 leading-[1.35] [overflow-wrap:anywhere]">{what}</span> : null}
-        {size ? (
-          // On nothing: a track behind it would read as how far the work has come.
-          <span aria-hidden="true" className="mt-2.5 block h-[8px] w-full">
-            <span
-              className={cn(
-                "card-size block h-full rounded-full",
-                size.out ? "border-[1.5px] border-line-strong border-solid" : cn("forced-colors:bg-[CanvasText]", SIZE[size.tone]),
-              )}
-              style={{ width: `${Math.max(4, size.percent)}%` }}
-            />
-          </span>
-        ) : null}
-        <span className="mt-auto flex flex-wrap items-center gap-x-1.5 pt-2.5 text-note text-ink-2">{state}</span>
-      </button>
-    </li>
-  );
-}
 
 /** What has none yet: one low button for each, which makes it. */
 export function AddChips({
