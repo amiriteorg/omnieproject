@@ -213,7 +213,7 @@ export function KalkylePanel({
         id={id}
         title={w.title}
         info={<p>{w.info}</p>}
-        says={k && k.dg.revised !== null ? `${w.dg} ${formatPercent(lang, minus(k.dg.revised), 1)}` : undefined}
+        says={k && k.dg.revised !== null ? `${w.dg} ${minus(formatPercent(lang, k.dg.revised, 1))}` : undefined}
         actions={
           <>
             {both ? (

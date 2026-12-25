@@ -89,6 +89,22 @@ const COLUMNS = ["Salgskalkyle", "Projektkalkyle", "Korrektion", "Revideret", "R
     `${before} → ${await cell("Korrektion", "Stål").innerText()}, ${await focused(pg)}`,
   );
 
+  // A budget past the income: DG goes under 0, and the page stands (it failed on the first such project, #254).
+  await cell("Revideret", "Glas").click();
+  await pg.keyboard.type("3000000");
+  await pg.keyboard.press("Enter");
+  await status.waitFor();
+  await pg.keyboard.press("Escape");
+  const dg = flat(
+    await table
+      .locator("tr", { hasText: /^DG/ })
+      .last()
+      .innerText()
+      .catch(() => ""),
+  );
+  check("a DG under 0 is said with its minus", /[−-]\d+,\d %/.test(dg), dg);
+  await status.getByRole("button", { name: "Fortryd" }).click();
+
   const fresh = pg.getByRole("main").getByRole("button", { name: "Hent nyeste" });
   await fresh.click();
   await pg
