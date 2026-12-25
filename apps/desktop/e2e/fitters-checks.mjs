@@ -152,7 +152,9 @@ await open(pg, "Strandvejen 12");
   );
   // Without Kalkyle, which has stood between them since 2026-12-25 and has no pair.
   const tall = await wide.evaluate(
-    () => (document.querySelector("section.view")?.scrollHeight ?? 0) - (document.querySelector(".kalkyle")?.getBoundingClientRect().height ?? 0),
+    () =>
+      (document.querySelector("section.view")?.scrollHeight ?? 0) -
+      (document.querySelector(".kalkyle")?.getBoundingClientRect().height ?? 0),
   );
   check("036's page is shorter for it, under 6,700 px at 1440 px (7,059 one under the other)", tall > 0 && tall < 6700, `${tall}px`);
   check(
