@@ -6,6 +6,7 @@
 // is opened. Invented data only: no client's names or figures.
 
 import type {
+  BudgetFileAt,
   ChangeOrder,
   CostFigures,
   CostGroup,
@@ -1022,4 +1023,13 @@ export function commitments(now: Date) {
       ],
     },
   };
+}
+
+/** The invented files, each changed some days ago. */
+export function budgetFiles(c: DemoCompany, now: Date): BudgetFileAt[] {
+  return c.made.map(({ plan }, i) => ({
+    file: plan.file,
+    size: 48_000 + i * 1_300,
+    modified: new Date(now.getTime() - (1 + ((i * 5) % 17)) * 86_400_000).toISOString(),
+  }));
 }

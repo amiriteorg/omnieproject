@@ -41,6 +41,7 @@
 @source "./views/change-order-records.tsx";
 @source "./views/change-order-editor.tsx";
 @source "./views/workbooks.tsx";
+@source "./views/excel-files.tsx";
 @source "./views/workbook.tsx";
 @source "./views/workbook-grid.tsx";
 @source "./views/workbook-tools.tsx";

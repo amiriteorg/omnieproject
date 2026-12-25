@@ -13,7 +13,7 @@
 // and, in IndexedDB under the same key, the folder handle (handles.ts; where the source is "folder").
 // e-conomic's figures are never written: read through the portal, they stay in memory (economic.ts).
 
-import type { AddedFiles, Plan, Portfolio, RefusedCode, Settings, WebSource, WebStorage, WorkbookView } from "../ipc.ts";
+import type { AddedFiles, BudgetFileAt, Plan, Portfolio, RefusedCode, Settings, WebSource, WebStorage, WorkbookView } from "../ipc.ts";
 import { AtomicFiles, type Dir } from "./atomic.ts";
 import {
   changePairing,
@@ -502,6 +502,32 @@ async function removeFile(args: Record<string, unknown>): Promise<null> {
   return null;
 }
 
+/** The files of the source, each with its size and when it was last changed: a folder's as the file says, a copy's as it was
+ * added. Nothing of them is read. None where there is no source, or a folder the browser may not read now. */
+async function budgetFiles(): Promise<BudgetFileAt[]> {
+  const b = await ready();
+  const loaded = await loadSettings(b);
+  const where = await source(loaded.state === "ok" ? loaded.settings : DEFAULT_SETTINGS);
+  if (where.mode === null) return [];
+  if (where.mode === "folder" && (await folderPermission(where.handle)) !== "granted") return [];
+  const entries =
+    where.mode === "folder" ? await folderEntries(where.handle) : await locked(BUDGETARK_DIR, () => copiedEntries(b), "shared");
+  return entries
+    .filter((e) => e.lastModified > 0)
+    .map((e) => ({ file: e.name, size: e.size, modified: new Date(e.lastModified).toISOString() }));
+}
+
+/** Which project a workbook the person picked is the Budgetark of, before anything is kept: so one that isn't one is never
+ * laid over one that is. Its bytes are the page's. Rejects with the file's code ("not-a-budgetark", ...). */
+async function identifyBytes(args: Record<string, unknown>): Promise<{ readonly number: string; readonly name: string }> {
+  const { bytes, file } = args;
+  if (!(bytes instanceof Uint8Array) || typeof file !== "string" || !isBudgetFile(file) || /[/\\]/.test(file)) throw "invalid-request";
+  if (bytes.byteLength > FILE_BYTES) throw "too-large";
+  const answer = await reader.read(bytes, file);
+  if (!("ok" in answer)) throw answer.error;
+  return { number: answer.ok.number, name: answer.ok.name };
+}
+
 async function webSource(): Promise<WebSource> {
   const b = await ready();
   const loaded = await loadSettings(b);
@@ -608,6 +634,17 @@ async function viewCommand(args: Record<string, unknown>): Promise<WorkbookView>
   const file = typeof args.file === "string" ? args.file : null;
   const sheet = args.sheet ?? null;
   if (file === null || (sheet !== null && !(Number.isSafeInteger(sheet) && (sheet as number) >= 0))) throw "invalid-request";
+  return withFile(file, (bytes) => reader.view(bytes, file, sheet as number | null));
+}
+
+/** One file of the source as it is, for the person to save or to work in a copy of. Codes as `viewCommand`'s. */
+async function fileBytes(args: Record<string, unknown>): Promise<Uint8Array> {
+  if (typeof args.file !== "string") throw "invalid-request";
+  return withFile(args.file, async (bytes) => bytes);
+}
+
+/** `use` with the bytes of a file the source lists by that plain name, at most FILE_BYTES. */
+async function withFile<T>(file: string, use: (bytes: Uint8Array) => Promise<T>): Promise<T> {
   const b = await ready();
   const loaded = await loadSettings(b);
   const where = await source(loaded.state === "ok" ? loaded.settings : DEFAULT_SETTINGS);
@@ -617,7 +654,7 @@ async function viewCommand(args: Record<string, unknown>): Promise<WorkbookView>
     if (size > FILE_BYTES) throw "too-large";
     const got = await bytes().catch(() => null);
     if (got === null) throw "unreadable";
-    return reader.view(got, file, sheet as number | null);
+    return use(got);
   };
   if (where.mode === "folder") {
     if ((await folderPermission(where.handle)) !== "granted") throw "folder-unreadable";
@@ -663,6 +700,7 @@ async function run(command: string, args: Record<string, unknown>): Promise<unkn
   if (command === "write_workbook") return writeWorkbook(args);
   if (command === "write_document") return writeDocument(args);
   if (command === "view_workbook_bytes") return viewBytes(args);
+  if (command === "identify_budget_bytes") return identifyBytes(args);
   const state = await portal();
   bindScope(state);
   switch (command) {
@@ -674,6 +712,10 @@ async function run(command: string, args: Record<string, unknown>): Promise<unkn
       return chooseFolder(args);
     case "add_budget_files":
       return addFiles(args);
+    case "budget_files":
+      return budgetFiles();
+    case "budget_file_bytes":
+      return fileBytes(args);
     case "web_source":
       return webSource();
     case "web_storage":

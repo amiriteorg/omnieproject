@@ -155,6 +155,8 @@ function answer(command: string, args: InvokeArgs): unknown {
       if (!row?.economic) throw "not-paired";
       return demo.economicProject(row, text(args.to), new Date(), args.invoices === true);
     }
+    case "budget_files":
+      return demo.budgetFiles(company, new Date());
     case "view_workbook": {
       const made = company.made.find((m) => m.plan.file === text(args.file));
       if (!made) throw "not-in-folder";

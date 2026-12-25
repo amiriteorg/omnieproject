@@ -13,6 +13,8 @@ export interface Shelved {
   readonly formulas: number;
   /** How many of them come out as the file says. */
   readonly same: number;
+  /** The project it belongs to, where the person has said. */
+  readonly project?: string | null;
   /** Changes not saved yet in one the office shares: which version they were made from. Gone from here once saved. */
   readonly of?: { readonly version: number };
 }
@@ -23,6 +25,8 @@ export interface Shelf {
   add(book: Shelved, bytes: Uint8Array): Promise<void>;
   open(id: string): Promise<{ readonly bytes: Uint8Array; readonly kept: Kept } | null>;
   keep(id: string, kept: Kept, at: string): Promise<void>;
+  /** Says which project it belongs to; what is changed in it stays. */
+  place(id: string, project: string | null): Promise<void>;
   remove(id: string): Promise<void>;
 }
 
@@ -44,6 +48,10 @@ export function passingShelf(): Shelf {
     keep: async (id, kept, at) => {
       const found = books.get(id);
       if (found) books.set(id, { ...found, kept, book: { ...found.book, changedAt: isChanged(kept) ? at : null } });
+    },
+    place: async (id, project) => {
+      const found = books.get(id);
+      if (found) books.set(id, { ...found, book: { ...found.book, project } });
     },
     remove: async (id) => void books.delete(id),
   };
@@ -121,6 +129,11 @@ export function browserShelf(owner: string, factory: IDBFactory = indexedDB): Sh
         if (!row) return;
         t.objectStore(LIST).put({ ...row, changedAt: isChanged(kept) ? at : null }, key(id));
         t.objectStore(CHANGES).put(kept, key(id));
+      }),
+    place: (id, project) =>
+      write(async (t) => {
+        const row = (await answered(t.objectStore(LIST).get(key(id)))) as Row | undefined;
+        if (row) t.objectStore(LIST).put({ ...row, project }, key(id));
       }),
     remove: (id) =>
       write((t) => {

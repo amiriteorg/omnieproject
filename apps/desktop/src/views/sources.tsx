@@ -10,6 +10,7 @@ import { Ring } from "../components/shell/mark.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
+import { faultsOf } from "../lib/budget-files.ts";
 import { api, errorCode, type ProjectRow, type Settings } from "../lib/ipc.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { cn } from "../lib/utils.ts";
@@ -23,10 +24,6 @@ import { OpenSheets } from "./sheet-viewer.tsx";
 
 /** The file problems whose file opened: it can be shown as it is. */
 const VIEWABLE: ReadonlySet<string> = new Set(["not-a-budgetark", "duplicate-number"]);
-
-/** How many things a sheet has to fix, as Fejl i Budgetark counts them. */
-const faultsOf = (row: ProjectRow): number =>
-  row.plan ? row.plan.problems.length + (row.plan.finances.unlabelledFigures ? 1 : 0) + row.plan.moreProblems : 0;
 
 function Source({
   title,

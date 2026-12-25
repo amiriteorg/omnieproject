@@ -957,6 +957,11 @@ export function App() {
                     waiting={!capabilities.demo && !portalAsked}
                     orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
                     role={recordsRole}
+                    data={loaded.data}
+                    reload={loaded.reload}
+                    toProject={(key) => setView({ kind: "project", key, from: "projects" })}
+                    toFix={() => setView({ kind: "toFix" })}
+                    toFolder={() => go("settings", "budgetark")}
                   />
                 ) : place === "quotes" ? (
                   <QuotesView
