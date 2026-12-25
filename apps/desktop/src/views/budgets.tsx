@@ -1,10 +1,10 @@
 import { budgetFromCalculation, type Dec, type ProjectBudget } from "@omnie/finance";
 import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localization";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useMemo, useState } from "react";
 import { EmptyForRole, EmptyPlace } from "../components/empty-place.tsx";
 import { Answer, EMPTY, LINK, PAGE_BODY, PageHead, ROW_LINK, TD, TH } from "../components/page.tsx";
 import { ChartKey, Panel, PanelHead, Reading } from "../components/panel.tsx";
-import { CountTile, LEAD } from "../components/record-tiles.tsx";
+import { Tile } from "../components/tile.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
 import {
@@ -23,7 +23,6 @@ import {
 } from "../lib/budget.ts";
 import { calculate, calculationOf, newId } from "../lib/calculation.ts";
 import { headlineMoney } from "../lib/finances.ts";
-import { projectColours } from "../lib/project-colours.ts";
 import { useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type RecordHead, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
@@ -84,6 +83,15 @@ const comesOf = (k: KeptBudget): Comes => ({
   ratio: k.figures.ratio.known ? k.figures.ratio.value : null,
 });
 
+/** What they come to together, and its DG; null for none. */
+function allOf(all: readonly Comes[]): Comes | null {
+  const [first, ...rest] = all;
+  if (!first) return null;
+  const revenue = rest.reduce<Dec>((sum, c) => sum.plus(c.revenue), first.revenue);
+  const cost = rest.reduce<Dec>((sum, c) => sum.plus(c.cost), first.cost);
+  return { revenue, cost, ratio: revenue.gt(0) ? revenue.minus(cost).div(revenue).times(100) : null };
+}
+
 /** The longest bar's amount: the most any of them is sold for, or costs. */
 const largestOf = (all: readonly Comes[]): Dec | null =>
   all
@@ -110,6 +118,8 @@ export function BudgetsView({
   const b = t.budgets;
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
   const [list, setList] = useState<List>({ state: "loading" });
+  /** What each sold calculation comes to, by its id. */
+  const [prices, setPrices] = useState<ReadonlyMap<string, Comes>>(new Map());
   const [opened, setOpenedNow] = useState<{ readonly at: OpenedBudget; readonly n: number } | null>(() =>
     lastOpened ? { at: lastOpened, n: 0 } : null,
   );
@@ -138,6 +148,9 @@ export function BudgetsView({
       if (!records) return;
       if (!quiet) setList({ state: "loading" });
       const got = await readBudgets(records);
+      // What each sold calculation comes to, with the list it orders and draws: after it, the rows changed places under the hand.
+      const sold = got.state === "ready" ? await pricesOf(records, readyForBudget(got.calculations, got.kept)) : null;
+      if (sold) setPrices(sold);
       if (got.state !== "failed" || !quiet) setList(got);
     },
     [records],
@@ -145,20 +158,7 @@ export function BudgetsView({
   useEffect(() => {
     void read();
   }, [read]);
-
-  // What each sold calculation comes to, for its bar: read after the list, its room kept until then.
   const waitingFor = useMemo(() => (list.state === "ready" ? readyForBudget(list.calculations, list.kept) : []), [list]);
-  const [prices, setPrices] = useState<ReadonlyMap<string, Comes>>(new Map());
-  useEffect(() => {
-    if (!records || waitingFor.length === 0) return;
-    let alive = true;
-    void pricesOf(records, waitingFor).then((p) => {
-      if (alive) setPrices(p);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [records, waitingFor]);
 
   const open = (at: OpenedBudget) => setOpened({ at, n: (opened?.n ?? 0) + 1 });
   // Back in the browser closes an open one too, to the list (lib/record-history.ts).
@@ -280,13 +280,26 @@ export function BudgetsView({
   // stands with. The two lists' bars are not as wide, so they don't share one.
   const sold = waitingFor.flatMap((c) => prices.get(c.id) ?? []);
   const inForce = chains.flatMap((c) => (c.current?.budget.currency === "DKK" ? [comesOf(c.current)] : []));
-  const colours = projectColours(projects.map((p) => p.number));
   const largestSold = largestOf(sold);
   const largestInForce = largestOf(inForce);
-  // What they are sold for in all, once each one's price is read; how many, where one's isn't known.
-  const soldSum =
-    sold.length < waitingFor.length ? null : sold.reduce<Dec | null>((sum, c) => (sum === null ? c.revenue : sum.plus(c.revenue)), null);
+  // What they come to in all, once each one's price is read; how many, where one's isn't known.
+  const soldAll = sold.length < waitingFor.length ? null : allOf(sold);
+  // The dearest first; one without a price last.
+  const worth = (c: RecordHead) => Number(prices.get(c.id)?.revenue ?? 0);
+  const inOrder = [...waitingFor].sort((x, y) => worth(y) - worth(x));
+  const dgOf = (ratio: Dec | null) =>
+    ratio === null ? null : `${b.columns.ratio} ${formatPercent(lang, ratio.toDecimalPlaces(4).toFixed(), 1).replace(/^-/, "\u2212")}`;
   const loss = [...sold, ...inForce].some((c) => c.cost.gt(c.revenue));
+  const key = (
+    <ChartKey
+      className="budgets-key"
+      keys={[
+        ["size-[10px] bg-series-cost forced-colors:bg-[GrayText]", b.columns.cost],
+        ["size-[10px] bg-gain forced-colors:bg-[CanvasText]", b.bar.left],
+        ...(loss ? [["size-[10px] bg-bad forced-colors:bg-[Highlight]", b.bar.over] as const] : []),
+      ]}
+    />
+  );
   const waitingOf = (project: string, budget: ProjectBudget | null) =>
     ready ? changeOrdersBeside(project, ready.changeOrders, budget).waiting.length : 0;
   return (
@@ -315,84 +328,105 @@ export function BudgetsView({
         <div className="grid gap-4">
           {/* The answer first (the audit of 2026-12-22): what waits here. */}
           {waitingFor.length > 0 ? (
-            <>
-              <Answer className="budgets-says sr-only">
-                {waitingFor.length === 1 ? b.ready.waitsOne : fill(b.ready.waits, { count: waitingFor.length })}
-              </Answer>
-              <div className={cn("tiles budgets-lead", LEAD)}>
-                <CountTile
-                  name={b.ready.tile}
-                  icon="budget"
-                  dark
-                  className="col-span-2 @min-[860px]/work:col-span-4"
-                  beside={
-                    soldSum === null ? null : (
-                      <span className="text-title tabular-nums opacity-70">
-                        {waitingFor.length === 1 ? b.ready.jobsOne : fill(b.ready.jobs, { count: waitingFor.length })}
-                      </span>
-                    )
-                  }
-                  parts={waitingFor
-                    .flatMap((c) => {
-                      const comes = prices.get(c.id);
-                      return comes ? [{ colour: colours.get(c.project ?? ""), size: Number(comes.revenue) }] : [];
-                    })
-                    .sort((x, y) => y.size - x.size)}
-                >
-                  {soldSum === null ? waitingFor.length : headlineMoney(lang, soldSum)}
-                </CountTile>
-              </div>
-            </>
+            <Answer className="budgets-says sr-only">
+              {waitingFor.length === 1 ? b.ready.waitsOne : fill(b.ready.waits, { count: waitingFor.length })}
+            </Answer>
           ) : null}
-          {waitingFor.length > 0 || inForce.length > 0 ? (
-            <ChartKey
-              className="budgets-key"
-              keys={[
-                ["size-[10px] bg-series-cost forced-colors:bg-[GrayText]", b.columns.cost],
-                ["size-[10px] bg-gain forced-colors:bg-[CanvasText]", b.bar.left],
-                ...(loss ? [["size-[10px] bg-bad forced-colors:bg-[Highlight]", b.bar.over] as const] : []),
-              ]}
-            />
-          ) : null}
+          {waitingFor.length === 0 && inForce.length > 0 ? key : null}
           {list.unreadable > 0 ? (
             <p className="banner warning m-0" role="status">
               {list.unreadable === 1 ? b.unreadableOne : fill(b.unreadable, { count: list.unreadable })}
             </p>
           ) : null}
           {waitingFor.length > 0 ? (
-            <Panel aria-labelledby="budgets-ready" className="budgets-ready">
-              <PanelHead id="budgets-ready" title={b.ready.title} info={b.ready.note} />
-              <ul className="m-0 mt-3 grid list-none p-0">
-                {waitingFor.map((calc) => {
-                  const begun = fresh.find((d) => d.working.budget.basis.id === calc.id);
-                  const comes = prices.get(calc.id);
-                  return (
-                    <li key={calc.id} className="grid gap-1 border-border border-t px-5 py-3">
-                      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-2 @min-[760px]/work:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_8rem]">
-                        <span className="min-w-0">
-                          <span className="block font-medium text-ink">{calc.title}</span>
-                          <span className="block text-note text-ink-3">
+            // What they come to, beside each of them as a column: as tall as it is sold for, with what is left on top. On a phone
+            // the columns lie down, each a row.
+            <div className="tiles budgets-lead grid gap-2.5 @min-[1200px]/work:grid-cols-[17rem_minmax(0,1fr)] @min-[860px]/work:gap-4">
+              <Tile name={b.ready.tile} icon="budget" dark className="min-h-[116px] @min-[1200px]/work:max-h-[420px]">
+                <span className="mt-auto grid gap-1 pt-2.5">
+                  <span className="font-bold text-[clamp(26px,9cqw,40px)] leading-none tracking-[-0.04em] tabular-nums">
+                    {soldAll === null ? waitingFor.length : headlineMoney(lang, soldAll.revenue)}
+                  </span>
+                  {soldAll === null ? null : (
+                    <>
+                      <span className="flex justify-between gap-3 text-body tabular-nums opacity-80">
+                        <span>{waitingFor.length === 1 ? b.ready.jobsOne : fill(b.ready.jobs, { count: waitingFor.length })}</span>
+                        <span className="budgets-dg">{dgOf(soldAll.ratio)}</span>
+                      </span>
+                      <BudgetBar
+                        comes={soldAll}
+                        largest={soldAll.revenue.gt(soldAll.cost) ? soldAll.revenue : soldAll.cost}
+                        className="mt-1.5"
+                      />
+                    </>
+                  )}
+                </span>
+              </Tile>
+              <Panel aria-labelledby="budgets-ready" className="budgets-ready">
+                <PanelHead id="budgets-ready" title={b.ready.each} info={b.ready.note} actions={key} />
+                <ul className="m-0 mt-3 grid list-none p-0 @min-[860px]/work:grid-cols-[repeat(auto-fit,minmax(112px,1fr))] @min-[860px]/work:gap-x-3 @min-[860px]/work:gap-y-6 @min-[860px]/work:px-5 @min-[860px]/work:pb-5 [--tall:190px]">
+                  {inOrder.map((calc) => {
+                    const begun = fresh.find((d) => d.working.budget.basis.id === calc.id);
+                    const comes = prices.get(calc.id);
+                    const bar = comes && largestSold ? budgetBar(comes, largestSold) : null;
+                    return (
+                      <li
+                        key={calc.id}
+                        className="grid grid-cols-[minmax(0,1fr)_auto] content-start items-center gap-x-4 gap-y-2 border-border border-t px-5 py-3 @min-[860px]/work:row-span-4 @min-[860px]/work:max-w-[176px] @min-[860px]/work:grid-cols-[minmax(0,1fr)] @min-[860px]/work:grid-rows-subgrid @min-[860px]/work:gap-y-2.5 @min-[860px]/work:border-0 @min-[860px]/work:p-0"
+                      >
+                        <span className="budget-name min-w-0 @min-[860px]/work:row-start-2 @min-[860px]/work:self-start @min-[860px]/work:text-center">
+                          <span className="block font-medium text-ink leading-[1.3] [text-wrap:balance]">{calc.title}</span>
+                          <span className={calc.project === null ? "sr-only" : "block text-note text-ink-3 [text-wrap:balance]"}>
                             {calc.project === null ? b.ready.noProject : projectLabel(projects, calc.project)}
                           </span>
                         </span>
-                        {/* What it is sold for, drawn and said: under its name on a phone. */}
-                        <span className="budget-comes flex min-h-[21px] min-w-0 items-center gap-x-4 @max-[760px]/work:order-last @max-[760px]/work:col-span-2">
-                          {comes && largestSold ? (
+                        {/* What it is sold for, drawn and said: under its name on a phone, a column over it elsewhere. */}
+                        <span
+                          className="budget-comes order-last col-span-2 grid min-h-[21px] min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 @min-[860px]/work:order-none @min-[860px]/work:col-span-1 @min-[860px]/work:row-start-1 @min-[860px]/work:h-[calc(var(--tall)+44px)] @min-[860px]/work:grid-cols-1"
+                          style={bar ? ({ "--all": (bar.cost + bar.left + bar.over) / 100 } as CSSProperties) : undefined}
+                        >
+                          {comes && bar ? (
                             <>
-                              <BudgetBar comes={comes} largest={largestSold} className="flex-1" />
-                              <span className="w-[6.5rem] flex-none whitespace-nowrap text-right font-medium text-ink tabular-nums">
-                                {headlineMoney(lang, comes.revenue)}
+                              <span
+                                aria-hidden="true"
+                                className="budget-bar flex h-[14px] min-w-0 gap-[2px] @min-[860px]/work:h-[var(--tall)] @min-[860px]/work:flex-col-reverse @min-[860px]/work:self-end @min-[860px]/work:[grid-area:1/1]"
+                              >
+                                {(
+                                  [
+                                    ["bar-cost bg-series-cost forced-colors:bg-[GrayText]", bar.cost],
+                                    ["bar-left bg-gain forced-colors:bg-[CanvasText]", bar.left],
+                                    ["bar-over bg-bad forced-colors:bg-[Highlight]", bar.over],
+                                  ] as const
+                                ).map(([look, share]) =>
+                                  share > 0 ? (
+                                    <span
+                                      key={look}
+                                      className={cn(
+                                        look,
+                                        "h-full w-[calc(var(--share)*1%)] first:rounded-l-[4px] last:rounded-r-[4px] @min-[860px]/work:h-[calc(var(--share)*1%)] @min-[860px]/work:w-full @min-[860px]/work:rounded-none! @min-[860px]/work:first:rounded-b-[8px]! @min-[860px]/work:last:rounded-t-[8px]!",
+                                      )}
+                                      style={{ "--share": share } as CSSProperties}
+                                    />
+                                  ) : null,
+                                )}
                               </span>
-                              <span className="w-[5rem] flex-none whitespace-nowrap text-right text-ink-2 tabular-nums">
-                                {comes.ratio === null
-                                  ? null
-                                  : `${b.columns.ratio} ${formatPercent(lang, comes.ratio.toDecimalPlaces(4).toFixed(), 1).replace(/^-/, "\u2212")}`}
+                              <span className="flex items-baseline gap-x-3 whitespace-nowrap tabular-nums @min-[860px]/work:mb-[calc(var(--all)*var(--tall)+6px)] @min-[860px]/work:grid @min-[860px]/work:justify-items-center @min-[860px]/work:self-end @min-[860px]/work:[grid-area:1/1]">
+                                <span className="font-semibold text-ink">{headlineMoney(lang, comes.revenue)}</span>
+                                <span className="text-ink-2 text-note @max-[860px]/work:w-[5rem] @max-[860px]/work:text-right">
+                                  {dgOf(comes.ratio)}
+                                </span>
                               </span>
                             </>
                           ) : null}
                         </span>
                         {begun ? (
-                          <Button type="button" size="sm" variant="outline" className="justify-self-end" onClick={() => open(begun.opened)}>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="justify-self-end @min-[860px]/work:justify-self-center"
+                            onClick={() => open(begun.opened)}
+                          >
                             {b.ready.resume}
                           </Button>
                         ) : writes ? (
@@ -400,7 +434,7 @@ export function BudgetsView({
                             type="button"
                             size="sm"
                             variant="row"
-                            className="justify-self-end @max-[760px]/work:w-8 @max-[760px]/work:gap-0 @max-[760px]/work:px-0 @max-[760px]/work:pointer-coarse:w-[44px]"
+                            className="justify-self-end @min-[860px]/work:justify-self-center @max-[760px]/work:w-8 @max-[760px]/work:gap-0 @max-[760px]/work:px-0 @max-[760px]/work:pointer-coarse:w-[44px]"
                             onClick={() => void make(calc)}
                             disabled={making !== null}
                           >
@@ -408,23 +442,23 @@ export function BudgetsView({
                             <span className="@max-[760px]/work:sr-only">{making === calc.id ? b.ready.making : b.ready.make}</span>
                           </Button>
                         ) : null}
-                      </div>
-                      {calc.project !== null && twice.has(calc.project) ? (
-                        <p className="m-0 flex items-center gap-1.5 text-body text-warn" data-flaw="sold-twice">
-                          <Icon name="attention" size={15} className="shrink-0" />
-                          {fill(b.ready.soldTwice, { count: twice.get(calc.project) ?? 0 })}
-                        </p>
-                      ) : null}
-                      {refused?.id === calc.id ? (
-                        <p className="m-0 text-body text-bad" role="alert">
-                          {refused.text}
-                        </p>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            </Panel>
+                        {calc.project !== null && twice.has(calc.project) ? (
+                          <p className="col-span-full m-0 flex items-start gap-1.5 text-note text-warn" data-flaw="sold-twice">
+                            <Icon name="attention" size={15} className="shrink-0" />
+                            {fill(b.ready.soldTwice, { count: twice.get(calc.project) ?? 0 })}
+                          </p>
+                        ) : null}
+                        {refused?.id === calc.id ? (
+                          <p className="col-span-full m-0 text-body text-bad" role="alert">
+                            {refused.text}
+                          </p>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Panel>
+            </div>
           ) : null}
           {chains.length === 0 && waitingFor.length > 0 ? null : chains.length === 0 ? (
             <Panel>

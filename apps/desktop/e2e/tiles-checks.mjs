@@ -900,9 +900,14 @@ for (const [name, options] of [
   const shown = await cards.allInnerTexts();
   check(
     "a stage's tile shows its calculations, and says it is pressed",
-    shown.length > 0 && shown.length < every && shown.every((x) => /Tabt/.test(x)) && (await lost.getAttribute("aria-pressed")) === "true",
+    shown.length === 5 &&
+      shown.length < every &&
+      (await pg.locator(".calculation-stage").evaluateAll((l) => l.map((e) => e.getAttribute("aria-label")).join())) === "Tabt" &&
+      (await lost.getAttribute("aria-pressed")) === "true",
     `${shown.length} of ${every}`,
   );
+  await lost.click();
+  check("pressed again, every stage is back", (await cards.count()) === every && every === 18, `${await cards.count()} of ${every}`);
 
   // Tilbud: a quote dropped on a stage's tile moves there, and can be taken back.
   await go(pg, "tilbud");
@@ -1321,18 +1326,35 @@ for (const theme of ["light", "dark"]) {
   }
 
   const calcs = await open("kalkulationer", DESK);
-  const cards = await calcs.locator(".calculation-cards > li").evaluateAll((l) =>
+  const road = await calcs.locator(".calculation-stage").evaluateAll((l) =>
     l.map((e) => {
-      const bar = e.querySelector(".card-size");
-      return [e.querySelector(".state-chip")?.textContent, bar ? getComputedStyle(bar).backgroundColor : null];
+      const tile = [...document.querySelectorAll(".calculations-lead > *")].find((x) =>
+        x.textContent.startsWith(e.getAttribute("aria-label")),
+      );
+      const [box, over] = [e.getBoundingClientRect(), tile.getBoundingClientRect()];
+      return {
+        stage: e.getAttribute("aria-label"),
+        under: Math.abs(box.left - over.left) < 1 && Math.abs(box.width - over.width) < 1 && box.top >= over.bottom,
+        prices: [...e.querySelectorAll("li button > span:nth-child(2)")].map((x) => Number(x.textContent.replace(/\D/g, ""))),
+        filled: [...e.querySelectorAll(".card-size")].some((x) => getComputedStyle(x).backgroundColor !== "rgba(0, 0, 0, 0)"),
+        said: e.innerText.replace(/\s+/g, " "),
+      };
     }),
   );
-  const order = cards.map(([word]) => ({ Kladde: 0, Sendt: 1, Vundet: 2, Godkendt: 2, Tabt: 3 })[word]);
   check(
-    "calculations stand by stage, and a lost one's bar is only its outline",
-    order.every((o, i) => i === 0 || o >= order[i - 1]) &&
-      cards.every(([word, colour]) => colour === null || (colour === "rgba(0, 0, 0, 0)") === (word === "Tabt")),
-    JSON.stringify(cards),
+    "calculations stand under their stage's tile, the dearest first, and a lost one's bar is only its outline",
+    road.map((r) => r.stage).join() === "Under arbejde,Sendt,Vundet,Tabt" &&
+      road.every((r) => r.under && r.prices.every((v, i) => i === 0 || v <= r.prices[i - 1]) && r.filled === (r.stage !== "Tabt")),
+    JSON.stringify(road),
+  );
+  check(
+    "only what is out of step with its stage is said on a row",
+    /Parkvej 60 1\.164\.800 Ikke godkendt/.test(road[2].said) &&
+      road
+        .map((r) => r.said)
+        .join(" ")
+        .match(/odkendt/g).length === 1,
+    road[2].said,
   );
   await calcs.context().close();
 
