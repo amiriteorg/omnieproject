@@ -1,4 +1,3 @@
-import { type Lang, LOCALES } from "@omnie/localization";
 import type { Work } from "./records.ts";
 
 // Mine timer (module 7): a fitter's month of hours as the page works on it. Hours are counted in quarters of an hour, whole
@@ -52,10 +51,6 @@ export function hoursOf(q: number): string {
   const rest = q % 4;
   return rest === 0 ? String(whole) : `${whole}.${["", "25", "5", "75"][rest]}`;
 }
-
-/** Quarters as they are read: 30 is "7,5", 4960 "1.240"; "7.5" and "1,240" in English. */
-export const saidHours = (lang: Lang, q: number): string =>
-  new Intl.NumberFormat(LOCALES[lang], { maximumFractionDigits: 2, useGrouping: "always" }).format(q / 4);
 
 /** What the person typed, as quarters: "7,5", "7.5", "7½" and "7:30" all mean half past seven hours; anything else is
  * rounded to the nearest quarter, which the field then shows. Empty is none (0). Null where it isn't hours of a day. */

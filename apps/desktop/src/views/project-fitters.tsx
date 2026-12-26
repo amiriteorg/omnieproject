@@ -6,8 +6,9 @@ import { Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx"
 import { Button } from "../components/ui/button.tsx";
 import { Track } from "../components.tsx";
 import { Icon } from "../icons.tsx";
+import { saidHours } from "../lib/hours-says.ts";
 import type { ProjectRow } from "../lib/ipc.ts";
-import { copenhagenDay, quarters, saidHours } from "../lib/my-hours.ts";
+import { copenhagenDay, quarters } from "../lib/my-hours.ts";
 import {
   addable,
   budgetHours,

@@ -1,5 +1,6 @@
 import { readTimesheet } from "@omnie/finance";
 import { describe, expect, it } from "vitest";
+import { saidHours } from "./hours-says.ts";
 import {
   addMonths,
   byProject,
@@ -17,7 +18,6 @@ import {
   parseHours,
   quarters,
   type Sheet,
-  saidHours,
   sheetFrom,
   sheetQuarters,
   usualDay,
