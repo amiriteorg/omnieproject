@@ -693,7 +693,10 @@ function sources(dir: string): string[] {
     return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
   });
 }
-const files = sources(SRC).map((path) => ({ file: relative(SRC, path).replaceAll("\\", "/"), text: readFileSync(path, "utf8") }));
+// By name: Linux lists a folder in an order of its own.
+const files = sources(SRC)
+  .sort()
+  .map((path) => ({ file: relative(SRC, path).replaceAll("\\", "/"), text: readFileSync(path, "utf8") }));
 
 describe("the closes in the webview", () => {
   it("were looked for in the webview's sources", () => {
