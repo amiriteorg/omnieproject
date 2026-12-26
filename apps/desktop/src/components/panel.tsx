@@ -183,15 +183,16 @@ export function ChartKey({
   as: Tag = "div",
   className,
 }: {
-  keys: readonly (readonly [swatch: string, label: string])[];
+  /** `on`: classes for the pair, where it isn't always drawn. */
+  keys: readonly (readonly [swatch: string, label: string, on?: string])[];
   /** A figure's caption where the key names the chart. */
   as?: "div" | "figcaption";
   className?: string;
 }) {
   return (
     <Tag className={cn("flex flex-wrap gap-x-[18px] gap-y-1 text-note text-ink-2", className)}>
-      {keys.map(([swatch, label]) => (
-        <span key={label} className="key inline-flex items-center gap-[7px]">
+      {keys.map(([swatch, label, on]) => (
+        <span key={label} className={cn("key inline-flex items-center gap-[7px]", on)}>
           <span className={cn("shrink-0 rounded-[3px]", swatch)} aria-hidden="true" />
           {label}
         </span>
