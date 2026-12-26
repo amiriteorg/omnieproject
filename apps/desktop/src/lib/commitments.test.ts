@@ -133,9 +133,13 @@ describe("the commitments in the webview", () => {
     expect(naming).toEqual(["lib/ipc.ts"]);
   });
 
-  it("are read and saved by their own hook alone", () => {
+  it("are read and saved through the place they are kept alone, by their own hook and the offer of this computer's", () => {
     const callers = files.filter((f) => /\bapi\s*\.\s*commitments(Save)?\b/.test(f.text)).map((f) => f.file);
-    expect(callers).toEqual(["views/commitments.tsx"]);
+    expect(callers).toEqual(["lib/kept.ts"]);
+    const hooks = files
+      .filter((f) => /\.\s*commitments(Save)?\s*\(/.test(f.text) && !/^lib\/(kept\.ts|web\/|transport\/|demo\/)/.test(f.file))
+      .map((f) => f.file);
+    expect(hooks).toEqual(["views/commitments.tsx", "views/own-kept.tsx"]);
   });
 
   it("are never named where a question to an AI is made", () => {

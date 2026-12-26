@@ -56,6 +56,7 @@ export const showInCrew = (person: string) => loaders.crew().then((m) => m.showI
 export const FitterApp = worded(() => loaders.myHours().then((m) => m.FitterApp));
 export const SourcesView = worded(() => loaders.sources().then((m) => m.SourcesView));
 /** What of the person's own work can't be read, over every place. */
+export const OwnKept = worded(() => import("./own-kept.tsx").then((m) => m.OwnKept));
 export const UnreadBanners = worded(() => import("./unread-banners.tsx").then((m) => m.UnreadBanners));
 export const SettingsView = worded(() => loaders.settings().then((m) => m.SettingsView));
 

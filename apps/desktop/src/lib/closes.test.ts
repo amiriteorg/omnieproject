@@ -18,19 +18,17 @@ import {
   sameFingerprint,
   snapshot,
 } from "./close-make.ts";
+import { fingerprintText, newFingerprintKey, webSigner } from "./close-sign.ts";
 import {
   addMonths,
   CALCULATION,
   canClose,
-  fingerprintText,
   lastClose,
   laterUnreadable,
   MONTHS_READ,
   monthsRead,
   newestOf,
-  newFingerprintKey,
   readMonths,
-  webSigner,
   worsened,
 } from "./closes.ts";
 import type {
@@ -679,14 +677,18 @@ describe("the closes in the webview", () => {
     expect(naming).toEqual(["lib/ipc.ts"]);
   });
 
-  it("are read and saved by their own hook alone", () => {
+  it("are read and saved through the place they are kept alone, by their own hook and the offer of this computer's", () => {
     const callers = files.filter((f) => /\bapi\s*\.\s*closes(Save)?\b/.test(f.text)).map((f) => f.file);
-    expect(callers).toEqual(["views/closes.tsx"]);
+    expect(callers).toEqual(["lib/kept.ts"]);
+    const hooks = files
+      .filter((f) => /\.\s*closes(Save)?\s*\(/.test(f.text) && !/^lib\/(kept\.ts|web\/|transport\/|demo\/)/.test(f.file))
+      .map((f) => f.file);
+    expect(hooks).toEqual(["views/closes.tsx", "views/own-kept.tsx"]);
   });
 
-  it("have their key, or its id and its fingerprints, asked for by their own hook alone, and never named where a question to an AI is made", () => {
+  it("have their key, or its id and its fingerprints, asked for by their own hook and the place they are kept alone, and never named where a question to an AI is made", () => {
     const callers = files.filter((f) => /\bapi\s*\.\s*closes(Key|KeyCreate|KeyId|Fingerprint)\b/.test(f.text)).map((f) => f.file);
-    expect(callers).toEqual(["views/closes.tsx"]);
+    expect(callers).toEqual(["lib/kept.ts", "views/closes.tsx"]);
     const naming = files
       .filter((f) => /\binvoke\b[^(]*\(\s*["'`]closes_(key|key_create|key_id|fingerprint)["'`]/.test(f.text))
       .map((f) => f.file);

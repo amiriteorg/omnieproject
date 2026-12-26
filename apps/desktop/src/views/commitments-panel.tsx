@@ -7,6 +7,7 @@ import { Button } from "../components/ui/button.tsx";
 import { errorText, Money } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { amountForInput, noteText } from "../lib/adjust.ts";
+import { changedBy } from "../lib/changed-by.ts";
 import {
   type AmountProblem,
   commitmentsTotal,
@@ -134,6 +135,7 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
     addButton.current?.focus();
   }, [draft]);
   const unreadable = committing.problem !== null;
+  const { may } = committing;
   // After a move, the notice with its button is gone, and after a removal the line with its: the focus goes to the panel's
   // Tilføj, or its heading where that isn't there (the fourth review of #47; for a removal, the audit of 2026-12-21, money
   // 4), once the panel shows the commitments as they are now.
@@ -155,10 +157,12 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
         id="commitments-title"
         title={t.commitments.title}
         info={t.commitments.intro}
-        kept={t.app.keptHere}
+        kept={committing.shared ? t.app.keptShared : t.app.keptHere}
+        shared={committing.shared}
+        description={list.length > 0 ? changedBy(t, lang, committing.by[row.key]) : undefined}
         says={list.length > 0 && total !== null ? <Money lang={lang} amount={total} /> : undefined}
         actions={
-          unreadable || !committing.ready || draft ? undefined : (
+          unreadable || !may || !committing.ready || draft ? undefined : (
             <QuietButton
               ref={addButton}
               className="commitment-add"
@@ -258,7 +262,10 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
                     ) : null}
                   </span>
                   <span className="commitment-amount whitespace-nowrap text-right tabular-nums">{moneyText(lang, c.amount)}</span>
-                  <span className="commitment-actions flex flex-wrap justify-end gap-2 @max-[620px]/work:col-span-full @max-[620px]/work:justify-start">
+                  <span
+                    hidden={!may}
+                    className="commitment-actions flex [&[hidden]]:hidden flex-wrap justify-end gap-2 @max-[620px]/work:col-span-full @max-[620px]/work:justify-start"
+                  >
                     <QuietButton
                       aria-label={fill(t.commitments.editNamed, { description: c.description })}
                       disabled={committing.busy || draft !== null}
@@ -603,7 +610,7 @@ export function OrphanCommitments({
                 <li key={key} className="grid gap-1">
                   <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                     <span className="font-medium text-ink">{fill(t.commitments.orphanProject, { project, count, amount })}</span>
-                    {committing.problem || !certain ? null : (
+                    {committing.problem || !committing.may || !certain ? null : (
                       <Confirm
                         trigger={<QuietButton>{t.commitments.orphanRemove}</QuietButton>}
                         title={fill(t.commitments.orphanRemoveTitle, { project })}
@@ -634,7 +641,7 @@ export function OrphanCommitments({
                     </span>
                   ) : null}
                   {/* The project is in the list under a number written otherwise: they can be moved to it, when asked. */}
-                  {why === "renumbered" && now !== undefined && !committing.problem ? (
+                  {why === "renumbered" && now !== undefined && !committing.problem && committing.may ? (
                     <span>
                       <RenumberedAction
                         t={t}

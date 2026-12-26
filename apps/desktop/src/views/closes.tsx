@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { type FingerprintSigner, monthsRead, newFingerprintKey, readMonths, webSigner } from "../lib/closes.ts";
+import type { FingerprintSigner } from "../lib/closes.ts";
 import { api, type Close, type Closes, capabilities, errorCode, isClosesFile, type NewClose, onExternalChange } from "../lib/ipc.ts";
+import type { Kept } from "../lib/kept.ts";
 
 // Månedsafslutning (closes.rs): every monthly close as the app holds them, read once on start, after each save, and when
-// another window saved (the web build's other tabs). Kept on this computer only and never sent anywhere. The list's marker and
+// another window saved (the web build's other tabs). The organization's where someone is signed in, or else this computer's own
+// (lib/kept.ts), and sent nowhere else. The list's marker and
 // a project's page set the projects against the last close (lib/closes.ts); the list's button makes one (views/close-month.tsx).
 
 export interface Closing {
@@ -13,6 +15,12 @@ export interface Closing {
   /** The months' files that can't be read, by name (`closes-2026-11.json`): left as they are, and said; the other months are
    * used (the third review of #50). */
   readonly unreadable: readonly string[];
+  /** Why the office's can't be read: none is known, and none can be made. */
+  readonly problem: string | null;
+  /** The whole office's; else this computer's own. */
+  readonly shared: boolean;
+  /** The person's role may close a month. */
+  readonly may: boolean;
   /** A close is being saved: until it answers, no other can be made. */
   readonly busy: boolean;
   /** Keeps a close: answers with the error code it failed with, or null. One asked while another runs does nothing and answers
@@ -31,32 +39,45 @@ const byPeriod = (a: Close, b: Close) => (a.period < b.period ? -1 : a.period > 
 /** The closes as Rust keeps them; an answer without any (no file yet, or a backend that has none) is none. */
 const closesOf = (got: Partial<Closes> | null | undefined): readonly Close[] => (Array.isArray(got?.closes) ? got.closes : []);
 
-export function useCloses(): Closing {
+/** Where they are kept (null: not known yet) and `round`, which moves on when the office's are to be read again. */
+export function useCloses(kept: Kept | null, round: number): Closing {
   const [closes, setCloses] = useState<readonly Close[]>([]);
   const [ready, setReady] = useState(false);
   const [unreadable, setUnreadable] = useState<readonly string[]>([]);
+  const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const at = useRef(kept);
+  at.current = kept;
+  /** The place they were last read from. */
+  const from = useRef<Kept | null>(null);
   // Each month's file's revision as the page read it, which a save into that month names.
   const revision = useRef(new Map<string, number>());
   const [reads, setReads] = useState(0);
   useEffect(() => onExternalChange((file) => (isClosesFile(file) ? setReads((n) => n + 1) : undefined)), []);
   useEffect(() => {
+    if (!kept) return;
     let live = true;
     void reads;
-    const months = monthsRead(new Date());
-    // Each month's file on its own: one that can't be read hides no other.
-    void Promise.allSettled(months.map((month) => api.closes(month))).then((got) => {
-      if (!live) return;
-      const read = readMonths(months, got);
-      revision.current = new Map(read.revisions);
-      setCloses(read.closes);
-      setUnreadable(read.unreadable);
-      setReady(true);
-    });
+    void round;
+    kept.closes().then(
+      (read) => {
+        if (!live) return;
+        from.current = kept;
+        revision.current = new Map(read.revisions);
+        setCloses(read.closes);
+        setUnreadable(read.unreadable);
+        setProblem(null);
+        setReady(true);
+      },
+      // Read once and not to be reached again now: what was read stands.
+      (e: unknown) => {
+        if (live && from.current !== kept) setProblem(errorCode(e));
+      },
+    );
     return () => {
       live = false;
     };
-  }, [reads]);
+  }, [kept, reads, round]);
   // One save at a time, so two never cross; made once, so every render's `save` shares it.
   const running = useRef(false);
   const [save] = useState<Closing["save"]>(() => async (close: NewClose) => {
@@ -65,7 +86,8 @@ export function useCloses(): Closing {
     setBusy(true);
     try {
       const base = revision.current.get(close.period) ?? 0;
-      const saved = await api.closesSave(close, base);
+      if (!at.current) return "closes-not-saved";
+      const saved = await at.current.closesSave(close, base);
       revision.current.set(close.period, typeof saved?.revision === "number" ? saved.revision : base + 1);
       // That month's closes as saved, beside the other months' as read.
       setCloses((was) => [...was.filter((c) => c.period !== close.period), ...closesOf(saved)].sort(byPeriod));
@@ -82,8 +104,10 @@ export function useCloses(): Closing {
   });
   const [key] = useState<Closing["key"]>(() => async (create: boolean) => {
     try {
-      if (!capabilities.backendFingerprints) {
-        return webSigner(create ? await api.closesKeyCreate(newFingerprintKey()) : await api.closesKey());
+      const where = at.current;
+      if (where && (where.shared || !capabilities.backendFingerprints)) {
+        const { newFingerprintKey, webSigner } = await import("../lib/close-sign.ts");
+        return webSigner(create ? await where.closesKeyCreate(newFingerprintKey()) : await where.closesKey());
       }
       const id = await api.closesKeyId(create);
       const signer: FingerprintSigner = {
@@ -100,5 +124,15 @@ export function useCloses(): Closing {
       return errorCode(e);
     }
   });
-  return { closes, ready, unreadable, busy, save, key };
+  return {
+    closes,
+    ready: ready && problem === null,
+    unreadable,
+    problem,
+    shared: kept?.shared ?? false,
+    may: kept?.may("month-close") ?? false,
+    busy,
+    save,
+    key,
+  };
 }

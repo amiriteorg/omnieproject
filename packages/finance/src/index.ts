@@ -225,6 +225,26 @@ export {
   zero,
 } from "./money.ts";
 export {
+  type ClosedProjectKept,
+  OFFICE_FORMAT,
+  OFFICE_LIMITS,
+  type OfficeBudgetSource,
+  type OfficeClose,
+  type OfficeCloseKey,
+  type OfficeCostTypes,
+  type OfficeOrder,
+  type OfficeOrders,
+  type OfficePhase,
+  type OfficePhases,
+  type OfficeRead,
+  readOfficeBudgetSource,
+  readOfficeClose,
+  readOfficeCloseKey,
+  readOfficeCostTypes,
+  readOfficeOrders,
+  readOfficePhases,
+} from "./office.ts";
+export {
   addAmounts,
   milestoneTotals,
   PAYMENT_PLAN_ENGINE,

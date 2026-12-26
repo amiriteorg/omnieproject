@@ -299,9 +299,10 @@ export function TodayView({
   // ── An order whose invoice is booked by now ──
   const [settled, setSettled] = useState<ReadonlyMap<string, OrderDue & { readonly at: number; readonly kept: boolean }>>(new Map());
   const orders = useMemo(() => {
-    const open = ordersDue(projects ?? [], new Date()).filter((o) => !settled.has(o.order.id));
+    // Taken out by who may.
+    const open = (committing.may ? ordersDue(projects ?? [], new Date()) : []).filter((o) => !settled.has(o.order.id));
     return [...open, ...settled.values()].sort(byMonth);
-  }, [projects, settled]);
+  }, [projects, settled, committing.may]);
   const openOrders = orders.filter((o) => !settled.has(o.order.id));
   const commitments = useRef(committing);
   commitments.current = committing;

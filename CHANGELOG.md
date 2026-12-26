@@ -6,6 +6,11 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Orders, phases and closed months are the whole office's.** What is written under Disponeret, a project's phase and Afslut måned were kept on the computer
+  they were made on, so two people saw two forecasts. Signed in, everyone now sees the same, and who changed it and when. Two people on the same project at
+  once are told, and nothing is written over. What a computer has from before is offered to the office once, on Projekter. The cost types put on a budget line
+  in Kalkyle are shared too. Only the fingerprint is still kept of e-conomic's figures in a closed month.
+- **Omnie opens faster.** The first page's code comes in one file and weighs a twelfth less.
 - **A project's documents, built and switched off** (ADR-0013). A project's Filer opens on its contract, drawings and photos: files dropped or
   picked, or a link, their kind guessed and shown before anything is kept. A press on a document shows it to the crew, who find it under their hours. A
   picture opens in the page, any other file is saved, and one is erased only with a reason. The demo has it, in the page's memory. The portal keeps none

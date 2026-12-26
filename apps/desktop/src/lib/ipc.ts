@@ -713,8 +713,10 @@ export interface NewClose {
   readonly projects: readonly ClosedProject[];
 }
 export interface Close extends NewClose {
-  /** When it was made, in UTC ("2026-12-13T10:40:12Z"); no person's name. */
+  /** When it was made, in UTC ("2026-12-13T10:40:12Z"). */
   readonly madeAt: string;
+  /** Who made it, where the closes are the organization's (lib/shared-kept.ts); on a computer's own, no one is named. */
+  readonly madeBy?: string | null;
 }
 /** Every close, in the order made, never changed or removed, and which save of the file they are. */
 export interface Closes {
