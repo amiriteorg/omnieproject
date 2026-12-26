@@ -341,6 +341,9 @@ export interface PlanMonth {
 }
 
 export interface Finances {
+  /** What e-conomic has booked on none of the lines, where theirs are its own (lib/booked.ts); null where all of it is on one,
+   * and absent where the lines are the sheet's. Never from Rust. */
+  readonly unplaced?: string | null;
   readonly groups: readonly CostGroup[];
   readonly total: CostFigures;
   /** Every line's steps added up; absent as a line's are. */
@@ -398,6 +401,9 @@ export interface ProjectRow {
   /** The project's open commitments recorded in Omnie (commitments.rs, lib/commitments.ts), which its forecast counts, or why
    * they aren't known; the webview's alone, never from Rust and never sent anywhere. */
   readonly commitments?: readonly Commitment[] | CommitmentsUnknown;
+  /** The Budgetark's plan as it is, where `plan` has e-conomic's booked costs on its lines (lib/booked.ts); the webview's
+   * alone, never from Rust. */
+  readonly sheetPlan?: Plan;
   /** What the project's budget approved in Omnie sells it for and lets it cost, where it has no Budgetark
    * (lib/own-projects.ts); the webview's alone, never from Rust. */
   readonly budget?: { readonly revenue: Figure; readonly cost: Figure };

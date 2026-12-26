@@ -151,6 +151,13 @@ export function forecast(plan: Plan | null, spent?: Figure, given: readonly Comm
   if ((f.total.budget.state === "amount" && budget !== totalBudget) || (f.total.toDate.state === "amount" && used !== totalSpent)) {
     return none(incomplete, incomplete);
   }
+  // What e-conomic has booked on none of the lines, where theirs are its own (lib/booked.ts): it has no budget to end within, so
+  // it is added in full, as what is ordered on a line the sheet no longer has is.
+  const loose = f.unplaced ? scaled(f.unplaced) : 0n;
+  if (loose === null) return none(incomplete, incomplete);
+  used += loose;
+  cost += loose;
+  withCommitments += loose;
   // Never below what e-conomic has booked to date, where the key figure is e-conomic's.
   let raisedTo: string | null = null;
   let booked: bigint | null = null;
