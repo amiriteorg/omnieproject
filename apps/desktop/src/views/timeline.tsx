@@ -442,8 +442,9 @@ export function TimelineView({
           summary={
             timeline.rows.length > 0 ? (
               <>
-                {timeline.rows.length === 1 ? t.timeline.summaryOne : fill(t.timeline.summary, { count: timeline.rows.length })} ·{" "}
-                {fill(t.timeline.underWay, { count: busy.length })}
+                {timeline.rows.length === 1 ? t.timeline.summaryOne : fill(t.timeline.summary, { count: timeline.rows.length })}
+                {/* On a tablet the line has no room for it, and "Kun i gang" beside it has the same number. */}
+                <span className="max-[1000px]:hidden"> · {fill(t.timeline.underWay, { count: busy.length })}</span>
               </>
             ) : null
           }
