@@ -7,6 +7,30 @@ import type { DesktopUi } from "./desktop-en.ts";
 
 export const desktopDa: DesktopUi = {
   ...desktopDaFirst,
+  // On a project's tiles, which come after the first screen.
+  tiles: {
+    ...desktopDaFirst.tiles,
+    overview: "Overblik",
+    everything: "Alt",
+    more: "{name}: se tallene",
+    spent: "Brugt",
+    moved: "{points} mod budgettet",
+    fix: "{count} at rette",
+    send: "Send rate {number}",
+    rate: "Rate {number}",
+    behind: "ikke faktureret",
+    ahead: "forud",
+    search: "Søg",
+    parts: {
+      ending: "Resultat",
+      costs: "Kalkyle",
+      months: "Måneder",
+      money: "Betaling",
+      stade: "Stade",
+      crew: "Hold",
+      sources: "Filer",
+    },
+  },
   project: {
     ...desktopDaFirst.project,
     figures: "Hvor projektet står",

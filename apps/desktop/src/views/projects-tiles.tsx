@@ -1,5 +1,5 @@
 import { type FirstUi, fill, formatPercent, type Lang } from "@omnie/localization";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Ring, Tile, tint } from "../components/tile.tsx";
 import { Months } from "../components/tile-months.tsx";
 import { type Tone, ToneDisc, WASH } from "../components/tone.tsx";
@@ -8,11 +8,13 @@ import { STATUS_ICON, STATUS_TONE } from "../components.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { currentMonth } from "../lib/finances.ts";
 import type { ProjectRow } from "../lib/ipc.ts";
+import { localToday } from "../lib/phases.ts";
 import { monthPoints, percentOf } from "../lib/pictures.ts";
 import { portfolioMonths } from "../lib/portfolio-months.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import type { Filter } from "../lib/projects-says.ts";
 import { cn } from "../lib/utils.ts";
+import type { WorkDone } from "../lib/work-done.ts";
 
 // Projekter as tiles (the owner's choice of 2026-12-23): a ring for each project in its own colour, how much of its budget is
 // used, red past it; what needs a look over them, each a press that narrows to it; and every project's months together, with
@@ -39,6 +41,7 @@ export function ProjectsTiles({
   filter,
   choose,
   open,
+  orgId,
 }: {
   t: FirstUi;
   lang: Lang;
@@ -50,7 +53,21 @@ export function ProjectsTiles({
   filter: Filter;
   choose: (filter: Filter) => void;
   open: (key: string) => void;
+  /** Whose records the work done is read from. */
+  orgId: string | null;
 }) {
+  // Asked for once the rings stand; without it they say what they did.
+  const [done, setDone] = useState<ReadonlyMap<string, WorkDone>>();
+  useEffect(() => {
+    let live = true;
+    import("../lib/work-done.ts")
+      .then((m) => m.workDone(orgId, projects, localToday()))
+      .then((read) => live && setDone(read))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [orgId, projects]);
   const colours = useMemo(() => projectColours(projects.map((p) => p.number)), [projects]);
   const months = useMemo(() => monthPoints(portfolioMonths(projects).finances, currentMonth(new Date())), [projects]);
   return (
@@ -124,14 +141,13 @@ export function ProjectsTiles({
                       formatPercent(lang, String(used), 0)
                     )}
                   </span>
+                  <Done t={t} lang={lang} done={used === null ? undefined : done?.get(p.number)} />
                 </Ring>
                 <span className="line-clamp-2 shrink-0 font-semibold text-body whole-name hyphens-none break-words max-[420px]:line-clamp-3 leading-[1.3] [text-wrap:balance]">
                   {p.name || p.number}
                 </span>
-                <span className="sr-only">
-                  {used === null ? null : `, ${fill(t.tiles.used, { percent: formatPercent(lang, String(used), 0) })}`},{" "}
-                  {t.status[p.status]}
-                </span>
+                {/* What is spent the ring has said. */}
+                <span className="sr-only">, {t.status[p.status]}</span>
               </button>
             </li>
           );
@@ -147,4 +163,19 @@ export function ProjectsTiles({
       ) : null}
     </div>
   );
+}
+
+/** The work done, as a mark across the ring: past it, the project spends faster than it builds. */
+function Done({ t, lang, done }: { t: FirstUi; lang: Lang; done: WorkDone | undefined }) {
+  return done ? (
+    <>
+      <svg viewBox="0 0 100 100" aria-hidden="true" className="ring-done absolute inset-0 size-full">
+        <rect x="48.8" y="-1" width="2.4" height="14" transform={`rotate(${Number(done.percent) * 3.6} 50 50)`} />
+      </svg>
+      <span className={cn("ring-done-says", done.behind ? "font-semibold text-warn" : "text-ink-2")}>
+        {/* A phone's ring has room for the word; the mark says how much. */}
+        <span className="@max-[860px]/work:sr-only">{formatPercent(lang, done.percent, 0)}</span> {t.tiles.ofDone}
+      </span>
+    </>
+  ) : null;
 }

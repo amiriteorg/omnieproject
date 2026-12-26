@@ -6,6 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Projekter shows the work done against the money spent.** A mark across each ring at how far its stade says the work is: the ring past the mark is a
+  project that spends faster than it builds. Said in percent under the figure, in amber where the cost is 15 points ahead, as Stade says it. A phone has
+  the mark and its word. A project without a stade has none.
 - **Whose figure it is, and overruns as long as they are.** Where a project's costs are both in e-conomic and in its Budgetark, the two need not agree on
   the day, and a figure out of the sheet now carries the sheet's mark: the line gone over, Fra budget til forventet and the months. Kalkyle's Forbrug
   runs past a line at the budget, so 108 % is longer than 101 %; what is realised is drawn lighter and said to be "hidtil" there too; on a phone each
