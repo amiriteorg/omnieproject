@@ -107,6 +107,9 @@ export interface Budgets {
   readonly waiting: boolean;
   readonly role: string | null;
   readonly toBudgets: ToBudgets;
+  /** Says whether the office is done with a project's Budgetark, by its number, so its budget in Omnie counts; null where the
+   * person may not. */
+  readonly doneWith: ((project: string, done: boolean) => Promise<void>) | null;
 }
 
 export function KalkylePanel({

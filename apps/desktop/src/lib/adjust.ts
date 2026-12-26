@@ -371,7 +371,12 @@ export function orphanEdits(
   portfolio: Pick<Portfolio, "projects" | "files" | "budgetFolder"> | null,
 ): OrphanGroup[] | null {
   if (portfolio === null) return null;
-  const numbers = new Set(portfolio.projects.flatMap((r) => (r.plan ? [r.plan.number] : [])));
+  const numbers = new Set(
+    portfolio.projects.flatMap((r) => {
+      const sheet = r.plan ?? r.doneWith;
+      return sheet ? [sheet.number] : [];
+    }),
+  );
   const unknown = portfolio.files.problems.filter((p) => !NUMBER_KNOWN.includes(p.code)).map((p) => fileKey(p.file));
   // No folder to read, or a file whose number couldn't be read: any project may be in it.
   const certain = portfolio.budgetFolder !== null && unknown.length === 0;

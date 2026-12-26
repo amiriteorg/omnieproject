@@ -2781,9 +2781,15 @@ export const desktopDa: DesktopUi = {
       stale: "{stage}, kladde lavet ud fra et ældre budget",
       forked:
         "To revisioner af samme budget er godkendt, så den ene revisions ændringer står ikke i det budget, der gælder. Budgetter viser, hvordan begge kommer med.",
+      counts: {
+        label: "Det budget, der tæller",
+        sheet: "Budgetarket",
+        omnie: "Omnies",
+        done: "Intet på siden er fra {file} mere. Filen er ikke ændret.",
+      },
       differs: "Projektets tal siger ikke det samme som {stage}:",
       differsLine: "{label} {figure} ({source}), budgettet {budget}",
-      differsFix: "Omnie ændrer ikke Budgetarket. Ret det dér, eller revidér budgettet i Budgetter.",
+      differsFix: "Omnie ændrer ikke Budgetarket. Ret det dér, revidér budgettet i Budgetter, eller lad Omnies tælle.",
       changeOrdersTile: "Tillæg, ikke i budgettet",
       changeOrdersWaiting: "{count} underskrevne aftalesedler er ikke i budgettet: {revenue} mere i omsætning.",
       changeOrdersWaitingOne: "1 underskreven aftaleseddel er ikke i budgettet: {revenue} mere i omsætning.",

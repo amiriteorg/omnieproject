@@ -14,6 +14,10 @@ repository on GitHub starts its own numbering.
   every forecast counted with the sheet's own, which may be weeks behind. Now all of them have e-conomic's, and the DG a project is expected to end at counts
   a line that is already over. What is booked on no line has a row of its own. How far the sheet is behind stands by the project's name as before, and
   Kalkyle can still show the sheet's own.
+- **The Budgetark's budget counts until you are done with it.** Where a project has both a Budgetark and a budget approved in Omnie, its Budget section now
+  says which of the two counts, and Ledelse and Økonomi can change it in a press. With Omnie's, everything on the project is counted by that budget, for the
+  whole office, and nothing is read from the sheet. The file is left as it is, and a press goes back to it. A closed month now keeps the forecast of a
+  project budgeted in Omnie too.
 - **Omnie opens faster.** The first page's code comes in one file and weighs a twelfth less.
 - **A project's documents, built and switched off** (ADR-0013). A project's Filer opens on its contract, drawings and photos: files dropped or
   picked, or a link, their kind guessed and shown before anything is kept. A press on a document shows it to the crew, who find it under their hours. A

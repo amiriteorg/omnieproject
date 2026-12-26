@@ -439,13 +439,19 @@ export function App() {
   // The monthly closes (closes.rs): the list and a project's page set each project against the last one. Kept on this computer
   // and never sent anywhere.
   const closing = useCloses(kept, round);
-  // The budgets approved in Omnie for projects with no Budgetark (lib/own-projects.ts), read once it is known whose they are.
-  const [own, setOwn] = useState<{ readonly budgets: readonly OwnBudget[]; readonly put: typeof withOwnProjects } | null>(null);
+  // The budgets approved in Omnie for projects no Budgetark counts for (lib/own-projects.ts), read once it is known whose they
+  // are, and the projects the office is done with the Budgetark of.
+  const [own, setOwn] = useState<{
+    readonly budgets: readonly OwnBudget[];
+    readonly done: readonly string[];
+    readonly put: typeof withOwnProjects;
+  } | null>(null);
+  const [sourceSet, setSourceSet] = useState(0);
   const counted = useMemo(
     () =>
       read.data
         ? withCommitments(
-            adjustPortfolio(own ? own.put(read.data, own.budgets) : read.data, editing.edits),
+            adjustPortfolio(own ? own.put(read.data, own.budgets, own.done) : read.data, editing.edits),
             committing.projects,
             committing.unknown,
           )
@@ -565,6 +571,7 @@ export function App() {
   const budgetedIn = view.kind === "budgets" || view.kind === "calculations";
   const recordsOf = capabilities.demo ? null : (portalSession?.orgId ?? null);
   const office = calculations && recordsRole !== "fitter" && (capabilities.demo || portalAsked);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `round` and `sourceSet` move on when the office's are to be read again.
   useEffect(() => {
     const listed = read.data?.projects;
     if (!office || budgetedIn || !listed) return;
@@ -572,15 +579,18 @@ export function App() {
     void (async () => {
       const records = await recordsHere(recordsOf);
       const { readOwnBudgets, withOwnProjects: put } = await import("./lib/own-budgets.ts");
-      const found = records && (await readOwnBudgets(records, listed));
-      // Not to be read this time: the list keeps what it had.
-      if (!gone && found) setOwn((had) => (JSON.stringify(had?.budgets ?? []) === JSON.stringify(found) ? had : { budgets: found, put }));
+      // Not to be read this time, either of them: the list keeps what it had.
+      const done = (await kept?.doneWith?.read()) ?? [];
+      const budgets = records && (await readOwnBudgets(records, listed, done));
+      if (gone || !budgets) return;
+      const same = (had: typeof own) => JSON.stringify([had?.budgets ?? [], had?.done ?? []]) === JSON.stringify([budgets, done]);
+      setOwn((had) => (same(had) ? had : { budgets, done, put }));
       // Nor where its code can't be loaded (the page left while it was, a connection lost).
     })().catch(() => {});
     return () => {
       gone = true;
     };
-  }, [office, budgetedIn, recordsOf, read.data]);
+  }, [office, budgetedIn, recordsOf, read.data, kept, round, sourceSet]);
   // Opened on I dag by itself, where it turns out there is none (no records for this person, or no projects yet, where Kom i
   // gang is what is needed): Projekter instead, as it always was.
   useEffect(() => {
@@ -1042,6 +1052,13 @@ export function App() {
                       waiting: !capabilities.demo && !portalAsked,
                       role: recordsRole,
                       toBudgets,
+                      doneWith:
+                        kept?.doneWith && kept.may("budget-source")
+                          ? async (number, done) => {
+                              await kept.doneWith?.set(number, done);
+                              setSourceSet((n) => n + 1);
+                            }
+                          : null,
                     }}
                     toPaymentPlans={toPaymentPlans}
                     toStade={toStade}

@@ -452,6 +452,36 @@ function unzip(file) {
       current.includes("Omnie ændrer ikke Budgetarket."),
     current,
   );
+  // Of the two the Budgetark's counts, until the office says it is done with it (the owner's decision of 2026-12-26).
+  const counts = pg.locator(".project-budget-counts");
+  const says = async (name) => (await counts.getByRole("button", { name, exact: true }).getAttribute("aria-pressed")) === "true";
+  check("the Budgetark's budget counts, though one is approved in Omnie", await says("Budgetarket"), await counts.innerText());
+  if (pictures) await pg.locator(".project-budget").screenshot({ path: `${pictures}/counts-sheet.png` });
+  await counts.getByRole("button", { name: "Omnies", exact: true }).click();
+  await pg.locator(".project-budget-differs").waitFor({ state: "detached", timeout: 15_000 });
+  const left = await panel();
+  check(
+    "a press, and Omnie's counts: nothing disagrees any more, and the sheet is said to be left as it is",
+    (await says("Omnies")) &&
+      /Intet på siden er fra .+\.xlsx mere\. Filen er ikke ændret\./.test(left) &&
+      !left.includes("siger ikke det samme"),
+    left,
+  );
+  const page048 = async () => (await pg.locator("section.view").innerText()).replace(/\s+/g, " ");
+  const own = await page048();
+  if (pictures) await pg.screenshot({ path: `${pictures}/counts-omnie.png`, fullPage: true });
+  check(
+    "the page has its price, 2.547.200, and none of the sheet's 2.540.000",
+    own.includes("2.547.200") && !own.includes("2.540.000"),
+    own.slice(0, 400),
+  );
+  await toBudgets(pg);
+  await toProject();
+  check("it still does when the project is opened again", (await says("Omnies")) && !(await page048()).includes("2.540.000"));
+  await counts.getByRole("button", { name: "Budgetarket", exact: true }).click();
+  await pg.locator(".project-budget-differs").waitFor({ timeout: 15_000 });
+  check("and the Budgetark's is back in a press", (await says("Budgetarket")) && (await page048()).includes("2.540.000"));
+
   await pg.locator(".project-budget").getByRole("button", { name: "Åbn i Budgetter" }).click();
   await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: Oprindeligt budget", level: 1 }).waitFor();
   check("Åbn i Budgetter opens the budget in force", (await pg.locator(".budget-state").innerText()) === "Gældende");

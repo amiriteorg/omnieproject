@@ -276,6 +276,35 @@ describe("snapshot", () => {
     expect(unread.lines).toEqual([]);
   });
 
+  it("keeps a project counted by its budget in Omnie, and sets it against what its Budgetark said before", () => {
+    const own = (cost: string): Partial<ProjectRow> => ({
+      budget: {
+        revenue: { state: "known", amount: "500", source: "budget" },
+        cost: { state: "known", amount: cost, source: "budget" },
+      },
+    });
+    const booked = (amount: string) => ({ state: "known", amount, source: "economic" }) as Figure;
+    const kept = snapshot(row(null, { ...own("350"), costToDate: booked("100"), economic }));
+    expect(kept).toMatchObject({
+      expectedCost: { known: "350" },
+      expectedResult: { known: "150" },
+      budget: { known: "350" },
+      edited: { known: "0" },
+      revenue: { known: "500" },
+      lines: [],
+    });
+    // Over its budget, what is expected is e-conomic's figure: not kept, here either.
+    const over = snapshot(row(null, { ...own("350"), costToDate: booked("400"), economic }));
+    expect([over.expectedCost, over.budget]).toEqual([{ missing: "economic-figure" }, { known: "350" }]);
+    const before = snapshot(row(plan("500", A, B)));
+    const then = "known" in before.expectedCost ? Number(before.expectedCost.known) : 0;
+    const c = compare({ ...before, economic: null }, row(null, own("350")));
+    expect(then).toBeGreaterThan(0);
+    expect(Number(c.costChange)).toBe(350 - then);
+    expect(c.now.cost).toMatchObject({ amount: "350" });
+    expect([c.budget, c.ordered, c.rest]).toEqual([null, null, null]);
+  });
+
   it("doesn't keep the forecast where e-conomic's booked cost set it: that would keep e-conomic's amount (ADR-0002)", () => {
     const booked = (amount: string) => ({ state: "known", amount, source: "economic" }) as Figure;
     // Booked 400: the job ends at 400, e-conomic's figure.

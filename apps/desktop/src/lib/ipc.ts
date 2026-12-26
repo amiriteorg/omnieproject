@@ -404,9 +404,12 @@ export interface ProjectRow {
   /** The Budgetark's plan as it is, where `plan` has e-conomic's booked costs on its lines (lib/booked.ts); the webview's
    * alone, never from Rust. */
   readonly sheetPlan?: Plan;
-  /** What the project's budget approved in Omnie sells it for and lets it cost, where it has no Budgetark
+  /** What the project's budget approved in Omnie sells it for and lets it cost, where it counts by no Budgetark
    * (lib/own-projects.ts); the webview's alone, never from Rust. */
   readonly budget?: { readonly revenue: Figure; readonly cost: Figure };
+  /** Its Budgetark, where the office is done with it and its budget in Omnie counts (lib/own-projects.ts): nothing here is
+   * from it. The webview's alone, never from Rust. */
+  readonly doneWith?: Plan;
 }
 
 /** A project's budget edits: what the Budgetark itself says, and the edits that can't be used. */

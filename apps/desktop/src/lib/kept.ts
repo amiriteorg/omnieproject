@@ -35,6 +35,12 @@ export interface Kept {
     readonly read: () => Promise<Placing>;
     readonly place: (type: string, line: string | null) => Promise<Placing>;
   } | null;
+  /** The projects (by number) the office is done with the Budgetark of, whose budget in Omnie counts instead
+   * (lib/own-projects.ts); null where there are no budgets in Omnie to count by. */
+  readonly doneWith: {
+    readonly read: () => Promise<readonly string[]>;
+    readonly set: (project: string, done: boolean) => Promise<readonly string[]>;
+  } | null;
 }
 
 /** This computer's own. */
@@ -55,6 +61,7 @@ export const HERE: Kept = {
   closesKey: () => api.closesKey(),
   closesKeyCreate: (offered) => api.closesKeyCreate(offered),
   placing: null,
+  doneWith: null,
 };
 
 /** Shared, and not to be reached now: every read and save says why, and nothing is taken for the office's. */
@@ -73,6 +80,7 @@ function outOfReach(code: string): Kept {
     closesKey: no,
     closesKeyCreate: no,
     placing: { read: no, place: no },
+    doneWith: { read: no, set: no },
   };
 }
 
