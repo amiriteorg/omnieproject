@@ -1444,18 +1444,31 @@ for (const theme of ["light", "dark"]) {
   await stade.context().close();
 
   const figures = await open("noegletal", DESK);
-  const four = [];
-  for (const tile of [".kf-late", ".kf-waiting", ".kf-under", ".kf-soon"]) four.push((await partsOf(figures, tile)).length);
+  const both = [];
+  for (const tile of [".kf-under", ".kf-soon"]) both.push((await partsOf(figures, tile)).length);
   const whose = flat((await figures.locator(".tile-whose").allInnerTexts()).join("|"));
   check(
     "so are the amounts on Nøgletal, and one that is a single project's says whose, as a full bar would say all is done",
-    four.join() === "0,4,2,0" && whose === "Valby Langgade 60|Strandvejen 12",
-    `${four.join()} ${whose}`,
+    both.join() === "2,0" && whose === "Strandvejen 12",
+    `${both.join()} ${whose}`,
   );
   check(
     "what is invoiced says of what, and what isn't that its work is done",
     /51 % af salget/.test(flat(await figures.locator(".kf-invoiced").innerText())) &&
       /Udført, ikke faktureret/.test(flat(await figures.locator(".kf-under").innerText())),
+  );
+  // Fakturér and Godkend are I dag's: Nøgletal says how the projects go, two pictures over four figures.
+  const six = await figures.locator(".kf-tiles > *").evaluateAll((l) =>
+    l.slice(0, 6).map((e) => {
+      const r = e.getBoundingClientRect();
+      return [Math.round(r.top), Math.round(r.bottom), Math.round(r.left), Math.round(r.right)];
+    }),
+  );
+  const rows = Object.values(Object.groupBy(six, (r) => r[0]));
+  check(
+    "Nøgletal opens on two pictures over four figures, in two even rows",
+    rows.map((r) => r.length).join() === "2,4" && rows.every((r) => new Set(r.map((x) => x[1])).size === 1),
+    JSON.stringify(six),
   );
   const gauge = flat(await figures.locator(".gauge").innerText());
   check("a gauge says what was budgeted and where its scale begins and ends", gauge === "Budget 18,5 % 0 30", gauge);

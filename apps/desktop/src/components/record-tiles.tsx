@@ -83,7 +83,7 @@ export function CountTile({
   className,
   children,
 }: {
-  name: string;
+  name: ReactNode;
   icon: IconName;
   tone?: Tone;
   /** The one thing to do now, on ink. */

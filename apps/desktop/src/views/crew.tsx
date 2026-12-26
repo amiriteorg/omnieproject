@@ -1006,46 +1006,39 @@ export function CrewView({
                     );
                   })}
                 </ul>
+                {/* What is wrong with the plan, right under it and before the money (the review of 2026-12-26 found it last on
+                    the page). Never over it: it comes and goes as a bar is carried, and the rows would move under the pointer. */}
+                {doubles.length > 0 ? (
+                  <Clash
+                    className="crew-doubles"
+                    title={chosen ? `${t.crew.doubleTitle}, ${chosen}` : t.crew.doubleTitle}
+                    lines={doubles.map((d) => ({
+                      key: `${d.person.id}-${d.week}`,
+                      text: fill(t.crew.double, { name: d.person.name, week: weekNumber(d.week), projects: d.projects.join(", ") }),
+                    }))}
+                  />
+                ) : null}
+                {clashes.length > 0 ? (
+                  <Clash
+                    className="crew-planned-away"
+                    title={chosen ? `${t.crew.away.planned}, ${chosen}` : t.crew.away.planned}
+                    lines={clashes.map((c) => ({
+                      key: `${c.person.id}-${c.from}`,
+                      text:
+                        c.from === c.to
+                          ? fill(t.crew.double, { name: c.person.name, week: weekNumber(c.from), projects: c.projects.join(", ") })
+                          : fill(t.crew.away.plannedWeeks, {
+                              name: c.person.name,
+                              from: weekNumber(c.from),
+                              to: weekNumber(c.to),
+                              projects: c.projects.join(", "),
+                            }),
+                    }))}
+                  />
+                ) : null}
                 {hasCash && flow ? <CashRows t={t} lang={lang} flow={flow} /> : null}
               </div>
             </div>
-            {doubles.length > 0 ? (
-              <footer className={cn(PANEL_FOOT, "crew-doubles")}>
-                <h2 className="m-0 mb-[6px] flex items-center gap-[7px] font-semibold text-title">
-                  <Icon name="over" size={15} className="text-warn" />
-                  {chosen ? `${t.crew.doubleTitle}, ${chosen}` : t.crew.doubleTitle}
-                </h2>
-                <ul className="m-0 list-none pl-[22px] text-ink-2">
-                  {doubles.map((d) => (
-                    <li key={`${d.person.id}-${d.week}`}>
-                      {fill(t.crew.double, { name: d.person.name, week: weekNumber(d.week), projects: d.projects.join(", ") })}
-                    </li>
-                  ))}
-                </ul>
-              </footer>
-            ) : null}
-            {clashes.length > 0 ? (
-              <footer className={cn(PANEL_FOOT, "crew-planned-away")}>
-                <h2 className="m-0 mb-[6px] flex items-center gap-[7px] font-semibold text-title">
-                  <Icon name="over" size={15} className="text-warn" />
-                  {chosen ? `${t.crew.away.planned}, ${chosen}` : t.crew.away.planned}
-                </h2>
-                <ul className="m-0 list-none pl-[22px] text-ink-2">
-                  {clashes.map((c) => (
-                    <li key={`${c.person.id}-${c.from}`}>
-                      {c.from === c.to
-                        ? fill(t.crew.double, { name: c.person.name, week: weekNumber(c.from), projects: c.projects.join(", ") })
-                        : fill(t.crew.away.plannedWeeks, {
-                            name: c.person.name,
-                            from: weekNumber(c.from),
-                            to: weekNumber(c.to),
-                            projects: c.projects.join(", "),
-                          })}
-                    </li>
-                  ))}
-                </ul>
-              </footer>
-            ) : null}
             {hasCash && flow ? (
               <footer className={cn(PANEL_FOOT, "crew-cash-foot [&_p]:m-0")}>
                 <div className="flex items-center gap-1">
@@ -1183,6 +1176,31 @@ export function CrewView({
 }
 
 /** Today where the person is, as YYYY-MM-DD. */
+/** One thing wrong with the plan: what, and who and when, on one line where there is room. */
+function Clash({
+  title,
+  lines,
+  className,
+}: {
+  title: string;
+  lines: readonly { readonly key: string; readonly text: string }[];
+  className: string;
+}) {
+  return (
+    <div className={cn("flex items-start gap-2 border-border border-t py-2.5 text-body", className)}>
+      <Icon name="over" size={15} className="mt-[2px] shrink-0 text-warn" />
+      <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5">
+        <h2 className="m-0 font-semibold text-ink text-title leading-[1.35]">{title}</h2>
+        <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-0.5 p-0 text-ink-2 tabular-nums">
+          {lines.map((l) => (
+            <li key={l.key}>{l.text}</li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
 function localDay(): string {
   const now = new Date();
   return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())).toISOString().slice(0, 10);

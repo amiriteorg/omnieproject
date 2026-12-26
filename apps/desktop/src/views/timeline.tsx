@@ -103,7 +103,7 @@ function Row({
       <button
         type="button"
         className={cn(
-          "tl-row group/row min-h-[42px] w-full cursor-pointer items-center gap-0 rounded-none border-0 border-border border-b bg-transparent p-0 text-left font-normal text-inherit",
+          "tl-row group/row min-h-[42px] w-full @max-[480px]/work:pb-3 cursor-pointer items-center gap-0 rounded-none border-0 border-border border-b bg-transparent p-0 text-left font-normal text-inherit",
           "hover:bg-[color-mix(in_srgb,var(--ink)_3.5%,var(--surface))] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none",
           "forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-[CanvasText] forced-colors:focus-visible:outline-solid forced-colors:focus-visible:-outline-offset-2",
         )}
@@ -114,6 +114,8 @@ function Row({
         <span
           className={cn(
             "tl-name sticky left-0 z-[1] flex min-w-0 items-center gap-2 self-stretch bg-card py-1 pr-[14px] @max-[820px]/work:gap-1.5 @max-[820px]/work:py-1.5 @max-[820px]/work:pr-2",
+            // Over its months on a phone: as wide as the screen, however far they scroll.
+            "@max-[480px]/work:max-w-[calc(100cqw-40px)] @max-[480px]/work:pr-0",
             "group-hover/row:bg-[color-mix(in_srgb,var(--ink)_3.5%,var(--surface))]",
             "group-focus-visible/row:shadow-[inset_2px_0_0_var(--accent),inset_0_2px_0_var(--accent),inset_0_-2px_0_var(--accent)]",
           )}
@@ -495,7 +497,7 @@ export function TimelineView({
                 <div className="tl-scroll mx-5 overflow-x-auto pb-2" ref={setScroller}>
                   <div className="tl-body" style={{ "--months": count, "--now": nowAt } as CSSProperties}>
                     <div className="tl-head h-[42px] items-center border-border border-b text-note text-ink-3" aria-hidden="true">
-                      <span className="tl-name-head sticky left-0 z-[1] flex items-center self-stretch bg-card font-medium text-note">
+                      <span className="tl-name-head sticky left-0 z-[1] flex @max-[480px]/work:hidden items-center self-stretch bg-card font-medium text-note">
                         {t.timeline.project}
                         <span className="ml-auto pr-[14px] text-ink-3">{t.columns.budgetUsed}</span>
                       </span>
@@ -559,7 +561,8 @@ export function TimelineView({
                 // On the timeline's months, but on a phone its own: those still to come pressed it together there. Where they fit without scrolling, its plot starts where they do, under the
                 // names' column (styles.css: 260px, 190px under an 820px work area), so each month sits under its own.
                 chart: phone ? untilNow(portfolio.finances, now) : rows.length > 0 ? onSpan(portfolio.finances, start, end) : undefined,
-                inset: rows.length > 0 && axis.fits ? "ml-[260px] @max-[820px]/work:ml-[190px]" : undefined,
+                // On a phone the names stand over the months, so there is no column to start after.
+                inset: rows.length > 0 && axis.fits && !phone ? "ml-[260px] @max-[820px]/work:ml-[190px]" : undefined,
               }}
             />
           </div>

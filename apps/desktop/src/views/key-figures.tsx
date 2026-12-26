@@ -237,12 +237,8 @@ export function KeyFiguresView({
   const invoicing = useMemo(() => (ready ? toInvoice(ready.plans, today) : null), [ready, today]);
   // Whose each amount on the tiles is: the same sums, a project at a time.
   const partsOf = useMemo(() => {
-    const plan = (of: "overdue" | "soon") =>
-      perProject((ready?.plans ?? []).map((p) => [p.project ?? "", Number(toInvoice([p], today)[of])] as const));
     return {
-      late: plan("overdue"),
-      soon: plan("soon"),
-      waiting: perProject((ready?.firms ?? []).map((f) => [f.firm.head.project ?? "", Number(totals([f], today).waiting)] as const)),
+      soon: perProject((ready?.plans ?? []).map((p) => [p.project ?? "", Number(toInvoice([p], today).soon)] as const)),
       under: perProject(stadeMonths.map((s) => [s.kept.head.project ?? "", Number(stadeNow([s.rows]).under)] as const)),
     };
   }, [ready, stadeMonths, today]);
@@ -601,8 +597,6 @@ export function KeyFiguresView({
             records={
               fromRecords && read.state !== "failed"
                 ? {
-                    late: invoicing && !lateUnknown ? invoicing.overdue : null,
-                    waiting: decide ? decide.waiting : null,
                     under: ready && stade.counted > 0 ? stade.under : null,
                     soon: invoicing && !soonUnknown ? invoicing.soon : null,
                     look: things
@@ -612,8 +606,6 @@ export function KeyFiguresView({
                         }
                       : null,
                     of: partsOf,
-                    toPlans: () => (ways.toPaymentPlans ? ways.toPaymentPlans(null) : section.to("kf-look")),
-                    toDecide: () => (ways.toSubcontracts ? ways.toSubcontracts(null) : section.to("kf-look")),
                   }
                 : null
             }
