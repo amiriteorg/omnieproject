@@ -122,6 +122,17 @@ export {
 // The configured Decimal constructor stays inside this package; only its type is exported.
 export { type Dec, decimalString, InvalidDecimalError, MAX_FRACTION_DIGITS, MAX_INTEGER_DIGITS, parseDecimal } from "./decimal.ts";
 export {
+  DOCUMENT_KINDS,
+  DOCUMENT_LIMITS,
+  DOCUMENT_TYPES,
+  type DocumentAbout,
+  type DocumentKind,
+  type DocumentType,
+  documentType,
+  isDocumentLink,
+  readDocumentAbout,
+} from "./document.ts";
+export {
   combine,
   type Figure,
   flatMapFigure,
