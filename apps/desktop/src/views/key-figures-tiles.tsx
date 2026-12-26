@@ -6,6 +6,7 @@ import { Ring, Tile, tint } from "../components/tile.tsx";
 import { Gauge } from "../components/tile-charts.tsx";
 import { Months } from "../components/tile-months.tsx";
 import { dgTone } from "../components/tone.tsx";
+import type { Accuracy } from "../lib/accuracy.ts";
 import { currentMonth, headlineMoney } from "../lib/finances.ts";
 import type { Finances } from "../lib/ipc.ts";
 import type { MarginRow } from "../lib/key-figures.ts";
@@ -13,6 +14,7 @@ import type { MoneyFlow } from "../lib/money-flow.ts";
 import { monthPoints } from "../lib/pictures.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { cn } from "../lib/utils.ts";
+import { AccuracyChart } from "./accuracy.tsx";
 import { MoneyFlowChart } from "./money-flow.tsx";
 
 // Nøgletal as tiles (the owner's "Go" of 2026-12-23): where the margin ends, on a gauge; each project's DG as a bar in its colour, what is gone from it since it was sold in red after
@@ -30,6 +32,7 @@ export interface KeyFiguresTilesProps {
   readonly invoicedShare: Dec | null;
   readonly margins: readonly MarginRow[];
   readonly flow: MoneyFlow;
+  readonly hits: Accuracy;
   readonly finances: Finances;
   readonly today: string;
   /** Every project's number, for its colour. */
@@ -59,6 +62,7 @@ export function KeyFiguresTiles({
   invoicedShare,
   margins,
   flow,
+  hits,
   finances,
   today,
   numbers,
@@ -210,6 +214,17 @@ export function KeyFiguresTiles({
           className="kf-flow-tile col-span-2 @min-[860px]/work:col-span-4"
         >
           <MoneyFlowChart t={t} lang={lang} flow={flow} colours={colours} open={open} />
+        </Tile>
+      ) : null}
+      {hits.kinds.length > 0 ? (
+        <Tile
+          name={k.accuracy.title}
+          live
+          go={() => to("kf-accuracy")}
+          said={fill(t.tiles.more, { name: k.accuracy.title })}
+          className="kf-accuracy-tile col-span-2 @min-[860px]/work:col-span-4"
+        >
+          <AccuracyChart t={t} lang={lang} of={hits} colours={colours} open={open} />
         </Tile>
       ) : null}
       {months.length > 1 ? (

@@ -51,7 +51,8 @@ const REST = "rest";
 /** The kinds that aren't a kind of work, always after the others. */
 const LAST: readonly FlowKind["of"][] = ["other", "unplaced", "rest"];
 
-const keyOf = (g: CostGroup): { readonly key: string; readonly of: FlowKind["of"]; readonly label: string | null } => {
+/** The kind a group of a project's sheet is: the same in every project that has it. */
+export const keyOf = (g: CostGroup): { readonly key: string; readonly of: FlowKind["of"]; readonly label: string | null } => {
   const label = g.label?.trim() ?? "";
   if (g.kind !== "sheet" || label === "")
     return { key: g.kind === "sheet" ? "other" : g.kind, of: g.kind === "sheet" ? "other" : g.kind, label: null };

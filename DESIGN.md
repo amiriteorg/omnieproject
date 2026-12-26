@@ -926,6 +926,19 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
 - **Room:** each name is a button at its node, 44px or taller, whole on the smallest phone (two or three lines). At most eight projects
   and six kinds; the smallest are taken together. Every one is in the table and the export.
 
+#### Nøgletal: Hvor godt ramte vi?
+- **What it is:** a row per kind of cost (`AccuracyChart`, views/accuracy.tsx; worked out in lib/accuracy.ts), the most kroner over first, then I alt. The
+  2px line in the middle is what was calculated (Projektkalkyle). A 10px bar goes from it to what the kind ended at: Bad past it, Gain short of it. At the
+  right the kroner, quiet, and the percentage, bold, in the same colour with its sign, so colour never says it alone.
+- **The projects:** a 12px dot in the project's colour where its own ended: filled once it is closed in e-conomic, a ring while it is going, and then only
+  where it is already off. Dots at one place go over and under the line, so each is seen.
+- **What counts:** the closed projects, at what they spent. One going can't be known to end below its budget, so it counts only while no project is closed,
+  and the key then says "Indtil videre". Spent on what was never calculated has no percentage: it is a line under the chart, and in I alt.
+- **The scale** is the same each way, set by the kinds that are 5 % or more of what was calculated. A smaller one further off stands at the edge, its bar
+  broken with a slash; its figure is said as it is.
+- **Taking hold:** a row is a button, 52px or taller, that lists its projects with what was calculated and what it ended at; one open at a time. A project
+  pressed opens. On a phone the bar goes under the name, the whole width.
+
 #### Budgetter
 - **Bars:** each sold calculation waiting for a budget, and each budget in force, is a 14px bar: its cost in `series-cost`, then what is left of its price (DB) in `series-earned`, 2px apart; where it costs more than it is sold for, how far past in the bad colour in DB's place. A job is as long as it is big beside those in its own list, the largest the whole width; the two lists' bars aren't as wide, so they don't share a scale. Price and DG stand at the right; on a phone the bar goes under the name. A calculation that can't be read, or is in another currency, has no bar. Drawn only, aria-hidden. Forced colours: GrayText, CanvasText and Highlight.
 - **The table on a phone** (a work area under 700px): the project, revenue and DG; the budget, what is in progress and what wants a look stand under the project's name.

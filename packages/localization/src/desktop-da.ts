@@ -4161,6 +4161,24 @@ export const desktopDa: DesktopUi = {
       },
     },
     /** What is sold, to the kinds of cost and what is left (views/money-flow.tsx). */
+    /** What each kind of cost was calculated at, and what it ended at (lib/accuracy.ts). */
+    accuracy: {
+      title: "Hvor godt ramte vi?",
+      note: "Hver slags omkostning, som projekterne kalkulerede den (Projektkalkyle), og det, den endte på. Et projekt, der er lukket i e-conomic, endte på det, det har brugt. Et, der er i gang, vises, hvor det allerede afviger, og tæller først med, når det er lukket, medmindre ingen er lukket endnu. Senere rettelser i budgettet er en del af afvigelsen. Tryk på en slags for at se projekterne.",
+      closed: "{count} lukkede projekter",
+      closedOne: "1 lukket projekt",
+      going: "Indtil videre: {count} projekter i gang",
+      goingOne: "Indtil videre: 1 projekt i gang",
+      stillGoing: "I gang",
+      planned: "Som kalkuleret",
+      isClosed: "lukket",
+      isGoing: "i gang",
+      /** For a screen reader, between what was calculated and what it ended at. */
+      ended: "endte på",
+      none: "Ingen projekter afviger endnu.",
+      outside: "{amount} var aldrig kalkuleret.",
+      leftOut: "Ikke med, da Projektkalkylen ikke kan læses: {list}.",
+    },
     flow: {
       title: "Fra salg til DB",
       note: "Hvert projekts salg løber til sine omkostninger, som de forventes at ende (Hvor ender vi?), og til det, der er tilbage: DB. Jo bredere bånd, jo flere kroner. Tryk på et projekt for at se det alene, eller på en slags omkostning for at se, hvad den tager i hvert projekt.",
@@ -4247,6 +4265,17 @@ export const desktopDa: DesktopUi = {
       sheetMargins: "DG pr. projekt",
       sheetFlow: "Fra salg til DB",
       flowNote: "Omkostningerne, som de forventes at ende (Hvor ender vi?).",
+      sheetAccuracy: "Kalkyle og endt",
+      kind: "Slags omkostning",
+      calculated: "Projektkalkyle",
+      ended: "Endte på",
+      difference: "Afvigelse",
+      differencePercent: "Afvigelse i procent",
+      closed: "Lukket i e-conomic",
+      yes: "Ja",
+      no: "Nej, som forventet nu",
+      accuracyNote:
+        "Lukkede projekter: det, de har brugt. Projekter i gang: som de forventes at ende (Hvor ender vi?), og kun hvor de afviger.",
       sheetMoney: "Hvor er pengene",
       figure: "Nøgletal",
       amount: "Beløb",
