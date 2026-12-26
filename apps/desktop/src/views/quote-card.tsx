@@ -14,6 +14,7 @@ import { DoneBar } from "../components/done-bar.tsx";
 import { FIELD, FIELD_LABEL, QUIET_FIELD, SELECT } from "../components/page.tsx";
 import { QuietButton } from "../components/panel.tsx";
 import { StateChip } from "../components/state-chip.tsx";
+import { Button } from "../components/ui/button.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { localToday } from "../lib/phases.ts";
 import { keepQuote, movedTo, QUOTE_KIND, readSales, type Sale, saleOf } from "../lib/quotes.ts";
@@ -179,24 +180,29 @@ export function QuoteActs({
   const a = t.quotes.act;
   const title = sale.head.title;
   if (sale.unread || sale.stage === "won" || sale.stage === "lost") return null;
-  const act = (stage: QuoteStage, icon: IconName, word: string, long: string) => (
-    <QuietButton
-      key={stage}
-      className={cn(
-        ACT,
-        className,
-        next &&
-          stage === "sent" &&
-          "border-transparent bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground",
-      )}
-      data-act={stage}
-      aria-label={`${word}: ${fill(long, { title })}`}
-      onClick={() => hand.move(sale, stage)}
-    >
-      <Icon name={icon} size={14} />
-      {word}
-    </QuietButton>
-  );
+  const act = (stage: QuoteStage, icon: IconName, word: string, long: string) => {
+    const first = next && stage === "sent";
+    const press = {
+      "data-act": stage,
+      "aria-label": `${word}: ${fill(long, { title })}`,
+      onClick: () => hand.move(sale, stage),
+    };
+    const says = (
+      <>
+        <Icon name={icon} size={14} />
+        {word}
+      </>
+    );
+    return first ? (
+      <Button key={stage} type="button" size="sm" className="flex-1" {...press}>
+        {says}
+      </Button>
+    ) : (
+      <QuietButton key={stage} className={cn(ACT, className)} {...press}>
+        {says}
+      </QuietButton>
+    );
+  };
   return sale.stage === "draft" ? (
     act("sent", "forward", a.send, a.sendLong)
   ) : (
