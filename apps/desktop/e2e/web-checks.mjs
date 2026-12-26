@@ -2066,7 +2066,8 @@ async function child(url, fixtures) {
       }),
     );
     // No job budgeted in Omnie, which the list asks for.
-    await context.route(`${url}api/records/budget`, (route) => route.fulfill({ json: { records: [], names: {} } }));
+    // Its other kinds of record are asked for once the page is idle, for I dag's count in the menu: a portal with none answers so.
+    await context.route(`${url}api/records/*`, (route) => route.fulfill({ json: { records: [], names: {} } }));
     await context.route(`${url}connect/v1/**`, (route) => {
       const path = new URL(route.request().url()).pathname;
       asked.push(path);
@@ -2322,7 +2323,7 @@ async function child(url, fixtures) {
       JSON.stringify(await sharedFiles()) === JSON.stringify(sharedBefore),
     );
     await context.unroute(`${url}api/session`);
-    await context.unroute(`${url}api/records/budget`);
+    await context.unroute(`${url}api/records/*`);
     await context.unroute(`${url}connect/v1/**`);
     await settle();
     await page.reload();
@@ -2558,8 +2559,8 @@ async function child(url, fixtures) {
       if (path === "/api/quotes") return route.fulfill({ json: { quotes: [], cut: false, names: {} } });
       if (path === "/api/crew-plan") portal.plans++;
       if (path === "/api/records/settings" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
-      // No job budgeted in Omnie.
-      if (path === "/api/records/budget" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
+      // Every other kind of record, asked for when the page is idle (I dag's count in the menu): none kept.
+      if (path.startsWith("/api/records/") && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
       return route.fulfill({ status: 404, json: { error: "not_found" } });
     });
     await context.route(`${url}connect/v1/**`, (route) => {
@@ -3298,8 +3299,8 @@ async function child(url, fixtures) {
       if (path === "/api/agents") return route.fulfill({ json: { consent: null, administrator: true, agents: [] } });
       // Arbejdsgang reads the organization's settings: none saved yet, so the defaults.
       if (path === "/api/records/settings" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
-      // The list asks which jobs were budgeted in Omnie, as each of those is a project (the audit of 2026-12-22, U1): none.
-      if (path === "/api/records/budget" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
+      // Every other kind of record: the list asks which jobs were budgeted in Omnie (the audit of 2026-12-22, U1), and I dag's count the rest.
+      if (path.startsWith("/api/records/") && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
       unanswered.push(`${request.method()} ${path}`);
       return route.fulfill({ status: 404, json: { error: "not_found" } });
     });

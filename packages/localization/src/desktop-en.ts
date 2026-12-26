@@ -478,6 +478,7 @@ const EN = {
     whyMoreOne: "and 1 more line over budget",
     whyGo: "Show the line in the cost table",
     sections: "Sections",
+    pages: "The project's pages",
     openAll: "Open all",
     foldAll: "Fold all",
     foldLook: "Take a look",

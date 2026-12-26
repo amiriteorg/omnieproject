@@ -353,12 +353,12 @@ export function ProjectView({
               }
               summary={
                 !whole ? undefined : (
-                  <>
+                  <span className="gives-way">
                     {t.columns.number} {row.number}
                     {row.economic
                       ? ` · ${fill(t.project.economicProject, { number: row.economic.number, company: row.economic.connectionName })}`
                       : ` · ${t.project.notPaired}`}
-                  </>
+                  </span>
                 )
               }
               actions={

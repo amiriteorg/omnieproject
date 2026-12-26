@@ -245,7 +245,7 @@ export function OfferPanel({
         return {
           text: fill(p.flaws["default-name"], { name: f.name }),
           fix:
-            editable && f.only && name !== ""
+            editable && f.only && name !== "" && name !== t.calculation.newTitle
               ? { label: fill(p.rename, { name }), run: () => change((x) => updateGroup(x, f.group, { name })) }
               : { label: p.goTo, run: () => goTo(f.group) },
         };

@@ -1168,9 +1168,10 @@ function DecisionLine({
       {writes ? (
         <div
           className={cn(
-            "relative ml-auto @min-[760px]/work:ml-0 @min-[760px]/work:w-[18rem]",
-            // Narrow, the bar has its own line between the amount and the buttons.
-            brief && "order-2 @min-[900px]/work:order-none",
+            "relative ml-auto @min-[760px]/work:ml-0",
+            brief ? "@min-[760px]/work:w-full @min-[900px]/work:w-[18rem]" : "@min-[760px]/work:w-[18rem]",
+            // Narrow, the bar and the buttons have a line each under the amount, and start where the firm's name does.
+            brief && "order-2 @min-[900px]/work:order-none @max-[900px]/work:[&>div]:justify-start",
           )}
         >
           {/* Approved, its buttons keep their place unseen, so no line moves under the next press at any width. */}

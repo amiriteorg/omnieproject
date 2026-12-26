@@ -51,7 +51,7 @@ const dir = process.argv[3];
 
 {
   const pg = await open(data());
-  const panel = pg.getByRole("region", { name: "Tilbud Tilbud" });
+  const panel = pg.getByRole("region", { name: "Tilbud", exact: true });
   check("a project whose workbook has an offer has Tilbud, tagged with its sheet", (await panel.count()) === 1);
   const text = await textOf(pg, ".offer-panel");
   check(
