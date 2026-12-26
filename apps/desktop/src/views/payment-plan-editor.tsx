@@ -680,6 +680,12 @@ export function PaymentPlanEditor({
         };
       case "change-orders-foreign":
         return { stop, text: fill(e.flaw["change-orders-foreign"], { numbers: numbers(f.orders) }), fix: null };
+      case "invoice-elsewhere":
+        return {
+          stop,
+          text: fill(e.flaw["invoice-elsewhere"], { number: f.invoice, project: f.project }),
+          fix: editable ? { label: e.fix["invoice-elsewhere"], run: () => goTo(`invoice-${f.id}`) } : null,
+        };
       case "overdue":
         return {
           stop,

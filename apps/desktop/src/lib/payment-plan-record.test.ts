@@ -265,6 +265,17 @@ describe("what a payment plan has to look at", () => {
     expect(flawsOf(planFor(s))).toEqual([]);
   });
 
+  it("says an invoice number another project's plan has already, and not the project's own", () => {
+    const plan = planFor(s);
+    const first = plan.milestones[0];
+    if (!first) throw new Error("no rows");
+    const invoiced = { ...plan, milestones: [{ ...first, invoice: "1044" }, ...plan.milestones.slice(1)] };
+    const found = (project: string) =>
+      flawsOf(invoiced, { kept: [kept(invoiced, 9, project)] }).filter((f) => f.kind === "invoice-elsewhere");
+    expect(found("036")).toEqual([{ kind: "invoice-elsewhere", id: first.id, invoice: "1044", project: "036" }]);
+    expect(found("048")).toEqual([]);
+  });
+
   it("says a second plan for the project, a plan with no project, and a contract that isn't the project's sale", () => {
     const plan = planFor(s);
     expect(kinds(flawsOf(plan, { kept: [kept(plan, 9, "048")] }))).toEqual(["plan-exists"]);

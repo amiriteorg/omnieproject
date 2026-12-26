@@ -25,6 +25,8 @@ export interface StadeTile {
   /** How many things there are to look at in it. */
   readonly look: number;
   readonly unsaved: boolean;
+  /** Marked invoiced in Omnie and not booked yet. */
+  readonly unbooked: Dec | null;
   readonly open: () => void;
 }
 
@@ -151,6 +153,7 @@ function GapRow({ t, lang, r, colour }: { t: DesktopUi; lang: Lang; r: StadeTile
                 <span className="@max-[560px]/work:sr-only">{asked}</span>
               </span>
             ) : null}
+            {r.unbooked ? <span className="stade-unbooked">· {fill(s.unbooked, { amount: headlineMoney(lang, r.unbooked) })}</span> : null}
           </span>
         </span>
         <span

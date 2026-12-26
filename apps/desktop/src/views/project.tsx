@@ -393,6 +393,7 @@ export function ProjectView({
                     today={localToday()}
                     go={toPart}
                     toPlan={toPaymentPlans ? (id) => toPaymentPlans({ kind: "plan", id }) : null}
+                    budgets={budgets}
                   />
                 ) : null}
                 {/* Every section stays on the page, unseen where it isn't asked for: it reads what it reads, and tells the tiles. */}

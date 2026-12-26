@@ -8,7 +8,20 @@ import { cn } from "@/lib/utils.ts";
 
 /** What is spent and what is invoiced, month by month as they add up, with a line to drag through them: the amounts follow
  * it (the owner's choice of 2026-12-23). By keyboard it is a slider: the arrows a month at a time, Home and End. */
-export function Months({ t, lang, points, tall = false }: { t: FirstUi; lang: Lang; points: readonly MonthPoint[]; tall?: boolean }) {
+export function Months({
+  t,
+  lang,
+  points,
+  tall = false,
+  without = [],
+}: {
+  t: FirstUi;
+  lang: Lang;
+  points: readonly MonthPoint[];
+  tall?: boolean;
+  /** The projects with costs that have no months to be drawn in, by number: said, as the page's other sums count them. */
+  without?: readonly string[];
+}) {
   const last = points.length - 1;
   const [held, setHeld] = useState<string | null>(null);
   const found = points.findIndex((p) => p.month === held);
@@ -68,6 +81,13 @@ export function Months({ t, lang, points, tall = false }: { t: FirstUi; lang: La
             <span className="font-semibold text-lead text-ink tabular-nums">{said(amount, scale)}</span>
           </span>
         ))}
+        {without.length === 0 ? null : (
+          <span className="months-without text-body text-ink-3">
+            {without.length > 3
+              ? fill(t.tiles.withoutMany, { count: without.length })
+              : fill(t.tiles.without, { projects: without.join(", ") })}
+          </span>
+        )}
       </div>
       {/* Pressed or dragged anywhere on it, sideways; up and down still scrolls the page. */}
       <div

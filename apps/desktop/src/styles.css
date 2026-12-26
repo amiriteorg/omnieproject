@@ -7,13 +7,13 @@
 
 /* Tidslinje's geometry, worked out from what each render sets: --months (how many months are shown) and --now (this
    month's column). The names are 260px (190px where the work area is under 820px) and pinned while the months scroll
-   under them, each month at least 26px; on a phone they stand over the months instead, which have the whole width then
+   under them, each month at least 24px; on a phone they stand over the months instead, which have the whole width then
    (beside them a year and a half was a sliver); this month's line runs down every row at its column's middle. Everything
    else about the timeline is in its markup. */
 .tl-body {
   --name-w: 260px;
   position: relative;
-  min-width: calc(var(--name-w) + var(--months) * 26px);
+  min-width: calc(var(--name-w) + var(--months) * 24px);
 }
 @container work (width < 820px) {
   .tl-body {

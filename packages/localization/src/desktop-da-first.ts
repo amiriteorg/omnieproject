@@ -334,6 +334,9 @@ export const desktopDaFirst: FirstUi = {
     month: "Måned",
     monthSaid: "{month}: brugt {spent}, faktureret {invoiced}",
     monthSpent: "{month}: brugt {spent}",
+    /** What the months leave out: projects with costs and no month to put them in. */
+    without: "Uden projekt {projects}",
+    withoutMany: "Uden {count} projekter",
   },
   project: {
     budgetLeftIs: "Omkostningsbudget − omkostning til dato",
@@ -347,7 +350,7 @@ export const desktopDaFirst: FirstUi = {
     economic: "e-conomic",
   },
   export: {
-    costBesides: "Med projekt {projects}, som intet omkostningsbudget har; siden tæller det ikke med",
+    costBesides: "Med projekt {projects}, som intet omkostningsbudget har",
     action: "Eksportér",
     menu: "Eksportér som",
     asSheet: "Åbn som regneark",

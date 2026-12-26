@@ -65,6 +65,8 @@ const WEB_BUILD_ONLY = [
   "unsaved-reload-checks.mjs",
   // What is typed, pasted or begun and must not go missing: the demo's records and sheets.
   "nothing-lost-checks.mjs",
+  // What is marked invoiced, and which projects a figure is of: the demo's plans and stades.
+  "marked-checks.mjs",
 ];
 const OTHERS = ["list-sweep2.mjs", "axe-audit.mjs", "axe-unsigned.mjs", "axe-to-sign.mjs", "axe-payments.mjs"];
 const suites = readdirSync(dir)

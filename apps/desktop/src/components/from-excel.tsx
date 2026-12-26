@@ -1,6 +1,6 @@
 import { type DesktopUi, fill, formatMoney, type Lang } from "@omnie/localization";
 import { Icon } from "../icons.tsx";
-import { headlineAmount, headlineMoney } from "../lib/finances.ts";
+import { headlineMoney } from "../lib/finances.ts";
 import type { ProjectRow } from "../lib/ipc.ts";
 import { sheetApart } from "../lib/sheet-apart.ts";
 import { cn } from "../lib/utils.ts";
@@ -43,7 +43,7 @@ export function SheetApartNote({ t, lang, row, go }: { t: DesktopUi; lang: Lang;
       {/* On a phone the sheet and what it is short of, or has more. */}
       <span className="min-[601px]:hidden">
         {apart.behind ? "−" : "+"}
-        {headlineAmount(lang, apart.by, apart.by).replace(/\s?kr\.$/, "")}
+        {headlineMoney(lang, apart.by)}
       </span>
     </button>
   );

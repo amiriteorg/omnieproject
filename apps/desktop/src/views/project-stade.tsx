@@ -1,3 +1,4 @@
+import type { Dec } from "@omnie/finance";
 import { type DesktopUi, fill, formatAgo, formatMonth, formatPercent, type Lang } from "@omnie/localization";
 import { useEffect, useMemo, useState } from "react";
 import { LINK } from "../components/page.tsx";
@@ -6,6 +7,7 @@ import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
 import { headlineMoney } from "../lib/finances.ts";
 import type { EconomicInvoice } from "../lib/ipc.ts";
+import { notBooked, readMarked } from "../lib/marked.ts";
 import { localToday } from "../lib/phases.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import {
@@ -38,6 +40,8 @@ export interface StadeSays {
   readonly month: string;
   /** The work done and what is invoiced, in percent of the project's value; null where either can't be told. */
   readonly shares: { readonly done: number; readonly invoiced: number } | null;
+  /** Marked invoiced in Omnie and not in what is invoiced yet; null where nothing is. */
+  readonly unbooked: string | null;
 }
 
 /** What the page knows of the project's stade: "reading" while it is read, "none" where it has none yet, and null where
@@ -79,6 +83,7 @@ export function ProjectStadePanel({
   const number = project.number;
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
   const [read, setRead] = useState<Read>({ state: "loading" });
+  const [marked, setMarked] = useState<Dec | undefined>(undefined);
 
   useEffect(() => {
     if (waiting) return;
@@ -96,6 +101,9 @@ export function ProjectStadePanel({
     setRead({ state: "loading" });
     void readStades(records, number).then((got) => {
       if (alive) setRead(got);
+    });
+    void readMarked(records, number).then((got) => {
+      if (alive) setMarked(got.get(number));
     });
     return () => {
       alive = false;
@@ -118,6 +126,8 @@ export function ProjectStadePanel({
   const saysMonth = newest?.month ?? null;
   const done = newest?.percent == null ? null : Number(newest.percent.toFixed(1));
   const invoiced = invoicedShare(newest);
+  const missing = notBooked(marked, newest);
+  const unbooked = missing?.toFixed() ?? null;
   const reading = records === undefined || (records !== null && read.state === "loading");
   const none = read.state === "ready" && kept === null;
   useEffect(() => {
@@ -132,9 +142,10 @@ export function ProjectStadePanel({
               amount: saysAmount,
               month: saysMonth,
               shares: done === null || invoiced === null ? null : { done, invoiced },
+              unbooked,
             },
       );
-  }, [reading, none, saysState, saysAmount, saysMonth, done, invoiced, onSays]);
+  }, [reading, none, saysState, saysAmount, saysMonth, done, invoiced, unbooked, onSays]);
   useEffect(() => () => onSays?.(null), [onSays]);
 
   // No store of records here (the desktop app): nothing to show.
@@ -234,6 +245,11 @@ export function ProjectStadePanel({
               />
             </KpiStrip>
           )}
+          {missing ? (
+            <p className="stade-unbooked m-0 px-5 pb-3 text-body text-ink-2">
+              {fill(s.unbooked, { amount: headlineMoney(lang, missing) })}
+            </p>
+          ) : null}
           <div className="px-5 pb-4">
             <ProgressChart t={t} lang={lang} rows={rows} labelledBy="project-stade" />
           </div>

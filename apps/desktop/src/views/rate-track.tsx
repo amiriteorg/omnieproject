@@ -35,11 +35,30 @@ export function RateBar({ parts, className }: { parts: readonly RateSize[]; clas
 }
 
 /** Beside a large figure of what is late: the whole plan as its bar, the late one red, with when it was due over it. */
-export function PlanBeside({ parts, says }: { parts: readonly RateSize[]; says: string }) {
+export function PlanBeside({
+  parts,
+  says,
+  of,
+}: {
+  parts: readonly RateSize[];
+  says: string /** The instalment it is the date of. */;
+  of: string;
+}) {
+  const { drawn } = share(parts);
+  const at = drawn.findIndex((p) => p.key === of);
+  const all = drawn.reduce((sum, p) => sum + p.size, 0);
+  const before = drawn.slice(0, Math.max(0, at)).reduce((sum, p) => sum + p.size, 0);
+  // Over the middle of its part, and within the bar at either end.
+  const middle = at < 0 ? 100 : ((before + (drawn[at]?.size ?? 0) / 2) / all) * 100;
   return (
     // Up into the row of the tile's name: it takes no height of its own, so nothing under it moves when it goes.
-    <span className="plan-beside -mt-6 grid w-[46%] shrink-0 gap-1.5 text-right">
-      <span className="truncate font-medium text-note opacity-80">{says}</span>
+    <span className="plan-beside -mt-6 grid w-[46%] shrink-0 gap-1.5">
+      <span
+        className="plan-beside-date relative w-max max-w-full truncate font-medium text-note opacity-80"
+        style={{ left: `${middle}%`, transform: `translateX(-${middle}%)` }}
+      >
+        {says}
+      </span>
       <RateBar parts={parts} className="h-[28px]" />
     </span>
   );
