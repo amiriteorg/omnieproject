@@ -194,7 +194,9 @@ export function ProjectTiles({
           </span>
           {rate ? (
             <span className="tile-rate grid min-w-0 justify-items-end gap-0.5 text-right">
-              <span className="font-semibold text-body leading-tight">{fill(now ? w.send : w.rate, { number: rate.number })}</span>
+              <span className={cn("font-semibold text-body leading-tight", !now && "@max-[560px]/work:sr-only")}>
+                {fill(now ? w.send : w.rate, { number: rate.number })}
+              </span>
               <span className={cn("text-note tabular-nums", now ? "opacity-80" : "text-ink-3")}>
                 {short(rate.amount)}
                 {rate.due ? ` · ${formatDate(lang, rate.due).replace(/\s?\d{4}$/, "")}` : null}

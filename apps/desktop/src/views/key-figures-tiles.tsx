@@ -180,7 +180,11 @@ export function KeyFiguresTiles({
         className={cn("kf-invoiced every [--tint:var(--series-invoiced)]", !records && "col-span-2")}
       >
         <span className="grid flex-1 place-items-center pt-1">
-          <Ring percent={share} of={share === null ? undefined : k.tiles.ofSold} className="w-[104px] @min-[860px]/work:w-[118px]">
+          <Ring
+            percent={share}
+            of={share === null ? undefined : k.tiles.ofSold}
+            className="w-[104px] @min-[860px]/work:w-[118px] @max-[560px]/work:[&_.ring-of]:sr-only"
+          >
             <span className="font-bold text-[21px] tracking-[-0.03em] tabular-nums">
               {share === null ? "–" : formatPercent(lang, String(share), 0)}
             </span>

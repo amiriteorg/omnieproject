@@ -20,7 +20,7 @@ import { type DesktopUi, fill, formatDate, type Lang } from "@omnie/localization
 import { budgetOf } from "./budget.ts";
 import { calculationOf, newId, paragraphs, plain } from "./calculation.ts";
 import { type KeptChangeOrder, readChangeOrders } from "./change-order.ts";
-import type { EconomicInvoice, Figure } from "./ipc.ts";
+import type { EconomicInvoice, Figure, Status } from "./ipc.ts";
 import { isPhase, PHASES, type Phase, phaseName } from "./phases.ts";
 import type { RecordHead, RecordKind, Records, RecordsFailure } from "./records.ts";
 
@@ -272,6 +272,7 @@ export interface PlanProject {
   readonly invoiced?: Figure;
   /** The approved revenue its Budgetark says (contract and signed changes), where the list read it. */
   readonly revenue?: Figure;
+  readonly status?: Status;
   readonly key?: string;
   readonly economic?: { readonly connectionId: string } | null;
 }
@@ -283,6 +284,15 @@ export const sheetRevenue = (row: { readonly revenue?: Figure } | undefined): De
   const sum = parseDecimal(row.revenue.amount);
   return sum.gt(0) ? sum : null;
 };
+
+/** The projects running on their Budgetark alone: no plan and no sold calculation of theirs (`planned` holds the numbers of
+ * those that have), not closed, and something left to invoice of the approved revenue. A plan of theirs begins with it. */
+export const onSheetAlone = <P extends PlanProject>(projects: readonly P[], planned: ReadonlySet<string | null>): P[] =>
+  projects.filter((x) => {
+    const sum = x.revenue?.state === "known" && x.revenue.source === "budgetark" ? sheetRevenue(x) : null;
+    if (sum === null || planned.has(x.number) || x.status === "closed") return false;
+    return x.invoiced?.state !== "known" || sum.gt(parseDecimal(x.invoiced.amount));
+  });
 
 /** What e-conomic says the project has invoiced excl. VAT, from its project card as the list read it (a project row's
  * `invoiced`); null where it isn't e-conomic's or isn't known. In kroner, as the card is. */

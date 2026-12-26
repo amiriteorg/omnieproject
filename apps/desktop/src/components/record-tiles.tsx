@@ -49,7 +49,7 @@ function Parts({ parts }: { parts: readonly PartOf[] }) {
       {only?.name && !more ? (
         <span className="tile-whose flex min-w-0 items-center gap-1.5 text-note leading-[18px]" style={look(only)}>
           <span aria-hidden="true" className="size-[10px] shrink-0 rounded-full bg-[var(--tint)] forced-colors:border" />
-          <span className="truncate opacity-80 @max-[560px]/work:sr-only">{only.name}</span>
+          <span className="truncate opacity-80">{only.name}</span>
         </span>
       ) : (
         <span
@@ -233,16 +233,22 @@ export function SplitBar({
 export const CARDS =
   "m-0 grid list-none grid-cols-2 gap-2.5 p-0 @min-[560px]/work:grid-cols-3 @min-[860px]/work:grid-cols-4 @min-[860px]/work:gap-4 @min-[1240px]/work:grid-cols-5";
 
+/** How many of them are shown before the rest are asked for. */
+const CHIPS = 6;
+
 /** What has none yet: one low button for each, which makes it. */
 export function AddChips({
   chips,
 }: {
   chips: readonly { readonly key: string; readonly name: string; readonly said: string; readonly make: () => void }[];
 }) {
+  const [all, setAll] = useState(false);
   if (chips.length === 0) return null;
+  // Many are a wall of buttons: the first of them, and how many more.
+  const shown = all || chips.length <= CHIPS + 1 ? chips : chips.slice(0, CHIPS);
   return (
     <ul className="add-chips m-0 flex list-none flex-wrap gap-2 p-0">
-      {chips.map((c) => (
+      {shown.map((c) => (
         <li key={c.key} className="min-w-0">
           <button
             type="button"
@@ -256,6 +262,17 @@ export function AddChips({
           </button>
         </li>
       ))}
+      {shown.length < chips.length ? (
+        <li>
+          <button
+            type="button"
+            onClick={() => setAll(true)}
+            className="add-chips-more h-[44px] cursor-pointer rounded-full border-0 bg-transparent px-4 font-medium text-body text-ink-2 tabular-nums hover:bg-card hover:text-ink"
+          >
+            +{chips.length - shown.length}
+          </button>
+        </li>
+      ) : null}
     </ul>
   );
 }

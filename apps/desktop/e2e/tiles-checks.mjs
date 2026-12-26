@@ -1622,6 +1622,77 @@ for (const [name, options, lang] of [
   await pg.context().close();
 }
 
+// Two sources, said once by the project's name on every tab; what has no payment plan; whose an amount is; and the rates
+// folded (the review of 2026-12-26).
+for (const [name, options] of [
+  ["a computer", DESK],
+  ["a phone", PHONE],
+]) {
+  const pg = await open("projekter/036", options);
+  const note = pg.locator(".sheet-apart");
+  const said = [];
+  for (const part of ["", "/kalkyle", "/resultat", "/betaling", "/stade", "/hold"]) {
+    await go(pg, `projekter/036${part}`);
+    said.push(flat(await note.innerText()));
+  }
+  check(
+    `on ${name}, every tab says how far the Budgetark is behind e-conomic`,
+    said.every((s) => s === (name === "a phone" ? "−24 t" : "Excel 24 t kr. bagud")),
+    said.join(" | "),
+  );
+  const label = flat((await note.getAttribute("aria-label")) ?? "");
+  check("…and a screen reader is told both sums", /^Excel 24 t kr\. bagud.*1\.546\.506,66.*1\.570\.826,66/.test(label), label);
+  const [n, h, fresh] = await Promise.all([
+    note.boundingBox(),
+    pg.locator("main h1").boundingBox(),
+    pg.locator(".view-actions").boundingBox(),
+  ]);
+  check(
+    `on ${name}, it stands clear of the name and the buttons`,
+    n.x + n.width <= fresh.x + 0.5 && (n.x >= h.x + h.width - 0.5 || n.y + n.height <= h.y + 0.5),
+    JSON.stringify([n, h, fresh]),
+  );
+  await note.click();
+  check("and it leads to Kalkyle", (await hash(pg)) === "#/projekter/036/kalkyle", await hash(pg));
+
+  await go(pg, "betalingsplaner");
+  await pg.locator(".add-chips li").first().waitFor();
+  const without = (await pg.locator(".add-chips li").allInnerTexts()).map(flat);
+  check(
+    `on ${name}, Betalingsplaner offers a plan to each project with none, and to none without a Budgetark`,
+    without.join("|") === "Lyngby Hovedgade 22|Amagerbrogade 140|Nørre Allé 7",
+    without.join("|"),
+  );
+  await pg.locator(".add-chips button", { hasText: "Nørre Allé 7" }).click();
+  await pg.locator(".view-head h1", { hasText: "Nørre Allé 7" }).waitFor();
+  check("and it begins with its project", true);
+
+  await go(pg, "noegletal");
+  const whose = await pg
+    .locator(".tile-whose > :last-child")
+    .evaluateAll((l) => l.map((e) => [e.textContent, e.getBoundingClientRect().width > 40]));
+  check(
+    `on ${name}, a mark that stands alone has its project's name`,
+    whose.length > 0 && whose.every(([, seen]) => seen),
+    JSON.stringify(whose),
+  );
+
+  await go(pg, "timer");
+  await pg.locator(".hour-rates .rates-all").waitFor();
+  const lines = () => pg.locator(".hour-rates li").count();
+  const folded = await lines();
+  await pg.locator(".hour-rates .banner button").click();
+  const one = await lines();
+  await pg.locator(".hour-rates form").getByRole("button", { name: "Annullér" }).click();
+  await pg.locator(".rates-all").click();
+  check(
+    `on ${name}, Timer says who has no rate, and lists the rest when asked`,
+    folded === 0 && one === 1 && (await lines()) === 6,
+    `${folded}, ${one}, ${await lines()}`,
+  );
+  await pg.context().close();
+}
+
 // Nothing grows or slides for a person who has asked for less motion.
 {
   const pg = await open("projekter", { ...DESK, reducedMotion: "reduce" });
