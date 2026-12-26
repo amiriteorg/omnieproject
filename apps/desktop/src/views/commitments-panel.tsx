@@ -218,7 +218,7 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
               <p className="commitments-none m-0 mt-3 px-5 text-body text-ink-3">{t.commitments.none}</p>
             ) : null
           ) : (
-            <ul className="commitments-list m-0 mt-[10px] grid max-w-[980px] list-none grid-cols-[minmax(0,1fr)_auto_auto] gap-x-5 p-0 px-5 @max-[620px]/work:grid-cols-[minmax(0,1fr)_auto]">
+            <ul className="commitments-list m-0 mt-[10px] grid list-none grid-cols-[minmax(0,1fr)_auto_auto] gap-x-5 p-0 px-5 @max-[620px]/work:grid-cols-[minmax(0,1fr)_auto]">
               {list.map((c) => (
                 <li
                   key={c.id}
@@ -292,14 +292,13 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
                   </span>
                 </li>
               ))}
+              {/* In the amounts' own column, as a sum is. */}
+              <li className="commitments-total col-span-full mt-[6px] grid grid-cols-subgrid border-line-strong border-t pt-[8px] pb-[14px] font-semibold text-body tabular-nums">
+                <span>{t.commitments.total}</span>
+                <span className="text-right">{total === null ? "–" : moneyText(lang, total)}</span>
+              </li>
             </ul>
           )}
-          {list.length > 0 ? (
-            <p className="commitments-total m-0 mt-[6px] flex max-w-[980px] justify-between gap-5 border-line-strong border-t px-5 pt-[8px] pb-[14px] font-semibold text-body tabular-nums">
-              <span>{t.commitments.total}</span>
-              <span>{total === null ? "–" : moneyText(lang, total)}</span>
-            </p>
-          ) : null}
           {draft ? (
             <CommitmentForm
               t={t}

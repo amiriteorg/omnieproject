@@ -339,10 +339,10 @@ export function BudgetsView({
             </p>
           ) : null}
           {waitingFor.length > 0 ? (
-            // What they come to, beside each of them as a column: as tall as it is sold for, with what is left on top. On a phone
+            // What they come to, over each of them as a column: as tall as it is sold for, with what is left on top. On a phone
             // the columns lie down, each a row.
-            <div className="tiles budgets-lead grid gap-2.5 @min-[1200px]/work:grid-cols-[17rem_minmax(0,1fr)] @min-[860px]/work:gap-4">
-              <Tile name={b.ready.tile} icon="budget" dark className="min-h-[116px] @min-[1200px]/work:max-h-[420px]">
+            <div className="tiles budgets-lead grid gap-2.5 @min-[860px]/work:gap-4">
+              <Tile name={b.ready.tile} icon="budget" dark className="min-h-[116px]">
                 <span className="mt-auto grid gap-1 pt-2.5">
                   <span className="font-bold text-[clamp(26px,9cqw,40px)] leading-none tracking-[-0.04em] tabular-nums">
                     {soldAll === null ? waitingFor.length : headlineMoney(lang, soldAll.revenue)}
@@ -364,7 +364,7 @@ export function BudgetsView({
               </Tile>
               <Panel aria-labelledby="budgets-ready" className="budgets-ready">
                 <PanelHead id="budgets-ready" title={b.ready.each} info={b.ready.note} actions={key} />
-                <ul className="m-0 mt-3 grid list-none p-0 @min-[860px]/work:grid-cols-[repeat(auto-fit,minmax(112px,1fr))] @min-[860px]/work:gap-x-3 @min-[860px]/work:gap-y-6 @min-[860px]/work:px-5 @min-[860px]/work:pb-5 [--tall:190px]">
+                <ul className="m-0 mt-3 grid list-none p-0 @min-[860px]/work:grid-cols-[repeat(auto-fit,minmax(112px,1fr))] @min-[860px]/work:gap-x-3 @min-[860px]/work:gap-y-6 @min-[860px]/work:px-5 @min-[860px]/work:pb-5 [--tall:clamp(190px,34vh,320px)]">
                   {inOrder.map((calc) => {
                     const begun = fresh.find((d) => d.working.budget.basis.id === calc.id);
                     const comes = prices.get(calc.id);

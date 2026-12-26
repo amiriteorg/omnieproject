@@ -771,7 +771,7 @@ export function CrewView({
           </div>
         ) : null}
         <p
-          className="crew-said m-0 mt-4 flex h-[20px] min-w-0 items-center gap-x-3 [&>span]:min-w-0 [&>span]:truncate [&>button]:shrink-0 text-body text-ink-2"
+          className="crew-said m-0 mt-4 mb-2 flex h-[20px] min-w-0 items-center gap-x-3 [&>span]:min-w-0 [&>span]:truncate [&>button]:shrink-0 text-body text-ink-2"
           role="status"
         >
           {said && !error ? (

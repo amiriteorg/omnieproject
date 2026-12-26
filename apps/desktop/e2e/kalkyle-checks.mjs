@@ -134,6 +134,35 @@ for (const [name, options] of [
   const pg = await open("036/kalkyle", options);
   const past = await pg.evaluate(() => document.scrollingElement.scrollWidth - innerWidth);
   check(`on ${name} it is no wider than the screen`, past <= 0, `${past}`);
+  // A tablet held upright leaves Forbrug out, for what is left.
+  if (name !== "a tablet") {
+    // How far past its budget a line is, drawn: the budget at the same place on every line, 108 % longer than 107 %.
+    const tracks = await pg.locator(".kalkyle .used-track").evaluateAll((l) =>
+      l
+        .filter((e) => e.checkVisibility())
+        .map((e) => {
+          const box = e.getBoundingClientRect();
+          const over = e.querySelector(".used-over")?.getBoundingClientRect();
+          return {
+            used: Number(e.dataset.used),
+            budget: Math.round(((e.querySelector(".used-budget").getBoundingClientRect().x - box.x) / box.width) * 100),
+            at: Math.round(box.x + (e.querySelector(".used-budget").getBoundingClientRect().x - box.x) / 1),
+            past: over ? over.right - box.x : 0,
+          };
+        }),
+    );
+    const [glas, montage] = [108, 107].map((n) => tracks.find((x) => x.used === n)?.past ?? 0);
+    check(
+      `an overrun on ${name} runs past the budget, the larger further`,
+      tracks.length > 10 &&
+        new Set(tracks.map((x) => x.budget)).size === 1 &&
+        Math.max(...tracks.map((x) => x.at)) - Math.min(...tracks.map((x) => x.at)) <= 6 &&
+        glas > montage &&
+        montage > 0 &&
+        tracks.every((x) => x.past > 0 === x.used > 100),
+      JSON.stringify([tracks.length, glas, montage, [...new Set(tracks.map((x) => x.at))]]),
+    );
+  }
   const cut = await pg
     .locator(".kalkyle")
     .evaluate((k) =>

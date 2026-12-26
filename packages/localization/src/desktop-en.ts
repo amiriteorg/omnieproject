@@ -3399,7 +3399,7 @@ const EN = {
     /** On its tiles (views/payment-plans-tiles.tsx). */
     tiles: {
       left: "{amount} to invoice",
-      late: "{amount} overdue",
+      late: "invoice {amount}",
       share: "{percent} of the plans invoiced",
       of: "invoiced",
       soon: "Next instalment",
