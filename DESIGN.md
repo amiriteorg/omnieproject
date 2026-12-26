@@ -304,6 +304,8 @@ row, and a small sheet for each way to begin (`components/sheet-pictures.tsx`). 
 23. **Two sources that disagree say so once, by the record's name:** a project's tabs all say how far its Budgetark is behind e-conomic or ahead of it, and nothing where
     they agree to the krone. A press leads to Kalkyle, which shows either. **A coloured mark that stands alone has its project's name beside it,** on a phone too.
     What is set once a year (the hourly rates) is folded, and only what is missing from it is said.
+24. **A page doesn't say what another page owns:** Fakturér and Godkend are I dag's, so Nøgletal opens on two pictures over four figures. What is wrong with a
+    plan stands right under it, before the money. **On a phone a name stands over what it names,** so the drawing has the whole width (Tidslinje, Stade).
 On the tiles, Stade says "Ikke faktureret" and "Faktureret forud"; its list and records keep the glossary's Underfaktureret and Overfaktureret.
 
 What a picture draws is worked out by the same rules as the part it leads to (`lib/pictures.ts`), and a drawing is never alone: a

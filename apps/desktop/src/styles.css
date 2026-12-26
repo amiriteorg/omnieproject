@@ -7,7 +7,8 @@
 
 /* Tidslinje's geometry, worked out from what each render sets: --months (how many months are shown) and --now (this
    month's column). The names are 260px (190px where the work area is under 820px) and pinned while the months scroll
-   under them, each month at least 26px; this month's line runs down every row at its column's middle. Everything
+   under them, each month at least 26px; on a phone they stand over the months instead, which have the whole width then
+   (beside them a year and a half was a sliver); this month's line runs down every row at its column's middle. Everything
    else about the timeline is in its markup. */
 .tl-body {
   --name-w: 260px;
@@ -28,6 +29,16 @@
 .tl-track {
   display: grid;
   grid-template-columns: repeat(var(--months), minmax(0, 1fr));
+}
+@container work (width < 480px) {
+  .tl-body {
+    --name-w: 0px;
+    min-width: calc(var(--months) * 11px);
+  }
+  .tl-head,
+  .tl-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .tl-now {
   left: calc(var(--name-w) + (100% - var(--name-w)) * (var(--now) + 0.5) / var(--months));

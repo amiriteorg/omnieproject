@@ -197,6 +197,10 @@ const focused = (pg) => pg.evaluate(() => `${document.activeElement?.tagName}:${
     doubles.includes("På to projekter på én gang") && doubles.includes("Ida Holm, uge 52: 036, 038"),
     doubles,
   );
+  const order = await pg.evaluate(() =>
+    [".crew-free", ".crew-doubles", ".crew-cash"].map((s) => document.querySelector(s)?.getBoundingClientRect().top ?? null),
+  );
+  check("…right under the people, before the money", order[1] >= order[0] && (order[2] === null || order[1] < order[2]), order.join(", "));
   check(
     "the overlap is on its own line, and the week is marked",
     (await idaRow.locator(".crew-bar").count()) === 2 && (await idaRow.locator(".crew-cell.double").count()) === 1,

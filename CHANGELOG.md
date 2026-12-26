@@ -6,6 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Tidslinje, Bemanding and Nøgletal, read faster.** On a phone Tidslinje gives each project's months the whole width, its name over them. Bemanding says
+  who is on two projects, or put on while away, right under the people and on one line, not last on the page after the money. Nøgletal opens on two
+  pictures over four figures: what to invoice and approve is on I dag, and with every figure in Nøgletal's list.
 - **Stade draws what isn't invoiced.** Each project is a bar on its contract, with the work not invoiced after it in ink, or what is invoiced ahead in
   blue, and the amount beside it; the project owing most comes first. It was two rings, one inside the other, and the amount in small print under them.
 - **A project says when its Budgetark and e-conomic don't agree.** By its name, on every tab: "Excel 24 t kr. bagud", or foran (on a phone the sheet's mark and "−24 t"), with both sums on

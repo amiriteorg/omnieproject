@@ -187,11 +187,21 @@ for (const width of [760, 390]) {
     const name = document.querySelector(".tl-name").getBoundingClientRect();
     const row = document.querySelector(".tl-row").getBoundingClientRect();
     const hit = document.elementFromPoint(box.left + 3, row.top + row.height / 2);
-    return { scrolled: scroll.scrollLeft, nameLeft: Math.round(name.left), scrollLeft: Math.round(box.left), hit: hit?.className ?? "" };
+    return {
+      room: scroll.scrollWidth - scroll.clientWidth,
+      scrolled: scroll.scrollLeft,
+      nameLeft: Math.round(name.left),
+      scrollLeft: Math.round(box.left),
+      hit: hit?.className ?? "",
+    };
   });
   check(
     `${width}px: scrolled, the names sit at the scroll area's edge with nothing left of them`,
-    r.scrolled > 0 && r.nameLeft === r.scrollLeft && !String(r.hit).includes("tl-on") && !String(r.hit).includes("tl-span"),
+    // On a phone, under their names, the months all have room, and nothing scrolls.
+    (width === 390 ? r.room <= 0 : r.scrolled > 0) &&
+      r.nameLeft === r.scrollLeft &&
+      !String(r.hit).includes("tl-on") &&
+      !String(r.hit).includes("tl-span"),
     JSON.stringify(r),
   );
   const at = await pg.evaluate(() => {
@@ -341,6 +351,33 @@ for (const width of [760, 390]) {
       };
     }),
   );
+  // Over its months, not beside them: a year and a half beside a name was a sliver (the review of 2026-12-26).
+  const wide = await pg.locator(".tl-row").evaluateAll((l) => {
+    const panel = document.querySelector(".timeline").getBoundingClientRect();
+    return l.map((r) => {
+      const [name, track] = [r.querySelector(".tl-name"), r.querySelector(".tl-track")].map((e) => e.getBoundingClientRect());
+      return {
+        over: name.bottom <= track.top + 0.5,
+        share: Math.round((track.width / panel.width) * 100),
+        inside: name.right <= panel.right,
+      };
+    });
+  });
+  check(
+    "on a phone each project's months have the width of the panel, its name over them",
+    wide.length > 1 && wide.every((w) => w.over && w.inside && w.share >= 85),
+    JSON.stringify(wide),
+  );
+  const scale = await pg.locator(".portfolio-months").evaluate((e) => {
+    const panel = e.getBoundingClientRect();
+    return [...e.querySelectorAll("*")]
+      .filter((x) => {
+        const r = x.getBoundingClientRect();
+        return x.children.length === 0 && x.textContent.trim() && r.width > 2 && r.left < panel.left && !x.closest(".sr-only");
+      })
+      .map((x) => x.textContent);
+  });
+  check("and the months added up under them keep their scale inside the panel", scale.length === 0, scale.join(" | "));
   check(
     "on a phone no project's name is cut, nor runs into its number",
     names.length > 1 && names.every((n) => !n.cut && n.apart >= 4),

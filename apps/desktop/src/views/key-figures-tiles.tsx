@@ -15,8 +15,7 @@ import { projectColours } from "../lib/project-colours.ts";
 import { cn } from "../lib/utils.ts";
 import { MoneyFlowChart } from "./money-flow.tsx";
 
-// Nøgletal as tiles (the owner's "Go" of 2026-12-23): where the margin ends, on a gauge; what should have been invoiced and
-// what waits to be approved; each project's DG as a bar in its colour, what is gone from it since it was sold in red after
+// Nøgletal as tiles (the owner's "Go" of 2026-12-23): where the margin ends, on a gauge; each project's DG as a bar in its colour, what is gone from it since it was sold in red after
 // it; and every project's months, with the line to drag. Each tile leads to its section, where the exact figures are.
 
 /** An amount on a tile: "–" while it isn't known. */
@@ -39,16 +38,12 @@ export interface KeyFiguresTilesProps {
   readonly names: ReadonlyMap<string, string>;
   /** From the organization's records; null where it has none here. */
   readonly records: {
-    readonly late: Dec | null;
-    readonly waiting: Dec | null;
     readonly under: Dec | null;
     readonly soon: Dec | null;
     /** How many things there are to look at, and the projects they are on. */
     readonly look: { readonly count: number; readonly projects: readonly string[] } | null;
     /** What each project has of these amounts, by its number, largest first. */
-    readonly of: Readonly<Record<"late" | "waiting" | "under" | "soon", readonly (readonly [string, number])[]>>;
-    readonly toPlans: () => void;
-    readonly toDecide: () => void;
+    readonly of: Readonly<Record<"under" | "soon", readonly (readonly [string, number])[]>>;
   } | null;
   readonly open: (key: string) => void;
   /** To a section of the list, by its heading's id. */
@@ -76,8 +71,7 @@ export function KeyFiguresTiles({
   const colours = useMemo(() => projectColours(numbers), [numbers]);
   const months = useMemo(() => monthPoints(finances, currentMonth(new Date(`${today}T12:00:00Z`))), [finances, today]);
   const share = invoicedShare === null ? null : Number(invoicedShare.toFixed(1));
-  const parts = (of: "late" | "waiting" | "under" | "soon") =>
-    records?.of[of].map(([n, size]) => ({ colour: colours.get(n), size, name: names.get(n) }));
+  const parts = (of: "under" | "soon") => records?.of[of].map(([n, size]) => ({ colour: colours.get(n), size, name: names.get(n) }));
   const flat = moved === null || moved.toDecimalPlaces(1).isZero();
   return (
     <div className="tiles kf-tiles @container/tiles grid auto-rows-[minmax(116px,auto)] grid-flow-dense grid-cols-2 gap-2.5 @min-[860px]/work:grid-cols-4 @min-[860px]/work:gap-4">
@@ -135,32 +129,6 @@ export function KeyFiguresTiles({
           />
         </span>
       </Tile>
-      {records ? (
-        <>
-          <CountTile
-            // As the same tile is named on I dag and Betalingsplaner.
-            name={t.today.invoice.title}
-            icon="attention"
-            tone={records.late?.gt(0) ? "bad" : "plain"}
-            go={records.toPlans}
-            parts={parts("late")}
-            className="kf-late"
-          >
-            {large(lang, records.late)}
-          </CountTile>
-          <CountTile
-            // As the same tile is named on I dag.
-            name={t.today.decide.title}
-            icon="check"
-            tone={records.waiting?.gt(0) ? "out" : "plain"}
-            go={records.toDecide}
-            parts={parts("waiting")}
-            className="kf-waiting"
-          >
-            {large(lang, records.waiting)}
-          </CountTile>
-        </>
-      ) : null}
       {margins.length > 0 ? (
         <Tile
           name={k.margins.title}
@@ -168,7 +136,7 @@ export function KeyFiguresTiles({
           live
           go={() => to("kf-margins")}
           said={fill(t.tiles.more, { name: k.margins.title })}
-          className="kf-columns col-span-2 min-h-[260px] @min-[860px]/work:row-span-2"
+          className={cn("kf-columns col-span-2 min-h-[260px]", !records && "@min-[860px]/work:row-span-2")}
         >
           <Columns t={t} lang={lang} rows={margins} colours={colours} open={open} />
         </Tile>
@@ -204,7 +172,15 @@ export function KeyFiguresTiles({
             {records.look === null ? "–" : String(records.look.count)}
           </CountTile>
           <CountTile
-            name={k.tiles.under}
+            name={
+              <>
+                {/* A phone has Stade's own two words for it. */}
+                <span className="@max-[560px]/work:sr-only">{k.tiles.under}</span>
+                <span aria-hidden="true" className="@min-[560px]/work:hidden">
+                  {t.stade.tiles.under}
+                </span>
+              </>
+            }
             icon="stade"
             tone={records.under?.gt(0) ? "warn" : "plain"}
             go={() => to("kf-money")}
@@ -321,13 +297,14 @@ function Columns({
         );
       })}
       <li aria-hidden="true" className="flex items-center justify-between gap-3 pt-1.5 text-note text-ink-3">
-        <span className="flex items-center gap-1.5">
+        {/* On a phone the gauge right over it has the same mark, and its word. */}
+        <span className="flex items-center gap-1.5 @max-[560px]/tiles:hidden">
           <span className="h-[12px] w-[2px] rounded-full bg-ink forced-colors:bg-[CanvasText]" />
           {c.sold}
         </span>
         {/* Those left out are counted, never dropped without a word: the tile leads to them all. */}
         {rows.length > FEW ? (
-          <span title={rest(rows.length - FEW)} className="kf-rest-few font-semibold text-ink-2 @min-[561px]/tiles:hidden">
+          <span title={rest(rows.length - FEW)} className="kf-rest-few ml-auto font-semibold text-ink-2 @min-[561px]/tiles:hidden">
             +{rows.length - FEW}
           </span>
         ) : null}
