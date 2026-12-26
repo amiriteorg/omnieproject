@@ -1,3 +1,4 @@
+import { bySheet } from "./by-sheet.ts";
 import { addMonths, CALCULATION, commitmentsOf, type FingerprintSigner, newestOf, units } from "./closes.ts";
 import { currentMonth } from "./finances.ts";
 import { forecast, lineKey } from "./forecast.ts";
@@ -95,7 +96,9 @@ function onOrderOf(list: readonly Commitment[]): ClosedProject["onOrder"] | null
 }
 
 /** Everything a close keeps of a project, but e-conomic's fingerprint (`makeClose` adds that). */
-export function snapshot(row: ProjectRow, read: { readonly edits?: string | null } = {}): Omit<ClosedProject, "economic"> {
+export function snapshot(shown: ProjectRow, read: { readonly edits?: string | null } = {}): Omit<ClosedProject, "economic"> {
+  // By the Budgetark's own figures: a line e-conomic has booked on would be e-conomic's figure, kept.
+  const row = bySheet(shown);
   const given = commitmentsOf(row);
   const list = "unknown" in given ? null : given;
   const onOrder = list === null ? null : onOrderOf(list);
@@ -367,7 +370,8 @@ const costOf = (f: { readonly cost: Figure }): bigint | null => (f.cost.state ==
  * say it came from. In turn: the forecast now; the same with the budgets as the close kept them (the difference is the budget
  * revised); then with what was on order then too (the difference is what is on order); and the rest, from that to the close's own
  * figure, is cost booked since and anything else. Worked out live, never kept. */
-export function compare(closed: ClosedProject, row: ProjectRow, calculation = CALCULATION): Comparison {
+export function compare(closed: ClosedProject, shown: ProjectRow, calculation = CALCULATION): Comparison {
+  const row = bySheet(shown);
   const given = commitmentsOf(row);
   const now = row.plan
     ? forecast(row.plan, row.costToDate, given)

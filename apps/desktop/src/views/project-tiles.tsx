@@ -1,7 +1,7 @@
 import { parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatDate, formatPercent, formatPoints, type Lang } from "@omnie/localization";
 import { type CSSProperties, type ReactNode, useMemo } from "react";
-import { FromExcel, twoSources } from "../components/from-excel.tsx";
+import { FromExcel, sheetLines, twoSources } from "../components/from-excel.tsx";
 import { SmallPapers } from "../components/sheet-pictures.tsx";
 import { Ring, Tile, tint } from "../components/tile.tsx";
 import { Gauge, TwoBars } from "../components/tile-charts.tsx";
@@ -115,6 +115,7 @@ export function ProjectTiles({
   const budgeted = worst !== null || used !== null || row.plan !== null;
   // The sheet's own figures say so where e-conomic has the project's too: Kalkyle's are e-conomic's, and the two need not agree.
   const excel = twoSources(row) ? <FromExcel word={t.kalkyle.excel} /> : null;
+  const linesExcel = sheetLines(row) ? excel : null;
   const small = [budgeted, signed !== null, fixes > 0, crew && crew.length > 0, behind, row.plan].filter(Boolean).length;
   // Two pictures stand side by side, over the small tiles; one alone has them beside it.
   const pictures = (moved ? 1 : 0) + (months.length > 1 ? 1 : 0);
@@ -238,7 +239,7 @@ export function ProjectTiles({
             beside ? "@min-[860px]/work:col-start-3" : "@min-[860px]/work:col-start-1",
           )}
         >
-          <Why t={t} lang={lang} row={row} m={moved} from={excel} />
+          <Why t={t} lang={lang} row={row} m={moved} from={linesExcel} />
         </Tile>
       ) : null}
 
@@ -257,7 +258,7 @@ export function ProjectTiles({
               +{short(worst.over)}
               <span className="sr-only"> {t.status["over-budget"]}</span>
             </span>
-            {excel}
+            {linesExcel}
           </span>
         </Tile>
       ) : !budgeted ? null : (

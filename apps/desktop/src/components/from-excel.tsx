@@ -10,6 +10,10 @@ import { cn } from "../lib/utils.ts";
 export const twoSources = (row: ProjectRow): boolean =>
   row.plan !== null && row.costToDate.state === "known" && row.costToDate.source === "economic";
 
+/** Whether the cost lines are the Budgetark's own where e-conomic has the project's too: its cost types weren't read, or can't be
+ * put on them (lib/booked.ts). */
+export const sheetLines = (row: ProjectRow): boolean => twoSources(row) && row.sheetPlan === undefined;
+
 /** The mark of a figure that is the Budgetark's own, where e-conomic has one too. On a phone the icon alone. */
 export function FromExcel({ word, className }: { word: string; className?: string }) {
   return (

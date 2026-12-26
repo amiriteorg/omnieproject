@@ -1,5 +1,6 @@
 import { type DesktopUi, fill, formatDateTime, formatMoney, formatMonth, formatPercent, type Lang, LOCALES } from "@omnie/localization";
 import { useState } from "react";
+import { FromExcel } from "../components/from-excel.tsx";
 import { H3 } from "../components/page.tsx";
 import { Panel, PanelHead, QuietButton } from "../components/panel.tsx";
 import { errorText } from "../components.tsx";
@@ -124,7 +125,13 @@ export function SinceClose({
 
   return (
     <Panel className="since-close mb-4" aria-labelledby="since-close-title">
-      <PanelHead id="since-close-title" title={t.closes.sectionTitle} description={when} />
+      <PanelHead
+        id="since-close-title"
+        title={t.closes.sectionTitle}
+        description={when}
+        // Both are by the Budgetark's own lines, as a close keeps nothing of e-conomic's.
+        actions={row.sheetPlan ? <FromExcel word={t.kalkyle.excel} /> : undefined}
+      />
       <div className="px-5 pt-3 pb-4">
         {/* A later month whose file can't be read may hold the real last close: what this is set against is said. */}
         {unreadableLater !== null ? (

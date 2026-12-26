@@ -16,6 +16,7 @@ import { keepClearOfBar } from "./lib/clear-of-bar.ts";
 import { canClose } from "./lib/closes.ts";
 import { commitmentsTotal, moveState, orphanCommitments, withCommitments } from "./lib/commitments.ts";
 import { useCompact } from "./lib/compact.ts";
+import { useCostTypes } from "./lib/cost-types.ts";
 import { type Guide, GuideContext } from "./lib/guide.ts";
 import { heldRole, holds } from "./lib/held.ts";
 import { api, capabilities, errorCode, isRecordFile, onExternalChange, type Portfolio } from "./lib/ipc.ts";
@@ -32,6 +33,7 @@ import { actInDemo, CREW_PLAN_ROLES, DEMO_FITTER, mayWrite, recordsHere, TIMESHE
 import { recall, remember } from "./lib/remember.ts";
 import { startPlace } from "./lib/start-place.ts";
 import { sheetsToFix } from "./lib/to-fix.ts";
+import { useBooked } from "./lib/use-booked.ts";
 import { cn } from "./lib/utils.ts";
 import { sameView, stateOf, viewIn } from "./lib/view-history.ts";
 import type { PortalSession } from "./lib/web/portal.ts";
@@ -439,7 +441,7 @@ export function App() {
   const closing = useCloses(kept, round);
   // The budgets approved in Omnie for projects with no Budgetark (lib/own-projects.ts), read once it is known whose they are.
   const [own, setOwn] = useState<{ readonly budgets: readonly OwnBudget[]; readonly put: typeof withOwnProjects } | null>(null);
-  const adjusted = useMemo(
+  const counted = useMemo(
     () =>
       read.data
         ? withCommitments(
@@ -450,6 +452,10 @@ export function App() {
         : null,
     [read.data, own, editing.edits, committing.projects, committing.unknown],
   );
+  // Where a Budgetark and e-conomic don't agree on what is spent, e-conomic's figure shows, on the lines too (the owner's
+  // decision of 2026-12-26; lib/booked.ts), on the lines the office has put its cost types on.
+  const costTypes = useCostTypes(kept);
+  const { data: adjusted, reading: booking } = useBooked(read.data, counted, costTypes.placing);
   // Commitments kept under a project the list doesn't have now (its Budgetark gone, renamed or not read): said, never let go of
   // silently, with the way to Indstillinger, where they are listed and can be removed.
   const orphans = useMemo(() => {
@@ -475,8 +481,8 @@ export function App() {
     [adjusted, read.error, read.loading, read.reload, read.again],
   );
   const fresh: Freshness = useMemo(
-    () => ({ loading: loaded.loading, retrievedAt: loaded.data?.retrievedAt ?? null, again: loaded.again }),
-    [loaded],
+    () => ({ loading: loaded.loading || booking, retrievedAt: loaded.data?.retrievedAt ?? null, again: loaded.again }),
+    [loaded, booking],
   );
   // The projects' phases (phases.rs): kept on this computer only and shown by the webview alone, never sent anywhere.
   const phasing = usePhases(kept, round);
@@ -1030,7 +1036,7 @@ export function App() {
                     phasing={phasing}
                     committing={committing}
                     closing={closing}
-                    kept={kept}
+                    costTypes={costTypes}
                     budgets={{
                       orgId: capabilities.demo ? null : (portalSession?.orgId ?? null),
                       waiting: !capabilities.demo && !portalAsked,

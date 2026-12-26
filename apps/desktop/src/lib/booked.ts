@@ -1,4 +1,4 @@
-import type { CostFigures, CostGroup, CostLine, EconomicCostLine, Portfolio, ProjectRow, SheetValue } from "./ipc.ts";
+import type { CostFigures, CostGroup, CostLine, EconomicCostLine, Finances, Portfolio, ProjectRow, SheetValue } from "./ipc.ts";
 import { type Placing, placeTypes } from "./kalkyle.ts";
 import { decimal } from "./portfolio-months.ts";
 import { sheetApart } from "./sheet-apart.ts";
@@ -16,10 +16,12 @@ import { scaled } from "./sort.ts";
 // kept beside (`sheetPlan`), for what must be the sheet's: Kalkyle's Excel view, and the monthly closes, which keep nothing of
 // e-conomic's (ADR-0002 decision 6). In memory only, sent nowhere.
 
-/** The projects whose cost types are asked for: those the two don't agree on, and whose connection gives them. */
+/** The projects whose cost types are asked for: those the two don't agree on, and whose connection gives them. The open ones
+ * first, as they are what is looked at. */
 export function askedFor(data: Portfolio): readonly ProjectRow[] {
   const gives = new Set(data.connections.filter((c) => c.canReadCosts && !c.needsReconnect).map((c) => c.id));
-  return data.projects.filter((p) => p.economic !== null && gives.has(p.economic.connectionId) && sheetApart(p) !== null);
+  const asked = data.projects.filter((p) => p.economic !== null && gives.has(p.economic.connectionId) && sheetApart(p) !== null);
+  return [...asked.filter((p) => !p.economic?.closed), ...asked.filter((p) => p.economic?.closed)];
 }
 
 const units = (v: SheetValue): bigint | null => (v.state === "amount" ? scaled(v.amount) : v.state === "blank" ? 0n : null);
@@ -70,13 +72,25 @@ export function bookedRow(row: ProjectRow, types: readonly EconomicCostLine[], p
     });
     return { ...g, lines: own, total: spent(g.total, sum) };
   });
-  return { ...row, sheetPlan: plan, plan: { ...plan, finances: { ...f, groups, total: spent(f.total, placed), unplaced: loose === 0n ? null : decimal(loose) } } };
+  return {
+    ...row,
+    sheetPlan: plan,
+    plan: { ...plan, finances: { ...f, groups, total: spent(f.total, placed), unplaced: loose === 0n ? null : decimal(loose) } },
+  };
+}
+
+/** What e-conomic has booked on none of the lines, as a row of the table they are in, and the total with it; null where there is
+ * none. */
+export function besideLines(f: Finances): { readonly row: CostFigures; readonly total: CostFigures } | null {
+  const loose = f.unplaced ? scaled(f.unplaced) : null;
+  const on = units(f.total.toDate);
+  if (loose === null || on === null) return null;
+  return { row: { budget: { state: "blank" }, toDate: amount(loose), left: amount(-loose) }, total: spent(f.total, on + loose) };
 }
 
 /** What was read of each project's cost types, by its key and pairing: a project paired anew is never given another's. */
 export type BookedTypes = ReadonlyMap<string, readonly EconomicCostLine[]>;
-export const pairKey = (row: ProjectRow): string =>
-  `${row.key} ${row.economic?.connectionId ?? ""}/${row.economic?.sourceProjectId ?? ""}`;
+export const pairKey = (row: ProjectRow): string => `${row.key} ${row.economic?.connectionId ?? ""}/${row.economic?.sourceProjectId ?? ""}`;
 
 export function withBooked(data: Portfolio, read: BookedTypes, placing: Placing): Portfolio {
   if (read.size === 0) return data;
@@ -88,9 +102,6 @@ export function withBooked(data: Portfolio, read: BookedTypes, placing: Placing)
     }),
   };
 }
-
-/** The project by its Budgetark's own figures. */
-export const bySheet = (row: ProjectRow): ProjectRow => (row.sheetPlan ? { ...row, plan: row.sheetPlan } : row);
 
 /** Each asked project's cost types, `at once` at a time; one that can't be read is left out, and its lines stay the sheet's. */
 export async function readTypes(
