@@ -35,10 +35,13 @@ export type PalettePlace =
   | "sources"
   | "settings";
 
-const RECORD_ICON = { calculation: "calculation", firm: "subcontract", person: "crew", invoice: "quote" } as const satisfies Record<
-  PaletteRecord["kind"],
-  IconName
->;
+const RECORD_ICON = {
+  calculation: "calculation",
+  customer: "quote",
+  firm: "subcontract",
+  person: "crew",
+  invoice: "quote",
+} as const satisfies Record<PaletteRecord["kind"], IconName>;
 
 /** The most projects listed at once: more than fit, few enough to stay quick. */
 const SHOWN = 50;
@@ -48,6 +51,8 @@ type Choice =
   | { readonly kind: "place"; readonly place: PalettePlace; readonly label: string; readonly icon: IconName; readonly key: string | null }
   | { readonly kind: "closeMonth"; readonly label: string }
   | { readonly kind: "newCalculation"; readonly label: string }
+  | { readonly kind: "newChangeOrder"; readonly label: string }
+  | { readonly kind: "refresh"; readonly label: string }
   | { readonly kind: "record"; readonly of: PaletteRecord }
   | { readonly kind: "project"; readonly row: ProjectRow };
 
@@ -60,6 +65,8 @@ export function Palette({
   onProject,
   onCloseMonth,
   onNewCalculation,
+  onNewChangeOrder,
+  onRefresh,
   readRecords,
   onRecord,
   calculations = false,
@@ -76,6 +83,9 @@ export function Palette({
   onCloseMonth?: (() => void) | undefined;
   /** Ny kalkulation, for who may make one. */
   onNewCalculation?: (() => void) | undefined;
+  /** Ny aftaleseddel, for who may make one; and Hent nyeste, which every page of figures has. */
+  onNewChangeOrder?: (() => void) | undefined;
+  onRefresh?: (() => void) | undefined;
   /** The organization's calculations, subcontractors, their invoices and its people, found by name as the projects are (the
    * audit of 2026-12-22, U6: Gå til found none of them). Read as it opens. */
   readRecords?: (() => Promise<readonly PaletteRecord[]>) | undefined;
@@ -160,6 +170,8 @@ export function Palette({
     { kind: "place", place: "sources", label: t.app.sources, icon: "sources", key: hint(capabilities.editing ? 6 : 5) },
     { kind: "place", place: "settings", label: t.app.settings, icon: "settings", key: SETTINGS_HINT },
     ...(onNewCalculation ? [{ kind: "newCalculation", label: t.calculation.newEstimate } as const] : []),
+    ...(onNewChangeOrder ? [{ kind: "newChangeOrder", label: t.palette.newChangeOrder } as const] : []),
+    ...(onRefresh ? [{ kind: "refresh", label: t.app.refresh } as const] : []),
     ...(onCloseMonth ? [{ kind: "closeMonth", label: t.closes.close } as const] : []),
   ];
   const found = useMemo(() => findProjects(projects, query), [projects, query]);
@@ -224,6 +236,8 @@ export function Palette({
     if (choice.kind === "place") onPlace(choice.place);
     else if (choice.kind === "closeMonth") onCloseMonth?.();
     else if (choice.kind === "newCalculation") onNewCalculation?.();
+    else if (choice.kind === "newChangeOrder") onNewChangeOrder?.();
+    else if (choice.kind === "refresh") onRefresh?.();
     else if (choice.kind === "record") onRecord?.(choice.of);
     else onProject(choice.row.key);
   };
@@ -320,9 +334,12 @@ export function Palette({
                   </Kbd>
                 )}
               </>
-            ) : choice.kind === "closeMonth" || choice.kind === "newCalculation" ? (
+            ) : choice.kind === "closeMonth" ||
+              choice.kind === "newCalculation" ||
+              choice.kind === "newChangeOrder" ||
+              choice.kind === "refresh" ? (
               <>
-                <Icon name={choice.kind === "closeMonth" ? "check" : "plus"} size={16} />
+                <Icon name={choice.kind === "closeMonth" ? "check" : choice.kind === "refresh" ? "refresh" : "plus"} size={16} />
                 <span className="option-name min-w-0 truncate">{choice.label}</span>
               </>
             ) : choice.kind === "record" ? (
@@ -333,6 +350,7 @@ export function Palette({
                 <span className={cn("option-side ml-auto flex-none text-note", QUIET_ON_CHOSEN)}>
                   {t.palette.record[choice.of.kind]}
                   {choice.of.kind === "firm" && choice.of.number ? ` · ${choice.of.number}` : ""}
+                  {choice.of.of ? ` · ${choice.of.of}` : ""}
                   {choice.of.offer ? ` · ${choice.of.offer}` : ""}
                 </span>
               </>

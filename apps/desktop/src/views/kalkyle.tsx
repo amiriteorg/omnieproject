@@ -766,7 +766,16 @@ function Sheet({
                     </td>
                   </tr>
                   {note === idOf(l) ? (
-                    <EditForm t={t} lang={lang} who={who} line={l.source} editing={editing} colSpan={8} close={() => setNote(null)} />
+                    <EditForm
+                      first="note"
+                      t={t}
+                      lang={lang}
+                      who={who}
+                      line={l.source}
+                      editing={editing}
+                      colSpan={8}
+                      close={() => setNote(null)}
+                    />
                   ) : null}
                 </Fragment>
               ))}
@@ -1095,7 +1104,16 @@ function Rows({ t, lang, k, most, row, visible, lines, idOf, cell, who, editing,
                 {note === idOf(l) ? (
                   <table className="mt-2 w-full">
                     <tbody>
-                      <EditForm t={t} lang={lang} who={who} line={l.source} editing={editing} colSpan={1} close={() => setNote(null)} />
+                      <EditForm
+                        first="note"
+                        t={t}
+                        lang={lang}
+                        who={who}
+                        line={l.source}
+                        editing={editing}
+                        colSpan={1}
+                        close={() => setNote(null)}
+                      />
                     </tbody>
                   </table>
                 ) : null}

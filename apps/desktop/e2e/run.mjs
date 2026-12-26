@@ -67,6 +67,8 @@ const WEB_BUILD_ONLY = [
   "nothing-lost-checks.mjs",
   // What is marked invoiced, and which projects a figure is of: the demo's plans and stades.
   "marked-checks.mjs",
+  // The everyday steps of the demo: approving, ⌘Z, Gå til, Bemanding, filters.
+  "everyday-checks.mjs",
 ];
 const OTHERS = ["list-sweep2.mjs", "axe-audit.mjs", "axe-unsigned.mjs", "axe-to-sign.mjs", "axe-payments.mjs"];
 const suites = readdirSync(dir)

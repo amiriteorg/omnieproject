@@ -8,6 +8,7 @@ import type {
   Figure,
   PaymentPlanProblem,
   QuoteProblem,
+  QuoteStage,
   RoundingStep,
   SubcontractProblem,
 } from "@omnie/finance";
@@ -104,7 +105,7 @@ import { useUndoKey } from "../lib/undo-key.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { cameBack, hasSheets, openAsSheet } from "../lib/workbooks/handoff.ts";
-import { SheetMessage, type SheetSaid } from "./as-sheet.tsx";
+import { SheetMessage, type SheetSaid, useKeepNext } from "./as-sheet.tsx";
 import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
 import { calculationSheet, calculationSince, readCalculationFile, saveCalculationFile } from "./calculation-file-actions.tsx";
 import { OfferPanel, type SavedOffer } from "./offer-panel.tsx";
@@ -504,6 +505,11 @@ export function CalculationEditor({
     setExporting(false);
     if (said) setMessage({ text: said });
   };
+  const keepNext = useKeepNext(
+    editable && dirty,
+    async () => "saved" in (await save()),
+    () => setMessage({ text: t.sheetBack.kept, undo: true }),
+  );
   /** A workbook read back: its calculation in place of this one's, in one step Undo takes back. Title and project stay. */
   const importFile = async (file: File, returned = false) => {
     if (!editable) return;
@@ -525,7 +531,10 @@ export function CalculationEditor({
     }
     const use = () => {
       change((now) => withOfferWords(now, read.calculation));
-      setMessage({ text: `${fill(c.file.imported, { name: read.name })} ${over}`.trim(), undo: true });
+      // Gem i Omnie in Regneark is one save, not two (the audit of 2026-12-26); Undo comes with it, once it is done.
+      const keep = returned && over === "";
+      setMessage({ text: `${fill(c.file.imported, { name: read.name })} ${over}`.trim(), undo: !keep });
+      if (keep) keepNext();
     };
     if (working && calculationSince(t, lang, read.sheet, working.calculation))
       setMessage({ text: `${t.sheetBack.since} ${over}`.trim(), alert: true, use, ...back });
@@ -559,6 +568,8 @@ export function CalculationEditor({
     setMessage(null);
     void load(id, version ?? undefined);
   };
+  /** How far its quote has come; null until it is read. */
+  const [stage, setStage] = useState<QuoteStage | null>(null);
   const toggleHistory = async () => {
     const open = !historyOpen;
     setHistoryOpen(open);
@@ -658,6 +669,8 @@ export function CalculationEditor({
                 head={head}
                 dirty={dirty}
                 title={working.title}
+                also={stage === "won" || stage === null ? null : c.approveWins}
+                next={stage === "won"}
                 project={{
                   projects,
                   // Sold, it is frozen, and its payment plan needs its project: put on it first, as a version of its own.
@@ -780,6 +793,7 @@ export function CalculationEditor({
                 version={head.version}
                 state={head.state}
                 writes={mayWrite(role, "quote")}
+                onStage={setStage}
               />
             ) : null}
             <div className={PROP}>
@@ -1586,6 +1600,8 @@ export function Approve({
   unsavedFirst,
   words,
   project,
+  also,
+  next = true,
 }: {
   t: DesktopUi;
   records: Records;
@@ -1601,10 +1617,18 @@ export function Approve({
     readonly projects: readonly { readonly number: string; readonly name: string }[];
     readonly put: (number: string) => Promise<{ readonly version: number } | { readonly failed: string }>;
   };
+  /** What else approving it does, said in the dialog. */
+  also?: string | null;
+  /** Approving is what comes next: the page's one black button. */
+  next?: boolean;
 }) {
   const c = words ?? t.calculation;
   const [open, setOpen] = useState(false);
-  const [note, setNote] = useState("");
+  // A calculation's and a budget's has its words already, as the hours' does; who signed a change order only a person knows.
+  const first = words ? "" : t.calculation.approveNoteDefault;
+  const [note, setNote] = useState(first);
+  /** Nyt projektnummer was chosen and nothing written yet. */
+  const unwritten = useRef(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [number, setNumber] = useState<string | null>(null);
@@ -1615,6 +1639,12 @@ export function Approve({
     e.preventDefault();
     if (note.trim() === "") {
       setProblem(c.approveNeedsNote);
+      return;
+    }
+    if (asks && number === null && unwritten.current) {
+      // Asked once: approved again, it is chosen later.
+      unwritten.current = false;
+      setProblem(t.projectField.unwritten);
       return;
     }
     setBusy(true);
@@ -1635,7 +1665,7 @@ export function Approve({
       return;
     }
     setOpen(false);
-    setNote("");
+    setNote(first);
     done(got.value.record, got.value.names);
   };
   return (
@@ -1643,6 +1673,7 @@ export function Approve({
       <Button
         type="button"
         size="sm"
+        variant={next ? "default" : "outline"}
         onClick={() => {
           if (dirty) {
             unsavedFirst();
@@ -1670,6 +1701,7 @@ export function Approve({
               </AlertDialogTitle>
               <AlertDialogDescription className="text-body text-ink-2">
                 {fill(c.approveBody, { version: head.version + (asks && number !== null ? 1 : 0) })}
+                {also ? <strong className="mt-2 block font-medium text-ink">{also}</strong> : null}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <label className="grid gap-1.5" htmlFor={noteId}>
@@ -1696,6 +1728,9 @@ export function Approve({
                   none={t.projectField.later}
                   disabled={busy}
                   onChange={setNumber}
+                  onNew={(asked) => {
+                    unwritten.current = asked;
+                  }}
                 />
               </div>
             ) : null}

@@ -134,6 +134,8 @@ type Editing =
       readonly assignment: CrewAssignment | null;
       readonly person: string | null;
       readonly from: string;
+      /** How many weeks were drawn over. */
+      readonly weeks?: number;
       /** A new plan's project, chosen already: from a project's page, with that page's row. */
       readonly project?: string;
       readonly projectKey?: string;
@@ -601,6 +603,28 @@ export function CrewView({
       cancel: () => setHeld(null),
     });
   };
+  /** The empty weeks drawn over with a mouse or a pen: planned as they are let go of. A finger scrolls. */
+  const [drawn, setDrawn] = useState<{ readonly person: string; readonly from: string; readonly to: string } | null>(null);
+  const draw = (e: ReactPointerEvent<HTMLElement>, person: string, first: number) => {
+    if (e.button !== 0 || e.pointerType === "touch" || saving || heldNow.current || !writes) return;
+    const track = scroller?.querySelector<HTMLElement>(".crew-weeks");
+    if (!track) return;
+    const { left, width } = track.getBoundingClientRect();
+    let [from, to] = [first, first];
+    letGo.current?.();
+    letGo.current = hold(e, dragged, {
+      move: (_dx, _dy, at) => {
+        const over = Math.min(weeks.length - 1, Math.max(0, Math.floor((at.x - window.scrollX - left) / (width / weeks.length))));
+        [from, to] = [Math.min(first, over), Math.max(first, over)];
+        setDrawn({ person, from: weeks[from] ?? thisWeek, to: weeks[to] ?? thisWeek });
+      },
+      end: () => {
+        setDrawn(null);
+        setEditing({ kind: "assign", assignment: null, person, from: weeks[from] ?? thisWeek, weeks: to - from + 1 });
+      },
+      cancel: () => setDrawn(null),
+    });
+  };
   const onBarKey = (e: ReactKeyboardEvent<HTMLElement>, a: CrewAssignment) => {
     const mine = held?.was.id === a.id ? held : null;
     if (mine?.saving || saving || !writes) return;
@@ -952,6 +976,8 @@ export function CrewView({
                       weeks={weeks}
                       thisWeek={thisWeek}
                       span={taken}
+                      drawn={drawn?.person === person.id ? drawn : null}
+                      draw={draw}
                       double={new Set(doubles.filter((d) => d.person.id === person.id).map((d) => d.week))}
                       working={clashes.some((c) => c.person.id === person.id)}
                       onPerson={() => setEditing({ kind: "person", person })}
@@ -966,7 +992,7 @@ export function CrewView({
                         if (dragged.current) return;
                         setEditing({ kind: "assign", assignment, person: assignment.person, from: assignment.from });
                       }}
-                      onWeek={(from) => setEditing({ kind: "assign", assignment: null, person: person.id, from })}
+                      onWeek={(from) => !dragged.current && setEditing({ kind: "assign", assignment: null, person: person.id, from })}
                       onAway={(away) => setEditing({ kind: "away", away, person: away.person, from: away.from })}
                     />
                   ))}
@@ -1308,6 +1334,8 @@ function Row({
   held,
   take,
   onBarKey,
+  drawn,
+  draw,
   onBarLeft,
   onPerson,
   onBar,
@@ -1327,6 +1355,9 @@ function Row({
   thisWeek: string;
   /** The weeks taken above: their column tinted, as their numbers are underlined. */
   span: { readonly from: string; readonly to: string } | null;
+  /** The weeks being drawn over, for a new plan. */
+  drawn: { readonly from: string; readonly to: string } | null;
+  draw: (e: ReactPointerEvent<HTMLElement>, person: string, week: number) => void;
   double: ReadonlySet<string>;
   /** On a project in a week they are away all of. */
   working: boolean;
@@ -1405,16 +1436,19 @@ function Row({
               writes && "cursor-pointer",
               w === thisWeek && "current",
               double.has(w) && "double",
-              double.has(w)
-                ? "bg-warn-soft"
-                : span && span.from <= w && w <= span.to
-                  ? "bg-[color-mix(in_srgb,var(--accent)_9%,transparent)]"
-                  : w === thisWeek
-                    ? "bg-[color-mix(in_srgb,var(--ink)_4%,transparent)]"
-                    : writes && "hover:bg-hover",
+              drawn && drawn.from <= w && w <= drawn.to
+                ? "drawn bg-highlight shadow-[inset_0_0_0_1px_var(--accent)]"
+                : double.has(w)
+                  ? "bg-warn-soft"
+                  : span && span.from <= w && w <= span.to
+                    ? "bg-[color-mix(in_srgb,var(--accent)_9%,transparent)]"
+                    : w === thisWeek
+                      ? "bg-[color-mix(in_srgb,var(--ink)_4%,transparent)]"
+                      : writes && "hover:bg-hover",
             )}
             style={{ gridColumn: i + 1, gridRow: `1 / span ${lanes + (away.length > 0 ? 1 : 0)}` }}
             title={writes ? fill(t.crew.cellAdd, { name: person.name, week: weekNumber(w) }) : undefined}
+            onPointerDown={(e) => draw(e, person.id, i)}
             onClick={writes ? () => onWeek(w) : undefined}
           />
         ))}
@@ -1713,7 +1747,7 @@ function AssignDialog({
   const [person, setPerson] = useState(editing.person ?? people[0]?.id ?? "");
   const [project, setProject] = useState(before?.project ?? editing.project ?? "");
   const [from, setFrom] = useState(editing.from);
-  const [weeks, setWeeks] = useState(String(before?.weeks ?? 1));
+  const [weeks, setWeeks] = useState(String(before?.weeks ?? editing.weeks ?? 1));
   const title = before ? t.crew.assignEdit : t.crew.assignNew;
   // The weeks it can start in: around the one it is planned from.
   const choices = useMemo(() => weeksFrom(addWeeks(editing.from, -CHOOSE_BEFORE), CHOOSE_WEEKS), [editing.from]);

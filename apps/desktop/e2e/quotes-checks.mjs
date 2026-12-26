@@ -258,8 +258,15 @@ const audit = async (pg) => {
     .first()
     .getByRole("button", { name: /Se tilbud/ })
     .click();
-  await pg.locator(LOADED).first().waitFor();
-  check("…a press from the list", true);
+  // The quote itself, not the list it would be looked for in (the audit of 2026-12-26).
+  await pg.locator(".calc-offer").first().waitFor();
+  const opened = await pg.locator("main").innerText();
+  check(
+    "…a press from the quote itself, and one back to I dag",
+    (await pg.locator("main input").evaluateAll((all) => all.some((i) => i.value === "Fjordgade 17"))) || opened.includes("Fjordgade 17"),
+  );
+  await pg.locator("main").getByRole("button", { name: "I dag", exact: true }).click();
+  await pg.locator(".today").first().waitFor();
   await pg.close();
 }
 

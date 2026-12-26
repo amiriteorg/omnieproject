@@ -212,6 +212,19 @@ describe("what to look at in a change order (module 4)", () => {
     expect(kinds(changeOrderFlaws({ order: o, project: "048" }, null, others, null))).toEqual(["unnamed"]);
   });
 
+  it("says a line that costs nothing where the customer pays, by its number", () => {
+    const o = (revenue: string) =>
+      order("AS-3", {
+        revenue,
+        lines: [
+          { number: "1", name: "Montage", cost: "4000" },
+          { number: "2", name: "Stål", cost: "0" },
+        ],
+      });
+    expect(changeOrderFlaws({ order: o("18500"), project: "048" }, null, others, null)).toEqual([{ kind: "zero-cost", number: "2" }]);
+    expect(changeOrderFlaws({ order: o("0"), project: "048" }, null, others, null)).not.toContainEqual({ kind: "zero-cost", number: "2" });
+  });
+
   it("says a price with no cost, and a price that doesn't pay its cost; a deduction lowers DB by its nature", () => {
     expect(kinds(changeOrderFlaws({ order: order("AS-3", { lines: [] }), project: "048" }, null, others, null))).toEqual(["no-cost"]);
     expect(kinds(changeOrderFlaws({ order: order("AS-3", { revenue: "0", lines: [] }), project: "048" }, null, others, null))).toEqual([]);

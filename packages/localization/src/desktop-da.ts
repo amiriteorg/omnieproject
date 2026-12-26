@@ -203,6 +203,7 @@ export const desktopDa: DesktopUi = {
   sheetBack: {
     note: "Fra Omnie {when}. Ret de gule felter, så regner formlerne med. Indlæs filen i Omnie for at gemme ændringerne.",
     changed: "Ændret efter regnearket. Gem for at beholde det.",
+    kept: "Ændret efter regnearket, og gemt.",
     over: "{cells} regner Omnie selv ud, så det du skrev der, er ikke taget med. Ret de gule felter i stedet.",
     since: "Der er ændret her, efter regnearket blev lavet. Bruger du det, forsvinder de ændringer.",
     use: "Brug regnearket",
@@ -1747,12 +1748,16 @@ export const desktopDa: DesktopUi = {
   projectField: {
     label: "Projekt",
     later: "Vælg senere, i budgettet",
+    /** Nyt projektnummer chosen and none written. */
+    unwritten: "Skriv projektnummeret, eller godkend igen for at vælge det senere.",
     other: "Nyt projektnummer…",
     number: "Projektnummer, fx 052",
     unknown: "Ikke i e-conomic endnu. Opret det dér med samme nummer.",
   },
   grid: {
     grid: "{place}, tabel",
+    /** In an export of a filtered grid. */
+    exported: "Kun de viste rækker: {shown} af {all} (filtreret på {by}).",
     row: "Række {n}",
     everyRow: "Vælg alt",
     openRow: "Åbn {name}",
@@ -2333,7 +2338,11 @@ export const desktopDa: DesktopUi = {
     approveTitle: "Godkend {title}?",
     approveBody:
       "Version {version} godkendes, som den er, og kan ikke ændres bagefter. Skriv hvorfor: det gemmes med godkendelsen, med dit navn og din rolle.",
+    /** Said with it where the quote isn't won yet: approving a calculation sells it. */
+    approveWins: "Tilbuddet bliver samtidig vundet.",
     approveNote: "Hvorfor den godkendes",
+    /** Written already, to be kept or written over. */
+    approveNoteDefault: "Gennemgået og godkendt",
     approveNeedsNote: "Skriv hvorfor den godkendes.",
     approveUnsaved: "Gem ændringerne først: det er en gemt version, der godkendes.",
     fixFirst: "Ret »{field}« først.",
@@ -2437,6 +2446,7 @@ export const desktopDa: DesktopUi = {
           "no-price": "En type har ingen pris: en fast pris fordeles efter kostpris, og den har ingen.",
           "zero-price": "{name} tilbydes for 0 kr.",
           unnamed: "En type har intet navn, så kunden ser en tom linje.",
+          "default-name": "Kunden ser kun »{name}«.",
           "same-name": "To typer hedder {name}, så kunden kan ikke skelne dem.",
           "off-agreed": "Tilbuddet lyder på {price}, ikke den aftalte pris {agreed}: enhedspriserne er rundet af.",
           loss: "Prisen er {amount} under kostprisen.",
@@ -2784,6 +2794,7 @@ export const desktopDa: DesktopUi = {
       linesFromBudget: "Projektets budgetlinjer fra {stage} foreslås, mens du skriver.",
       noLines: "Ingen omkostning endnu.",
       lineNumber: "Nr.",
+      lineNumberOrName: "Nr. eller navn",
       lineName: "Budgetlinje",
       lineCost: "Omkostning",
       total: "I alt",
@@ -2812,6 +2823,7 @@ export const desktopDa: DesktopUi = {
         unnamed: "Budgetlinje {number} har intet navn.",
         "no-cost": "Ingen omkostning: hele prisen regnes som DB. Er det kun en ændring af prisen, er det rigtigt.",
         loss: "Ændringen koster {amount} mere, end kunden betaler for den.",
+        "zero-cost": "Budgetlinje {number} koster 0: hele prisen regnes som DB.",
         "not-in-budget": "Budgetlinje {number} findes ikke i projektets budget ({stage}). Den kommer med, når budgettet revideres.",
       },
       fix: {
@@ -2821,6 +2833,7 @@ export const desktopDa: DesktopUi = {
         "number-in-sheet": "Brug {next}",
         closed: "Sæt den til sendt",
         unnamed: "Gå til linjen",
+        "zero-cost": "Skriv beløbet",
         "no-cost": "Tilføj en budgetlinje",
       },
       numbered: "Nummeret er sat til {number}, det næste i projektet.",

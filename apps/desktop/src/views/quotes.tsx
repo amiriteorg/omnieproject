@@ -16,6 +16,7 @@ import { Icon, type IconName } from "../icons.tsx";
 import { position, type Scale, scaleFor } from "../lib/chart.ts";
 import { useCompact } from "../lib/compact.ts";
 import { headlineAmount, headlineMoney } from "../lib/finances.ts";
+import { leftIn, saidLeft } from "../lib/grid-left.ts";
 import { gridFirst, shownLook, useListed } from "../lib/look.ts";
 import { localToday } from "../lib/phases.ts";
 import { figuresOf, inStage, monthsOf, quotesReport, reasonsOf, type Sale, type SalesMonth, sourcesOf, totalOf } from "../lib/quotes.ts";
@@ -170,7 +171,22 @@ export function QuotesView({
                     </Segment>
                   ))}
                 </Segmented>
-                <ExportButton below t={t} lang={lang} words={() => [q.export.fileWord]} report={() => quotesReport(q, sales)} />
+                <ExportButton
+                  below
+                  t={t}
+                  lang={lang}
+                  words={() => [q.export.fileWord]}
+                  report={() =>
+                    saidLeft(
+                      t,
+                      "quotes",
+                      quotesReport(
+                        q,
+                        leftIn("quotes", sales, (s) => s.head.id),
+                      ),
+                    )
+                  }
+                />
               </>
             ) : null}
             {writes && records ? (

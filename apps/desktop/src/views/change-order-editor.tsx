@@ -33,6 +33,7 @@ import {
 import { canPrint, changeOrderDocument } from "../lib/change-order-document.ts";
 import { api, errorCode } from "../lib/ipc.ts";
 import { today } from "../lib/offer-document.ts";
+import { findProjects } from "../lib/palette.ts";
 import { MAC } from "../lib/platform.ts";
 import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
@@ -53,6 +54,7 @@ import {
   RowButton,
 } from "./calculation-editor.tsx";
 import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
+import type { NamedLine } from "./change-order-records.tsx";
 // A type only, gone from the built page: Budgetter's chunk loads when it is opened.
 import type { ToBudgets } from "./project-budget.tsx";
 
@@ -108,6 +110,7 @@ export function ChangeOrderEditor({
   opened,
   kept,
   sheet,
+  sheetLines,
   sender,
   inForce: budgets,
   toBudgets,
@@ -124,6 +127,8 @@ export function ChangeOrderEditor({
   kept: readonly KeptChangeOrder[];
   /** The numbers each project's Budgetark has given its own, by project: a new one goes on from them. */
   sheet: ReadonlyMap<string, readonly string[]>;
+  /** The lines each project's Budgetark has: offered where the project has no budget in Omnie. */
+  sheetLines: ReadonlyMap<string, readonly NamedLine[]>;
   /** The organization's name: who a change order is from. */
   sender: string;
   /** Each project's budget in force, as the list last read them: its lines are offered, and a signed change order is said
@@ -487,6 +492,12 @@ export function ChangeOrderEditor({
         };
       case "no-cost":
         return { stop: false, text: e.flaw["no-cost"], fix: editable ? { label: e.fix["no-cost"], run: () => goTo("add-line") } : null };
+      case "zero-cost":
+        return {
+          stop: false,
+          text: fill(e.flaw["zero-cost"], { number: f.number }),
+          fix: editable ? { label: e.fix["zero-cost"], run: () => goTo(`cost-${f.number}`) } : null,
+        };
       case "loss":
         return { stop: false, warn: true, text: fill(e.flaw.loss, { amount: amount(lang, figures.margin.negated()) }), fix: null };
       case "not-in-budget":
@@ -743,7 +754,16 @@ export function ChangeOrderEditor({
         />
       </dl>
 
-      <Lines t={t} lang={lang} working={working} inForce={inForce} editable={editable} change={change} setMessage={setMessage} />
+      <Lines
+        t={t}
+        lang={lang}
+        working={working}
+        inForce={inForce}
+        known={inForce?.lines ?? (project === null ? [] : (sheetLines.get(project) ?? []))}
+        editable={editable}
+        change={change}
+        setMessage={setMessage}
+      />
 
       {!signed && viewing === null ? (
         <Look
@@ -793,6 +813,7 @@ function Lines({
   lang,
   working,
   inForce,
+  known,
   editable,
   change,
   setMessage,
@@ -801,6 +822,8 @@ function Lines({
   lang: Lang;
   working: ChangeOrderWorking;
   inForce: InForce;
+  /** The lines the project's budget has, in Omnie or else in its Budgetark. */
+  known: readonly NamedLine[];
   editable: boolean;
   change: (fn: (x: ChangeOrderWorking["order"]) => ChangeOrderWorking["order"], key?: string | null) => void;
   setMessage: (m: { readonly text: string; readonly undo?: boolean; readonly alert?: boolean } | null) => void;
@@ -814,10 +837,16 @@ function Lines({
   const listId = useId();
   const total = changeOrderFigures(order).cost;
   // The budget's lines not on the change order yet, offered as the number is typed.
-  const offered = (inForce?.lines ?? []).filter((l) => !order.lines.some((x) => x.number === l.number));
+  const offered = known.filter((l) => !order.lines.some((x) => x.number === l.number));
   const add = (ev: FormEvent) => {
     ev.preventDefault();
-    const n = budgetNumber(number);
+    // A line is known by its name as well as its number: "stål" is the budget's 2 Stål.
+    const byName = findProjects(offered, number);
+    const n = offered.some((l) => l.number === number.trim())
+      ? number.trim()
+      : byName.length === 1 && byName[0]
+        ? byName[0].number
+        : budgetNumber(number);
     if (n === null) {
       setProblem(c.budgetNumberBad);
       return;
@@ -827,12 +856,24 @@ function Lines({
       return;
     }
     // A line the budget has is named as the budget names it, unless another name is typed.
-    const named = name.trim() !== "" ? name : (inForce?.lines.find((l) => l.number === n)?.name ?? "");
+    const named = name.trim() !== "" ? name : (known.find((l) => l.number === n)?.name ?? "");
     change((x) => addLine(x, n, named));
     setNumberText("");
     setName("");
     setProblem(null);
+    toAmount.current = n;
   };
+  /** The line just put on: what it costs is written next, so no line is left at 0 by a slip. */
+  const toAmount = useRef<string | null>(null);
+  const rows = useRef<HTMLTableSectionElement>(null);
+  useEffect(() => {
+    if (toAmount.current === null) return;
+    const cost = rows.current?.querySelector<HTMLInputElement>(`[data-fix="cost-${CSS.escape(toAmount.current)}"] input`);
+    if (!cost) return;
+    toAmount.current = null;
+    cost.focus();
+    cost.select();
+  });
   return (
     <Panel aria-labelledby="change-order-lines">
       <PanelHead
@@ -850,7 +891,7 @@ function Lines({
               {editable ? <th className={HEAD} /> : null}
             </tr>
           </thead>
-          <tbody>
+          <tbody ref={rows}>
             {order.lines.length === 0 ? (
               <tr className="border-border border-t">
                 <td className={cn(CELL, "pt-3 text-ink-3")} colSpan={editable ? 4 : 3}>
@@ -870,7 +911,7 @@ function Lines({
                     onValue={(v) => change((x) => setLine(x, l.number, { name: v }), `line-name:${l.number}`)}
                   />
                 </td>
-                <td className={CELL}>
+                <td className={CELL} data-fix={`cost-${l.number}`}>
                   <NumberField
                     t={t}
                     lang={lang}
@@ -910,10 +951,10 @@ function Lines({
         <form className="flex flex-wrap items-start gap-2 border-border border-t px-5 py-3" onSubmit={add} data-fix="add-line">
           <input
             type="text"
-            className={cn(FIELD, NARROW, "w-[90px]")}
+            className={cn(FIELD, NARROW, "w-[150px]")}
             aria-label={e.lineNumber}
-            placeholder={e.lineNumber}
-            maxLength={12}
+            placeholder={offered.length > 0 ? e.lineNumberOrName : e.lineNumber}
+            maxLength={CHANGE_ORDER_LIMITS.name}
             list={offered.length > 0 ? listId : undefined}
             value={number}
             aria-invalid={problem ? true : undefined}
@@ -932,7 +973,7 @@ function Lines({
             type="text"
             className={cn(FIELD, NARROW, "min-w-[180px] flex-1")}
             aria-label={e.lineName}
-            placeholder={inForce?.lines.find((l) => l.number === number.trim())?.name ?? e.lineName}
+            placeholder={known.find((l) => l.number === number.trim())?.name ?? e.lineName}
             maxLength={CHANGE_ORDER_LIMITS.name}
             value={name}
             onChange={(ev) => setName(ev.target.value)}

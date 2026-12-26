@@ -73,7 +73,12 @@ const find = (pg, text, right = 0) =>
   );
 const give = (pg) => pg.getByRole("button", { name: "Gem i Omnie" }).click();
 const said = async (pg, where) => {
-  await pg.waitForFunction((w) => !/^(Læser|$)/.test(document.querySelector(w)?.textContent.trim() ?? ""), where, { timeout: 15_000 });
+  // Past what an unsaved draft says as it is opened again, a moment before the sheet is read.
+  await pg.waitForFunction(
+    (w) => !/^(Læser|Dine ændringer, der ikke er gemt|$)/.test(document.querySelector(w)?.textContent.trim() ?? ""),
+    where,
+    { timeout: 15_000 },
+  );
   return flat(await pg.locator(where).innerText());
 };
 const undo = (pg, where) => pg.locator(where).getByRole("button", { name: "Fortryd" }).click();

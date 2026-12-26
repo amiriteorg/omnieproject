@@ -257,9 +257,11 @@ export function WorkbookPage({
     setSaid(answer);
   };
   const keep = shared?.save ?? null;
-  /** ⌘S: into Omnie where it is shared, else as an Excel file. */
+  const gives = from?.give && (desk.canUndo || from.changed) ? from.give : null;
+  /** ⌘S: into the record it is of, or into Omnie where it is shared, else as an Excel file. */
   const saveAsUsual = () => {
-    if (!keep) void saveNow();
+    if (from?.give) gives?.();
+    else if (!keep) void saveNow();
     else if (keep.unsaved && !keep.busy) keep.run();
   };
   const back = (step: () => Place | null) => {
@@ -324,7 +326,13 @@ export function WorkbookPage({
           />
         ) : null}
         {from?.give ? (
-          <Button size="sm" disabled={!desk.canUndo && !from.changed} onClick={from.give}>
+          <Button
+            size="sm"
+            disabled={gives === null}
+            aria-keyshortcuts={MAC ? "Meta+S" : "Control+S"}
+            title={`${w.give} (${MAC ? "⌘S" : "Ctrl S"})`}
+            onClick={from.give}
+          >
             <Icon name="check" />
             {w.give}
           </Button>

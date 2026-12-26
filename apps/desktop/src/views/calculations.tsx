@@ -37,12 +37,15 @@ let lastOpened: Opened | null = null;
 /** Asked for from Tilbud: a new calculation, once the list it starts from is read; and the way back there. */
 let newWanted = false;
 let wayBack: (() => void) | null = null;
+/** Where that is, where it isn't Tilbud. */
+let wayBackTo: string | undefined;
 /** Opens a calculation, or a new one, the next time the place is shown; closed, it goes `back`, or to the list. */
-export function showInCalculations(which: string | "new", back: (() => void) | null): void {
+export function showInCalculations(which: string | "new", back: (() => void) | null, to?: string): void {
   newWanted = which === "new";
   // One begun and not saved yet is opened as it was left (the audit of 2026-12-22); else the record.
   lastOpened = which === "new" ? null : (keptDrafts().get(which)?.opened ?? { kind: "stored", id: which });
   wayBack = back;
+  wayBackTo = to;
 }
 
 type List =
@@ -219,7 +222,7 @@ export function CalculationsView({
           projects={projects}
           opened={opened.at}
           close={close}
-          backLabel={wayBack ? t.quotes.here.back : undefined}
+          backLabel={wayBack ? (wayBackTo ?? t.quotes.here.back) : undefined}
           // Saved, a new one is itself from now on: coming back opens it, not a copy not saved yet (the QC of 2026-12-21).
           changed={(id) => {
             lastOpened = { kind: "stored", id };

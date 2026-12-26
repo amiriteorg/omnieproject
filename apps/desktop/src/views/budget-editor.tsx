@@ -50,7 +50,7 @@ import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type R
 import { useUndoKey } from "../lib/undo-key.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
-import { SAME, SheetMessage, type SheetSaid, useRecordSheet } from "./as-sheet.tsx";
+import { SAME, SheetMessage, type SheetSaid, useKeepNext, useRecordSheet } from "./as-sheet.tsx";
 import {
   Answer,
   Approve,
@@ -310,22 +310,23 @@ export function BudgetEditor({
   const stage = stageName(t, stepNow);
   const heading = fill(e.heading, { project: project === null ? e.chooseProject : projectLabel(projects, project), stage });
 
-  const save = async (on?: number) => {
-    if (!working || busy) return;
+  /** Whether it was saved: what kept it from it is said on the page. */
+  const save = async (on?: number): Promise<boolean> => {
+    if (!working || busy) return false;
     const wrong = fieldInError();
     if (wrong !== null) {
       setMessage({ text: fill(c.fixFirst, { field: wrong }), alert: true });
-      return;
+      return false;
     }
     if (working.project === null) {
       setMessage({ text: e.flaw["no-project"], alert: true });
       goTo("project");
-      return;
+      return false;
     }
     if (working.budget.stage === "revision" && working.budget.reason.trim() === "") {
       setMessage({ text: e.flaw["no-reason"], alert: true });
       goTo("reason");
-      return;
+      return false;
     }
     const body = tidyBudget(working.budget);
     const title = plain(fill(e.recordTitle, { project: projectLabel(projects, working.project), stage }), 200);
@@ -336,7 +337,7 @@ export function BudgetEditor({
     setBusy(false);
     if (!done.ok) {
       setFailure(done.failure);
-      return;
+      return false;
     }
     const now: BudgetWorking = { budget: body, project: working.project };
     setHead(done.value.record);
@@ -347,6 +348,7 @@ export function BudgetEditor({
     setVersions(null);
     setMessage({ text: done.value.record.version === 1 ? c.created : fill(c.saved, { version: done.value.record.version }) });
     changed(done.value.record.id);
+    return true;
   };
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -420,7 +422,9 @@ export function BudgetEditor({
     before: basisKept?.budget ?? null,
     when,
   });
+  const keepNext = useKeepNext(editable && dirty, save, () => setMessage({ text: t.sheetBack.kept, undo: true }));
   const sheet = useRecordSheet({
+    keep: keepNext,
     t,
     lang,
     returns: budgetDraftKey(stored),

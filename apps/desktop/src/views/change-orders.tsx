@@ -218,6 +218,17 @@ export function ChangeOrdersView({
     () => new Map((projects ?? []).map((p) => [p.number, sheetNumbers((p.plan?.changeOrders?.items ?? []).map((o) => o.label))])),
     [projects],
   );
+  // The lines of each project's Budgetark that have a number: offered on a new change order where Omnie has no budget of it.
+  const lines = useMemo(
+    () =>
+      new Map(
+        (projects ?? []).map((p) => [
+          p.number,
+          (p.plan?.finances?.groups ?? []).flatMap((g) => g.lines.flatMap((l) => (l.number ? [{ number: l.number, name: l.name }] : []))),
+        ]),
+      ),
+    [projects],
+  );
   const anySheet = (projects ?? []).some((p) => p.plan !== null);
 
   const tiles = look === "tiles";
@@ -240,7 +251,9 @@ export function ChangeOrdersView({
             shown: shown.length,
             all,
           });
-          return changeOrdersReport(t, lang, shown, [...only, ...notes, t.changeOrders.note]);
+          const { leftIn, saidLeft } = await import("../lib/grid-left.ts");
+          const rows = leftIn("change-orders", shown, (e) => `${e.row.key} ${e.order.cell}`);
+          return saidLeft(t, "change-orders", changeOrdersReport(t, lang, rows, [...only, ...notes, t.changeOrders.note]));
         }}
       />
     ) : null;
@@ -456,6 +469,7 @@ export function ChangeOrdersView({
               actions: exportButton,
               body: listing,
               numbers,
+              lines,
               none: loaded.data !== null && all === 0 && !anySheet && readInFull(register),
             }}
             look={look}

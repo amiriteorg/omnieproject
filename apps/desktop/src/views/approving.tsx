@@ -135,8 +135,13 @@ export function useApprovals({
       setGoing((all) => new Map(all).set(id, { d, given, state: "freezing" }));
       const got = await approveInvoice(records, d, given, note);
       // Marked before the list is read again, so its line is never gone in between.
-      if (got.ok) setGoing((all) => new Map(all).set(id, { d, given, state: "frozen" }));
-      else latest.current.failed(failureText(t, got.failure, "subcontract-invoice"));
+      if (got.ok) {
+        setGoing((all) => new Map(all).set(id, { d, given, state: "frozen" }));
+        // Said again, as it is now: "fryses om 7 sekunder" stood after it was (the audit of 2026-12-26).
+        setHeard(
+          fill(u.said.approved, { number: d.bill.body.number, firm: d.row.firm.body.name, amount: kr(lang, given) }).replace("..", "."),
+        );
+      } else latest.current.failed(failureText(t, got.failure, "subcontract-invoice"));
       await latest.current.reread();
       clocks.current.delete(id);
       if (!got.ok) setGoing(without(id));
