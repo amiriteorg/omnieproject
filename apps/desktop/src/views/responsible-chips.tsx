@@ -10,7 +10,7 @@ import { cn } from "../lib/utils.ts";
 
 const NO_ONE = "-";
 const CHIP =
-  "responsible-chip inline-flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 text-body text-ink pointer-coarse:h-11 pointer-coarse:px-3.5";
+  "responsible-chip inline-flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 text-body text-ink pointer-coarse:h-[44px] pointer-coarse:px-3.5";
 
 export function ResponsibleChips({ t, who, project, className }: { t: DesktopUi; who: Responsibles; project: string; className?: string }) {
   const w = t.responsible;
@@ -47,7 +47,7 @@ export function ResponsibleChips({ t, who, project, className }: { t: DesktopUi;
         </SelectTrigger>
         <SelectContent position="popper" align="start">
           {[...choices(who.people, [person], w.gone), { key: NO_ONE, name: w.none }].map((p) => (
-            <SelectItem key={p.key} value={p.key} className="pointer-coarse:min-h-11">
+            <SelectItem key={p.key} value={p.key} className="pointer-coarse:min-h-[44px]">
               {p.name}
             </SelectItem>
           ))}

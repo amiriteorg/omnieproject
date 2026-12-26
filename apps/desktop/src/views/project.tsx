@@ -372,7 +372,7 @@ export function ProjectView({
 
             {/* Its room while it is read, so the page doesn't move as it comes. Where there is room they are beside its name. */}
             {who === undefined ? (
-              <div aria-hidden="true" className="mb-3 h-7 min-[1180px]:hidden pointer-coarse:h-11" />
+              <div aria-hidden="true" className="mb-3 h-7 min-[1180px]:hidden pointer-coarse:h-[44px]" />
             ) : who === null ? null : (
               <ResponsibleChips t={t} who={who} project={row.number} className="mb-3 min-[1180px]:hidden" />
             )}
