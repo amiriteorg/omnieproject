@@ -6,6 +6,8 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Amounts on an iPhone.** Safari there left a wide gap between an amount and "kr." where it has no øre. The gap is gone, and an amount is never broken
+  over two lines.
 - **Resultat starts at the sale.** The picture of what moved a project's DB begins at the DB it was sold with, then the change orders and what the budget
   changed, then the budget and on to what is expected, adding up to the krone. The sale is the sheet's own Budget SALG, as on Kalkyle; a sheet without one
   begins at the budget as before. A step that raises the DB now has a plus. In Nøgletal, the order book and the export, the DB and DG held against what is

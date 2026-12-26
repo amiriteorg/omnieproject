@@ -164,7 +164,7 @@ export function Money({
   // exact, and one that has øre shows them.
   const whole = parts.some(({ part, minor }) => minor && part === "00");
   return (
-    <span className="money">
+    <span className="money whitespace-nowrap">
       {parts.map(({ part, minor }, i) => {
         const nothing = whole && minor && (part === "00" || part === "," || part === ".");
         return (
@@ -176,7 +176,8 @@ export function Money({
             key={i}
             className={
               nothing
-                ? "text-[0px]"
+                ? // In a box of no width: Safari on an iPhone gives text of no size its room all the same.
+                  "inline-block size-0 overflow-hidden whitespace-nowrap text-[0px]"
                 : minor
                   ? "minor font-medium text-[max(0.62em,11px)] text-ink-3 tracking-normal [.neg_&]:text-inherit"
                   : undefined
