@@ -23,6 +23,7 @@ import { Icon } from "@/icons.tsx";
 import { parseTypedNumber } from "@/lib/adjust.ts";
 import {
   arrange,
+  chosenStats,
   columnsIn,
   copiedText,
   type Field,
@@ -31,7 +32,6 @@ import {
   linesOf,
   movedColumn,
   NARROWEST,
-  statsOf,
   totalOf,
   typedValue,
   WIDEST,
@@ -40,6 +40,7 @@ import { useGridView } from "@/lib/grid-view.ts";
 import { MAC } from "@/lib/platform.ts";
 import { cn } from "@/lib/utils.ts";
 import { useAboveKeyboard } from "../lib/above-keyboard.ts";
+import { gridLeft } from "../lib/grid-left.ts";
 
 // A place's records as a computer shows them (the owner, 2026-12-23: "a more advanced interface and with a near native excel /
 // and linear/notion inspired approach on the desktop/laptop web version"). One cell is chosen and the arrows move it, as in
@@ -143,6 +144,13 @@ export function Grid<R>({ t, lang, place, label, columns, kept = 1, rows, rowKey
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const shown = useMemo(() => columnsIn(columns, view, kept), [columns, view, kept]);
   const left = useMemo(() => arrange(rows, columns, view), [rows, columns, view]);
+  // Its export is of the rows still here, and says so.
+  useEffect(() => {
+    const filtered = columns.filter((c) => view.filters[c.key] !== undefined);
+    if (filtered.length === 0) return;
+    gridLeft(place, { rows: new Set(left.map(rowKey)), of: rows.length, by: filtered.map((c) => c.name) });
+    return () => gridLeft(place, null);
+  }, [place, columns, view.filters, left, rows, rowKey]);
   const by = columns.find((c) => c.key === view.group);
   const lines = useMemo(() => linesOf(left, by, folded), [left, by, folded]);
 
@@ -561,17 +569,11 @@ export function Grid<R>({ t, lang, place, label, columns, kept = 1, rows, rowKey
   const from = Math.max(0, Math.floor(box_.top / rowHeight) - SPARE);
   const until = Math.min(lines.length, Math.ceil((box_.top + box_.height) / rowHeight) + SPARE);
   const stats = several
-    ? statsOf(
-        lines
-          .slice(Math.max(0, range.top), range.bottom + 1)
-          .flatMap((l) =>
-            l.kind === "row" ? shown.slice(range.left, range.right + 1).map((c) => ({ value: c.value(l.row), number: isNumber(c) })) : [],
-          ),
+    ? chosenStats(
+        shown.slice(range.left, range.right + 1),
+        lines.slice(Math.max(0, range.top), range.bottom + 1).flatMap((l) => (l.kind === "row" ? [l.row] : [])),
       )
     : null;
-  /** The one kind the figures chosen are, for how their sum is written. */
-  const unit = shown.slice(range.left, range.right + 1).filter(isNumber);
-  const kind = unit.every((c) => c.kind === "percent") ? "percent" : "amount";
   const total = all ?? rows.length;
 
   return (
@@ -815,14 +817,14 @@ export function Grid<R>({ t, lang, place, label, columns, kept = 1, rows, rowKey
                   [w.least, stats.numbers > 1 ? stats.least : null],
                   [w.most, stats.numbers > 1 ? stats.most : null],
                   [w.count, stats.filled] as const,
-                  [w.sum, kind === "amount" ? stats.sum : null],
+                  [w.sum, stats.numbers > 0 ? stats.sum : null],
                 ].flatMap(([name, value]) =>
                   value === null || value === undefined
                     ? []
                     : [
                         <span key={name} className={cn("whitespace-nowrap", name === w.sum && "font-semibold text-ink")}>
                           <span className={name === w.sum ? undefined : "text-ink-3"}>{name}</span>{" "}
-                          {typeof value === "number" ? value : shownValue(lang, { kind }, value)}
+                          {typeof value === "number" ? value : shownValue(lang, { kind: stats.kind ?? "amount" }, value)}
                         </span>,
                       ],
                 )

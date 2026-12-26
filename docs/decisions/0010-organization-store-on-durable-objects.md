@@ -69,6 +69,19 @@
     next of the year, once per calculation, and never changes or takes back one (OMN12).
   - Who writes calculations gives it, and who reads them reads it. It says nothing of who the customer is.
   - An offer made before it keeps the code it was sent with on the customer's copy; made again, it takes a number.
+- **Amendment 6, proposed 2026-12-26, waiting for the owner's yes:** who runs each project, who sold it and who has each
+  quote are kept for the whole organization.
+  - One record of its own kind, `responsible`, one for the organization, so Projekter and Tilbud read it once for every row.
+    A change made on an older copy is refused (FIN-013), and the page puts it into the newest, so two people choosing at once
+    both keep theirs.
+  - It names people by their portal user IDs alone. A version is kept for good, so a name isn't let into one: a body with a
+    space in an ID is refused. The names come from the portal's users when it is read (`/api/office`): the organization's
+    people with an office role, by ID and name, with no address and no role. One suspended still has their name there.
+  - Who writes calculations writes it: management, finance, project managers and sales. Every office role reads it. A fitter
+    reads neither it nor the office's names. The MCP server doesn't offer it. No one approves it.
+  - It says who is responsible, for finding and filtering. It opens or closes nothing: a project manager still sees every
+    project. It is never used to rank people.
+  - No store migration: it is one more kind. Code from before it answers the kind as not found, and loses nothing.
 - **Keeps:**
   - ADR-0005 decision 6's rules, enforced by the database: OMN01, OMN03, OMN04, OMN05, OMN06 and OMN07. OMN02 arrives
     with change orders (module 4).
@@ -152,7 +165,7 @@ refused:
 | OMN10 | The crew plan is the organization's one, kept only as it stands; its trail says who and when, never what (amendment 4). |
 | OMN11 | A shared workbook is erased whole or not at all, with a reason, and nothing is put in it again; its trail never says what it held (ADR-0012). |
 | OMN12 | An offer's number is the organization's next of its year, given to a calculation once: never changed, never given again (amendment 5). |
-| OMN13 | A document's file, name and link are never changed. It is erased whole, with a reason, and nothing is put in it again (ADR-0013, proposed). |
+| OMN13 | A document's file, name and link are never changed. It is erased whole, with a reason, and nothing is put in it again (ADR-0013). |
 
 - **The audit trail is written by triggers**, in the same transaction, from what the change itself records: who, when,
   which version, and for an approval the role and the rationale. No write path can leave it out.

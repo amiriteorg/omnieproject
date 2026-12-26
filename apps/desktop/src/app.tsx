@@ -1,4 +1,4 @@
-import { DEFAULT_LANG, firstDesktopUi, hasFirstDesktopUi, type Lang, loadDesktopUi } from "@omnie/localization";
+import { DEFAULT_LANG, fill, firstDesktopUi, hasFirstDesktopUi, type Lang, loadDesktopUi } from "@omnie/localization";
 import { type ReactNode, Suspense, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ConsentNotice } from "./components/consent-notice.tsx";
 import { Fresh, type Freshness } from "./components/fresh.tsx";
@@ -26,7 +26,7 @@ import { type OwnBudget, withOwnProjects } from "./lib/own-projects.ts";
 import type { PaletteRecord } from "./lib/palette.ts";
 import { localToday } from "./lib/phases.ts";
 import { MAC } from "./lib/platform.ts";
-import type { Part } from "./lib/project-parts.ts";
+import { type Shown, WHOLE } from "./lib/project-parts.ts";
 import { actInDemo, CREW_PLAN_ROLES, DEMO_FITTER, mayWrite, recordsHere, TIMESHEET_READERS } from "./lib/records.ts";
 import { recall, remember } from "./lib/remember.ts";
 import { startPlace } from "./lib/start-place.ts";
@@ -80,7 +80,7 @@ type ListPlace = "projects" | "timeline" | "keyFigures" | "toFix" | "crew" | "ch
 type View =
   | { readonly kind: Exclude<Place, "settings"> }
   | { readonly kind: "settings"; readonly section?: Section | undefined }
-  | { readonly kind: "project"; readonly key: string; readonly from: ListPlace; readonly part?: Part };
+  | { readonly kind: "project"; readonly key: string; readonly from: ListPlace; readonly part?: Shown };
 
 const PLACE_KEY = "omnie.place";
 /** The day Omnie was last opened, for the first opening of each to be on I dag (lib/start-place.ts). */
@@ -295,6 +295,10 @@ export function App() {
   const [theme, setTheme] = useState<Theme>(storedTheme);
   // The first time each day it opens on I dag, later where it was left: the place, never a project (whose number isn't kept).
   const [view, setViewNow] = useState<View>(() => asked ?? { kind: opening });
+  /** The number of a project an address asked for and there is none of; "" for an address of nothing here. */
+  const [missing, setMissing] = useState<string | null>(() =>
+    asked === null && /^#\/./.test(location.hash) && !atAddress(location.hash) ? "" : null,
+  );
   // Whether the person has gone anywhere themselves yet.
   const moved = useRef(asked !== null && asked.kind !== "today");
   // The projects' numbers, for their addresses.
@@ -317,6 +321,8 @@ export function App() {
   const setView = useCallback(
     (next: View, replace = false, atOnce = false) => {
       moved.current = true;
+      // Said until the person goes elsewhere.
+      if (!replace) setMissing(null);
       if (replace) history.replaceState(stateOf(next), "", addressAt(next));
       else if (!sameView(viewIn(history.state), next)) history.pushState(stateOf(next), "", addressAt(next));
       if (atOnce) setViewNow(next);
@@ -333,6 +339,7 @@ export function App() {
       const back = viewIn(e.state);
       // An address typed, or a link to one pressed, is an entry the app didn't write.
       const next = back && KINDS.has(back.kind) ? (back as View) : viewAsked();
+      setMissing(next ? null : "");
       if (!next) return;
       if (!back) history.replaceState(stateOf(next), "", addressAt(next));
       startTransition(() => setViewNow(next));
@@ -467,7 +474,11 @@ export function App() {
   // when a later read brings it back.
   useEffect(() => {
     if (view.kind !== "project" || !loaded.data) return;
-    if (!project) setView({ kind: view.from }, true);
+    if (!project) {
+      // An address of a project there is none of: said, never shown the list as if it were what was asked for.
+      if (view.key.startsWith(BY_NUMBER)) setMissing(view.key.slice(BY_NUMBER.length));
+      setView({ kind: view.from }, true);
+    }
     // Found by its number: known by its key from here on, as one opened in the app is.
     else if (project.key !== view.key) setView({ ...view, key: project.key }, true);
   }, [view, loaded.data, project, setView]);
@@ -625,9 +636,9 @@ export function App() {
       .catch(() => {})
       .finally(() => go("subcontracts"));
   // And Kalkulationer's, from Tilbud: a quote's calculation, or a new one.
-  const toCalculation = (which: string | "new", back: (() => void) | null = () => go("quotes")) =>
+  const toCalculation = (which: string | "new", back: (() => void) | null = () => go("quotes"), to?: string) =>
     void import("./views/calculations.tsx")
-      .then((m) => m.showInCalculations(which, back))
+      .then((m) => m.showInCalculations(which, back, to))
       .catch(() => {})
       .finally(() => {
         // From Gå til over Kalkulationer itself: shown afresh, so it opens what was asked for.
@@ -645,14 +656,20 @@ export function App() {
     // The calculations with their offers' numbers; without them where there are more than that read takes.
     const calculationsOf = async () => {
       const got = await records.quotes();
-      if (!got.ok || got.value.cut) return { listed: await records.list("calculation"), offers: new Map<string, string | null>() };
+      if (!got.ok || got.value.cut)
+        return { listed: await records.list("calculation"), offers: new Map<string, string | null>(), customers: [] };
       const { quotes, names } = got.value;
       return {
         listed: { ok: true as const, value: { records: quotes.map((q) => q.head), names } },
         offers: new Map(quotes.map((q) => [q.head.id, q.number])),
+        customers: quotes.flatMap((q): PaletteRecord[] =>
+          q.customer
+            ? [{ kind: "customer", id: q.head.id, number: q.head.project ?? "", name: q.customer, of: q.head.title, offer: q.number }]
+            : [],
+        ),
       };
     };
-    const [{ listed: calculations, offers }, firms, invoices, crew] = await Promise.all([
+    const [{ listed: calculations, offers, customers }, firms, invoices, crew] = await Promise.all([
       calculationsOf(),
       records.list("subcontract"),
       records.list("subcontract-invoice"),
@@ -668,13 +685,14 @@ export function App() {
         : [];
     return [
       ...of("calculation", calculations).map((r) => ({ ...r, offer: offers.get(r.id) ?? null })),
+      ...customers,
       ...of("firm", firms),
       ...of("invoice", invoices),
       ...crew.map(({ id, name }): PaletteRecord => ({ kind: "person", id, number: "", name })),
     ];
   };
   const toRecord = ({ kind, id }: PaletteRecord) => {
-    if (kind === "calculation") return toCalculation(id, null);
+    if (kind === "calculation" || kind === "customer") return toCalculation(id, null);
     const asked = kind === "person" ? showInCrew(id) : import("./views/subcontracts.tsx").then((m) => m.showFirmInSubcontracts(kind, id));
     void asked
       .catch(() => {})
@@ -685,7 +703,48 @@ export function App() {
   };
   // How many things wait on I dag, once it has been read: beside it in the menu.
   const [waits, setWaits] = useState<number | null>(null);
-  const todayWays = { toPaymentPlans, toStade, toSubcontracts, toHours: hours ? () => go("hours") : null, toQuotes: () => go("quotes") };
+  // Not opened yet: counted once Omnie is idle, so the menu says it from the start, not only once I dag has been visited
+  // (the audit of 2026-12-26). Its code is had first, so a lost connection is only a count that isn't there.
+  const counts = office && waits === null && place !== "today" && (loaded.data?.projects.length ?? 0) > 0;
+  const [counting, setCounting] = useState(false);
+  useEffect(() => {
+    if (!counts) return;
+    const later = setTimeout(() => {
+      void import("./views/today.tsx").then(
+        () => setCounting(true),
+        () => {},
+      );
+    }, 1500);
+    return () => clearTimeout(later);
+  }, [counts]);
+  const todayWays = {
+    toPaymentPlans,
+    toStade,
+    toSubcontracts,
+    toHours: hours
+      ? (day: string) =>
+          void import("./views/team-hours.tsx")
+            .then((m) => m.showInHours(day))
+            .catch(() => {})
+            .finally(() => go("hours"))
+      : null,
+    toQuote: (calculation: string) => toCalculation(calculation, () => go("today"), t.app.today),
+    addressOf,
+  };
+  const todayView = (countOnly: boolean) => (
+    <TodayView
+      t={t}
+      lang={lang}
+      loaded={loaded}
+      orgId={recordsOf}
+      waiting={!capabilities.demo && !portalAsked}
+      role={recordsRole}
+      ways={todayWays}
+      committing={committing}
+      counted={setWaits}
+      countOnly={countOnly}
+    />
+  );
   // Afslut måned from Gå til: to Projekter, where its dialog opens (views/projects.tsx), offered where the button there is.
   const [closeWanted, setCloseWanted] = useState(false);
   const closeOffered =
@@ -808,6 +867,11 @@ export function App() {
               </button>
             </p>
           ) : null}
+          {missing !== null && view.kind !== "project" ? (
+            <p className="banner warning" role="status">
+              {missing === "" ? t.app.noAddress : fill(t.app.noProject, { number: missing })}
+            </p>
+          ) : null}
           {/* What keeps e-conomic or Connect from being read is said on every place, whichever the app opened on;
             Kilder and Indstillinger say it where it is seen and set right instead. */}
           {problem && view.kind !== "sources" && view.kind !== "settings" ? (
@@ -850,6 +914,7 @@ export function App() {
               </Suspense>
             </LoadBoundary>
           ) : null}
+          {counts && counting ? <Suspense fallback={null}>{todayView(true)}</Suspense> : null}
           <GuideContext.Provider value={guide}>
             <LoadBoundary t={t} resetKey={JSON.stringify(view)} reloads>
               <Suspense fallback={<Loading text={t.app.loading} />}>
@@ -872,6 +937,7 @@ export function App() {
                         ? { orgId: capabilities.demo ? null : (portalSession?.orgId ?? null), role: recordsRole }
                         : null
                     }
+                    shared={capabilities.demo || Boolean(portalSession?.orgId)}
                     toSources={() => go("sources")}
                     editing={editing}
                     committing={committing}
@@ -917,7 +983,15 @@ export function App() {
                     toPart={(part) =>
                       setView({ kind: "project", key: project.key, from: view.from, ...(part ? { part } : {}) }, false, true)
                     }
-                    toProject={(key) => setView({ kind: "project", key, from: view.from, ...(view.part ? { part: view.part } : {}) })}
+                    // The same part of the other project; Alt is asked for of one project, not of them all.
+                    toProject={(key) =>
+                      setView({
+                        kind: "project",
+                        key,
+                        from: view.from,
+                        ...(view.part && view.part !== WHOLE ? { part: view.part } : {}),
+                      })
+                    }
                     toCrew={() => setView({ kind: "crew" })}
                     editing={editing}
                     phasing={phasing}
@@ -971,7 +1045,7 @@ export function App() {
                     orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
                     waiting={!capabilities.demo && !portalAsked}
                     role={recordsRole}
-                    open={toCalculation}
+                    open={(id) => toCalculation(id)}
                     add={() => toCalculation("new")}
                   />
                 ) : place === "calculations" ? (
@@ -1038,6 +1112,7 @@ export function App() {
                   />
                 ) : place === "changeOrders" ? (
                   <ChangeOrdersView
+                    key={recordAsked}
                     t={t}
                     lang={lang}
                     loaded={loaded}
@@ -1083,22 +1158,14 @@ export function App() {
                     }}
                   />
                 ) : place === "today" ? (
-                  <TodayView
-                    t={t}
-                    lang={lang}
-                    loaded={loaded}
-                    orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
-                    waiting={!capabilities.demo && !portalAsked}
-                    role={recordsRole}
-                    ways={todayWays}
-                    counted={setWaits}
-                  />
+                  todayView(false)
                 ) : place === "timeline" ? (
                   <TimelineView
                     t={t}
                     lang={lang}
                     loaded={loaded}
                     open={(key) => setView({ kind: "project", key, from: "timeline" })}
+                    orgId={recordsOf}
                     phasing={phasing}
                   />
                 ) : (
@@ -1156,6 +1223,21 @@ export function App() {
               ? () => {
                   setLanding((n) => n + 1);
                   toCalculation("new", null);
+                }
+              : undefined
+          }
+          onRefresh={loaded.loading ? undefined : () => void loaded.again()}
+          onNewChangeOrder={
+            calculations && mayWrite(recordsRole)
+              ? () => {
+                  setLanding((n) => n + 1);
+                  void import("./views/change-order-records.tsx")
+                    .then((m) => m.beginChangeOrder())
+                    .catch(() => {})
+                    .finally(() => {
+                      setRecordAsked((n) => n + 1);
+                      go("changeOrders");
+                    });
                 }
               : undefined
           }

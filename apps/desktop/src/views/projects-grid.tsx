@@ -9,16 +9,21 @@ import { Months } from "../components/tile-months.tsx";
 import { useDone } from "../components/use-done.ts";
 import { STATUS_ICON } from "../components.tsx";
 import { currentMonth } from "../lib/finances.ts";
-import { forecast } from "../lib/forecast.ts";
-import type { Figure, ProjectRow, Status } from "../lib/ipc.ts";
+import { forecastOf } from "../lib/forecast.ts";
+import { heldRole } from "../lib/held.ts";
+import { capabilities, type Figure, type ProjectRow, type Status } from "../lib/ipc.ts";
+import { margins } from "../lib/key-figures.ts";
 import { currentPhase, localToday, PHASES, type Phase, phaseName } from "../lib/phases.ts";
 import { monthPoints, percentOf } from "../lib/pictures.ts";
-import { portfolioMonths } from "../lib/portfolio-months.ts";
+import { portfolioMonths, withoutMonths } from "../lib/portfolio-months.ts";
 import { problemText } from "../lib/problems.ts";
 import { projectColours } from "../lib/project-colours.ts";
+import { useResponsible } from "../lib/responsible.ts";
 import { STATUS_ORDER } from "../lib/sort.ts";
+import type { PortalSession } from "../lib/web/portal.ts";
 import { projectColumns } from "./grid-columns.tsx";
 import type { Phasing } from "./phase.tsx";
+import { personColumn } from "./responsible-columns.tsx";
 
 // Projekter on a computer (components/grid.tsx): every project a row, its figures beside each other as in the Budgetark they
 // come from, and its phase changed where it stands. Under it, all of them together through the months.
@@ -44,6 +49,7 @@ export function ProjectsGrid({
   tools,
   phasing,
   open,
+  session,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -53,11 +59,22 @@ export function ProjectsGrid({
   tools: ReactNode;
   phasing: Phasing;
   open: (key: string) => void;
+  /** Whose people run and sell them (lib/responsible.ts): the organization signed in to; null in the demo. */
+  session: PortalSession | null;
 }) {
   const w = t.grid.projects;
   const colours = useMemo(() => projectColours(projects.map((p) => p.number)), [projects]);
-  const months = useMemo(() => monthPoints(portfolioMonths(projects).finances, currentMonth(new Date())), [projects]);
+  const [months, without] = useMemo(() => {
+    const all = portfolioMonths(projects);
+    return [monthPoints(all.finances, currentMonth(new Date())), withoutMonths(all)];
+  }, [projects]);
   const { hand, say } = useDone();
+  const who = useResponsible(
+    { orgId: session?.orgId ?? null, role: session ? heldRole(session) : capabilities.demo ? "management" : null },
+    t.responsible.title,
+  );
+  const responsible = useRef(who);
+  responsible.current = who;
   const takeBack = useRef(phasing.undo);
   takeBack.current = phasing.undo;
   const setPhase = useRef(phasing.set);
@@ -65,7 +82,11 @@ export function ProjectsGrid({
 
   const phasesKnown = phasing.ready && phasing.problem === null;
   const columns = useMemo((): GridColumn<ProjectRow>[] => {
-    const ends = new Map(projects.map((p) => [p.key, forecast(p.plan, p.costToDate, p.commitments)]));
+    const moved = new Map(margins(projects).rows.map((m) => [m.key, m]));
+    const companies = [...new Map(projects.flatMap((p) => (p.economic ? [[p.economic.connectionId, p.economic.connectionName]] : [])))]
+      .map(([key, name]) => ({ key, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, "da"));
+    const ends = new Map(projects.map((p) => [p.key, forecastOf(p)]));
     const money = (
       key: string,
       name: string,
@@ -127,6 +148,35 @@ export function ProjectsGrid({
             } satisfies GridColumn<ProjectRow>,
           ]
         : []),
+      ...(who
+        ? [
+            personColumn<ProjectRow>(
+              t,
+              who,
+              projects,
+              {
+                key: "manager",
+                value: (p) => who.manager(p.number),
+                change: (p, person) => ({ of: "project", project: p.number, role: "manager", person }),
+                name: (p) => p.name || p.number,
+              },
+              () => ({ who: responsible.current, say }),
+            ),
+            personColumn<ProjectRow>(
+              t,
+              who,
+              projects,
+              {
+                key: "seller",
+                value: (p) => who.seller(p.number)?.person ?? null,
+                about: (p) => (who.seller(p.number)?.fromQuote ? t.responsible.fromQuote : null),
+                change: (p, person) => ({ of: "project", project: p.number, role: "seller", person }),
+                name: (p) => p.name || p.number,
+              },
+              () => ({ who: responsible.current, say }),
+            ),
+          ]
+        : []),
       money("revenue", t.columns.revenue, (p) => p.revenue),
       money("budget", w.budget, (p) => p.costBudget),
       money("spent", w.spent, (p) => p.costToDate, { width: 104 }),
@@ -156,8 +206,46 @@ export function ProjectsGrid({
         value: (p) => ends.get(p.key)?.ratio ?? null,
         tone: (p) => (ends.get(p.key)?.ratio?.startsWith("-") ? "bad" : null),
       },
+      // How far what is expected is from the project's own budget (Budget PROJEKT), in points of DG and in kroner: the plan's own
+      // way to put the projects in order.
+      {
+        key: "marginMoved",
+        name: w.marginMoved,
+        kind: "points",
+        width: 136,
+        value: (p) => moved.get(p.key)?.moved.toFixed(1) ?? null,
+        tone: (p) => (moved.get(p.key)?.moved.lt(0) ? "bad" : null),
+      },
+      {
+        key: "resultMoved",
+        name: w.resultMoved,
+        kind: "amount",
+        width: 136,
+        value: (p) => {
+          const m = moved.get(p.key);
+          return m ? m.expected.minus(m.sold).toFixed() : null;
+        },
+        tone: (p) => {
+          const m = moved.get(p.key);
+          return m?.expected.lt(m.sold) ? "bad" : null;
+        },
+      },
+      // Whose books it is in, where there is more than one company. By its id, so that a view kept on the computer never holds
+      // the company's name.
+      ...(companies.length > 1
+        ? [
+            {
+              key: "company",
+              name: w.company,
+              kind: "choice",
+              width: 160,
+              options: companies,
+              value: (p) => p.economic?.connectionId ?? null,
+            } satisfies GridColumn<ProjectRow>,
+          ]
+        : []),
     ];
-  }, [t, lang, w, projects, colours, phasing.changes, phasesKnown, say]);
+  }, [t, lang, w, projects, colours, phasing.changes, phasesKnown, say, who]);
 
   return (
     <>
@@ -179,7 +267,7 @@ export function ProjectsGrid({
       {months.length > 1 ? (
         <div className="tiles mt-4">
           <Tile name={t.tiles.everyProject} className="tile-months every min-h-[260px]">
-            <Months t={t} lang={lang} points={months} tall />
+            <Months t={t} lang={lang} points={months} tall without={without} />
           </Tile>
         </div>
       ) : null}

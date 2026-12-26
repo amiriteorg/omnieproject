@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   arrange,
   choicesIn,
+  chosenStats,
   columnsIn,
   copiedText,
   type Field,
@@ -116,6 +117,26 @@ describe("what the cells come to", () => {
       most: "10000000000000000.01",
     });
     expect(statsOf([{ value: null, number: true }]).sum).toBeNull();
+  });
+  test("chosen across columns, only what means something is said", () => {
+    const of = (key: string, kind: Field<number[]>["kind"], at: number, adds = true): Field<number[]> => ({
+      key,
+      name: key,
+      kind,
+      adds,
+      value: (row) => (row[at] === undefined ? null : String(row[at])),
+    });
+    // A small project at 50 % and a large one at 10 %: "30 %" is neither's, nor the two's together.
+    const rows = [
+      [100, 50, 1],
+      [900, 10, -3],
+    ];
+    const [kr, dg, moved] = [of("kr", "amount", 0), of("dg", "percent", 1), of("moved", "points", 2)];
+    expect(chosenStats([kr], rows)).toMatchObject({ kind: "amount", sum: "1000", average: "500", least: "100", most: "900" });
+    expect(chosenStats([dg], rows)).toMatchObject({ kind: "percent", sum: null, average: null, least: "10", most: "50" });
+    expect(chosenStats([moved], rows)).toMatchObject({ kind: "points", sum: null, average: null, least: "-3", most: "1" });
+    expect(chosenStats([kr, dg], rows)).toMatchObject({ filled: 4, numbers: 0, sum: null, average: null, least: null });
+    expect(chosenStats([of("rate", "amount", 0, false)], rows)).toMatchObject({ sum: null, average: "500" });
   });
   test("a column's total says how many rows it is of; percentages aren't added", () => {
     expect(totalOf(sold, jobs.slice(0, 2))).toEqual({ sum: "900000", of: 1 });

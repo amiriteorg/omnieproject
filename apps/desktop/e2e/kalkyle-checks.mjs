@@ -171,7 +171,7 @@ for (const [name, options] of [
           };
         }),
     );
-    const [glas, montage] = [108, 107].map((n) => tracks.find((x) => x.used === n)?.past ?? 0);
+    const [glas, montage, altaner] = [108, 107, 101].map((n) => tracks.find((x) => x.used === n)?.past ?? 0);
     check(
       `an overrun on ${name} runs past the budget, the larger further`,
       tracks.length > 10 &&
@@ -179,8 +179,9 @@ for (const [name, options] of [
         Math.max(...tracks.map((x) => x.at)) - Math.min(...tracks.map((x) => x.at)) <= 6 &&
         glas > montage &&
         montage > 0 &&
+        glas - altaner >= 2 &&
         tracks.every((x) => x.past > 0 === x.used > 100),
-      JSON.stringify([tracks.length, glas, montage, [...new Set(tracks.map((x) => x.at))]]),
+      JSON.stringify([tracks.length, glas, montage, altaner, [...new Set(tracks.map((x) => x.at))]]),
     );
   }
   const cut = await pg
@@ -225,6 +226,27 @@ for (const [name, options] of [
   const text = flat(await pg.locator(".kalkyle").innerText());
   check("in English its words are English", !/Salgskalkyle|Korrektion|Realiseret|\bkr\./.test(text), text.slice(0, 200));
   await pg.context().close();
+}
+
+// Resultat begins at the sale Kalkyle shows, and goes to the budget and on to what is expected, exactly.
+{
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const pg = await context.newPage();
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  await pg.goto(`${url}#/projekter/036/resultat`);
+  await pg.locator(".ending-bridge").waitFor();
+  const rows = await pg
+    .locator(".ending-bridge .bridge-row")
+    .evaluateAll((l) => l.map((r) => [r.dataset.kind, r.querySelector(".bridge-amount").textContent.replace(/[^0-9−+]/g, "")]));
+  const n = (s) => Number(s.replace("−", "-"));
+  const totals = rows.flatMap(([kind, a], i) => (kind === "total" ? [{ i, a: n(a) }] : []));
+  const adds = (from, to) => from.a + rows.slice(from.i + 1, to.i).reduce((sum, [, a]) => sum + n(a), 0) === to.a;
+  check(
+    "Resultat goes from the sale to the budget to what is expected, and adds up",
+    totals.length === 3 && totals[0].a === 320000 && totals[1].a === 384000 && adds(totals[0], totals[1]) && adds(totals[1], totals[2]),
+    JSON.stringify(rows),
+  );
+  await context.close();
 }
 
 check("no errors in the page", errors.length === 0, errors.join(" | "));

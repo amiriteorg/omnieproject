@@ -11,12 +11,11 @@ import {
   compare,
   fingerprint,
   knowsCalculation,
-  lastClose,
   lastDay,
-  laterUnreadable,
   resultFor,
   sameFingerprint,
-} from "../lib/closes.ts";
+} from "../lib/close-make.ts";
+import { lastClose, laterUnreadable } from "../lib/closes.ts";
 import {
   api,
   type ClosedFigure,

@@ -23,6 +23,7 @@ import {
   parseCommitmentAmount,
 } from "../lib/commitments.ts";
 import type { Commitment, Portfolio, ProjectRow } from "../lib/ipc.ts";
+import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { lineLabel } from "./budget-edit-form.tsx";
 import type { Committing } from "./commitments.tsx";
@@ -105,12 +106,17 @@ interface Draft {
 
 type Refusal = "no-description" | AmountProblem;
 
+/** One begun and not saved, by its project: kept in this page's memory while its page is left for another, as an invoice being
+ * written is (the audit of 2026-12-26). */
+const begun = new Map<string, Draft>();
+holdsUnsaved(() => begun.size > 0);
+
 export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; lang: Lang; row: ProjectRow; committing: Committing }) {
   const id = useId();
   const list = committing.projects[row.key] ?? [];
   const total = commitmentsTotal(list);
   const lines = lineChoices(row.plan);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(begun.get(row.key) ?? null);
   const [said, setSaid] = useState<string | null>(null);
   // The one just removed and where it was, while what was said of it is shown: Fortryd puts it back there (the audit of
   // 2026-12-21, money 12: removing asked first, and had no way back).
@@ -307,7 +313,12 @@ export function CommitmentsPanel({ t, lang, row, committing }: { t: DesktopUi; l
               draft={draft}
               lines={lines}
               busy={committing.busy}
+              keep={(now) => {
+                if (now) begun.set(row.key, now);
+                else begun.delete(row.key);
+              }}
               close={() => {
+                begun.delete(row.key);
                 refocus.current = true;
                 setDraft(null);
               }}
@@ -370,6 +381,7 @@ function CommitmentForm({
   draft,
   lines,
   busy,
+  keep,
   close,
   submit,
 }: {
@@ -379,6 +391,8 @@ function CommitmentForm({
   draft: Draft;
   lines: ReturnType<typeof lineChoices>;
   busy: boolean;
+  /** What is written so far, or null while nothing is. */
+  keep: (now: Draft | null) => void;
   close: () => void;
   /** Saves it; answers the error code it failed with, or null. */
   submit: (made: Commitment) => Promise<string | null>;
@@ -387,6 +401,11 @@ function CommitmentForm({
   const [amount, setAmount] = useState(draft.amount);
   const [line, setLine] = useState(draft.line);
   const [month, setMonth] = useState(draft.month);
+  const keeps = useRef(keep);
+  keeps.current = keep;
+  useEffect(() => {
+    keeps.current(description.trim() === "" && amount.trim() === "" ? null : { id: draft.id, description, amount, line, month });
+  }, [draft.id, description, amount, line, month]);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const first = useRef<HTMLInputElement>(null);

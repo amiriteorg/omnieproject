@@ -88,6 +88,8 @@ export interface PortfolioMonths {
   /** Projects left out because their Budgetark has no months that can be dated (none, out of order, without a year, or
    * left out for its size). */
   readonly undated: readonly ProjectRow[];
+  /** All of those left out, for whatever reason, in the list's order. */
+  readonly leftOut: readonly ProjectRow[];
 }
 
 /** The months of the given projects added up, earliest first, every month between the first and the last. The rows
@@ -99,6 +101,7 @@ export function portfolioMonths(rows: readonly ProjectRow[]): PortfolioMonths {
   const disagreeing: ProjectRow[] = [];
   const withoutSheet: ProjectRow[] = [];
   const undated: ProjectRow[] = [];
+  const leftOut: ProjectRow[] = [];
   // Whether a month's revenue is unknown for another reason than two disagreeing total rows: then the summed months
   // can't say that reason alone.
   let otherRevenueUnknown = false;
@@ -113,19 +116,23 @@ export function portfolioMonths(rows: readonly ProjectRow[]): PortfolioMonths {
     const finances = row.plan?.finances;
     if (!finances) {
       withoutSheet.push(row);
+      leftOut.push(row);
       continue;
     }
     const placed = finances.months.map((m) => (m.month === null ? null : index(m.month)));
     if (finances.leftOut || finances.monthProblem || placed.length === 0 || placed.some((i) => i === null)) {
       undated.push(row);
+      leftOut.push(row);
       continue;
     }
     if (finances.moreMonths > 0) {
       tooLong += 1;
+      leftOut.push(row);
       continue;
     }
     if (finances.unlabelledFigures) {
       unlabelled += 1;
+      leftOut.push(row);
       continue;
     }
     projects += 1;
@@ -180,6 +187,7 @@ export function portfolioMonths(rows: readonly ProjectRow[]): PortfolioMonths {
     beforeStart,
     withoutSheet,
     undated,
+    leftOut,
     finances: {
       groups: [],
       total: { budget: { state: "blank" }, toDate: { state: "blank" }, left: { state: "blank" } },
@@ -194,6 +202,10 @@ export function portfolioMonths(rows: readonly ProjectRow[]): PortfolioMonths {
     },
   };
 }
+
+/** The projects with a cost to date that the summed months leave out, by number: what a chart of them says it is without. */
+export const withoutMonths = (p: PortfolioMonths): string[] =>
+  p.leftOut.filter((row) => row.costToDate.state === "known" && Number(row.costToDate.amount) !== 0).map((row) => row.number);
 
 const BLANK: MonthFigures = { cost: { state: "blank" }, revenue: { state: "blank" } };
 

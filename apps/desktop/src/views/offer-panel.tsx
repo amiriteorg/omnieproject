@@ -239,6 +239,17 @@ export function OfferPanel({
         return { text: fill(p.flaws["zero-price"], { name: groupName(f.group) }), fix: { label: p.goTo, run: () => goTo(f.group) } };
       case "unnamed":
         return { text: p.flaws.unnamed, fix: { label: p.goTo, run: () => goTo(f.group) } };
+      case "default-name": {
+        // The one type of an offer is what the offer is for; where there are more, only the person can tell them apart.
+        const name = (offer.title.trim() || title.trim()).slice(0, CALCULATION_TEXT);
+        return {
+          text: fill(p.flaws["default-name"], { name: f.name }),
+          fix:
+            editable && f.only && name !== "" && name !== t.calculation.newTitle
+              ? { label: fill(p.rename, { name }), run: () => change((x) => updateGroup(x, f.group, { name })) }
+              : { label: p.goTo, run: () => goTo(f.group) },
+        };
+      }
       case "same-name": {
         const name = freeName(calc, f.name, CALCULATION_TEXT);
         return {

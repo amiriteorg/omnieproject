@@ -15,6 +15,7 @@ import { Icon } from "../icons.tsx";
 import { newId, plain } from "../lib/calculation.ts";
 import { api, type EconomicInvoice, errorCode } from "../lib/ipc.ts";
 import { useLook } from "../lib/look.ts";
+import { notBooked, readMarked } from "../lib/marked.ts";
 import { localToday } from "../lib/phases.ts";
 import { MAC } from "../lib/platform.ts";
 import { useRecordHistory } from "../lib/record-history.ts";
@@ -51,7 +52,7 @@ import { stadeSays, stadeTotals } from "../lib/stade-says.ts";
 import { useUndoKey } from "../lib/undo-key.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
-import { SAME, SheetMessage, type SheetSaid, useRecordSheet } from "./as-sheet.tsx";
+import { SAME, SheetMessage, type SheetSaid, useKeepNext, useRecordSheet } from "./as-sheet.tsx";
 import { Look, projectLabel, type Said } from "./budget-editor.tsx";
 import { amount, FailureBanner, failureText, Key, money } from "./calculation-editor.tsx";
 import { fieldInError, NARROW, NumberField, TextField } from "./calculation-fields.tsx";
@@ -143,6 +144,7 @@ export function StadeView({
   const [look, setLook] = useLook("stade", true);
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
   const [list, setList] = useState<List>({ state: "loading" });
+  const [marked, setMarked] = useState<ReadonlyMap<string, Dec>>(new Map());
   // One project's stade taken from the portfolio's (place 5), by its stade's id; every project's while none is.
   const [chosen, setChosen] = useState<string | null>(null);
   const showId = useId();
@@ -167,7 +169,8 @@ export function StadeView({
     async (quiet = false) => {
       if (!records) return;
       if (!quiet) setList({ state: "loading" });
-      const got = await readStades(records);
+      const [got, sent] = await Promise.all([readStades(records), readMarked(records)]);
+      setMarked(sent);
       if (got.state !== "failed" || !quiet) setList(got);
     },
     [records],
@@ -233,6 +236,7 @@ export function StadeView({
           connections={connections}
           opened={opened.at}
           kept={ready?.kept ?? []}
+          marked={marked}
           openOther={(id) => open({ kind: "stored", id })}
           toPaymentPlans={toPaymentPlans}
           close={close}
@@ -301,6 +305,7 @@ export function StadeView({
     last: r.last,
     look: r.flaws.length,
     unsaved: drafts.has(r.kept.head.id),
+    unbooked: notBooked(marked.get(r.kept.head.project ?? ""), r.last),
     open: () => open({ kind: "stored", id: r.kept.head.id }),
   }));
 
@@ -330,18 +335,23 @@ export function StadeView({
                 words={() => [t.export.stade]}
                 report={async () => {
                   const { stadesReport } = await import("../lib/export.ts");
-                  return stadesReport(
+                  const { leftIn, saidLeft } = await import("../lib/grid-left.ts");
+                  return saidLeft(
                     t,
-                    lang,
-                    latest.map((r) => ({
-                      number: r.kept.head.project,
-                      name: r.project?.name ?? "",
-                      month: r.last?.month ?? null,
-                      percent: r.last?.percent?.toFixed() ?? null,
-                      earned: r.last?.earned.toFixed() ?? null,
-                      invoiced: r.last?.invoiced?.amount.toFixed() ?? null,
-                      difference: r.last?.billing?.difference.toFixed() ?? null,
-                    })),
+                    "stade",
+                    stadesReport(
+                      t,
+                      lang,
+                      leftIn("stade", latest, (r) => r.kept.head.id).map((r) => ({
+                        number: r.kept.head.project,
+                        name: r.project?.name ?? "",
+                        month: r.last?.month ?? null,
+                        percent: r.last?.percent?.toFixed() ?? null,
+                        earned: r.last?.earned.toFixed() ?? null,
+                        invoiced: r.last?.invoiced?.amount.toFixed() ?? null,
+                        difference: r.last?.billing?.difference.toFixed() ?? null,
+                      })),
+                    ),
                   );
                 }}
               />
@@ -596,6 +606,7 @@ function StadeEditor({
   connections,
   opened,
   kept,
+  marked,
   openOther,
   toPaymentPlans,
   close,
@@ -609,6 +620,8 @@ function StadeEditor({
   connections: readonly { readonly id: string; readonly canReadInvoices?: boolean }[];
   opened: Opened;
   kept: readonly KeptStade[];
+  /** What each project's payment plan has marked invoiced. */
+  marked: ReadonlyMap<string, Dec>;
   openOther: (id: string) => void;
   toPaymentPlans?: ((target: PlansTarget) => void) | undefined;
   close: () => void;
@@ -780,17 +793,18 @@ function StadeEditor({
     }
   };
 
-  const save = async (on?: number) => {
-    if (!working || busy) return;
+  /** Whether it was saved: what kept it from it is said on the page. */
+  const save = async (on?: number): Promise<boolean> => {
+    if (!working || busy) return false;
     const wrong = fieldInError();
     if (wrong !== null) {
       setMessage({ text: fill(c.fixFirst, { field: wrong }), alert: true });
-      return;
+      return false;
     }
     if (working.project === null) {
       setMessage({ text: e.noProject, alert: true });
       goTo("project");
-      return;
+      return false;
     }
     const body = tidyStade(working.stade);
     const title = plain(fill(e.recordTitle, { project: projectLabel(projects, working.project) }), 200);
@@ -801,7 +815,7 @@ function StadeEditor({
     setBusy(false);
     if (!done.ok) {
       setFailure(done.failure);
-      return;
+      return false;
     }
     const now: Working = { stade: body, project: working.project };
     setHead(done.value.record);
@@ -811,6 +825,7 @@ function StadeEditor({
     setNote("");
     setMessage({ text: done.value.record.version === 1 ? c.created : fill(c.saved, { version: done.value.record.version }) });
     changed(done.value.record.id);
+    return true;
   };
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -836,7 +851,9 @@ function StadeEditor({
     today,
     when,
   });
+  const keepNext = useKeepNext(editable && dirty, save, () => setMessage({ text: t.sheetBack.kept, undo: true }));
   const sheet = useRecordSheet({
+    keep: keepNext,
     t,
     lang,
     returns: draftKey(stored),
@@ -957,15 +974,21 @@ function StadeEditor({
           }),
           fix: null,
         };
-      case "under-invoiced":
+      case "under-invoiced": {
+        const sent = notBooked(marked.get(project ?? ""), rows.at(-1));
         return {
           stop: false,
-          text: fill(e.flaw["under-invoiced"], { amount: amount(lang, f.amount), month: formatMonth(lang, f.month) }),
+          text: [
+            fill(e.flaw["under-invoiced"], { amount: amount(lang, f.amount), month: formatMonth(lang, f.month) }),
+            ...(sent ? [fill(e.flaw.sent, { amount: amount(lang, sent) })] : []),
+          ].join(" "),
           fix:
-            toPaymentPlans && project !== null
+            // All of it sent already: nothing more to plan.
+            toPaymentPlans && project !== null && !sent?.gte(f.amount)
               ? { label: e.fix["under-invoiced"], run: () => toPaymentPlans({ kind: "make", project }) }
               : null,
         };
+      }
       case "over-invoiced": {
         const month = formatMonth(lang, f.month);
         const first = stade.parts[0];
@@ -1334,7 +1357,7 @@ function StadeEditor({
 
       {editable && dirty ? (
         <form
-          className="save-bar liquid sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3"
+          className="save-bar liquid sticky bottom-[max(12px,env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3"
           onSubmit={(ev: FormEvent) => {
             ev.preventDefault();
             void save();

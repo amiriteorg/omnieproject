@@ -1,6 +1,6 @@
 import { desktopUi } from "@omnie/localization";
 import { describe, expect, it } from "vitest";
-import { snapshot } from "./closes.ts";
+import { snapshot } from "./close-make.ts";
 import { contribution, originalBudget } from "./contribution.ts";
 import { financesReport, portfolioReport, timelineReport } from "./export.ts";
 import { expectedLoss, forecast } from "./forecast.ts";

@@ -1,11 +1,11 @@
 # ADR-0013: A project's documents
 
-- **Status:** proposed, 2026-12-26. Built, and off: a portal keeps no document until `DOCUMENTS` is "on" there. **It isn't to
-  be merged before the product owner says yes** (see "Merging it is a decision too"), and isn't to be switched on before the
-  list at the end is done.
+- **Status:** accepted by the product owner, 2026-12-26: Omnie may keep customers' documents on its server in the EU, without a
+  malware scan, knowing that a portal deployed with it can't be rolled back. Built, and off: a portal keeps no document until
+  `DOCUMENTS` is "on" there, which waits for the rest of the list at the end.
 - **Asked for by:** [the master plan](../MASTER_PLAN.md)'s module Documents (P1): "Source links, controlled uploads, access
   checks, scanning". The last of the four isn't built.
-- **Amends, once accepted:** [ADR-0010](0010-organization-store-on-durable-objects.md) (rule OMN13), and
+- **Amends:** [ADR-0010](0010-organization-store-on-durable-objects.md) (rule OMN13), and
   [ADR-0009](0009-local-first-web-portal.md) (a document a person adds is kept on the server).
 - **Keeps:** [ADR-0002](0002-live-reads-no-parallel-database.md): nothing from e-conomic is stored.
 
@@ -53,18 +53,18 @@
   project, who erased it, when and why stays.
 - Cloudflare's own point-in-time copies keep it for up to 30 days more. The page says so.
 
-## Merging it is a decision too
+## Deploying it can't be taken back
 
 The store brings itself up to date the first time each organization is used after a deploy, and an older portal refuses a store
 newer than itself. So once a portal with this change has been deployed, **it can't be rolled back to a version before it**,
-whether or not documents are switched on. That is why it waits as a pull request.
+whether or not documents are switched on. The owner was told so when they said yes.
 
 ## Before it is switched on
 
-1. The owner says yes to keeping customers' documents on Omnie's server.
+1. ~~The owner says yes to keeping customers' documents on Omnie's server.~~ Yes, 2026-12-26.
 2. The data processing agreement covers them: contracts name people, and photos can show them.
 3. Restoring a store has been tried, and erasing one on Cloudflare (as ADR-0012 step 4).
-4. The owner has decided whether to go without a malware scan.
+4. ~~The owner has decided whether to go without a malware scan.~~ Without, 2026-12-26.
 
 ## What isn't in it
 

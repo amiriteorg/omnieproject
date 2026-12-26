@@ -126,6 +126,7 @@
 @source "./views/file-list.tsx";
 @source "./views/kalkyle.tsx";
 @source "./views/rate-track.tsx";
+@source "./views/responsible-chips.tsx";
 
 /* Monochrome (the owner, 2026-12-22: "remove nonsense, back to monochrome like the reference", and "I still want a
    beautiful light mode"). Dark: a near-black ground, one grey step per layer, white figures and bars. Light is drawn for
@@ -561,6 +562,13 @@ html:has(.save-bar) {
   }
 }
 
+/* While something isn't saved, its bar has the foot of a phone to itself: the places' bar floated over it, and a press on Gem
+   opened the menu (the audit of 2026-12-26). The way back stays at the top. Nor is it over a dialog. */
+html:has(.save-bar) .tabbar,
+html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
+  display: none;
+}
+
 [data-radix-select-viewport] {
   scrollbar-width: none;
 }
@@ -759,13 +767,13 @@ html:has(.save-bar) {
     --tint: var(--series-cost);
     --tint-soft: color-mix(in srgb, var(--tint) 20%, var(--surface));
   }
-  /* One part of a project: its sections as tiles, evenly apart. */
-  .sections.of-part {
+  /* One part of a project, or all of it: its sections as tiles, evenly apart. */
+  .sections:is(.of-part, .of-all) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
   }
-  .sections.of-part > :empty {
+  .sections:is(.of-part, .of-all) > :empty {
     display: none;
   }
   .tile-press {
@@ -877,7 +885,10 @@ html:has(.save-bar) {
       color: var(--ink);
     }
     .page-bar {
-      position: static;
+      /* It scrolls with the page, and still places what hangs under its buttons (where a file went). */
+      position: relative;
+      top: auto;
+      z-index: auto;
       min-height: 0;
       margin-bottom: 8px;
       padding-block: 14px 6px;
@@ -1422,9 +1433,9 @@ html:has(.save-bar) {
 
 /* One part of a project: the sections' own room between them gives way to the grid's. Outside the layers, so it wins over
    their utilities. */
-.sections.of-part > *,
-.sections.of-part > * > .panel,
-.sections.of-part > * > * > .finances-head {
+.sections:is(.of-part, .of-all) > *,
+.sections:is(.of-part, .of-all) > * > .panel,
+.sections:is(.of-part, .of-all) > * > * > .finances-head {
   margin-block: 0;
 }
 
@@ -1838,11 +1849,12 @@ html:has(.save-bar) {
     padding-right: 8px;
     font-weight: 500;
   }
-  /* Moving a line and taking it out: on the line being worked on. */
+  /* Moving a line and taking it out: on the line last worked on. It stays there when the finger leaves it: gone with the
+     focus, it moved the page up under the finger, and the first press on Tilføj linje hit nothing (the audit of 2026-12-26). */
   .calc-lines .line-act {
     grid-area: act;
   }
-  .calc-lines > tbody > tr:not(:focus-within) .line-act {
+  .calc-lines > tbody > tr:not([data-at]) .line-act {
     display: none;
   }
   .budget-lines > tbody > tr {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { OPENABLE } from "./folds.ts";
-import { PART_WORDS, PARTS, partAt, partOf, SECTIONS_OF } from "./project-parts.ts";
+import { PART_WORDS, PARTS, partAt, partOf, SECTIONS_OF, WHOLE } from "./project-parts.ts";
 
 describe("a project's parts", () => {
   it("has every section a person can open in exactly one of them, so none is out of reach", () => {
@@ -14,8 +14,8 @@ describe("a project's parts", () => {
   });
 
   it("is found by its word in the address, each its own", () => {
-    for (const p of PARTS) expect(partAt(PART_WORDS[p])).toBe(p);
-    expect(new Set(Object.values(PART_WORDS)).size).toBe(PARTS.length);
+    for (const p of [...PARTS, WHOLE] as const) expect(partAt(PART_WORDS[p])).toBe(p);
+    expect(new Set(Object.values(PART_WORDS)).size).toBe(PARTS.length + 1);
     expect(partAt("ukendt")).toBeNull();
     expect(partAt(undefined)).toBeNull();
   });

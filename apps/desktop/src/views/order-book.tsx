@@ -30,6 +30,10 @@ const MEDIAN_TOP = 22;
 const MEDIAN_ROOM = 56;
 /** Room over it for the hint. */
 const HINT = 22;
+/** A letter of a name over a pile, about. */
+const LETTER = 6.8;
+/** Over the tallest pile, room for a name of two lines. */
+const NAMES = 24;
 /** At most this many projects laid out in rows; the rest share one row. */
 const ROWS = 9;
 /** Of the plot's height, at most what the rows take when the slice is laid out by project. */
@@ -188,7 +192,19 @@ export function OrderBook({
     const looks = new Uint8Array(dots.count);
     const base = h - AXIS;
     if (view === "pile") {
-      const grid = stackColumns(book.order, (i) => (dots.bin[i] ?? 0) - book.lo, bins, 0, w, base, base - HINT - 6, dpr, to, PILE, true);
+      const grid = stackColumns(
+        book.order,
+        (i) => (dots.bin[i] ?? 0) - book.lo,
+        bins,
+        0,
+        w,
+        base,
+        base - HINT - NAMES,
+        dpr,
+        to,
+        PILE,
+        true,
+      );
       for (let i = 0; i < dots.count; i++) {
         looks[i] = range === null ? LOOK.rest : chosen[dots.project[i] ?? 0] ? LOOK.chosen : LOOK.aside;
       }
@@ -646,13 +662,14 @@ export function OrderBook({
           {/* At rest each pile is named, so the picture says whose money stands where without pointing (the audit of
               2026-12-22): its name where there is room to the piles beside it, else its number, else nothing. */}
           {view === "pile" && range === null && !dragging && layout && size
-            ? pileNames(items, layout.to, dots, size.w / bins, book.lo).map((n) => (
+            ? pileNames(items, layout.to, dots, size.w / bins, book.lo, size.w).map((n) => (
                 <span
                   key={n.bin}
-                  className="order-pile-name absolute -translate-x-1/2 truncate rounded-[4px] bg-card px-1 text-center text-note text-ink-2 leading-[16px]"
-                  style={{ left: Math.min(size.w - n.room / 2, Math.max(n.room / 2, n.x)), top: n.top - 20, maxWidth: n.room }}
+                  className="order-pile-name -translate-y-full absolute z-[1] flex text-note text-ink-2 leading-[15px]"
+                  style={{ left: n.left, top: n.top - 4, width: n.room, textAlign: n.side, justifyContent: n.side }}
+                  title={n.name}
                 >
-                  {n.text}
+                  <span className={cn("rounded-[4px] bg-card px-[2px]", n.whole ? "line-clamp-2" : "whitespace-nowrap")}>{n.text}</span>
                 </span>
               ))
             : null}
@@ -797,13 +814,15 @@ export function OrderBook({
   );
 }
 
-/** The names over the piles: where each stands, and how wide it may be before it meets the pile beside it. */
+/** The names over the piles: each from halfway to the pile before it to halfway to the one after, so one with room on one
+ * side only has all of it (the audit of 2026-12-26: "Amagerbroga…" beside an empty half). The number where the name has no room. */
 function pileNames(
   items: readonly Item[],
   to: { readonly y: ArrayLike<number> },
   dots: { readonly count: number; readonly bin: ArrayLike<number> },
   width: number,
   lo: number,
+  plot: number,
 ) {
   const tops = new Map<number, number>();
   for (let i = 0; i < dots.count; i++) {
@@ -811,15 +830,24 @@ function pileNames(
     tops.set(bin, Math.min(tops.get(bin) ?? Number.POSITIVE_INFINITY, to.y[i] ?? 0));
   }
   const bins = [...tops.keys()].sort((a, b) => a - b);
+  const most = Math.max(2 * width, 60);
   return bins.flatMap((bin, k) => {
-    const near = Math.min(bin - (bins[k - 1] ?? Number.NEGATIVE_INFINITY), (bins[k + 1] ?? Number.POSITIVE_INFINITY) - bin, 4);
-    const room = near * width - 6;
+    const x = (bin - lo + 0.5) * width;
+    const before = Math.min(most, x, ((bin - (bins[k - 1] ?? Number.NEGATIVE_INFINITY)) * width) / 2);
+    const after = Math.min(most, plot - x, (((bins[k + 1] ?? Number.POSITIVE_INFINITY) - bin) * width) / 2);
+    const room = before + after;
     const here = items.filter((i) => i.bin === bin);
     const one = here[0];
-    if (!one || room < 28) return [];
+    if (!one || room < 18) return [];
     const more = here.length > 1 ? ` +${here.length - 1}` : "";
-    const text = `${room >= 84 ? one.row.name || one.row.number : one.row.number}${more}`;
-    return [{ bin, text, room, top: tops.get(bin) ?? 0, x: (bin - lo + 0.5) * width }];
+    const name = `${one.row.name || one.row.number}${more}`;
+    const side: "center" | "left" | "right" = Math.abs(before - after) < width / 4 ? "center" : before < after ? "left" : "right";
+    // Its longest word on a line, at 12px: never one cut in two.
+    const whole = Math.max(...name.split(" ").map((w) => w.length)) * LETTER + 6 <= room;
+    const at = { bin, name, whole, top: tops.get(bin) ?? 0 };
+    // A number is short: over its own pile.
+    if (!whole) return [{ ...at, text: `${one.row.number}${more}`, room: 0, side: "center" as const, left: x }];
+    return [{ ...at, text: name, room, side, left: x - before }];
   });
 }
 

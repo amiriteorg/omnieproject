@@ -1,7 +1,7 @@
 import { type Dec, parseDecimal } from "@omnie/finance";
 import { contributionRatio } from "./contribution.ts";
 import { isOver, isUnknown } from "./finances.ts";
-import type { Commitment, CommitmentsUnknown, CostLine, Figure, Plan, SheetValue } from "./ipc.ts";
+import type { Commitment, CommitmentsUnknown, CostLine, Figure, Plan, ProjectRow, SheetValue } from "./ipc.ts";
 import { decimal } from "./portfolio-months.ts";
 import { scaled } from "./sort.ts";
 
@@ -200,6 +200,41 @@ export function forecast(plan: Plan | null, spent?: Figure, given: readonly Comm
   if (revenue === null) return { cost: costFigure, result: incomplete, ratio: null, ...said };
   const result = known(revenue - cost);
   return { cost: costFigure, result, ratio: contributionRatio(result, known(revenue)), ...said };
+}
+
+/** A project's forecast: its Budgetark's, or, for one budgeted in Omnie alone, by the same rule on that budget as one line: it
+ * ends at the budget, or at what is spent and on order if that is more (the audit of 2026-12-26: such a job was in what is sold,
+ * and never in the DG). */
+export function forecastOf(row: ProjectRow): Forecast {
+  if (row.plan || !row.budget) return forecast(row.plan, row.costToDate, row.commitments);
+  const given = row.commitments ?? [];
+  if ("unknown" in given) {
+    const missing: Figure = { state: "missing", reason: given.unknown };
+    return none(missing, missing);
+  }
+  const budget = row.budget.cost.state === "known" ? scaled(row.budget.cost.amount) : null;
+  const revenue = row.budget.revenue.state === "known" ? scaled(row.budget.revenue.amount) : null;
+  if (budget === null) return none(incomplete, incomplete);
+  const spent = row.costToDate.state === "known" ? (scaled(row.costToDate.amount) ?? 0n) : 0n;
+  let ordered = 0n;
+  for (const c of given) {
+    const u = scaled(c.amount);
+    if (u === null || u <= 0n) return none(incomplete, incomplete);
+    ordered += u;
+  }
+  const booked = spent > budget ? spent : budget;
+  const cost = spent + ordered > booked ? spent + ordered : booked;
+  const said = {
+    regulated: null,
+    adjusted: null,
+    raisedTo: spent > budget ? decimal(spent) : null,
+    committed: cost > booked ? decimal(cost - booked) : null,
+    unplaced: null,
+    setBy: cost > booked ? ("floor" as const) : spent > budget ? ("economic" as const) : ("lines" as const),
+  };
+  if (revenue === null) return { cost: known(cost), result: incomplete, ratio: null, ...said };
+  const result = known(revenue - cost);
+  return { cost: known(cost), result, ratio: contributionRatio(result, known(revenue)), ...said };
 }
 
 /** The expected cost by cost type, by the forecast's own rule: what each group's lines end at (each at its budget, or what

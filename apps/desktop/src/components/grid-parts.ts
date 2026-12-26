@@ -1,9 +1,9 @@
-import { formatAmount, formatDateShort, formatMonth, formatPercent, type Lang } from "@omnie/localization";
-import type { Field } from "@/lib/grid.ts";
+import { formatAmount, formatDateShort, formatMonth, formatPercent, type Lang, LOCALES } from "@omnie/localization";
+import { type Field, isNumber as isNumberKind } from "@/lib/grid.ts";
 
 // What the grid and its panels both say and do (components/grid.tsx, components/grid-panels.tsx).
 
-export const isNumber = (c: Pick<Field<never>, "kind">) => c.kind === "amount" || c.kind === "percent";
+export const isNumber = (c: Pick<Field<never>, "kind">) => isNumberKind(c.kind);
 
 /** A value as the grid shows it: whole kroner and percent, a day in words, a choice by its name. */
 export function shownValue(lang: Lang, field: Pick<Field<never>, "kind" | "options">, value: string, exact = false): string {
@@ -14,6 +14,10 @@ export function shownValue(lang: Lang, field: Pick<Field<never>, "kind" | "optio
     }
     case "percent":
       return formatPercent(lang, value, exact ? 1 : 0).replace(/^-/, "−");
+    case "points":
+      return new Intl.NumberFormat(LOCALES[lang], { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "exceptZero" })
+        .format(Number(value))
+        .replace("-", "−");
     case "date":
       return formatDateShort(lang, value);
     case "month":

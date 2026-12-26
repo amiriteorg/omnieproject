@@ -517,7 +517,7 @@ describe("reportBook", () => {
     expect(total?.cells[7]?.kind).toBe("formula");
     expect(total?.cells[8]).toEqual({
       kind: "text",
-      text: "Med projekt 061, som intet omkostningsbudget har; siden tæller det ikke med",
+      text: "Med projekt 061, som intet omkostningsbudget har",
     });
     expect(last([row({}), row({})])?.cells[8]).toBeNull();
     // No cost either: no sum to say it of.

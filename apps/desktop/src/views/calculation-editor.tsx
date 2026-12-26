@@ -8,6 +8,7 @@ import type {
   Figure,
   PaymentPlanProblem,
   QuoteProblem,
+  QuoteStage,
   RoundingStep,
   SubcontractProblem,
 } from "@omnie/finance";
@@ -25,6 +26,7 @@ import { type DesktopUi, fill, formatAmount, formatDateTime, formatPercent, type
 import {
   type ComponentProps,
   type FormEvent,
+  type ClipboardEvent as ReactClipboardEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   useCallback,
@@ -59,9 +61,12 @@ import {
   CALCULATION_UNIT,
   calculate,
   calculationOf,
+  copiedCells,
   copyGroup,
   describeLine,
   type Field,
+  ITEM_COLUMNS,
+  type ItemColumn,
   itemKey,
   type KnownItem,
   knownItems,
@@ -70,6 +75,7 @@ import {
   newPercent,
   nextGroupName,
   nextItem,
+  pasteLines,
   plain,
   removeGroup,
   removeLine,
@@ -99,7 +105,7 @@ import { useUndoKey } from "../lib/undo-key.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { cameBack, hasSheets, openAsSheet } from "../lib/workbooks/handoff.ts";
-import { SheetMessage, type SheetSaid } from "./as-sheet.tsx";
+import { SheetMessage, type SheetSaid, useKeepNext } from "./as-sheet.tsx";
 import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
 import { calculationSheet, calculationSince, readCalculationFile, saveCalculationFile } from "./calculation-file-actions.tsx";
 import { OfferPanel, type SavedOffer } from "./offer-panel.tsx";
@@ -499,6 +505,11 @@ export function CalculationEditor({
     setExporting(false);
     if (said) setMessage({ text: said });
   };
+  const keepNext = useKeepNext(
+    editable && dirty,
+    async () => "saved" in (await save()),
+    () => setMessage({ text: t.sheetBack.kept, undo: true }),
+  );
   /** A workbook read back: its calculation in place of this one's, in one step Undo takes back. Title and project stay. */
   const importFile = async (file: File, returned = false) => {
     if (!editable) return;
@@ -520,7 +531,10 @@ export function CalculationEditor({
     }
     const use = () => {
       change((now) => withOfferWords(now, read.calculation));
-      setMessage({ text: `${fill(c.file.imported, { name: read.name })} ${over}`.trim(), undo: true });
+      // Gem i Omnie in Regneark is one save, not two (the audit of 2026-12-26); Undo comes with it, once it is done.
+      const keep = returned && over === "";
+      setMessage({ text: `${fill(c.file.imported, { name: read.name })} ${over}`.trim(), undo: !keep });
+      if (keep) keepNext();
     };
     if (working && calculationSince(t, lang, read.sheet, working.calculation))
       setMessage({ text: `${t.sheetBack.since} ${over}`.trim(), alert: true, use, ...back });
@@ -554,6 +568,8 @@ export function CalculationEditor({
     setMessage(null);
     void load(id, version ?? undefined);
   };
+  /** How far its quote has come; null until it is read. */
+  const [stage, setStage] = useState<QuoteStage | null>(null);
   const toggleHistory = async () => {
     const open = !historyOpen;
     setHistoryOpen(open);
@@ -653,6 +669,8 @@ export function CalculationEditor({
                 head={head}
                 dirty={dirty}
                 title={working.title}
+                also={stage === "won" || stage === null ? null : c.approveWins}
+                next={stage === "won"}
                 project={{
                   projects,
                   // Sold, it is frozen, and its payment plan needs its project: put on it first, as a version of its own.
@@ -775,6 +793,7 @@ export function CalculationEditor({
                 version={head.version}
                 state={head.state}
                 writes={mayWrite(role, "quote")}
+                onStage={setStage}
               />
             ) : null}
             <div className={PROP}>
@@ -811,6 +830,13 @@ export function CalculationEditor({
                 change={change}
                 known={known}
                 removed={(name) => setMessage({ text: fill(c.removed, { name }), undo: true })}
+                pasted={(rows, unread) =>
+                  setMessage({
+                    text: `${fill(rows === 1 ? c.pastedOne : c.pasted, { count: rows })} ${unread === 0 ? "" : fill(unread === 1 ? c.unreadOne : c.unread, { count: unread })}`.trim(),
+                    undo: true,
+                    ...(unread > 0 ? { alert: true } : {}),
+                  })
+                }
               />
             );
           })}
@@ -856,7 +882,7 @@ export function CalculationEditor({
 
       {editable && dirty ? (
         <form
-          className="save-bar liquid sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3"
+          className="save-bar liquid sticky bottom-[max(12px,env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3"
           onSubmit={(e: FormEvent) => {
             e.preventDefault();
             void save();
@@ -995,6 +1021,14 @@ function Pricing({
   );
 }
 
+/** The fields of a line, as its cells are marked. */
+const PASTES: Readonly<Record<ItemColumn, string>> = {
+  text: "line-text",
+  quantity: "line-quantity",
+  unit: "line-unit",
+  unitCost: "line-each",
+};
+
 function Group({
   t,
   lang,
@@ -1005,6 +1039,7 @@ function Group({
   change,
   known,
   removed,
+  pasted,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -1015,12 +1050,16 @@ function Group({
   change: (fn: (c: Calculation) => Calculation, key?: string | null) => void;
   known: ReadonlyMap<string, KnownItem>;
   removed: (name: string) => void;
+  /** Rows were pasted: how many, and how many of their numbers couldn't be read. */
+  pasted: (rows: number, unread: number) => void;
 }) {
   const c = t.calculation;
   const group = calc.groups[index];
   // A line added from the keyboard (Enter on the last line) takes the focus, at its description.
   const body = useRef<HTMLTableSectionElement>(null);
   const focusLine = useRef<string | null>(null);
+  /** The line last worked on. */
+  const [at, setAt] = useState<string | null>(null);
   useEffect(() => {
     if (!focusLine.current) return;
     body.current?.querySelector<HTMLInputElement>(`tr[data-line="${focusLine.current}"] input`)?.focus();
@@ -1051,10 +1090,28 @@ function Group({
       addItem(true);
     }
   };
+  /** Rows copied in a spreadsheet, pasted in a line: each its own line, from the field pasted in. */
+  const onPaste = (e: ReactClipboardEvent<HTMLTableSectionElement>) => {
+    const cells = copiedCells(e.clipboardData.getData("text/plain"));
+    const cell = (e.target as HTMLElement).closest("td");
+    const line = cell?.closest<HTMLElement>("tr")?.dataset.line;
+    const column = ITEM_COLUMNS.find((name) => cell?.classList.contains(PASTES[name]));
+    if (!cells || !editable || !line || !column) return;
+    e.preventDefault();
+    const got = pasteLines(calc, group.id, line, column, cells, lang, known);
+    change(() => got.calculation);
+    pasted(got.rows, got.unread);
+  };
   const headingId = `calc-group-${group.id}`;
   const name = group.name.trim() || fill(c.groupDefault, { letter: String(index + 1) });
+  const budgetName = (number: string | null) => {
+    const line = calc.budgetLines.find((b) => b.number === number);
+    return line ? `${line.number} ${line.name}` : undefined;
+  };
   const budgetSelect = (line: CalculationLine, n: number) => (
     <select
+      // Cut where the column is narrower: whole in its tip.
+      title={budgetName(line.budgetLine)}
       className={cn(
         SELECT,
         NARROW,
@@ -1076,7 +1133,7 @@ function Group({
   );
   return (
     <Panel aria-labelledby={headingId} className="calc-group">
-      <div className="flex flex-wrap items-center gap-x-1 gap-y-1 px-5">
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-1 px-5 pt-3">
         <h2 id={headingId} className="sr-only">
           {fill(c.groupActions, { name })}
         </h2>
@@ -1197,13 +1254,19 @@ function Group({
               ) : null}
             </tr>
           </thead>
-          <tbody ref={body} onKeyDown={onKey}>
+          <tbody ref={body} onKeyDown={onKey} onPaste={onPaste}>
             {group.lines.map((line, i) => {
               const n = i + 1;
               const label = (what: string) => `${what}, ${fill(c.lineActions, { n, group: name })}`;
               const cost = figures?.lines[i];
               return (
-                <tr key={line.id} data-line={line.id} className="group/line border-border border-t">
+                <tr
+                  key={line.id}
+                  data-line={line.id}
+                  data-at={at === line.id ? "" : undefined}
+                  className="group/line border-border border-t"
+                  onFocus={() => setAt(line.id)}
+                >
                   <td className={cn(CELL, "line-text")}>
                     <TextField
                       className={QUIET_FIELD}
@@ -1368,6 +1431,9 @@ function Budget({
     setProblem(null);
   };
   const off = !figures.undistributed.isZero();
+  // Several lines, and every krone on one of several budget lines: more often forgotten than meant, so it is said.
+  const used = calc.budgetLines.filter((_, i) => figures.budget[i] !== undefined && !figures.budget[i].cost.isZero());
+  const only = calc.budgetLines.length > 1 && used.length === 1 && calc.groups.flatMap((g) => g.lines).length > 2 ? used[0] : undefined;
   return (
     <Panel aria-labelledby="calc-budget">
       <PanelHead id="calc-budget" title={c.budget} info={c.budgetNote} />
@@ -1440,7 +1506,11 @@ function Budget({
         </table>
       </ScrollX>
       <p className={cn("m-0 px-5 pb-3 text-body", off ? "text-bad" : "text-ink-3")} role="status">
-        {off ? fill(c.undistributedNote, { amount: amount(lang, figures.undistributed) }) : c.distributed}
+        {off
+          ? fill(c.undistributedNote, { amount: amount(lang, figures.undistributed) })
+          : only
+            ? fill(c.distributedOne, { line: `${only.number} ${only.name}`.trim() })
+            : c.distributed}
       </p>
       {editable ? (
         <form className="flex flex-wrap items-start gap-2 border-border border-t px-5 py-3" onSubmit={add}>
@@ -1536,6 +1606,8 @@ export function Approve({
   unsavedFirst,
   words,
   project,
+  also,
+  next = true,
 }: {
   t: DesktopUi;
   records: Records;
@@ -1551,10 +1623,18 @@ export function Approve({
     readonly projects: readonly { readonly number: string; readonly name: string }[];
     readonly put: (number: string) => Promise<{ readonly version: number } | { readonly failed: string }>;
   };
+  /** What else approving it does, said in the dialog. */
+  also?: string | null;
+  /** Approving is what comes next: the page's one black button. */
+  next?: boolean;
 }) {
   const c = words ?? t.calculation;
   const [open, setOpen] = useState(false);
-  const [note, setNote] = useState("");
+  // A calculation's and a budget's has its words already, as the hours' does; who signed a change order only a person knows.
+  const first = words ? "" : t.calculation.approveNoteDefault;
+  const [note, setNote] = useState(first);
+  /** Nyt projektnummer was chosen and nothing written yet. */
+  const unwritten = useRef(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [number, setNumber] = useState<string | null>(null);
@@ -1565,6 +1645,12 @@ export function Approve({
     e.preventDefault();
     if (note.trim() === "") {
       setProblem(c.approveNeedsNote);
+      return;
+    }
+    if (asks && number === null && unwritten.current) {
+      // Asked once: approved again, it is chosen later.
+      unwritten.current = false;
+      setProblem(t.projectField.unwritten);
       return;
     }
     setBusy(true);
@@ -1585,7 +1671,7 @@ export function Approve({
       return;
     }
     setOpen(false);
-    setNote("");
+    setNote(first);
     done(got.value.record, got.value.names);
   };
   return (
@@ -1593,6 +1679,7 @@ export function Approve({
       <Button
         type="button"
         size="sm"
+        variant={next ? "default" : "outline"}
         onClick={() => {
           if (dirty) {
             unsavedFirst();
@@ -1620,6 +1707,7 @@ export function Approve({
               </AlertDialogTitle>
               <AlertDialogDescription className="text-body text-ink-2">
                 {fill(c.approveBody, { version: head.version + (asks && number !== null ? 1 : 0) })}
+                {also ? <strong className="mt-2 block font-medium text-ink">{also}</strong> : null}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <label className="grid gap-1.5" htmlFor={noteId}>
@@ -1646,6 +1734,9 @@ export function Approve({
                   none={t.projectField.later}
                   disabled={busy}
                   onChange={setNumber}
+                  onNew={(asked) => {
+                    unwritten.current = asked;
+                  }}
                 />
               </div>
             ) : null}
@@ -1780,6 +1871,7 @@ export function failureText(t: DesktopUi, failure: RecordsFailure, kind: RecordK
     if (isChangeOrderRule(rule)) return t.changeOrderRecords.rules[rule];
     if (rule === "stade-exists") return t.stade.rules[rule];
     if (rule === "settings-exist") return t.workflow.rules[rule];
+    if (rule === "responsible-exists") return t.responsible.notKept;
     if (isQuoteRule(rule)) return t.quotes.rules[rule];
     if (isHoursRule(rule)) return t.timesheets.rules[rule];
     if (isSubcontractRule(rule)) return t.subcontracts.rules[rule];

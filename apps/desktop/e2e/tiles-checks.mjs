@@ -239,7 +239,7 @@ for (const [name, options] of [
   await pg.locator("#ending-title").waitFor();
   check(
     "Alt is all of it on one page",
-    (await pg.locator("#months-title").isVisible()) && (await hash(pg)) === "#/projekter/036",
+    (await pg.locator("#months-title").isVisible()) && (await hash(pg)) === "#/projekter/036/alt",
     await hash(pg),
   );
   await pg.context().close();
@@ -1524,7 +1524,8 @@ for (const theme of ["light", "dark"]) {
     const left = await pg.locator(".bar-left").evaluateAll((l) => l.map((e) => getComputedStyle(e).backgroundColor));
     check(
       `on ${name}, DB is the same green in Resultat and Budgetter`,
-      totals.length === 2 && left.length > 5 && [...totals, ...left].every((c) => c === green),
+      // As sold, in the budget, and as expected.
+      totals.length === 3 && left.length > 5 && [...totals, ...left].every((c) => c === green),
       [...new Set([...totals, ...left])].join(" | "),
     );
     await pg.context().close();
@@ -1539,7 +1540,15 @@ for (const theme of ["light", "dark"]) {
         stage: e.getAttribute("aria-label"),
         under: Math.abs(box.left - over.left) < 1 && Math.abs(box.width - over.width) < 1 && box.top >= over.bottom,
         prices: [...e.querySelectorAll("li button > span:nth-child(2)")].map((x) => Number(x.textContent.replace(/\D/g, ""))),
-        filled: [...e.querySelectorAll(".card-size")].some((x) => getComputedStyle(x).backgroundColor !== "rgba(0, 0, 0, 0)"),
+        // Drawn in outline: an edge all the way round, and the paler colour of a track in it.
+        outlined: [...e.querySelectorAll(".card-size")].every((x) => {
+          const probe = document.createElement("i");
+          probe.style.backgroundColor = "var(--track)";
+          x.append(probe);
+          const track = getComputedStyle(probe).backgroundColor;
+          probe.remove();
+          return getComputedStyle(x).borderTopWidth === "1px" && getComputedStyle(x).backgroundColor === track;
+        }),
         said: e.innerText.replace(/\s+/g, " "),
       };
     }),
@@ -1547,7 +1556,7 @@ for (const theme of ["light", "dark"]) {
   check(
     "calculations stand under their stage's tile, the dearest first, and a lost one's bar is only its outline",
     road.map((r) => r.stage).join() === "Under arbejde,Sendt,Vundet,Tabt" &&
-      road.every((r) => r.under && r.prices.every((v, i) => i === 0 || v <= r.prices[i - 1]) && r.filled === (r.stage !== "Tabt")),
+      road.every((r) => r.under && r.prices.every((v, i) => i === 0 || v <= r.prices[i - 1]) && r.outlined === (r.stage === "Tabt")),
     JSON.stringify(road),
   );
   check(
@@ -1651,7 +1660,7 @@ for (const [name, options] of [
   }
   check(
     `on ${name}, every tab says how far the Budgetark is behind e-conomic`,
-    said.every((s) => s === (name === "a phone" ? "−24 t" : "Excel 24 t kr. bagud")),
+    said.every((s) => s === (name === "a phone" ? "−24.320" : "Excel 24 t kr. bagud")),
     said.join(" | "),
   );
   const label = flat((await note.getAttribute("aria-label")) ?? "");
@@ -1713,6 +1722,70 @@ for (const [name, options] of [
   const moving = await pg.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length);
   const drawn = await pg.locator(".tile-draw").evaluateAll((l) => l.filter((e) => getComputedStyle(e).animationName !== "none").length);
   check("nothing is drawn in motion where less is asked for", moving === 0 && drawn === 0, `${moving}, ${drawn}`);
+  await pg.context().close();
+}
+
+// On Tidslinje too, a project that spends ahead of its work is seen to: the work done is a mark on the bar of its budget.
+{
+  const pg = await open("tidslinje");
+  await pg.locator(".tl-done").first().waitFor();
+  const rows = await pg.locator(".tl-row").evaluateAll((l) =>
+    l.flatMap((row) => {
+      const mark = row.querySelector(".tl-done")?.getBoundingClientRect();
+      if (!mark) return [];
+      const bar = row.querySelector(".meter .track").getBoundingClientRect();
+      const [used, done] = [...row.getAttribute("aria-label").matchAll(/(\d+)\s*%/g)].map((m) => Number(m[1]));
+      return [{ used, done, at: ((mark.x + mark.width / 2 - bar.x) / bar.width) * 100 }];
+    }),
+  );
+  check(
+    "Tidslinje marks the work done on each bar, on the bar's own scale, and says it",
+    rows.length === 4 &&
+      rows.every((r) => Math.abs(r.at - (r.done / Math.max(100, r.used)) * 100) < 2.5) &&
+      rows.some((r) => r.used > r.done),
+    JSON.stringify(rows),
+  );
+  check("and the key says what the mark is", flat(await pg.locator(".tl-key").innerText()).includes("Udført"));
+  // An iPad held upright has the percent without its bar, so the key has no mark to explain (seen in Safari).
+  await pg.setViewportSize({ width: 820, height: 1180 });
+  await pg.waitForTimeout(300);
+  const upright = [
+    await pg.locator(".tl-done").evaluateAll((l) => l.filter((e) => e.checkVisibility()).length),
+    flat(await pg.locator(".tl-key").innerText()),
+  ];
+  check(
+    "and on an iPad held upright, with no bar to mark, says nothing of it",
+    upright[0] === 0 && !upright[1].includes("Udført"),
+    upright.join("; "),
+  );
+  await pg.context().close();
+}
+
+// Øre that are nothing aren't drawn, and take no room: Safari on an iPhone gives text of no size its width. An amount is one line.
+{
+  const pg = await open("projekter/036/kilder", PHONE);
+  await pg.locator(".money:visible").first().waitFor();
+  const amounts = await pg.locator(".money").evaluateAll((l) =>
+    l
+      .filter((m) => m.checkVisibility())
+      .map((m) => {
+        const drawn = [...m.children].filter((c) => !c.className.includes("size-0"));
+        const nothing = [...m.children].filter((c) => c.className.includes("size-0"));
+        const kr = drawn.at(-1).getBoundingClientRect();
+        const first = drawn[0].getBoundingClientRect();
+        return {
+          text: m.textContent.replace(/\s/g, " "),
+          room: nothing.reduce((n, c) => n + c.getBoundingClientRect().width, 0),
+          nothing: nothing.length,
+          broken: kr.top >= first.bottom,
+        };
+      }),
+  );
+  check(
+    "an amount with no øre leaves them no room, still has them to copy, and is never broken over two lines",
+    amounts.length > 5 && amounts.every((a) => a.room === 0 && !a.broken) && amounts.some((a) => a.nothing > 0 && /,00/.test(a.text)),
+    JSON.stringify(amounts.slice(0, 8)),
+  );
   await pg.context().close();
 }
 

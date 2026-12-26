@@ -52,6 +52,7 @@ import {
 } from "../lib/my-hours.ts";
 import { periodSpan } from "../lib/org-settings.ts";
 import { MAC } from "../lib/platform.ts";
+import { projectColours } from "../lib/project-colours.ts";
 import { type AwayDays, type Names, type RecordHead, type Records, type RecordsFailure, recordsHere, type Work } from "../lib/records.ts";
 import type { KeptApproval } from "../lib/team-hours.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
@@ -69,9 +70,21 @@ import { CrewDocuments } from "./documents.tsx";
 // The office opens a person's month here too, from Timer (module 7c): the same page, with the person's projects from the
 // crews, a way back, and a reason asked for each save, which the version keeps with who saved it.
 
-/** A person's projects take the first three project colours by their place in the person's list, the rest one grey. */
-const SWATCH = ["bg-project-1", "bg-project-2", "bg-project-3"] as const;
+/** The project colours (lib/project-colours.ts), by their number less one. */
+const SWATCH = [
+  "bg-[var(--project-1)]",
+  "bg-[var(--project-2)]",
+  "bg-[var(--project-3)]",
+  "bg-[var(--project-4)]",
+  "bg-[var(--project-5)]",
+  "bg-[var(--project-6)]",
+  "bg-[var(--project-7)]",
+  "bg-[var(--project-8)]",
+] as const;
 const OTHER = "bg-fill";
+/** A day's projects as its bar stacks them: by number, so a project keeps its place from day to day. */
+const stacked = <L extends { readonly project: string }>(lines: readonly L[] = []) =>
+  [...lines].sort((a, b) => a.project.localeCompare(b.project, "da", { numeric: true }));
 
 interface Kept {
   readonly head: RecordHead;
@@ -254,6 +267,8 @@ export function MyHoursView({
     | (OfficeRead & {
         readonly date: string;
         readonly locked: boolean;
+        /** Every project's number, so each has here the colour it has everywhere else. */
+        readonly projects: readonly string[];
         readonly back: () => void;
         /** On the way to Regneark with the month of `date`: Timer opens it again when the person comes back. */
         readonly leaving: (date: string) => void;
@@ -500,10 +515,9 @@ export function MyHoursView({
   });
 
   const late = useLate(400);
-  const colour = (project: string) => {
-    const i = [...new Set(work.map((w) => w.project))].indexOf(project);
-    return i >= 0 && i < SWATCH.length ? (SWATCH[i] as string) : OTHER;
-  };
+  // The office's colours for the projects; a fitter is shown only their own, so theirs are by number among those.
+  const colours = projectColours([...(office?.projects ?? []), ...work.map((w) => w.project)]);
+  const colour = (project: string) => SWATCH[(colours.get(project) ?? 0) - 1] ?? OTHER;
   const nameOf = (project: string) => work.find((w) => w.project === project)?.projectName ?? "";
   // The projects they are on now or are to be, each once.
   const jobs = [...new Map(work.filter((x) => x.to === null || x.to >= today).map((x) => [x.project, x.projectName]))].map(
@@ -707,7 +721,7 @@ function WeekStrip({
                   className="relative flex h-[34px] w-[10px] flex-col-reverse gap-[2px] overflow-hidden rounded-[3px] bg-track"
                   aria-hidden="true"
                 >
-                  {(day?.lines ?? []).map((l) => (
+                  {stacked(day?.lines).map((l) => (
                     <span
                       key={l.project}
                       className={cn("w-full shrink-0 first:rounded-b-[3px] last:rounded-t-[3px]", colour(l.project))}
@@ -1294,7 +1308,7 @@ function MonthCard({
               )}
               data-chosen={d === date || undefined}
             >
-              {(day?.lines ?? []).map((l) => (
+              {stacked(day?.lines).map((l) => (
                 <span
                   key={l.project}
                   className={cn("w-full shrink-0 last:rounded-t-[3px]", colour(l.project))}

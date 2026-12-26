@@ -215,6 +215,8 @@ export type OfferFlaw =
   | { readonly code: "zero-price"; readonly level: "check"; readonly group: string }
   /** A type has no name: the customer would see an empty line. */
   | { readonly code: "unnamed"; readonly level: "check"; readonly group: string }
+  /** A type still has the name it was given ("Type A") and no description: all the customer would read of it. */
+  | { readonly code: "default-name"; readonly level: "check"; readonly group: string; readonly name: string; readonly only: boolean }
   /** Two types have the same name: the customer can't tell them apart. */
   | { readonly code: "same-name"; readonly level: "check"; readonly group: string; readonly name: string }
   /** A price agreed (the fixed rule), and the unit prices, rounded, come to another: the offer says what they come to
@@ -251,7 +253,11 @@ export function offerFlaws(c: OfferUi, source: OfferSource): OfferFlaw[] {
     if (f?.unitPrice.known && !f.unitPrice.value.gt(0)) flaws.push({ code: "zero-price", level: "check", group: group.id });
     if (name === "") flaws.push({ code: "unnamed", level: "check", group: group.id });
     else if (seen.has(name.toLowerCase())) flaws.push({ code: "same-name", level: "check", group: group.id, name });
-    else seen.set(name.toLowerCase(), group.id);
+    else {
+      seen.set(name.toLowerCase(), group.id);
+      if (/^Type [A-Z]{1,2}$/.test(name) && !group.description?.trim())
+        flaws.push({ code: "default-name", level: "check", group: group.id, name, only: counted.length === 1 });
+    }
   }
   if (calculation.pricing.rule === "fixed" && figures.price.known && figures.rounding.known && !figures.rounding.value.isZero())
     flaws.push({

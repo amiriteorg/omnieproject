@@ -363,3 +363,27 @@ export function share(cells: Cells): number | null {
   if (part === null || whole === null || whole <= 0n) return null;
   return Number((part * 200n + whole) / (2n * whole));
 }
+
+/** From what the project was sold on to its own budget: the DB of the sheet's Budget SALG, and what moved it before the work began,
+ * the change orders and the contract in one and the budgeted cost in the other. */
+export interface SoldLead {
+  readonly start: string;
+  /** What Budget PROJEKT has the customer paying above Budget SALG. */
+  readonly changes: string;
+  /** How much less Budget PROJEKT costs than Budget SALG: below 0 where it costs more. */
+  readonly planned: string;
+}
+
+/** As the project's Kalkyle has it, from the Budgetark alone. Null where the sheet has no Budget SALG, or can't be read in full, and
+ * where the project's budget is what it was sold on. */
+export function soldLead(row: ProjectRow): SoldLead | null {
+  const k = row.plan ? kalkyle({ row }) : null;
+  if (k?.soldFrom !== "sheet") return null;
+  const at = (v: SheetValue) => (v.state === "amount" ? scaled(v.amount) : null);
+  const [price, cost] = [at(k.revenue.sold), at(k.cost.sold)];
+  const [agreed, budget] = [at(k.revenue.project), at(k.cost.project)];
+  // Nothing as its price is no sale to start from.
+  if (price === null || price <= 0n || cost === null || agreed === null || budget === null) return null;
+  if (price === agreed && cost === budget) return null;
+  return { start: decimal(price - cost), changes: decimal(agreed - price), planned: decimal(cost - budget) };
+}

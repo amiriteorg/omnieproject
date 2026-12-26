@@ -512,7 +512,7 @@ export function portfolioReport(
       .filter((u) => u.why === "other-project")
       .map((u) => unplacedLine(t, lang, u, `${row.number} ${row.name}`.trim())),
   );
-  // The page sets cost beside the budget it is held against, so it leaves these out; the column's sum has them.
+  // In the column's sum, with no budget in the one beside it: said, as the two sums aren't of the same projects.
   const noBudget = rows.filter((r) => r.costToDate.state === "known" && r.costBudget.state !== "known").map((r) => r.number);
   const beside = noBudget.length === 0 ? null : { column: 7, text: fill(t.export.costBesides, { projects: noBudget.join(", ") }) };
   return {

@@ -157,6 +157,7 @@ export function SettingsView({
   clients = false,
   agents = false,
   workflow = null,
+  shared = false,
 }: {
   t: DesktopUi;
   loaded: Loaded;
@@ -181,6 +182,9 @@ export function SettingsView({
   /** Where the organization's records can be had (the demo, or the portal for the office): the page has Arbejdsgang, how
    * the organization works, read from its store as the signed-in role (`role`). */
   workflow?: { readonly orgId: string | null; readonly role: string | null } | null;
+  /** The organization keeps records together (the portal once signed in, or the demo's own store): the crew plan and the rest the
+   * office shares aren't on this computer, and Om Omnie says so. */
+  shared?: boolean;
 }) {
   // A change in AI or connecting e-conomic saves the settings too: what the page says of them is read again after it.
   const ai = useAi(() => reread());
@@ -575,14 +579,23 @@ export function SettingsView({
                   <UpdatePanel t={t} lang={lang} updater={updater} />
                 </Fact>
               ) : null}
-              <Fact label={t.sources.settingsFolder}>
-                {settings ? <span className="break-all text-body text-ink-2">{settings.connectDir}</span> : t.app.reading}
-                <p className="mt-1 mb-0 text-note text-ink-3">{t.settings.connectFolderHint}</p>
-              </Fact>
+              {/* A browser has no such folder: the portal keeps the Connect key itself, and says so under e-conomic. */}
+              {settings?.connectDir === "" ? null : (
+                <Fact label={t.sources.settingsFolder}>
+                  {settings ? <span className="break-all text-body text-ink-2">{settings.connectDir}</span> : t.app.reading}
+                  <p className="mt-1 mb-0 text-note text-ink-3">{t.settings.connectFolderHint}</p>
+                </Fact>
+              )}
               <Fact label={t.settings.appData}>
-                {capabilities.demo ? t.settings.appDataValueDemo : capabilities.ai ? t.settings.appDataValue : t.settings.appDataValueNoAi}
+                {capabilities.demo
+                  ? t.settings.appDataValueDemo
+                  : shared
+                    ? t.settings.appDataValueShared
+                    : capabilities.ai
+                      ? t.settings.appDataValue
+                      : t.settings.appDataValueNoAi}
               </Fact>
-              <Fact label={t.settings.crewPlan}>{t.settings.crewPlanValue}</Fact>
+              <Fact label={t.settings.crewPlan}>{shared ? t.settings.crewPlanShared : t.settings.crewPlanValue}</Fact>
               <Fact label={t.settings.economicData}>{t.settings.economicDataValue}</Fact>
             </dl>
           </SettingsSection>

@@ -111,7 +111,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   check(
     // The QC of 2026-12-20: Projekter's Solgt (14.395.800), the project without a Budgetark in it; DG and DB without it.
     "sold: Projekter's Solgt, its DG and DB, and the project without a DG said",
-    sold === "Solgt 14.395.800,00 kr. DG 18,5 % · DB 2.615.800,00 kr. · 1 projekt uden DG",
+    sold === "Solgt 14.395.800,00 kr. Budget: DG 18,5 % · DB 2.615.800,00 kr. · 1 projekt uden DG",
     sold,
   );
   const expected = await figure(pg, "Forventet DG");

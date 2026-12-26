@@ -5,7 +5,7 @@ import { readPlacing } from "./cost-types.ts";
 import { company, economicProject, portfolio } from "./demo/portfolio.ts";
 import { kalkyleTable } from "./export.ts";
 import type { BudgetEdit, CostLine, ProjectRow, SheetValue } from "./ipc.ts";
-import { type Cells, type Kalkyle, kalkyle, LABOUR, placeTypes, revisedBy, STEPS, share } from "./kalkyle.ts";
+import { type Cells, type Kalkyle, kalkyle, LABOUR, placeTypes, revisedBy, STEPS, share, soldLead } from "./kalkyle.ts";
 import { soldOffer } from "./sold.ts";
 import { scaled } from "./sort.ts";
 
@@ -46,6 +46,26 @@ describe("a project's Kalkyle", () => {
         expect(k.cost.actual).toEqual(amount(row.costToDate.state === "known" ? row.costToDate.amount : ""));
       }
     }
+  });
+
+  it("leads from the sale to the budget exactly, and only where the sheet has both", () => {
+    // 036: sold at 1.840.000 for 1.520.000; the budget has a change order of 44.000 and costs 20.000 less.
+    expect(soldLead(rowOf("036"))).toEqual({ start: "320000", changes: "44000", planned: "20000" });
+    for (const row of rows.filter((r) => r.plan)) {
+      const lead = soldLead(row);
+      if (!lead || row.plan?.revenue == null || row.plan.costBudgetProject == null) continue;
+      const sum = [lead.start, lead.changes, lead.planned].reduce((n, a) => n + (scaled(a) ?? 0n), 0n);
+      expect(sum).toBe((scaled(row.plan.revenue) ?? 0n) - (scaled(row.plan.costBudgetProject) ?? 0n));
+    }
+    const row = rowOf("036");
+    const plan = row.plan;
+    if (!plan) throw new Error("no plan");
+    expect(soldLead({ ...row, plan: null })).toBeNull();
+    // A price that can't be read is never taken for nothing.
+    const income = (plan.finances.income ?? []).map((l, i) =>
+      i === 0 ? { ...l, steps: { ...l.steps, sold: { state: "error" } as const } } : l,
+    );
+    expect(soldLead({ ...row, plan: { ...plan, finances: { ...plan.finances, income } } })).toBeNull();
   });
 
   it("gives 036 as its Budgetark has it", () => {

@@ -114,7 +114,14 @@ describe("the store in workerd", () => {
     const id = await calculation("org-offers");
     const second = await calculation("org-offers");
     const give = (calculation: string) => call("org-offers", "giveOfferNumber", { calculation, year: 2026, actor: anna, at: AT });
-    expect(await Promise.all([give(id), give(second), give(id)])).toEqual(["2026-001", "2026-002", "2026-001"]);
+    // Asked at once, each in a request of its own, so which offer comes first isn't given: each has one of the first two numbers,
+    // the same one each time it is asked for.
+    const [first, other, again] = await Promise.all([give(id), give(second), give(id)]);
+    expect([first, other].sort()).toEqual(["2026-001", "2026-002"]);
+    expect(again).toBe(first);
+    // Asked one after another, the next offer has the next number, and those given stay as they were.
+    expect(await give(await calculation("org-offers"))).toBe("2026-003");
+    expect([await give(id), await give(second)]).toEqual([first, other]);
     expect(await call("org-offers", "probe", "UPDATE offer_number SET n = 9")).toMatchObject({
       ok: false,
       error: expect.stringContaining("OMN12"),

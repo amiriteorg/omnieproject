@@ -14,6 +14,7 @@ import { DoneBar } from "../components/done-bar.tsx";
 import { FIELD, FIELD_LABEL, QUIET_FIELD, SELECT } from "../components/page.tsx";
 import { QuietButton } from "../components/panel.tsx";
 import { StateChip } from "../components/state-chip.tsx";
+import { Button } from "../components/ui/button.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { localToday } from "../lib/phases.ts";
 import { keepQuote, movedTo, QUOTE_KIND, readSales, type Sale, saleOf } from "../lib/quotes.ts";
@@ -162,22 +163,46 @@ export function StageMark({ stage, due = false, className }: { stage: QuoteStage
 }
 
 /** What can be done to a quote where it stands, one press each. */
-export function QuoteActs({ t, sale, hand, className }: { t: DesktopUi; sale: Sale; hand: SalesHand; className?: string }) {
+export function QuoteActs({
+  t,
+  sale,
+  hand,
+  next = false,
+  className,
+}: {
+  t: DesktopUi;
+  sale: Sale;
+  hand: SalesHand;
+  /** On its own page, where Sendt is what comes next for one not sent: in black. */
+  next?: boolean;
+  className?: string;
+}) {
   const a = t.quotes.act;
   const title = sale.head.title;
   if (sale.unread || sale.stage === "won" || sale.stage === "lost") return null;
-  const act = (stage: QuoteStage, icon: IconName, word: string, long: string) => (
-    <QuietButton
-      key={stage}
-      className={cn(ACT, className)}
-      data-act={stage}
-      aria-label={`${word}: ${fill(long, { title })}`}
-      onClick={() => hand.move(sale, stage)}
-    >
-      <Icon name={icon} size={14} />
-      {word}
-    </QuietButton>
-  );
+  const act = (stage: QuoteStage, icon: IconName, word: string, long: string) => {
+    const first = next && stage === "sent";
+    const press = {
+      "data-act": stage,
+      "aria-label": `${word}: ${fill(long, { title })}`,
+      onClick: () => hand.move(sale, stage),
+    };
+    const says = (
+      <>
+        <Icon name={icon} size={14} />
+        {word}
+      </>
+    );
+    return first ? (
+      <Button key={stage} type="button" size="sm" className="flex-1" {...press}>
+        {says}
+      </Button>
+    ) : (
+      <QuietButton key={stage} className={cn(ACT, className)} {...press}>
+        {says}
+      </QuietButton>
+    );
+  };
   return sale.stage === "draft" ? (
     act("sent", "forward", a.send, a.sendLong)
   ) : (
@@ -416,6 +441,7 @@ export function QuoteStrip({
   version,
   state,
   writes,
+  onStage,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -425,6 +451,8 @@ export function QuoteStrip({
   version: number;
   state: string;
   writes: boolean;
+  /** Tells the page how far it has come: what comes next there follows it. */
+  onStage?: (stage: QuoteStage) => void;
 }) {
   const q = t.quotes;
   const hand = useSales(t, lang, records);
@@ -434,6 +462,10 @@ export function QuoteStrip({
     void load();
   }, [load, version, state]);
   const sale = read.state === "ready" ? read.sales.find((s) => s.head.id === id) : undefined;
+  const at = sale?.stage;
+  useEffect(() => {
+    if (at) onStage?.(at);
+  }, [at, onStage]);
   if (!sale) return null;
   return (
     <>
@@ -453,7 +485,7 @@ export function QuoteStrip({
               <WhyLost t={t} sale={sale} hand={hand} className="mb-1.5" />
             ) : null}
             <div className="mb-2 flex gap-1.5 empty:hidden">
-              <QuoteActs t={t} sale={sale} hand={hand} className="flex-1 border-input" />
+              <QuoteActs t={t} sale={sale} hand={hand} next className="flex-1 border-input" />
             </div>
             <QuoteFields t={t} sale={sale} hand={hand} side />
           </>

@@ -34,6 +34,56 @@ const SWATCH = "inline-block size-[8px] shrink-0 rounded-[2px]";
 export const OPEN_PART =
   "shadow-[inset_0_0_0_1.5px_var(--part)] bg-[color-mix(in_srgb,var(--part)_12%,transparent)] forced-colors:border forced-colors:border-[CanvasText] forced-colors:bg-transparent forced-colors:shadow-none";
 
+/** The mark for the work done, across a bar: in a chart's key, and on the bar itself. */
+export const DONE_MARK = "h-[14px] w-[3px] rounded-full bg-series-earned forced-colors:bg-[CanvasText]";
+
+/** One bar for a contract, its whole length the contract sum (or what is invoiced, where that is more): invoiced before,
+ * open; invoiced now, filled; what of it is beyond the work, in the warning's colour; and a mark across it at what the work
+ * done lets be paid. Two bars to compare became one with a mark on it (the audit of 2026-12-26). Drawing only: the row
+ * says it in words. */
+export function ContractBar({
+  contract,
+  before,
+  now,
+  beyond,
+  done,
+  className,
+}: {
+  contract: Dec;
+  before: Dec;
+  now: Dec;
+  beyond: Dec;
+  /** What may be paid of the work done. Null where nothing measures it: no mark. */
+  done: Dec | null;
+  className?: string;
+}) {
+  const invoiced = before.plus(now);
+  const whole = [contract, invoiced, done ?? contract].reduce((a, b) => (b.gt(a) ? b : a));
+  const parts = [
+    ["before", before, cn("[--part:var(--series-cost)]", OPEN_PART)],
+    ["now", now.minus(beyond), "bg-series-cost forced-colors:bg-[Highlight]"],
+    ["beyond", beyond, "bg-warn forced-colors:bg-[Mark]"],
+  ] as const;
+  return (
+    <span aria-hidden="true" className={cn("contract-bar relative block py-[4px]", className)}>
+      <span className="flex h-[12px] gap-[2px] overflow-clip rounded-[4px] bg-track forced-colors:border forced-colors:border-[CanvasText]">
+        {parts.map(([key, size, look]) =>
+          size.gt(0) ? (
+            <span key={key} data-part={key} className={cn("block h-full", look)} style={{ width: `${share(size, whole)}%` }} />
+          ) : null,
+        )}
+      </span>
+      {done ? (
+        <span
+          data-part="done"
+          className="-translate-x-1/2 absolute inset-y-0 w-[3px] rounded-full bg-series-earned shadow-[0_0_0_2px_var(--surface)] forced-colors:bg-[CanvasText]"
+          style={{ left: `${share(done, whole)}%` }}
+        />
+      ) : null}
+    </span>
+  );
+}
+
 /** The firms' bars. With `choose` (Underentreprenører, place 6), each firm is a button: pressed, the page shows that firm,
  * and the other firms' bars dim; pressed again, or Escape, every firm is back. */
 export function FirmBars({
@@ -54,7 +104,8 @@ export function FirmBars({
   chosen?: string | null;
   /** Shows a firm (null: every firm), from the button pressed. */
   choose?: (firm: string | null, from: HTMLElement) => void;
-  /** On the page's tiles: a press opens the firm. Its bars are taller, and beside them is only what is left of its contract. */
+  /** On the page's tiles: a press opens the firm. One bar with the work's mark on it, as an invoice's above it, and beside
+   * it only what is left of its contract. */
   open?: (firm: string) => void;
   /** Each project's colour, for the mark before its firm. */
   colours?: ReadonlyMap<string, number>;
@@ -66,11 +117,20 @@ export function FirmBars({
       {/* The key, and what the bars' lengths are: each firm's own contract, so two firms' bars aren't kroner side by side. */}
       <div className="flex flex-wrap items-baseline justify-between gap-x-[18px] gap-y-1">
         <ChartKey
-          keys={[
-            ["h-[8px] w-[14px] bg-series-earned forced-colors:bg-[CanvasText]", holds ? u.chart.payable : u.chart.earned],
-            ...(holds ? [[cn("h-[8px] w-[14px] rounded-[2px] [--part:var(--series-earned)]", OPEN_PART), u.chart.held] as const] : []),
-            ["h-[8px] w-[14px] bg-series-cost forced-colors:bg-[Highlight]", u.chart.invoiced],
-          ]}
+          keys={
+            open
+              ? [
+                  ["h-[8px] w-[14px] rounded-[2px] bg-series-cost forced-colors:bg-[Highlight]", u.chart.invoiced],
+                  [DONE_MARK, u.chart.payable],
+                ]
+              : [
+                  ["h-[8px] w-[14px] bg-series-earned forced-colors:bg-[CanvasText]", holds ? u.chart.payable : u.chart.earned],
+                  ...(holds
+                    ? [[cn("h-[8px] w-[14px] rounded-[2px] [--part:var(--series-earned)]", OPEN_PART), u.chart.held] as const]
+                    : []),
+                  ["h-[8px] w-[14px] bg-series-cost forced-colors:bg-[Highlight]", u.chart.invoiced],
+                ]
+          }
         />
         <span className="firm-bars-scale text-note text-ink-3">{u.chart.scale}</span>
       </div>
@@ -96,7 +156,6 @@ export function FirmBars({
           const grid =
             "grid grid-cols-[minmax(0,13rem)_minmax(0,1fr)_minmax(0,11rem)] items-center gap-x-4 text-body @max-[700px]/work:grid-cols-[minmax(0,1fr)_minmax(0,9rem)]";
           const { left } = r.figures;
-          const bar = open ? "h-[12px]" : "h-[8px]";
           const marks = (
             <>
               <span className="sr-only">{label}</span>
@@ -116,34 +175,45 @@ export function FirmBars({
                 ) : null}
                 {r.firm.body.name}
               </span>
-              <span
-                className={cn(
-                  "grid gap-[2px] @max-[700px]/work:col-span-2 @max-[700px]/work:row-start-2",
-                  chosen !== null && !on && "opacity-30",
-                )}
-                aria-hidden="true"
-              >
-                <span className={cn("flex gap-[2px] rounded-[2px] bg-[var(--track)]", bar)}>
-                  <span
-                    data-part="payable"
-                    className={cn("block h-full bg-series-earned forced-colors:bg-[CanvasText]", held > 0 ? "" : "rounded-r-[4px]")}
-                    style={{ width: `${share(payable, r.figures.contract)}%` }}
-                  />
-                  {held > 0 ? (
+              {open ? (
+                <ContractBar
+                  contract={r.figures.contract}
+                  before={parseDecimal("0")}
+                  now={r.figures.invoiced}
+                  beyond={beyond}
+                  done={payable}
+                  className="@max-[700px]/work:col-span-2 @max-[700px]/work:row-start-2"
+                />
+              ) : (
+                <span
+                  className={cn(
+                    "grid gap-[2px] @max-[700px]/work:col-span-2 @max-[700px]/work:row-start-2",
+                    chosen !== null && !on && "opacity-30",
+                  )}
+                  aria-hidden="true"
+                >
+                  <span className={"flex h-[8px] gap-[2px] rounded-[2px] bg-[var(--track)]"}>
                     <span
-                      data-part="held"
-                      className={cn("block h-full rounded-r-[4px] [--part:var(--series-earned)]", OPEN_PART)}
-                      style={{ width: `${held}%` }}
+                      data-part="payable"
+                      className={cn("block h-full bg-series-earned forced-colors:bg-[CanvasText]", held > 0 ? "" : "rounded-r-[4px]")}
+                      style={{ width: `${share(payable, r.figures.contract)}%` }}
                     />
-                  ) : null}
+                    {held > 0 ? (
+                      <span
+                        data-part="held"
+                        className={cn("block h-full rounded-r-[4px] [--part:var(--series-earned)]", OPEN_PART)}
+                        style={{ width: `${held}%` }}
+                      />
+                    ) : null}
+                  </span>
+                  <span className={"block h-[8px] rounded-[2px] bg-[var(--track)]"}>
+                    <span
+                      className="block h-full rounded-r-[4px] bg-series-cost forced-colors:bg-[Highlight]"
+                      style={{ width: `${share(r.figures.invoiced, r.figures.contract)}%` }}
+                    />
+                  </span>
                 </span>
-                <span className={cn("block rounded-[2px] bg-[var(--track)]", bar)}>
-                  <span
-                    className="block h-full rounded-r-[4px] bg-series-cost forced-colors:bg-[Highlight]"
-                    style={{ width: `${share(r.figures.invoiced, r.figures.contract)}%` }}
-                  />
-                </span>
-              </span>
+              )}
               {open ? (
                 <span
                   className={cn(
@@ -178,7 +248,8 @@ export function FirmBars({
                   {fill(u.chart.turnedDown, { amount: kroner(lang, turnedDown) })}
                 </span>
               ) : null}
-              {beyond.gt(0) ? (
+              {/* On the tiles the invoice above says it, with its amount: here the bar shows it. */}
+              {beyond.gt(0) && !open ? (
                 <span className="firm-beyond col-span-2 col-start-2 inline-flex items-center gap-1 font-medium text-note text-warn @max-[700px]/work:col-span-2 @max-[700px]/work:col-start-1 @max-[700px]/work:row-start-3">
                   <Icon name="attention" size={13} />
                   {fill(u.chart.beyond, { amount: kroner(lang, beyond) })}

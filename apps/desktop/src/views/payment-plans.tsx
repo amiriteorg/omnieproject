@@ -336,7 +336,17 @@ export function PaymentPlansView({
   const late = rows.filter((r) => overdueOn(r.next, today)).length;
   const off = rows.filter((r) => r.offContract !== null).length;
   const left = total((r) => r.toInvoice);
-  const says = left === null ? null : plansSay(t, lang, left, total((r) => overdueSum(r.milestones, today)) ?? left, main);
+  const says =
+    left === null
+      ? null
+      : plansSay(
+          t,
+          lang,
+          left,
+          total((r) => overdueSum(r.milestones, today)) ?? left,
+          main,
+          waitingRows.length + sheetRows.length > 0 ? counted.length : null,
+        );
   const summary =
     records !== null && (rows.length > 0 || waitingRows.length > 0)
       ? [
@@ -400,18 +410,23 @@ export function PaymentPlansView({
                   report={async () => {
                     // The export's code loads when it is asked for, not with the page.
                     const { paymentPlansReport } = await import("../lib/export.ts");
-                    return paymentPlansReport(
+                    const { leftIn, saidLeft } = await import("../lib/grid-left.ts");
+                    return saidLeft(
                       t,
-                      rows.map((r) => ({
-                        number: r.project,
-                        name: projects.find((x) => x.number === r.project)?.name ?? "",
-                        currency: r.currency,
-                        contract: r.contract === null ? null : r.contract.toDecimalPlaces(2).toFixed(),
-                        planned: r.planned.toFixed(),
-                        invoiced: r.invoiced.toFixed(),
-                        toInvoice: r.toInvoice.toFixed(),
-                        next: nextText(t, lang, r.next, today),
-                      })),
+                      "payment-plans",
+                      paymentPlansReport(
+                        t,
+                        leftIn("payment-plans", rows, (r) => r.key).map((r) => ({
+                          number: r.project,
+                          name: projects.find((x) => x.number === r.project)?.name ?? "",
+                          currency: r.currency,
+                          contract: r.contract === null ? null : r.contract.toDecimalPlaces(2).toFixed(),
+                          planned: r.planned.toFixed(),
+                          invoiced: r.invoiced.toFixed(),
+                          toInvoice: r.toInvoice.toFixed(),
+                          next: nextText(t, lang, r.next, today),
+                        })),
+                      ),
                     );
                   }}
                 />
@@ -654,7 +669,7 @@ export function PaymentPlansView({
               )}
             </>
           )}
-          {waitingRows.length > 0 && !tiles ? (
+          {waitingRows.length + (writes ? sheetRows.length : 0) > 0 && !tiles ? (
             <Panel aria-labelledby="payment-plans-waiting" className="payment-plans-waiting">
               <PanelHead id="payment-plans-waiting" title={p.waiting.title} info={p.waiting.note} />
               <ul className="m-0 mt-3 grid list-none gap-0 p-0">
@@ -680,6 +695,32 @@ export function PaymentPlansView({
                     ) : null}
                   </li>
                 ))}
+                {/* And those on their Budgetark alone, as the tiles have them. */}
+                {(writes ? sheetRows : []).map((x) => {
+                  const sum = sheetRevenue(x);
+                  return (
+                    <li key={x.number} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-border border-t px-5 py-3">
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium">{label(x.number)}</span>
+                        {sum === null ? null : (
+                          <span className="block text-note text-ink-3">
+                            {t.source.budgetark} · {fill(p.waiting.price, { amount: amount(lang, sum) })}
+                          </span>
+                        )}
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="row"
+                        aria-label={fill(p.waiting.makeLabel, { title: nameOf(x.number) })}
+                        onClick={() => make(null, x.number)}
+                      >
+                        <Icon name="plus" />
+                        {p.waiting.make}
+                      </Button>
+                    </li>
+                  );
+                })}
               </ul>
             </Panel>
           ) : null}

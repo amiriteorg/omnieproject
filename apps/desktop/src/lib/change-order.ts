@@ -203,25 +203,36 @@ export type ChangeOrderFlaw =
   | { readonly kind: "no-number" }
   /** Another of the project's change orders has its number; `next` is the first free one in their way. */
   | { readonly kind: "number-taken"; readonly next: string }
+  /** The project's Budgetark has a change order of that number: the customer would have two papers with it. */
+  | { readonly kind: "number-in-sheet"; readonly next: string }
   /** Rejected or withdrawn: it can't be signed as it is. */
   | { readonly kind: "closed" }
   /** A line without a name. */
   | { readonly kind: "unnamed"; readonly number: string }
   /** A price but no cost: all of it would be DB. */
   | { readonly kind: "no-cost" }
+  /** A line that costs nothing, on a change order with a price: its margin is too large. */
+  | { readonly kind: "zero-cost"; readonly number: string }
   /** It costs more than the customer pays. */
   | { readonly kind: "loss" }
   /** A line the project's budget in force doesn't have: the revision that takes the change order in adds it. */
   | { readonly kind: "not-in-budget"; readonly number: string };
 
+/** "2", "02" and "Aftaleseddel nr. 02" are one number: a sheet writes it as it likes. */
+function sameSheetNumber(a: string, b: string): boolean {
+  const digits = (text: string) => /(\d+)\D*$/.exec(text)?.[1]?.replace(/^0+(?=\d)/, "") ?? null;
+  return sameNumber(a, b) || (digits(a) !== null && digits(a) === digits(b));
+}
+
 /** What to look at in a change order being worked on, the ones the portal would refuse first. `others` are the project's
  * other change orders (its own left out by `id`); `budgetLines`, the numbers of the project's budget in force, or null
- * where it has none. */
+ * where it has none; `inSheet`, the numbers of the change orders in its Budgetark. */
 export function changeOrderFlaws(
   working: ChangeOrderWorking,
   id: string | null,
   others: readonly KeptChangeOrder[],
   budgetLines: readonly string[] | null,
+  inSheet: readonly string[] = [],
 ): ChangeOrderFlaw[] {
   const o = working.order;
   const flaws: ChangeOrderFlaw[] = [];
@@ -229,7 +240,9 @@ export function changeOrderFlaws(
   const mine = others.filter((k) => k.head.id !== id && k.head.project === working.project);
   if (o.number.trim() === "") flaws.push({ kind: "no-number" });
   else if (working.project !== null && mine.some((k) => sameNumber(k.order.number, o.number))) {
-    flaws.push({ kind: "number-taken", next: nextNumber(mine.map((k) => k.order.number)) });
+    flaws.push({ kind: "number-taken", next: nextNumber([...mine.map((k) => k.order.number), ...inSheet]) });
+  } else if (inSheet.some((n) => sameSheetNumber(n, o.number))) {
+    flaws.push({ kind: "number-in-sheet", next: nextNumber([...mine.map((k) => k.order.number), ...inSheet]) });
   }
   if (o.state === "rejected" || o.state === "withdrawn") flaws.push({ kind: "closed" });
   for (const l of o.lines) if (l.name.trim() === "") flaws.push({ kind: "unnamed", number: l.number });
@@ -239,8 +252,10 @@ export function changeOrderFlaws(
   const figures = changeOrderFigures(o);
   const revenue = figures.cost.plus(figures.margin);
   if (o.lines.length === 0 && !revenue.isZero()) flaws.push({ kind: "no-cost" });
+  // A line's cost forgotten: put on, and never written.
+  if (!revenue.isZero()) for (const l of o.lines) if (Number(l.cost) === 0) flaws.push({ kind: "zero-cost", number: l.number });
   // A deduction lowers DB by its nature; only a price that doesn't pay its cost is a loss.
-  else if (figures.margin.isNegative() && !revenue.isNegative()) flaws.push({ kind: "loss" });
+  if (figures.margin.isNegative() && !revenue.isNegative()) flaws.push({ kind: "loss" });
   return flaws;
 }
 

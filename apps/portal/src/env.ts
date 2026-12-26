@@ -42,7 +42,7 @@ export interface Env {
    * withdrawing its consent. */
   AGENTS?: string;
   /** "on" lets a project's documents be kept (ADR-0013): /api/documents and the page's part for them. Unset, neither is there and
-   * nothing is kept. Production leaves it out until the owner says yes to keeping customers' documents. */
+   * nothing is kept. Production leaves it out until the rest of ADR-0013's list is done (the owner said yes on 2026-12-26). */
   DOCUMENTS?: string;
 }
 

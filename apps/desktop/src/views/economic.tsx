@@ -1,5 +1,6 @@
 import { type DesktopUi, fill, formatAgo, formatDate, formatMoney, formatPercent, type Lang } from "@omnie/localization";
 import { FoldSays, FoldTitle, useFold } from "../components/fold.tsx";
+import { LINK } from "../components/page.tsx";
 import { AboutButton, AboutText, Kept, Panel, QuietButton, useAbout } from "../components/panel.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
 import { Ring } from "../components/shell/mark.tsx";
@@ -77,6 +78,7 @@ function BesideTheCard({
   booked,
   currency,
   cardReadAt,
+  quiet = false,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -84,6 +86,8 @@ function BesideTheCard({
   booked: string;
   currency: string;
   cardReadAt: string | null;
+  /** Says only where they differ. */
+  quiet?: boolean;
 }) {
   const card = row.costToDate;
   if (card.state !== "known" || card.source !== "economic" || cardReadAt === null) return null;
@@ -92,6 +96,7 @@ function BesideTheCard({
   if (b === null || c === null) return null;
   const diff = toOre(c) - toOre(b);
   const ago = formatAgo(lang, cardReadAt, new Date());
+  if (diff === 0n && quiet) return null;
   if (diff === 0n) return <p className="economic-card m-0 mb-[4px] tabular-nums">{fill(t.economic.cardSame, { ago })}</p>;
   const money = (amount: string) => formatMoney(lang, amount, currency).replace(/^-/, "−");
   return (
@@ -137,7 +142,7 @@ function CompareCosts({
         {c.matched === 0 && lines.length > 0 ? t.economic.noneMatch : t.economic.compareNote}
       </p>
       {/* Relative: the cells' screen-reader text is placed absolutely, and so stays inside the scroll, not past the page. */}
-      <ScrollX className="relative max-w-[860px]">
+      <ScrollX className="relative">
         <table className="economic-compare mb-[10px] w-full border-collapse tabular-nums @max-md/work:text-body">
           <caption className="caption-top pb-[6px] text-left font-medium text-body text-ink-2">{t.economic.compare}</caption>
           <thead>
@@ -209,7 +214,7 @@ function CompareCosts({
         </table>
       </ScrollX>
       {c.economicOnly.length > 0 ? (
-        <table className="economic-only mb-[10px] w-full max-w-[860px] border-collapse tabular-nums">
+        <table className="economic-only mb-[10px] w-full border-collapse tabular-nums">
           <caption className="caption-top pb-[6px] text-left text-body text-ink-2">
             <span className="font-medium">{t.economic.onlyEconomic}.</span>{" "}
             <span className="text-ink-3">{t.economic.onlyEconomicNote}</span>
@@ -279,11 +284,17 @@ export function EconomicCosts({
   row,
   data,
   economic,
+  toCosts,
+  planned = false,
 }: {
   t: DesktopUi;
   lang: Lang;
   row: ProjectRow;
   data: Portfolio;
+  /** On the Betaling tab: the way to Kalkyle, which has the same lines beside the budget, in place of them here. */
+  toCosts?: (() => void) | undefined;
+  /** A payment plan stands above it, saying what is invoiced and of how much. */
+  planned?: boolean;
   /** The page's one read of the project in e-conomic (economic-read.ts). */
   economic: EconomicRead;
 }) {
@@ -355,7 +366,7 @@ export function EconomicCosts({
       </p>
       {reading && !read ? (
         // The first read under way: the table's place, still, beside the button saying "Henter…".
-        <div className="economic-loading grid max-w-[860px] gap-3 pt-2 pb-1" aria-hidden="true">
+        <div className="economic-loading grid gap-3 pt-2 pb-1" aria-hidden="true">
           <Skeleton className="h-3.5 w-56" />
           {[0, 1, 2].map((i) => (
             <div key={i} className="flex items-center justify-between gap-6 border-border border-b pb-2.5">
@@ -369,12 +380,22 @@ export function EconomicCosts({
       {read ? (
         <div>
           {/* A half not given has no place here: the intro says it isn't given. */}
-          {read.lines === null || read.total === null ? null : finances ? (
+          {read.lines === null || read.total === null ? null : toCosts && finances ? (
+            <p className="economic-booked m-0 mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              <span className="text-ink-3">{t.economic.bookedAll}</span>
+              <span className="font-semibold text-lead text-ink tabular-nums">
+                <Money lang={lang} amount={read.total} currency={read.currency} />
+              </span>
+              <button type="button" className={LINK} onClick={toCosts}>
+                {t.economic.toCosts}
+              </button>
+            </p>
+          ) : finances ? (
             <CompareCosts t={t} lang={lang} finances={finances} lines={read.lines} total={read.total} currency={read.currency} />
           ) : read.lines.length === 0 ? (
             <p className="economic-note m-0 mb-[10px]">{t.economic.noLines}</p>
           ) : (
-            <table className="mt-[6px] mb-[10px] w-full max-w-[860px] border-collapse tabular-nums">
+            <table className="mt-[6px] mb-[10px] w-full border-collapse tabular-nums">
               <caption className="caption-top pb-[6px] text-left font-medium text-body text-ink-2">{t.economic.costs}</caption>
               <thead>
                 <tr>
@@ -422,9 +443,17 @@ export function EconomicCosts({
             </table>
           )}
           {read.total === null ? null : (
-            <BesideTheCard t={t} lang={lang} row={row} booked={read.total} currency={read.currency} cardReadAt={data.retrievedAt} />
+            <BesideTheCard
+              t={t}
+              lang={lang}
+              row={row}
+              booked={read.total}
+              currency={read.currency}
+              cardReadAt={data.retrievedAt}
+              quiet={toCosts !== undefined}
+            />
           )}
-          {read.netInvoiced === null ? null : (
+          {read.netInvoiced === null || planned ? null : (
             <p className="economic-invoiced m-0 mb-[4px]">
               {count === 0 ? (
                 t.economic.invoicedNone
@@ -437,7 +466,7 @@ export function EconomicCosts({
               )}
             </p>
           )}
-          {read.netInvoiced === null ? null : (
+          {read.netInvoiced === null || planned ? null : (
             <OfContract t={t} lang={lang} row={row} invoiced={read.netInvoiced} currency={read.currency} />
           )}
           {read.netInvoiced === null ? null : (

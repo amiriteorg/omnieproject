@@ -48,8 +48,8 @@
     // AI agents (/mcp and its OAuth, ADR-0011), on locally. Production leaves it out, so agents are off there, until the owner
     // approves both migration 0009 and turning them on (src/env.ts).
     "AGENTS": "on",
-    // A project's documents (ADR-0013), on locally. Production leaves it out, so they are off there, until the owner says yes to
-    // keeping customers' documents (src/env.ts).
+    // A project's documents (ADR-0013), on locally. Production leaves it out, so they are off there, until the rest of its
+    // list is done (src/env.ts).
     "DOCUMENTS": "on"
   },
 

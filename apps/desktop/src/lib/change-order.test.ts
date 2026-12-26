@@ -179,6 +179,15 @@ describe("what to look at in a change order (module 4)", () => {
     expect(changeOrderFlaws({ order: order("AS-2"), project: "048" }, id(2), others, null)).toEqual([]);
   });
 
+  it("says a number the project's Budgetark has, however it is written there", () => {
+    const inSheet = ["Aftaleseddel nr. 02", "1"];
+    for (const n of ["02", "2", "AS-2"])
+      expect(changeOrderFlaws({ order: order(n), project: "050" }, null, others, null, inSheet)).toMatchObject([
+        { kind: "number-in-sheet" },
+      ]);
+    expect(changeOrderFlaws({ order: order("3"), project: "050" }, null, others, null, inSheet)).toEqual([]);
+  });
+
   it("says a rejected or withdrawn one can't be signed", () => {
     expect(kinds(changeOrderFlaws({ order: order("AS-3", { state: "rejected" }), project: "048" }, null, others, null))).toEqual([
       "closed",
@@ -201,6 +210,19 @@ describe("what to look at in a change order (module 4)", () => {
     ]);
     // Without a budget in force nothing is said about the lines' numbers.
     expect(kinds(changeOrderFlaws({ order: o, project: "048" }, null, others, null))).toEqual(["unnamed"]);
+  });
+
+  it("says a line that costs nothing where the customer pays, by its number", () => {
+    const o = (revenue: string) =>
+      order("AS-3", {
+        revenue,
+        lines: [
+          { number: "1", name: "Montage", cost: "4000" },
+          { number: "2", name: "Stål", cost: "0" },
+        ],
+      });
+    expect(changeOrderFlaws({ order: o("18500"), project: "048" }, null, others, null)).toEqual([{ kind: "zero-cost", number: "2" }]);
+    expect(changeOrderFlaws({ order: o("0"), project: "048" }, null, others, null)).not.toContainEqual({ kind: "zero-cost", number: "2" });
   });
 
   it("says a price with no cost, and a price that doesn't pay its cost; a deduction lowers DB by its nature", () => {

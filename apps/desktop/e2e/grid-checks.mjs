@@ -137,6 +137,16 @@ const audit = async (pg) => {
   );
   await pg.keyboard.press("Escape");
   check("and Escape lets go of them", !(await foot(pg)).includes("Sum"), await foot(pg));
+
+  // A percentage has no sum, and an average of them would weigh a small project as much as a large one: the count alone.
+  await cell(pg, shown[0], "marginMoved").click();
+  await cell(pg, shown[2], "marginMoved").click({ modifiers: ["Shift"] });
+  const points = await foot(pg);
+  check("cells of points are counted, never added up or averaged", /Antal \d/.test(points) && !/Gns\.|Sum/.test(points), points);
+  // Nor is a percentage put together with the kroner beside it.
+  await cell(pg, shown[2], "resultMoved").click({ modifiers: ["Shift"] });
+  const mixed = await foot(pg);
+  check("nor put together with the kroner beside them", /Antal \d/.test(mixed) && !/Gns\.|Sum/.test(mixed), mixed);
   await pg.context().close();
 }
 
@@ -154,6 +164,25 @@ const audit = async (pg) => {
     sorted.join(", "),
   );
   check("and says so to a screen reader", (await pg.locator('.grid-head[data-key="name"]').getAttribute("aria-sort")) === "ascending");
+
+  // By how far each is from its budget: the worst first, and a project without a figure last.
+  await head(pg, "marginMoved").click();
+  await pg.getByRole("button", { name: "Mindste først" }).click();
+  await pg.waitForTimeout(200);
+  const moves = (await Promise.all((await names(pg)).map((r) => said(pg, r, "marginMoved")))).map((x) =>
+    /\d/.test(x) ? Number(x.replace("−", "-").replace("+", "").replace(",", ".")) : null,
+  );
+  const known = moves.filter((x) => x !== null);
+  check(
+    "the projects go in order of how far their margin is from their budget",
+    known.length > 3 &&
+      known[0] < 0 &&
+      known.every((x, i) => i === 0 || known[i - 1] <= x) &&
+      moves.slice(known.length).every((x) => x === null),
+    moves.join(", "),
+  );
+  await pg.locator('.grid-head[data-key="marginMoved"]').scrollIntoViewIfNeeded();
+  if (process.env.SHOT) await pg.screenshot({ path: `${process.env.SHOT}/moved.png` });
 
   await head(pg, "status").click();
   const over = pg.getByRole("button", { name: "Kun Over budget" });
@@ -236,6 +265,86 @@ const audit = async (pg) => {
   await pg.getByRole("button", { name: "Vis alle" }).click();
   check("and brought back", (await keys()).length === first.length);
   await pg.context().close();
+}
+
+// ── Who runs a project, and who sold it ─────────────────────────────────────────────────────────────────────────────
+{
+  const pg = await open("projekter");
+  const row = "Valby Langgade 60";
+  await cell(pg, row, "manager").waitFor();
+  const none = await said(pg, row, "manager");
+  await cell(pg, row, "manager").click();
+  await pg.keyboard.press("l");
+  await pg.keyboard.press("Enter");
+  await pg.waitForTimeout(400);
+  const chosen = await said(pg, row, "manager");
+  check("a project's manager is chosen by the first letter of their name", none === "" && chosen === "Line Brandt", `${none} → ${chosen}`);
+  check(
+    "and said with a way back",
+    flat(await pg.locator(".quote-done").innerText()).startsWith("Valby Langgade 60: Projektleder Line Brandt"),
+  );
+  await head(pg, "manager").click();
+  const only = pg.getByRole("button", { name: "Kun Line Brandt" });
+  await only.locator("xpath=..").hover();
+  await only.click();
+  await pg.keyboard.press("Escape");
+  await pg.waitForTimeout(200);
+  const theirs = await names(pg);
+  const stored = await pg.evaluate(() => JSON.stringify({ ...localStorage }));
+  check(
+    "one manager's projects are a press away, and their name is kept nowhere",
+    theirs.length === 4 && !stored.includes("Line"),
+    theirs.join(),
+  );
+  await pg.locator(".grid-filters button").click();
+  await pg.locator(".quote-done button").first().click();
+  await pg.waitForTimeout(400);
+  check("Fortryd leaves it without one again", (await said(pg, row, "manager")) === "", await said(pg, row, "manager"));
+
+  // On the project's own page too, and the sheet has it after.
+  await go(pg, "projekter/046");
+  await pg.locator(".responsible-chip:visible").first().click();
+  await pg.getByRole("option", { name: "Jakob Storm" }).click();
+  await pg.waitForTimeout(400);
+  const chips = await pg.locator(".responsible-chip:visible").allInnerTexts();
+  check("chosen on the project's page", chips.map(flat).join() === "Jakob Storm,Mette Krogh", chips.join());
+  const broken = await audit(pg);
+  check("a project's page with them passes WCAG AA", broken.length === 0, broken.join(" | "));
+  await pg.context().close();
+
+  const quotes = await open("tilbud");
+  await cell(quotes, "Ahornvej 12", "seller").waitFor();
+  const was = await said(quotes, "Ahornvej 12", "seller");
+  await cell(quotes, "Ahornvej 12", "seller").click();
+  await quotes.keyboard.press("j");
+  await quotes.keyboard.press("Enter");
+  await quotes.waitForTimeout(400);
+  const now = await said(quotes, "Ahornvej 12", "seller");
+  await quotes.keyboard.press("Meta+z");
+  await quotes.waitForTimeout(400);
+  const back = await said(quotes, "Ahornvej 12", "seller");
+  check(
+    "a quote is given to another, and ⌘Z gives it back",
+    now === "Jakob Storm" && back === was && was !== "",
+    `${was} → ${now} → ${back}`,
+  );
+  await quotes.context().close();
+
+  // On a phone, with who else is on it: the first screen is pictures.
+  const phone = await open("projekter/046/hold", PHONE);
+  const chip = phone.locator(".responsible-chip:visible").first();
+  await chip.waitFor();
+  const tall = await phone.locator(".responsible-chip:visible").evaluateAll((l) => l.map((e) => e.getBoundingClientRect().height));
+  await chip.tap();
+  // Once the list has opened: it grows as it does.
+  await phone.waitForTimeout(500);
+  const options = await phone.getByRole("option").evaluateAll((l) => l.map((e) => e.getBoundingClientRect().height));
+  check(
+    "on a phone each is large enough to press",
+    [...tall, ...options].every((h) => h >= 44) && options.length > 3,
+    `${tall}; ${options}`,
+  );
+  await phone.context().close();
 }
 
 // ── Changed as a sheet is ───────────────────────────────────────────────────────────────────────────────────────────

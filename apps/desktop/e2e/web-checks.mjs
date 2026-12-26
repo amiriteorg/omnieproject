@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, firefox, webkit } from "playwright-core";
 import { WEB_CSP } from "../web-csp.ts";
-import { ENGINE, launch, OUT } from "./browser.mjs";
+import { ENGINE, launch, leftAs, OUT } from "./browser.mjs";
 import { chunkFailureChecks } from "./chunk-failure.mjs";
 import { reloadMidReadChecks } from "./reload-mid-read.mjs";
 
@@ -206,7 +206,7 @@ async function child(url, fixtures) {
   const profile = ENGINE === "webkit" ? mkdtempSync(join(OUT, "web-profile-")) : null;
   const browser = ENGINE === "webkit" ? null : await launch();
   const context = profile
-    ? await webkit.launchPersistentContext(profile, { headless: true, ...options })
+    ? await leftAs(await webkit.launchPersistentContext(profile, { headless: true, ...options }))
     : await browser.newContext(options);
   const problems = [];
   const violations = [];
@@ -644,7 +644,9 @@ async function child(url, fixtures) {
         missing.length ? `missing ${missing.join(" | ")} in ${JSON.stringify(line)}` : "",
       );
     }
-    check(`${label}: the total is the sum, exactly`, body.includes(money(rows.totals.revenue.amount)), money(rows.totals.revenue.amount));
+    // An amount's ",00" is in the page and not drawn (components.tsx), and WebKit's innerText leaves out what isn't drawn.
+    const exact = ((await pg.locator("main").textContent()) ?? "").replace(/\s+/g, " ");
+    check(`${label}: the total is the sum, exactly`, exact.includes(money(rows.totals.revenue.amount)), money(rows.totals.revenue.amount));
     // The rows, and the Alle tab's count (the head says its title alone since Projekter's answer came first, place 3).
     const listed = await pg.locator("table.list-table tbody tr").count();
     const all = (await pg.locator(".tabs .tab").first().innerText()).replace(/\s+/g, " ").trim();
@@ -699,7 +701,7 @@ async function child(url, fixtures) {
     .getByRole("button", { name: /^Tillæg/ })
     .click();
   await page.getByRole("heading", { name: "Tillæg", level: 1 }).waitFor({ timeout: 15_000 });
-  const ordersListed = (await page.locator("table.change-order-table tbody tr").allInnerTexts()).map((s) => s.replace(/\s+/g, " "));
+  const ordersListed = (await page.locator("table.change-order-table tbody tr").allTextContents()).map((s) => s.replace(/\s+/g, " "));
   const ordersFoot = (await page.locator(".view-body > .finance-foot").innerText()).replace(/\s+/g, " ");
   const withNone = rows.projects.filter((r) => r.plan?.changeOrders && r.plan.changeOrders.items.length === 0).length;
   check(
@@ -1052,7 +1054,7 @@ async function child(url, fixtures) {
       `${download.suggestedFilename()} ${csv.length} bytes`,
     );
     const saidCsv = await page
-      .getByText(/^Hentet som .+\.csv\. Browseren gemmer filen der, hvor den gemmer overførsler\.$/)
+      .getByText(/^Hentet som .+\.csv\.$/)
       .waitFor({ timeout: 15_000 })
       .then(
         () => true,
@@ -2064,7 +2066,8 @@ async function child(url, fixtures) {
       }),
     );
     // No job budgeted in Omnie, which the list asks for.
-    await context.route(`${url}api/records/budget`, (route) => route.fulfill({ json: { records: [], names: {} } }));
+    // Its other kinds of record are asked for once the page is idle, for I dag's count in the menu: a portal with none answers so.
+    await context.route(`${url}api/records/*`, (route) => route.fulfill({ json: { records: [], names: {} } }));
     await context.route(`${url}connect/v1/**`, (route) => {
       const path = new URL(route.request().url()).pathname;
       asked.push(path);
@@ -2320,7 +2323,7 @@ async function child(url, fixtures) {
       JSON.stringify(await sharedFiles()) === JSON.stringify(sharedBefore),
     );
     await context.unroute(`${url}api/session`);
-    await context.unroute(`${url}api/records/budget`);
+    await context.unroute(`${url}api/records/*`);
     await context.unroute(`${url}connect/v1/**`);
     await settle();
     await page.reload();
@@ -2556,8 +2559,8 @@ async function child(url, fixtures) {
       if (path === "/api/quotes") return route.fulfill({ json: { quotes: [], cut: false, names: {} } });
       if (path === "/api/crew-plan") portal.plans++;
       if (path === "/api/records/settings" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
-      // No job budgeted in Omnie.
-      if (path === "/api/records/budget" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
+      // Every other kind of record, asked for when the page is idle (I dag's count in the menu): none kept.
+      if (path.startsWith("/api/records/") && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
       return route.fulfill({ status: 404, json: { error: "not_found" } });
     });
     await context.route(`${url}connect/v1/**`, (route) => {
@@ -3185,12 +3188,15 @@ async function child(url, fixtures) {
       `everywhere ${portal.everywhere}, signed out ${portal.signedOut}`,
     );
     await page.getByLabel("Ryd mine filer i denne browser", { exact: false }).check();
-    // Log ud goes to the portal's sign-in (here this origin's /): a navigation these checks start. The page is at that URL
-    // already, so waiting for the URL would return at once, in the document being left; what is waited for is the new
-    // document's load, and then that it is the sign-in.
+    // Log ud goes to the portal's sign-in (here this origin's /, where the app is again): a navigation these checks start. The app
+    // then opens where it was left and puts that in the address, before or after the load event as the engine has it, so the
+    // address is watched from before the press, and the load is the new document's.
     leaving.get(page)();
-    await Promise.all([page.waitForEvent("load", { timeout: 15_000 }), page.getByRole("button", { name: "Log ud", exact: true }).click()]);
-    await page.waitForURL(url, { timeout: 15_000 });
+    await Promise.all([
+      page.waitForURL(url, { waitUntil: "commit", timeout: 15_000 }),
+      page.waitForEvent("load", { timeout: 15_000 }),
+      page.getByRole("button", { name: "Log ud", exact: true }).click(),
+    ]);
     await settle();
     const after = await filesUnder([org, "u1"]);
     check(
@@ -3293,8 +3299,8 @@ async function child(url, fixtures) {
       if (path === "/api/agents") return route.fulfill({ json: { consent: null, administrator: true, agents: [] } });
       // Arbejdsgang reads the organization's settings: none saved yet, so the defaults.
       if (path === "/api/records/settings" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
-      // The list asks which jobs were budgeted in Omnie, as each of those is a project (the audit of 2026-12-22, U1): none.
-      if (path === "/api/records/budget" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
+      // Every other kind of record: the list asks which jobs were budgeted in Omnie (the audit of 2026-12-22, U1), and I dag's count the rest.
+      if (path.startsWith("/api/records/") && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
       unanswered.push(`${request.method()} ${path}`);
       return route.fulfill({ status: 404, json: { error: "not_found" } });
     });

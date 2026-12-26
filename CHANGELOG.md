@@ -6,11 +6,55 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
-- **A project's documents, built and switched off** (ADR-0013, proposed). A project's Filer opens on its contract, drawings and photos: files dropped or
+- **A project's documents, built and switched off** (ADR-0013). A project's Filer opens on its contract, drawings and photos: files dropped or
   picked, or a link, their kind guessed and shown before anything is kept. A press on a document shows it to the crew, who find it under their hours. A
   picture opens in the page, any other file is saved, and one is erased only with a reason. The demo has it, in the page's memory. The portal keeps none
   until `DOCUMENTS` is on, and nothing looks for malware in a file. Once deployed, a portal with this can't be rolled back to one without it.
 - **A sheet or a picture covers a phone.** The bar of places lay over the foot of an open Budgetark.
+- **A project manager and a salesperson.** Projekter has a column for each, and Tilbud one for who has the quote: chosen in the cell, filtered and grouped by,
+  with Fortryd. On a project they stand by its name, on a phone on Hold. The whole office sees the same. A project without a salesperson shows the one on the
+  quote it was sold by. It decides nothing about who sees what.
+- **Charts that answer on their own.** The last of the audit of 26 December. Underentreprenører draws each invoice as one wide bar on its contract, with a mark
+  at what may be paid. Betaling puts what is late first, and gives every instalment its state in colour. Hvor godt ramte vi? opens on the total, and its bars are
+  in kroner. Every pile in Ordrebogen says whose it is. A signed change order the budget leaves out has a tile on the project's Overblik. A project's hours have
+  its colour for each person too. Alt keeps the project's tabs and has an address of its own, Filer starts with the files, and Bemanding's dialogs have labels on a
+  phone. In Regneark a date is shown whole, a formula that reads its own cell is named, and a bracket left open is closed. I dag's count is there from the
+  start. What the audit found, and what became of it, is in `docs/audit/2026-12-26.md`.
+- **Fewer steps, and none that are silent.** Also from the audit of 26 December. Approving a calculation says that it wins the offer too, comes with a
+  reason that can be written over, and asks once for a project number that was chosen and never written. A sheet given back with Gem i Omnie, or ⌘S, is saved:
+  it had to be saved twice. ⌘Z takes back the last change in Kalkyle. A budget line goes on a change order by its name ("stål") as well as its number, from
+  the Budgetark where Omnie has no budget, and what it costs is written next; a line left at 0 is said. In Bemanding, weeks are drawn over to plan
+  them. Gå til finds customers, and has Ny aftaleseddel and Hent nyeste. Where a sheet's columns are filtered, its export has the rows shown and says so. An
+  address there is nothing at is said, where the list was shown as if it had been asked for. Beside Hent nyeste stands how old the figures are, once it is an hour.
+- **Figures that say what they are of.** Also from the audit of 26 December. An instalment marked as invoiced in Omnie is now named on Stade, on the
+  project's page and in Nøgletal until it is booked ("592 t kr. sendt, ikke bogført"), and Stade no longer advises planning it once more. A job budgeted only
+  in Omnie counts in the DG, as it already did in what is sold. An invoice number that is on another project's plan, and a change order number the Budgetark
+  has, are said before they are used twice. Projekter's chart names the project it is without, Betalingsplaner says how many plans its sum is of, and the
+  computer lists the same projects without a plan as the phone. In the exports a subcontractor's own stade is a percentage like the one beside it, and the
+  column that includes held invoices says so. On a tablet Tidslinje shows every month.
+- **Nothing typed goes missing, and Gem is always in reach.** From an audit of the whole app on 26 December. In Regneark a sheet now goes on past its last
+  row and column, as in Excel: what was typed there went over the cell before it. A new sheet fills the window, and F6 takes the keyboard out of it. On a phone
+  a new sheet can be written in, and Gem has the foot of the screen to itself, where the menu lay over it. Rows copied in Excel become lines in a calculation,
+  a line that names a budget line goes on it, and one press on Tilføj linje is enough. A column's filter keeps both its limits. A subcontract or an order
+  begun and left is there when you come back.
+- **Indstillinger says where things are kept.** Signed in, Om Omnie still said the crew plan stays on this computer, though the office has shared one since
+  it moved to Omnie's server in the EU. It now says which is which. On a phone, every subcontractor's invoice has its amount at the right. On a tablet, Tidslinje's
+  line beside its title and the project names in Betalingsplaner's chart are no longer cut.
+- **I dag asks about orders that should be invoiced by now.** An order (Disponeret) counts in what a project is expected to cost until it is taken out, so
+  once its invoice is booked in e-conomic it counts twice. I dag's Følg op now shows each one whose month has passed. "Er bogført" takes it out where it stands,
+  with Fortryd, and the project's name leads to its orders. An order without a month isn't asked about.
+- **Amounts on an iPhone.** Safari there left a wide gap between an amount and "kr." where it has no øre. The gap is gone, and an amount is never broken
+  over two lines.
+- **Resultat starts at the sale.** The picture of what moved a project's DB begins at the DB it was sold with, then the change orders and what the budget
+  changed, then the budget and on to what is expected, adding up to the krone. The sale is the sheet's own Budget SALG, as on Kalkyle; a sheet without one
+  begins at the budget as before. A step that raises the DB now has a plus. In Nøgletal, the order book and the export, the DB and DG held against what is
+  expected are called the budget's: they are Budget PROJEKT's, and were called "som solgt", which Kalkyle shows as another figure.
+- **More from the audit.** Tidslinje marks the work done on each project's bar, as Projekter does, so spending ahead of the work is seen. On Kalkyle an
+  overrun of 1 % no longer looks like one of 8 %. Stade and Betalingsplaner have signs of their own in the menu: they were too like Budgetter's and I dag's.
+- **Projekter sorts by how far a project is from its budget.** The sheet has two new columns: DG mod budget, in points, and DB mod budget, in kroner, both
+  from the project's own budget (Projektkalkyle) to what is expected now. With more
+  than one e-conomic company it has a column for the company too, to filter by; only the company's id is kept on the computer, never its name. What is
+  chosen in a sheet is added up only where that means something: percentages are counted, not averaged, and never put together with kroner.
 - **Hvor godt ramte vi?** Nøgletal shows each kind of cost as the projects calculated it and what it ended at: a bar from the line in the middle, red past it
   and green short of it, with the percentage and the kroner, the most over first. Each project is a dot in its colour, filled once it is closed in
   e-conomic. A press lists the projects with their amounts. The figures are worked out on the closed projects, and while none is closed on all of them as
