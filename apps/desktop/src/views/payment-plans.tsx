@@ -410,18 +410,23 @@ export function PaymentPlansView({
                   report={async () => {
                     // The export's code loads when it is asked for, not with the page.
                     const { paymentPlansReport } = await import("../lib/export.ts");
-                    return paymentPlansReport(
+                    const { leftIn, saidLeft } = await import("../lib/grid-left.ts");
+                    return saidLeft(
                       t,
-                      rows.map((r) => ({
-                        number: r.project,
-                        name: projects.find((x) => x.number === r.project)?.name ?? "",
-                        currency: r.currency,
-                        contract: r.contract === null ? null : r.contract.toDecimalPlaces(2).toFixed(),
-                        planned: r.planned.toFixed(),
-                        invoiced: r.invoiced.toFixed(),
-                        toInvoice: r.toInvoice.toFixed(),
-                        next: nextText(t, lang, r.next, today),
-                      })),
+                      "payment-plans",
+                      paymentPlansReport(
+                        t,
+                        leftIn("payment-plans", rows, (r) => r.key).map((r) => ({
+                          number: r.project,
+                          name: projects.find((x) => x.number === r.project)?.name ?? "",
+                          currency: r.currency,
+                          contract: r.contract === null ? null : r.contract.toDecimalPlaces(2).toFixed(),
+                          planned: r.planned.toFixed(),
+                          invoiced: r.invoiced.toFixed(),
+                          toInvoice: r.toInvoice.toFixed(),
+                          next: nextText(t, lang, r.next, today),
+                        })),
+                      ),
                     );
                   }}
                 />

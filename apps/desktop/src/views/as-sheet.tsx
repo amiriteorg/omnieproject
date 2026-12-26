@@ -50,6 +50,8 @@ export interface RecordSheet {
   /** The record as a list, for CSV, where it has one. */
   readonly list?: (() => Promise<Report>) | undefined;
   readonly say: (said: SheetSaid) => void;
+  /** Saves the record: a sheet given back with nothing to look at is saved with it, once (the audit of 2026-12-26). */
+  readonly keep?: (() => void) | undefined;
   /** The person is on the way to Regneark. */
   readonly leaving?: (() => void) | undefined;
 }
@@ -146,7 +148,10 @@ export function useRecordSheet(it: RecordSheet): { readonly actions: readonly (M
         return;
       }
       read.value();
-      now.current.say({ text: b.changed + notTaken, undo: true });
+      const keep = back && over.length === 0 ? now.current.keep : undefined;
+      // Undo once it is saved: pressed while it is, the save would come over it.
+      now.current.say({ text: b.changed + notTaken, undo: !keep });
+      keep?.();
     } catch {
       said(fill(b.unreadable, { name: file.name }), null);
     }
@@ -173,6 +178,19 @@ export function useRecordSheet(it: RecordSheet): { readonly actions: readonly (M
         {dropping ? <DropHint text={t.calculation.file.drop} /> : null}
       </>
     ),
+  };
+}
+/** Saves what a change made just before leaves on the page, once it is there: `save` of the render that has it, which answers
+ * whether it did (and says why not itself). */
+export function useKeepNext(dirty: boolean, save: () => Promise<boolean>, saved: () => void): () => void {
+  const wanted = useRef(false);
+  useEffect(() => {
+    if (!wanted.current) return;
+    wanted.current = false;
+    if (dirty) void save().then((done) => done && saved());
+  });
+  return () => {
+    wanted.current = true;
   };
 }
 /** The sheet says what the record does. */

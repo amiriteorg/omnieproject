@@ -40,6 +40,7 @@ import { useGridView } from "@/lib/grid-view.ts";
 import { MAC } from "@/lib/platform.ts";
 import { cn } from "@/lib/utils.ts";
 import { useAboveKeyboard } from "../lib/above-keyboard.ts";
+import { gridLeft } from "../lib/grid-left.ts";
 
 // A place's records as a computer shows them (the owner, 2026-12-23: "a more advanced interface and with a near native excel /
 // and linear/notion inspired approach on the desktop/laptop web version"). One cell is chosen and the arrows move it, as in
@@ -143,6 +144,13 @@ export function Grid<R>({ t, lang, place, label, columns, kept = 1, rows, rowKey
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const shown = useMemo(() => columnsIn(columns, view, kept), [columns, view, kept]);
   const left = useMemo(() => arrange(rows, columns, view), [rows, columns, view]);
+  // Its export is of the rows still here, and says so.
+  useEffect(() => {
+    const filtered = columns.filter((c) => view.filters[c.key] !== undefined);
+    if (filtered.length === 0) return;
+    gridLeft(place, { rows: new Set(left.map(rowKey)), of: rows.length, by: filtered.map((c) => c.name) });
+    return () => gridLeft(place, null);
+  }, [place, columns, view.filters, left, rows, rowKey]);
   const by = columns.find((c) => c.key === view.group);
   const lines = useMemo(() => linesOf(left, by, folded), [left, by, folded]);
 

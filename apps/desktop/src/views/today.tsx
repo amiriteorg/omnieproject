@@ -57,8 +57,10 @@ export interface TodayWays {
   readonly toPaymentPlans: (target: PlansTarget | null) => void;
   readonly toStade: (project: string) => void;
   readonly toSubcontracts: (project: string) => void;
-  readonly toHours: (() => void) | null;
-  readonly toQuotes: () => void;
+  /** To Timer, at the period with the day given. */
+  readonly toHours: ((day: string) => void) | null;
+  /** To a quote, by its calculation. */
+  readonly toQuote: (calculation: string) => void;
   /** A project's address, from the app: imported here it would be a file more on the first screen. */
   readonly addressOf: typeof addressOf;
 }
@@ -66,7 +68,7 @@ export interface TodayWays {
 /** The three lists, by their headings' ids, in the page's order. */
 type ListId = "today-invoice" | "today-decide" | "today-follow";
 
-type LateHours = { readonly key: string; readonly period: string; readonly month: boolean; readonly count: number };
+type LateHours = { readonly key: string; readonly from: string; readonly period: string; readonly month: boolean; readonly count: number };
 type Read =
   | { readonly state: "loading" }
   | { readonly state: "failed"; readonly failure: RecordsFailure }
@@ -168,12 +170,14 @@ export function TodayView({
           ? months
             ? lateMonths(team.drafts, month, day).map((l) => ({
                 key: l.month,
+                from: `${l.month}-01`,
                 period: formatMonth(lang, l.month),
                 month: true,
                 count: l.names.length,
               }))
             : latePeriods(team, hours.period, hours.dueDays, team.period, day).map((l) => ({
                 key: l.period.from,
+                from: l.period.from,
                 period: periodSpan(lang, l.period),
                 month: false,
                 count: l.names.length,
@@ -261,7 +265,7 @@ export function TodayView({
         what: f.quote,
         about: [s.head.title, s.customer].filter(Boolean).join(" · "),
         way: f.quoteWay,
-        go: ways.toQuotes,
+        go: () => ways.toQuote(s.head.id),
       });
     for (const l of ready.late)
       items.push({
@@ -272,7 +276,7 @@ export function TodayView({
         }),
         about: "",
         way: f.hoursWay,
-        go: () => ways.toHours?.(),
+        go: () => ways.toHours?.(l.from),
       });
     if (mayInvoice)
       for (const s of waitingForPlan(ready.sold, ready.plans)) {

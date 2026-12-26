@@ -6,6 +6,12 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Fewer steps, and none that are silent.** Also from the audit of 26 December. Approving a calculation says that it wins the offer too, comes with a
+  reason that can be written over, and asks once for a project number that was chosen and never written. A sheet given back with Gem i Omnie, or ⌘S, is saved:
+  it had to be saved twice. ⌘Z takes back the last change in Kalkyle. A budget line goes on a change order by its name ("stål") as well as its number, from
+  the Budgetark where Omnie has no budget, and what it costs is written next; a line left at 0 is said. In Bemanding, weeks are drawn over to plan
+  them. Gå til finds customers, and has Ny aftaleseddel and Hent nyeste. Where a sheet's columns are filtered, its export has the rows shown and says so. An
+  address there is nothing at is said, where the list was shown as if it had been asked for. Beside Hent nyeste stands how old the figures are, once it is an hour.
 - **Figures that say what they are of.** Also from the audit of 26 December. An instalment marked as invoiced in Omnie is now named on Stade, on the
   project's page and in Nøgletal until it is booked ("592 t kr. sendt, ikke bogført"), and Stade no longer advises planning it once more. A job budgeted only
   in Omnie counts in the DG, as it already did in what is sold. An invoice number that is on another project's plan, and a change order number the Budgetark

@@ -211,6 +211,8 @@ export type ChangeOrderFlaw =
   | { readonly kind: "unnamed"; readonly number: string }
   /** A price but no cost: all of it would be DB. */
   | { readonly kind: "no-cost" }
+  /** A line that costs nothing, on a change order with a price: its margin is too large. */
+  | { readonly kind: "zero-cost"; readonly number: string }
   /** It costs more than the customer pays. */
   | { readonly kind: "loss" }
   /** A line the project's budget in force doesn't have: the revision that takes the change order in adds it. */
@@ -250,8 +252,10 @@ export function changeOrderFlaws(
   const figures = changeOrderFigures(o);
   const revenue = figures.cost.plus(figures.margin);
   if (o.lines.length === 0 && !revenue.isZero()) flaws.push({ kind: "no-cost" });
+  // A line's cost forgotten: put on, and never written.
+  if (!revenue.isZero()) for (const l of o.lines) if (Number(l.cost) === 0) flaws.push({ kind: "zero-cost", number: l.number });
   // A deduction lowers DB by its nature; only a price that doesn't pay its cost is a loss.
-  else if (figures.margin.isNegative() && !revenue.isNegative()) flaws.push({ kind: "loss" });
+  if (figures.margin.isNegative() && !revenue.isNegative()) flaws.push({ kind: "loss" });
   return flaws;
 }
 

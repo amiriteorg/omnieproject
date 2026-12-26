@@ -273,6 +273,19 @@ describe("what to look at before an offer is sent", () => {
     expect(offerFlaws(c, source()).filter((f) => f.level === "stop")).toEqual([]);
   });
 
+  it("asks about a type still called what it was given, with nothing said of it", () => {
+    const x = calc();
+    const [a] = x.groups;
+    if (!a) throw new Error("fixture missing");
+    const flaws = (g: Partial<typeof a>) =>
+      offerFlaws(c, source({ ...x, groups: [{ ...a, ...g }] })).filter((f) => f.code === "default-name");
+    expect(flaws({ name: "Type A", description: "" })).toEqual([
+      { code: "default-name", level: "check", group: a.id, name: "Type A", only: true },
+    ]);
+    expect(flaws({ name: "Type A", description: "Med glas" })).toEqual([]);
+    expect(flaws({ name: "Type Alu", description: "" })).toEqual([]);
+  });
+
   it("finds a type offered for nothing, one without a name, and two with the same", () => {
     const x = calc();
     const [a, , site] = x.groups;

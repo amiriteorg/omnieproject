@@ -166,6 +166,19 @@ describe("what is written, found by name", () => {
     expect(ids("2026-014")).toEqual(["c1"]);
     expect(ids("2026014")).toEqual(["c1"]);
   });
+  it("finds a customer, by their name alone and not by their offer's number", () => {
+    const customer: PaletteRecord = {
+      kind: "customer",
+      id: "k1",
+      number: "",
+      name: "Ejerforeningen Havnen",
+      of: "Facade",
+      offer: "2026-014",
+    };
+    const with1 = (query: string) => findRecords([...records, customer], query).map((r) => r.id);
+    expect(with1("ejerfor")).toEqual(["k1"]);
+    expect(with1("2026-014")).toEqual(["c1"]);
+  });
   it("finds a project's own by its number, and nothing that doesn't fit", () => {
     expect(ids("38")).toEqual(["c1", "f1", "b1"]);
     expect(ids("sten")).toEqual([]);

@@ -343,6 +343,8 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   if (back) await pg.keyboard.press("Enter");
   else await pg.getByRole("button", { name: "Godkend" }).click();
   await dialog.waitFor();
+  check("a reason is written for them, to be written over", (await reason.inputValue()) === "Gennemgået og godkendt");
+  await reason.fill("");
   await dialog.getByRole("button", { name: "Godkend" }).click();
   check(
     "approving without a reason is refused, said in the dialog",

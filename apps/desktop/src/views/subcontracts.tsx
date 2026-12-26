@@ -556,7 +556,16 @@ export function SubcontractsView({
                   words={() => (only ? [u.export.fileWord, only] : [u.export.fileWord])}
                   report={async () => {
                     const { subcontractsReport } = await import("../lib/subcontracts.ts");
-                    return subcontractsReport(u, rows, names);
+                    const { leftIn, saidLeft } = await import("../lib/grid-left.ts");
+                    return saidLeft(
+                      t,
+                      "subcontracts",
+                      subcontractsReport(
+                        u,
+                        leftIn("subcontracts", rows, (r) => r.firm.head.id),
+                        names,
+                      ),
+                    );
                   }}
                 />
               ) : null}
