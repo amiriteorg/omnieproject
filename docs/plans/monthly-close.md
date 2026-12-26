@@ -58,6 +58,10 @@ Not kept:
 - Project names and line names. Lines are named by a hash, which is all the split needs.
 - The sheet's own cost to date and months.
 
+**Version 2 (2026-12-27).** A project closed in e-conomic ends at what it cost (`isClosed`, lib/forecast.ts). It is kept at the
+sheet's own cost to date where e-conomic says the same, and is otherwise missing as below. No other project's figures changed, so
+only a closed one says its close was made with an older calculation (`movedSince`). The fingerprint's rule is version 1's.
+
 **The forecast set by e-conomic.** Hvor ender vi? never ends below what e-conomic has booked. Where that floor sets the
 expected cost, the cost would be e-conomic's own amount, and the floor case adds only Omnie's commitments to it. So the
 forecast is worked out a second time without e-conomic's figure. Where the two differ, the expected cost, contribution and

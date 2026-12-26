@@ -87,7 +87,8 @@ function ended(p: ProjectRow, plan: Plan): { readonly groups: readonly Dec[]; re
     return ends && { groups: ends.groups.map((g) => parseDecimal(g)), unplaced: parseDecimal(ends.unplaced) };
   }
   const groups = groupSums(plan, (l) => l.figures.toDate);
-  if (groups === null || p.costToDate.state !== "known") return null;
+  // Closed before anything was spent on it: it says nothing of what such work costs (lib/forecast.ts has it as budgeted).
+  if (groups === null || p.costToDate.state !== "known" || !parseDecimal(p.costToDate.amount).gt(0)) return null;
   const above = parseDecimal(p.costToDate.amount).minus(groups.reduce((a, b) => a.plus(b), zero()));
   // A sheet ahead of e-conomic is said where the project is (SheetApartNote); here its lines are taken as they stand.
   return { groups, unplaced: above.gt(0) ? above : zero() };

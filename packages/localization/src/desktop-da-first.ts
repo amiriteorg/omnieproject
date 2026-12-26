@@ -255,6 +255,8 @@ export const desktopDaFirst: FirstUi = {
     clearSearch: "Ryd søgning",
     caption: "Projekter: salg, budget og til dato, i kr. ekskl. moms",
     expectedLoss: "Forventet tab {amount}",
+    /** A project closed in e-conomic: what it ended at. */
+    loss: "Tab {amount}",
     rounded: "Afrundet til hele kr.",
     usually: "Normalt fra {source}",
   },

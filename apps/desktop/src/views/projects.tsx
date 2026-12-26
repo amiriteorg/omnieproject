@@ -29,7 +29,7 @@ import {
 import { Icon, type IconName } from "../icons.tsx";
 import { adjustedCount } from "../lib/adjust.ts";
 import { canClose, closedByKey, lastClose, laterUnreadable, worsened } from "../lib/closes.ts";
-import { expectedLoss } from "../lib/forecast.ts";
+import { expectedLoss, isClosed } from "../lib/forecast.ts";
 import { glide } from "../lib/glide.ts";
 import { capabilities, type Figure, type FileCode, type Portfolio, type ProjectRow, type Totals } from "../lib/ipc.ts";
 import { useLook } from "../lib/look.ts";
@@ -535,7 +535,7 @@ export function ProjectsView({
   const losses = useMemo(() => {
     const out = new Map<string, string>();
     for (const p of projects) {
-      const loss = expectedLoss(p.plan, p.costToDate, p.commitments);
+      const loss = expectedLoss(p.plan, p.costToDate, p.commitments, isClosed(p));
       if (loss !== null) out.set(p.key, loss);
     }
     return out;
@@ -1072,6 +1072,8 @@ export function ProjectsView({
                           {p.plan &&
                           p.commitments &&
                           "unknown" in p.commitments &&
+                          // One that has ended counts nothing on order.
+                          !(isClosed(p) && p.costToDate.state === "known") &&
                           (late || p.commitments.unknown !== "commitments-not-read") ? (
                             <span className="status-forecast-unknown mt-[5px] block text-note text-warn leading-[1.3] hyphens-auto [overflow-wrap:anywhere]">
                               <span className="sr-only">{":\u00a0"}</span>
@@ -1084,7 +1086,9 @@ export function ProjectsView({
                               {/* A long amount breaks where it must rather than leave the cell (the layout sweep's 12 digits). */}
                               <span className="min-w-0 [overflow-wrap:anywhere]">
                                 <span className="sr-only">{":\u00a0"}</span>
-                                {fill(t.list.expectedLoss, { amount: formatMoney(lang, losses.get(p.key) ?? "0", "DKK") })}
+                                {fill(isClosed(p) ? t.list.loss : t.list.expectedLoss, {
+                                  amount: formatMoney(lang, losses.get(p.key) ?? "0", "DKK"),
+                                })}
                               </span>
                             </span>
                           ) : null}

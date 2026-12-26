@@ -2,7 +2,7 @@ import { parseDecimal } from "@omnie/finance";
 import { describe, expect, it } from "vitest";
 import { accuracy, lanes, reach } from "./accuracy.ts";
 import { company, portfolio } from "./demo/portfolio.ts";
-import { costEnds } from "./forecast.ts";
+import { costEnds, forecastOf } from "./forecast.ts";
 import type { CostGroup, Plan, ProjectRow, SheetValue } from "./ipc.ts";
 
 const NOW = new Date("2026-12-15T10:00:00+01:00");
@@ -127,6 +127,25 @@ describe("accuracy", () => {
     expect(a.leftOut).toEqual(["7", "8", "9"]);
     expect(a.counted).toBe(1);
     expect(a.total?.ratio.toFixed()).toBe("10");
+  });
+
+  it("leaves out one closed before anything was spent on it", () => {
+    const a = accuracy([
+      job("1", true, [["Stål", amount("1000"), "1000", "1100"]]),
+      job("2", true, [["Stål", amount("1000"), "1000", "0"]], "0"),
+    ]);
+    expect([a.counted, a.leftOut]).toEqual([1, ["2"]]);
+  });
+
+  // Audit F12 (2026-12-26): 041 was 15,2 % here and 14,5 % on its own page.
+  it("says a closed project ended where its own page does", () => {
+    const closed = list.projects.filter((p) => p.economic?.closed);
+    expect(closed.map((p) => p.number)).toEqual(["041"]);
+    const cost = closed.reduce((n, p) => {
+      const c = forecastOf(p).cost;
+      return n.plus(c.state === "known" ? d(c.amount) : d("0"));
+    }, d("0"));
+    expect(accuracy(closed).total?.ended.toFixed()).toBe(cost.toFixed());
   });
 
   it("has nothing to say of no projects", () => {

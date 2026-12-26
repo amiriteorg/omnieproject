@@ -129,7 +129,7 @@ const browser = await launch();
   await settled(pg);
   check(
     "each project beside the others is one press away, and the way back where the finger is",
-    (await bands(pg)) === 48 &&
+    (await bands(pg)) === 47 &&
       (await picks.count()) === 0 &&
       flat(await shown.innerText()) === "Vis samlet" &&
       Math.abs((await shown.boundingBox()).y - at.y) < 1,
@@ -138,7 +138,7 @@ const browser = await launch();
   await pg.reload();
   await flow(pg).first().waitFor();
   await settled(pg);
-  check("and is how it opens the next time", (await bands(pg)) === 48, `${await bands(pg)} bands`);
+  check("and is how it opens the next time", (await bands(pg)) === 47, `${await bands(pg)} bands`);
   await shown.click();
   await settled(pg);
   check("put together again", (await bands(pg)) === 7 && (await picks.count()) === 7);
@@ -151,7 +151,7 @@ const browser = await launch();
   const expected = flat(await pg.locator(".key-figures > .kpi").nth(1).innerText());
   check(
     "its answer is the page's expected DG, as kroner of every 100",
-    expected.includes("16,1 %") && (await says(pg)) === "Af hver 100 kr. bliver 16 kr. til DB",
+    expected.includes("16,3 %") && (await says(pg)) === "Af hver 100 kr. bliver 16 kr. til DB",
     `${expected} | ${await says(pg)}`,
   );
   const names = (await flow(pg).locator('.flow-name[data-side="from"] > span:first-child').allInnerTexts()).map(flat);
@@ -167,8 +167,8 @@ const browser = await launch();
     kinds.join(" | "),
   );
   check(
-    "a band from each project to each it has: Nørre Allé 7 alone has nothing on no line",
-    (await bands(pg)) === 48,
+    "a band from each project to each it has: Nørre Allé 7, and 041, closed, have nothing on no line",
+    (await bands(pg)) === 47,
     String(await bands(pg)),
   );
   check(
@@ -212,7 +212,7 @@ const browser = await launch();
   await settled(pg);
   check(
     "put back: every project again, and the keyboard is still in the chart",
-    (await bands(pg)) === 48 && (await says(pg)) === "Af hver 100 kr. bliver 16 kr. til DB" && (await focused(pg)) !== "",
+    (await bands(pg)) === 47 && (await says(pg)) === "Af hver 100 kr. bliver 16 kr. til DB" && (await focused(pg)) !== "",
     await focused(pg),
   );
 
@@ -221,7 +221,7 @@ const browser = await launch();
   await settled(pg);
   check(
     "a kind of cost pressed: what it takes of every 100, its seven bands forward and the rest back",
-    (await says(pg)) === "Altaner: 32 kr. af hver 100 kr." && (await bands(pg, "lit")) === 7 && (await bands(pg, "faded")) === 41,
+    (await says(pg)) === "Altaner: 32 kr. af hver 100 kr." && (await bands(pg, "lit")) === 7 && (await bands(pg, "faded")) === 40,
     await says(pg),
   );
   const strand = flat(await from(pg, "Strandvejen 12").innerText());
@@ -269,7 +269,7 @@ const browser = await launch();
   await settled(pg);
   check("Enter brings a kind forward", (await says(pg)).startsWith("Egen montage: ") && (await bands(pg, "lit")) === 7, await says(pg));
   await pg.keyboard.press("Escape");
-  check("Escape puts it back, the focus where it was", (await bands(pg, "plain")) === 48 && (await focused(pg)) === "Egen montage");
+  check("Escape puts it back, the focus where it was", (await bands(pg, "plain")) === 47 && (await focused(pg)) === "Egen montage");
 
   // The mouse on a band: what it is, on the one line, and nothing moves.
   const before = await flow(pg).locator("svg.sankey-reveal").boundingBox();
