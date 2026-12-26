@@ -204,7 +204,8 @@ export async function chunkFailureChecks(context, url, check, { languageChunk = 
       await pg.unroute(rest);
       await places.getByRole("button", { name: /Fejl i Budgetark/ }).click();
       await pg.getByRole("heading", { name: "Fejl i Budgetark", level: 1 }).waitFor({ timeout: 15_000 });
-      check("and places open once it is back", (await failed(pg).count()) === 0);
+      // The banner over the page starts over in a render of its own, after the page's (WebKit, once in four full runs).
+      check("and places open once it is back", await until(async () => (await failed(pg).count()) === 0, 5_000));
       check("no page errors from it", state.errors.length === 0, state.errors.join(" | "));
       await pg.close();
     }
