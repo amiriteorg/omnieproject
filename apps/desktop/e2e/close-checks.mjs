@@ -1,4 +1,4 @@
-// Månedsafslutning (closes.rs, lib/closes.ts): a month is closed from Projekter after a confirmation that says what is kept, closed
+// Månedsafslutning (closes.rs, lib/closes.ts, lib/close-make.ts): a month is closed from Projekter after a confirmation that says what is kept, closed
 // again as a restatement asked in its own words, and later set against: a project's page shows its forecast then and now with what
 // the change came from, the list marks a project whose expected contribution is worse than at the close, and e-conomic read again
 // for the closed months says whether its figures have changed, by the fingerprint the close kept. Danish and English, by the
