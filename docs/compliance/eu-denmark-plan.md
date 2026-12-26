@@ -39,6 +39,7 @@
 | A truncated address, IDs and events in log lines | Portal users | Cloudflare logs (W7) | 90 days |
 | Agents allowed (ADR-0011): person, organization, the name the agent gave itself, when allowed and last used, when ended and why; tokens as hashes only | Portal users | D1, EU jurisdiction | Grants while the account exists, ended ones included; tokens until they expire or the grant ends |
 | Calculations, offers, budget versions, change orders (ADR-0010) | The client's customers, named on an offer; staff, as authors and approvers | One SQLite store per organization, EU jurisdiction | Never deleted while the contract runs |
+| Who runs a project, sold it or has a quote (ADR-0010 amendment 6), as portal user IDs, never a name | Portal users in the office | The organization's store | Never deleted while the contract runs: once the account is gone, an ID that says no one |
 | Hours (module 7) | Fitters | The organization's store | See *Time registration* below |
 | Subcontractors' contacts and invoices (module 8) | Subcontractors | The organization's store | As bookkeeping material |
 | Budgetarks and files the person opens | Anyone named in them | The person's own browser or disk (ADR-0009), until they share a workbook (below) | The person decides |

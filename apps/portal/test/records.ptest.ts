@@ -1020,6 +1020,49 @@ describe("hours (module 7)", () => {
     expect((await t.manager.client.post("/api/fitters", {})).status).toBe(404);
   });
 
+  it("who runs a project and who sold it: the organization's one record, by the office's own people", async () => {
+    const t = await crewed();
+    const sales = await world.join(t.admin, t.orgId, "resp-sales@alpha.test", "sales", "Sara Salg");
+    const auditor = await world.join(t.admin, t.orgId, "resp-audit@alpha.test", "auditor", "Rie Revisor");
+    // The office by ID and name: no fitter, no auditor, no administrator without an office role, no address, no role.
+    const office = await t.manager.client.get("/api/office");
+    expect(office.status).toBe(200);
+    const people = office.json.people as { user: string; name: string; active: boolean }[];
+    const ids = people.map((p) => p.user);
+    expect(ids).toContain(t.manager.userId);
+    expect(ids).toContain(sales.userId);
+    for (const other of [t.fitter, auditor, t.admin]) expect(ids).not.toContain(other.userId);
+    for (const p of people) expect(Object.keys(p).sort()).toEqual(["active", "name", "user"]);
+    expect((await t.fitter.client.get("/api/office")).status).toBe(403);
+    expect((await t.manager.client.post("/api/office", {})).status).toBe(404);
+
+    const body = { format: 1, projects: [{ project: "017", manager: t.manager.userId, seller: sales.userId }], quotes: [] };
+    const draft = { title: "Ansvarlige", project: null, body };
+    expect((await t.fitter.client.get("/api/records/responsible")).status).toBe(403);
+    expect((await auditor.client.post("/api/records/responsible", draft)).status).toBe(403);
+    const made = await sales.client.post("/api/records/responsible", draft);
+    expect(made.status).toBe(201);
+    const id = made.json.record.id as string;
+    expect((await auditor.client.get(`/api/records/responsible/${id}`)).json.body).toEqual(body);
+    // One only; a name is refused, so none is kept in a version; a project's own it never is; no one approves it.
+    expect(await t.manager.client.post("/api/records/responsible", draft)).toMatchObject({
+      status: 409,
+      json: { error: "bad_basis", problem: "responsible-exists" },
+    });
+    const named = { ...draft, body: { ...body, projects: [{ project: "017", manager: "Pia Projekt", seller: null }] }, version: 1 };
+    expect((await t.manager.client.request(`/api/records/responsible/${id}`, { method: "PUT", json: named })).status).toBe(400);
+    expect(
+      (await t.manager.client.request(`/api/records/responsible/${id}`, { method: "PUT", json: { ...draft, project: "017", version: 1 } }))
+        .status,
+    ).toBe(400);
+    expect((await t.manager.client.post(`/api/records/responsible/${id}/approve`, { version: 1, note: "x" })).status).toBe(403);
+    // Saved from a version a colleague has saved since: refused, with the newest.
+    const put = (version: number) =>
+      t.manager.client.request(`/api/records/responsible/${id}`, { method: "PUT", json: { ...draft, version } });
+    expect((await put(1)).status).toBe(200);
+    expect(await put(1)).toMatchObject({ status: 409, json: { error: "version_conflict" } });
+  });
+
   it("a fitter keeps their own month, on the projects they are on, up to today", async () => {
     const t = await crewed();
     const made = await t.fitter.client.post("/api/records/timesheet", sheet(t.fitter, [day("2026-12-01"), day("2026-12-14")]));

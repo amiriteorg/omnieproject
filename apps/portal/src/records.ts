@@ -65,6 +65,7 @@ import {
   plannedOn,
   type QuoteProblem,
   quoteProblem,
+  type ResponsibleProblem,
   readBudget,
   readCalculation,
   readChangeOrder,
@@ -74,11 +75,13 @@ import {
   readPaymentPlan,
   readQuote,
   readRates,
+  readResponsible,
   readSettings,
   readStade,
   readSubcontract,
   readSubcontractInvoice,
   readTimesheet,
+  responsibleProblem,
   type SettingsProblem,
   type SharedCrewPlan,
   type StadeProblem,
@@ -490,6 +493,25 @@ async function checkQuote(
   return quoteProblem(read.quote, calculation?.head.version ?? null, others, at.today);
 }
 
+/** Who is responsible for the projects and quotes (ADR-0010 amendment 6): read in full. */
+function prepareResponsible(body: Record<string, unknown>): Prepared {
+  const read = readResponsible(body);
+  return read.ok ? { ok: true, body: { ...read.responsible } } : read;
+}
+
+/** It is the organization's one record of the kind. */
+async function checkResponsible(
+  store: OrgRecords,
+  _body: Record<string, unknown>,
+  _project: string | null,
+  at: CheckedAt,
+): Promise<ResponsibleProblem | null> {
+  return responsibleProblem(
+    at.id,
+    (await store.list("responsible")).map((r) => r.id),
+  );
+}
+
 const EVERYONE_BUT_INTEGRATION: readonly Role[] = ["organization-admin", "management", "finance", "project-manager", "sales", "auditor"];
 
 export const KINDS: Readonly<Record<string, Kind>> = {
@@ -617,6 +639,16 @@ export const KINDS: Readonly<Record<string, Kind>> = {
     project: "none",
     check: checkSettings,
   },
+  // Who runs each project, who sold it and who has each quote (ADR-0010 amendment 6): the organization's one record, by
+  // user IDs alone, changed by who runs projects and who sells. Never approved, each save a version.
+  responsible: {
+    read: EVERYONE_BUT_INTEGRATION,
+    write: ["management", "finance", "project-manager", "sales"],
+    approve: [],
+    prepare: prepareResponsible,
+    project: "none",
+    check: checkResponsible,
+  },
   // A subcontractor's invoice (module 8), judged by how far the firm's work has got. Approving it says what is approved
   // of it, for paying in e-conomic; it is frozen from then on and kept as bookkeeping material (compliance plan §2).
   "subcontract-invoice": {
@@ -660,6 +692,7 @@ export function isRecordsPath(path: string): boolean {
     path === "/api/records-audit" ||
     path === "/api/my-work" ||
     path === "/api/fitters" ||
+    path === "/api/office" ||
     path === "/api/hours-cost" ||
     path === "/api/quotes" ||
     path === "/api/crew-plan" ||
@@ -699,6 +732,20 @@ async function fittersOf(ctx: Ctx, org: string): Promise<{ user: string; name: s
   return results;
 }
 
+/** The organization's people in the office, by name: who may run a project or sell one. One suspended is given too, as no
+ * longer `active`: what they had still says who. */
+async function officeOf(ctx: Ctx, org: string): Promise<{ user: string; name: string; active: boolean }[]> {
+  const { results } = await ctx.env.DB.prepare(
+    `SELECT u.id AS user, u.display_name AS name, m.suspended_at IS NULL AS active FROM memberships m JOIN users u ON u.id = m.user_id
+      WHERE m.org_id = ?1
+        AND (m.role IN ('management', 'finance', 'project-manager', 'sales') OR (m.role = 'organization-admin' AND m.office_role IS NOT NULL))
+      ORDER BY u.display_name, u.id`,
+  )
+    .bind(org)
+    .all<{ user: string; name: string; active: number }>();
+  return results.map((r) => ({ ...r, active: r.active === 1 }));
+}
+
 async function answer(ctx: Ctx, session: Session): Promise<Response> {
   const named = ctx.request.headers.get("omnie-organization");
   if (named !== null && named !== session.orgId) return json({ error: "organization_changed" }, 409);
@@ -722,6 +769,13 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
     if (method !== "GET") return notFound();
     if (!holds(session, KINDS.crew?.read ?? [])) return forbidden();
     return json({ fitters: await fittersOf(ctx, session.orgId) });
+  }
+
+  // The people in the office, by ID and name: whom a project or a quote can be given to. No address and no role.
+  if (path === "/api/office") {
+    if (method !== "GET") return notFound();
+    if (!holds(session, KINDS.responsible?.read ?? [])) return forbidden();
+    return json({ people: await officeOf(ctx, session.orgId) });
   }
 
   // A project's hours from everyone's timesheets, and what they cost at each person's rate on each day: in all, by month,

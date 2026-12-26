@@ -6,6 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **A project manager and a salesperson.** Projekter has a column for each, and Tilbud one for who has the quote: chosen in the cell, filtered and grouped by,
+  with Fortryd. On a project they stand by its name, on a phone on Hold. The whole office sees the same. A project without a salesperson shows the one on the
+  quote it was sold by. It decides nothing about who sees what.
 - **Charts that answer on their own.** The last of the audit of 26 December. Underentreprenører draws each invoice as one wide bar on its contract, with a mark
   at what may be paid. Betaling puts what is late first, and gives every instalment its state in colour. Hvor godt ramte vi? opens on the total, and its bars are
   in kroner. Every pile in Ordrebogen says whose it is. A signed change order the budget leaves out has a tile on the project's Overblik. A project's hours have
