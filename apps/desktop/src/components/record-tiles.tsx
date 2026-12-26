@@ -2,7 +2,6 @@ import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 
 import { ChartKey } from "@/components/panel.tsx";
 import { bringTo } from "@/components/section-bar.tsx";
 import { Ring, Tile, tint } from "@/components/tile.tsx";
-import { InnerRing } from "@/components/tile-charts.tsx";
 import { type Tone, WASH } from "@/components/tone.tsx";
 import { Icon, type IconName } from "@/icons.tsx";
 import { useRecordHistory } from "@/lib/record-history.ts";
@@ -137,7 +136,6 @@ export function RingTile({
   tone = "plain",
   centre,
   of,
-  inside,
   said,
   line,
   go,
@@ -152,8 +150,6 @@ export function RingTile({
   centre: ReactNode;
   /** What it is a share of, in one small word under the figure. */
   of?: string | undefined;
-  /** What is invoiced of the same whole, as a thinner ring inside it: how far the two are apart is seen before it is read. */
-  inside?: number | null | undefined;
   /** The ring in words, for a screen reader. */
   said?: string | undefined;
   /** The one figure or word under its name. */
@@ -176,15 +172,7 @@ export function RingTile({
           of={percent === null ? undefined : of}
           className="w-[108px] shrink-0 @min-[860px]/work:w-[128px]"
         >
-          {inside == null ? null : <InnerRing percent={inside} />}
-          <span
-            className={cn(
-              "font-bold tracking-[-0.035em] tabular-nums",
-              // The ring inside it takes some of the room.
-              inside == null ? "text-[22px]" : "text-[17px] @min-[860px]/work:text-[20px]",
-              over && (percent ?? 0) > 100 && "text-bad",
-            )}
-          >
+          <span className={cn("font-bold text-[22px] tracking-[-0.035em] tabular-nums", over && (percent ?? 0) > 100 && "text-bad")}>
             {centre}
           </span>
         </Ring>

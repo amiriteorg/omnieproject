@@ -6,6 +6,8 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Stade draws what isn't invoiced.** Each project is a bar on its contract, with the work not invoiced after it in ink, or what is invoiced ahead in
+  blue, and the amount beside it; the project owing most comes first. It was two rings, one inside the other, and the amount in small print under them.
 - **A project says when its Budgetark and e-conomic don't agree.** By its name, on every tab: "Excel 24 t kr. bagud", or foran (on a phone the sheet's mark and "−24 t"), with both sums on
   hover and for a screen reader, and a press to Kalkyle, which shows either. No figure is changed. Betalingsplaner now also offers a plan to the projects
   that run on their Budgetark alone; they were left out without a word. On a phone an amount that is one project's has its name beside its mark, and

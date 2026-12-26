@@ -4332,8 +4332,8 @@ export const desktopDa: DesktopUi = {
       ahead: "{amount} forud",
       even: "I balance",
       done: "{percent} udført",
-      /** In the ring, under its figure. */
-      of: "udført",
+      title: "Udført mod faktureret",
+      note: "Hver bjælke er det, projektet er solgt for. Projektets farve er udført og faktureret; det sorte er udført, men ikke faktureret; det blå er faktureret før arbejdet.",
     },
     columns: {
       project: "Projekt",

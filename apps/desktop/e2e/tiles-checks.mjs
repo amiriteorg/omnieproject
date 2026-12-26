@@ -131,12 +131,9 @@ for (const [name, options] of [
   );
   const stade = await open("stade", DESK);
   const done = Object.fromEntries(
-    await stade.locator(".stade-rings li").evaluateAll((l) =>
-      l.map((e) => {
-        const text = e.innerText.replace(/\s+/g, " ");
-        return [/udført (.+?) ?, /.exec(text)[1], Number(/(\d+) % udført,/.exec(text)[1])];
-      }),
-    ),
+    await stade
+      .locator(".stade-gaps li")
+      .evaluateAll((l) => l.map((e) => [e.querySelector(".gap-name").textContent, Number(/(\d+)\s% udført/.exec(e.innerText)[1])])),
   );
   check(
     `Projekter on ${name} marks how much of the work is done, as Stade says it`,
@@ -691,7 +688,7 @@ if (ENGINE === "chromium") {
 const RECORDS = [
   // [the address, what it opens on, a mark of its list, the most words on a phone's first screen]
   ["betalingsplaner", ".plans-rings li", ".plans-rings", 60],
-  ["stade", ".stade-rings li", ".stade-rings", 60],
+  ["stade", ".stade-gaps li", ".stade-gaps", 60],
   ["noegletal", ".kf-tiles .tile", ".kf-tiles", 50],
   ["underentreprenoerer", ".ue-bars li", ".ue-bars", 90],
   ["tillaeg", ".change-stages li", ".change-stages", 90],
@@ -754,10 +751,7 @@ for (const [name, options] of [
   });
   check("each calculation's bar is as long as its price beside the dearest", off.n >= 15 && off.off === 0, JSON.stringify(off));
 
-  for (const [place, rings] of [
-    ["betalingsplaner", ".plans-rings li"],
-    ["stade", ".stade-rings li"],
-  ]) {
+  for (const [place, rings] of [["betalingsplaner", ".plans-rings li"]]) {
     await go(pg, place);
     const rows = await pg.locator(rings).evaluateAll((l) => {
       const by = {};
@@ -985,7 +979,7 @@ for (const [name, options] of [
 
   // Stade: a figure is a filter.
   await go(pg, "stade");
-  const rings = pg.locator(".stade-rings li");
+  const rings = pg.locator(".stade-gaps li");
   const all = await rings.count();
   await pg.locator(".stade-under").click();
   const behind = await rings.allInnerTexts();
@@ -995,7 +989,7 @@ for (const [name, options] of [
     behind.map(flat).join("; "),
   );
   await pg.locator(".stade-under").click();
-  check("pressed again, every ring is back", (await rings.count()) === all);
+  check("pressed again, every project is back", (await rings.count()) === all);
 
   // Nøgletal: a tile opens its section of the list, and back leads to the tiles.
   await go(pg, "noegletal");
@@ -1236,13 +1230,11 @@ for (const theme of ["light", "dark"]) {
   );
   await pg.context().close();
 
-  const ofs = [];
-  for (const place of ["stade", "betalingsplaner"]) {
-    const other = await open(place, PHONE);
-    ofs.push(await other.locator(".ring-of").first().textContent());
-    await other.context().close();
-  }
-  check("the same ring elsewhere says what else it is of", ofs.join() === "udført,faktureret", ofs.join());
+  // Stade has bars, not rings: Betalingsplaner is the other place with them.
+  const other = await open("betalingsplaner", PHONE);
+  const ofs = await other.locator(".ring-of").allTextContents();
+  await other.context().close();
+  check("the same ring elsewhere says what else it is of", ofs.length === 4 && ofs.every((o) => o === "faktureret"), ofs.join());
 }
 {
   // One DG is one length on every project's gauge: where what it was sold at is marked, against the figure in Nøgletal.
@@ -1401,12 +1393,12 @@ for (const theme of ["light", "dark"]) {
     });
   const stade = await open("stade", DESK);
   const under = await partsOf(stade, ".stade-under");
-  // Valby Langgade 60's 296 and Strandvejen 12's 90 of 386 t kr., as their rings say, in their rings' colours.
+  // Valby Langgade 60's 296 and Strandvejen 12's 90 of 386 t kr., as their bars say, in their bars' colours.
   const hue = (name) =>
     stade
-      .locator(".stade-rings li", { hasText: name })
-      .locator(".tile-draw")
-      .evaluate((e) => getComputedStyle(e).stroke);
+      .locator(".stade-gaps li", { hasText: name })
+      .locator(".gap-both")
+      .evaluate((e) => getComputedStyle(e).backgroundColor);
   check(
     "what isn't invoiced is drawn by project, each in its colour and as large as its share",
     under.length === 2 &&
@@ -1415,30 +1407,39 @@ for (const theme of ["light", "dark"]) {
       Math.abs(under[0][1] - 77) <= 1,
     JSON.stringify(under),
   );
-  // What is invoiced, as a ring inside the work done: the two as far apart as the amount under them is of the job.
-  const inside = await stade.locator(".stade-rings li").evaluateAll((l) =>
+  // Each project on its contract: what is both done and invoiced, then the part that is only one of them, in the colour of the
+  // money under it; what is owed first, the largest over the rest.
+  const gaps = await stade.locator(".stade-gaps li").evaluateAll((l) =>
     l.map((e) => {
-      const drawn = (svg) => {
-        const [rest, part] = svg.querySelectorAll("circle");
-        const box = rest.getBoundingClientRect();
-        // The round ends reach past the dash on both sides, by what the drawing takes off it.
-        const dash = Number.parseFloat(part.getAttribute("stroke-dasharray"));
-        return { share: Math.round(dash - 2 * Number(part.getAttribute("stroke-dashoffset"))), wide: box.width };
+      const track = e.querySelector(".gap-track").getBoundingClientRect();
+      const wide = (part) => (part ? Math.round((part.getBoundingClientRect().width / track.width) * 100) : 0);
+      const part = e.querySelector(".gap-part");
+      return {
+        said: e.innerText.replace(/\s+/g, " "),
+        both: wide(e.querySelector(".gap-both")),
+        part: wide(part),
+        side: part?.dataset.side ?? null,
+        look: part ? getComputedStyle(part).backgroundColor : null,
       };
-      const [outer, inner] = [...e.querySelectorAll("svg[viewBox='0 0 100 100']")].map(drawn);
-      const text = e.querySelector(".ring-of").parentElement.getBoundingClientRect();
-      return { said: e.innerText.replace(/\s+/g, " "), outer: outer.share, inner: inner.share, room: inner.wide * 0.8 - text.width };
     }),
   );
+  const keys = await stade.locator(".stade-key span").evaluateAll((l) => l.map((e) => getComputedStyle(e).backgroundColor));
   check(
-    "Stade draws what is invoiced inside the work done, and says both",
-    inside.length === 4 &&
-      inside.every((r) => {
-        const [, done, invoiced] = /(\d+) % udført, (\d+) % faktureret/.exec(r.said) ?? [];
-        return Math.abs(r.outer - done) <= 1 && Math.abs(r.inner - invoiced) <= 1 && r.room > 0;
+    "Stade draws what isn't invoiced, or is ahead, on each project's contract, and says both",
+    gaps.length === 4 &&
+      gaps.every((r) => {
+        const [, done, invoiced] = /(\d+) % udført ?, (\d+) % faktureret/.exec(r.said) ?? [];
+        const side = Number(done) > Number(invoiced) ? "under" : Number(done) < Number(invoiced) ? "over" : null;
+        return r.side === side && Math.abs(r.both - Math.min(done, invoiced)) <= 1 && Math.abs(r.part - Math.abs(done - invoiced)) <= 1;
       }) &&
-      /Udført Faktureret/.test(flat(await stade.locator(".stade-key").innerText())),
-    JSON.stringify(inside),
+      gaps.every((r) => r.look === null || keys.includes(r.look)) &&
+      /Ikke faktureret Faktureret forud/.test(flat(await stade.locator(".stade-key").innerText())),
+    JSON.stringify(gaps),
+  );
+  check(
+    "and what is owed comes first, the largest over the rest",
+    gaps.map((r) => r.side).join() === "under,under,over," && /Valby/.test(gaps[0].said),
+    gaps.map((r) => r.side).join(),
   );
   await stade.context().close();
 
