@@ -373,6 +373,16 @@ const EN = {
     contributionIs: "Revenue − costs in Budget PROJEKT",
     contributionIsOwn: "Sold − costs in the budget in Omnie",
     contributionRatio: "Contribution ratio (DG) {ratio}",
+    scale: {
+      spent: "Spent",
+      budget: "budget {amount}",
+      db: "DB {amount}",
+      over: "{amount} over budget",
+      left: "{amount} left",
+      toInvoice: "{amount} to go",
+      beyond: "{amount} beyond the sale",
+      all: "nothing to go",
+    },
     endTitle: "Where will we end up?",
     endSays: {
       under: "Ends at a {ratio} ratio: {points} below budget",

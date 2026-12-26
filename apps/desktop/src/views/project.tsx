@@ -2,7 +2,9 @@ import { type DesktopUi, fill, formatMoney, formatPercent, type Lang } from "@om
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Folding, SaysOf, useFolds } from "../components/fold.tsx";
 import { FreshButton } from "../components/fresh.tsx";
+import { twoSources } from "../components/from-excel.tsx";
 import { LookButton } from "../components/look-button.tsx";
+import { OneScale } from "../components/one-scale.tsx";
 import { LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton } from "../components/panel.tsx";
 import { bringTo } from "../components/section-bar.tsx";
@@ -15,6 +17,7 @@ import { currentMonth } from "../lib/finances.ts";
 import { allOpen, COST_LINES, OPENABLE } from "../lib/folds.ts";
 import { capabilities, type Figure, type Portfolio, type ProjectRow } from "../lib/ipc.ts";
 import { useLook } from "../lib/look.ts";
+import { oneScale } from "../lib/one-scale.ts";
 import { openAtTop } from "../lib/open-at-top.ts";
 import { economicInvoiced } from "../lib/payment-plan.ts";
 import { localToday } from "../lib/phases.ts";
@@ -33,7 +36,7 @@ import { CommitmentsPanel } from "./commitments-panel.tsx";
 import { ProjectCrew } from "./crew.tsx";
 import { differsToOre, EconomicCosts } from "./economic.tsx";
 import { useEconomicRead } from "./economic-read.ts";
-import { SectionBar, WhereWeEnd } from "./ending.tsx";
+import { farOf, SectionBar, WhereWeEnd } from "./ending.tsx";
 import { FinancesSection, ProjectMonths } from "./finances.tsx";
 import { HoursPanel } from "./hours.tsx";
 import { KalkylePanel } from "./kalkyle.tsx";
@@ -267,6 +270,10 @@ export function ProjectView({
   // Its tiles, one part of it, or all of it on one page, as the person left it (lib/look.ts).
   const [look, setLook] = useLook("project");
   const whole = part === null && look === "list";
+  // Resultat has them as three bars on one scale; Alt, and a project they can't be drawn for, as the boxes.
+  const scale = whole ? null : oneScale(row.revenue, row.costBudget, row.costToDate, row.invoiced);
+  // Where nothing moves the DB, Hvor ender vi? has drawn the same bars already.
+  const told = scale !== null && !odd && farOf(row) !== null;
   const tiles = part === null && look === "tiles";
   // Kalkyle is as wide as its sheet: the other projects step aside for it.
   const beside = !whole && part !== "costs";
@@ -462,155 +469,161 @@ export function ProjectView({
                   {/* Since the last monthly close: its forecast then and now, and what the change came from. */}
                   <SinceClose t={t} lang={lang} row={row} data={data} closing={closing} />
 
-                  <Panel aria-labelledby="figures-title" className="project-figures">
-                    <PanelHead
-                      id="figures-title"
-                      title={t.project.figures}
-                      says={
-                        row.leftToInvoice.state === "known" && !row.leftToInvoice.amount.startsWith("-") ? (
-                          <>
-                            <SaysOf>{t.columns.leftToInvoice}</SaysOf>
-                            <Money lang={lang} amount={row.leftToInvoice.amount} />
-                          </>
-                        ) : undefined
-                      }
-                    />
-                    <div className="px-5 pt-4">
-                      {/* A key figure from e-conomic's project card says so where the last read of its bookings or invoices, below,
+                  {told ? null : (
+                    <Panel aria-labelledby="figures-title" className="project-figures">
+                      <PanelHead
+                        id="figures-title"
+                        title={t.project.figures}
+                        says={
+                          row.leftToInvoice.state === "known" && !row.leftToInvoice.amount.startsWith("-") ? (
+                            <>
+                              <SaysOf>{t.columns.leftToInvoice}</SaysOf>
+                              <Money lang={lang} amount={row.leftToInvoice.amount} />
+                            </>
+                          ) : undefined
+                        }
+                      />
+                      <div className="px-5 pt-4">
+                        {/* A key figure from e-conomic's project card says so where the last read of its bookings or invoices, below,
             came to something else: never two "e-conomic" figures that silently disagree. */}
-                      {/* On the Resultat tab the bars under it have the same four, so it is there only where one needs a word. */}
-                      {!whole && !odd ? null : (
-                        <KpiStrip label={t.project.figures}>
-                          <Kpi
-                            t={t}
-                            lang={lang}
-                            label={t.columns.revenue}
-                            figure={row.revenue}
-                            notes={[unsignedNote(t, lang, row.plan, row.revenue), sourceNote(t, row.revenue)].filter((n) => n !== null)}
-                          />
-                          {/* Edited in Omnie: said so, with the Budgetark's own cost budget under it. */}
-                          <Kpi
-                            t={t}
-                            lang={lang}
-                            label={t.columns.costBudget}
-                            figure={row.costBudget}
-                            notes={[
-                              sourceNote(t, row.costBudget),
-                              ...(row.costBudget.state === "known" &&
-                              row.costBudget.source === "omnie" &&
-                              row.adjusted?.sheetCostBudget.state === "known"
-                                ? [fill(t.adjust.sheet, { amount: formatMoney(lang, row.adjusted.sheetCostBudget.amount, "DKK") })]
-                                : []),
-                              // Edits made for another project of the number: not in this figure until kept, and said.
-                              ...otherProjectNotes(t, row),
-                            ]}
-                          />
-                          <Kpi
-                            t={t}
-                            lang={lang}
-                            label={t.columns.costToDate}
-                            figure={row.costToDate}
-                            notes={[
-                              sourceNote(t, row.costToDate),
-                              cardDiffers(row.costToDate, read?.total ?? null, t.project.bookedSays),
-                            ].filter((n) => n !== null)}
-                          />
-                          <Kpi
-                            t={t}
-                            lang={lang}
-                            label={t.columns.invoiced}
-                            figure={row.invoiced}
-                            notes={[
-                              sourceNote(t, row.invoiced),
-                              cardDiffers(row.invoiced, read?.netInvoiced ?? null, t.project.invoicesSay),
-                            ].filter((n) => n !== null)}
-                          />
-                        </KpiStrip>
-                      )}
+                        {/* On the Resultat tab the bars under it have the same four, so it is there only where one needs a word. */}
+                        {!whole && !odd ? null : (
+                          <KpiStrip label={t.project.figures}>
+                            <Kpi
+                              t={t}
+                              lang={lang}
+                              label={t.columns.revenue}
+                              figure={row.revenue}
+                              notes={[unsignedNote(t, lang, row.plan, row.revenue), sourceNote(t, row.revenue)].filter((n) => n !== null)}
+                            />
+                            {/* Edited in Omnie: said so, with the Budgetark's own cost budget under it. */}
+                            <Kpi
+                              t={t}
+                              lang={lang}
+                              label={t.columns.costBudget}
+                              figure={row.costBudget}
+                              notes={[
+                                sourceNote(t, row.costBudget),
+                                ...(row.costBudget.state === "known" &&
+                                row.costBudget.source === "omnie" &&
+                                row.adjusted?.sheetCostBudget.state === "known"
+                                  ? [fill(t.adjust.sheet, { amount: formatMoney(lang, row.adjusted.sheetCostBudget.amount, "DKK") })]
+                                  : []),
+                                // Edits made for another project of the number: not in this figure until kept, and said.
+                                ...otherProjectNotes(t, row),
+                              ]}
+                            />
+                            <Kpi
+                              t={t}
+                              lang={lang}
+                              label={t.columns.costToDate}
+                              figure={row.costToDate}
+                              notes={[
+                                sourceNote(t, row.costToDate),
+                                cardDiffers(row.costToDate, read?.total ?? null, t.project.bookedSays),
+                              ].filter((n) => n !== null)}
+                            />
+                            <Kpi
+                              t={t}
+                              lang={lang}
+                              label={t.columns.invoiced}
+                              figure={row.invoiced}
+                              notes={[
+                                sourceNote(t, row.invoiced),
+                                cardDiffers(row.invoiced, read?.netInvoiced ?? null, t.project.invoicesSay),
+                              ].filter((n) => n !== null)}
+                            />
+                          </KpiStrip>
+                        )}
 
-                      <div
-                        className={cn(
-                          "stands mb-4 grid gap-y-4",
-                          whole
-                            ? "grid-cols-2 gap-x-14 @min-[1100px]/work:grid-cols-3 @max-[820px]/work:grid-cols-1"
-                            : "grid-cols-3 gap-x-4 @max-[640px]/work:grid-cols-1",
-                        )}
-                      >
-                        {noSheet || unspent ? null : (
-                          <Stand
-                            // e-conomic's cost beside the sheet's months over it: said, or the two totals contradict each other.
-                            quiet={!whole && !(row.costToDate.state === "known" && row.costToDate.source === "economic")}
-                            t={t}
-                            lang={lang}
-                            title={t.columns.budgetLeft}
-                            overTitle={t.project.overBudgetBy}
-                            figure={row.budgetLeft}
-                            // Where the cost to date is e-conomic's, it says so: the cost table below is the sheet's own, so its total
-                            // over budget can differ (the QA run of 2026-12-18 found the two looking like a contradiction).
-                            formula={
-                              row.costToDate.state === "known" && row.costToDate.source === "economic"
-                                ? t.project.budgetLeftIsEconomic
-                                : t.project.budgetLeftIs
-                            }
-                            part={row.costToDate}
-                            whole={row.costBudget}
-                            bar="spent"
-                          />
-                        )}
-                        {unspent ? null : (
-                          <Stand
-                            quiet={!whole}
-                            t={t}
-                            lang={lang}
-                            title={t.columns.leftToInvoice}
-                            overTitle={t.project.invoicedBeyondSoldBy}
-                            figure={row.leftToInvoice}
-                            formula={t.project.leftToInvoiceIs}
-                            part={row.invoiced}
-                            whole={row.revenue}
-                            bar="invoiced"
-                            wide={noSheet}
-                          />
-                        )}
-                        {/* Dækningsbidrag on the original budget, and dækningsgrad, across the row beneath the two: worked out here,
-              exactly, of Budget PROJEKT's revenue and cost (lib/contribution.ts). */}
-                        {noSheet ? (
-                          <p className="no-sheet col-span-full m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-body text-ink-2">
-                            <Icon name="noBudgetark" size={15} className="shrink-0 text-warn" />
-                            {t.project.noSheetFigures}
-                            <button type="button" className={LINK} onClick={toSources}>
-                              {t.project.toSources}
-                            </button>
-                          </p>
+                        {scale ? (
+                          <OneScale t={t} lang={lang} s={scale} sheet={twoSources(row)} />
                         ) : (
-                          <Stand
-                            quiet={!whole}
-                            t={t}
-                            lang={lang}
-                            third
-                            title={t.project.contribution}
-                            overTitle={t.project.contributionLoss}
-                            figure={db}
-                            formula={row.budget ? t.project.contributionIsOwn : t.project.contributionIs}
-                            // The bar is the contribution's own share of the revenue, as its figure is: it was the cost's, 81 % full under a
-                            // contribution of 19 % (the review of 2026-12-22). At a loss, the cost past the revenue, in red.
-                            part={db.state === "known" && !db.amount.startsWith("-") ? db : original.cost}
-                            whole={original.revenue}
-                            bar="contribution"
-                            // A negative ratio with the minus sign amounts have (U+2212), not a hyphen; where nothing is sold, why
-                            // there is none.
-                            extra={
-                              db.state !== "known"
-                                ? null
-                                : dg === null
-                                  ? t.project.contributionNoRatio
-                                  : fill(t.project.contributionRatio, { ratio: formatPercent(lang, dg, 1).replace(/^-/, "−") })
-                            }
-                          />
+                          <div
+                            className={cn(
+                              "stands mb-4 grid gap-y-4",
+                              whole
+                                ? "grid-cols-2 gap-x-14 @min-[1100px]/work:grid-cols-3 @max-[820px]/work:grid-cols-1"
+                                : "grid-cols-3 gap-x-4 @max-[640px]/work:grid-cols-1",
+                            )}
+                          >
+                            {noSheet || unspent ? null : (
+                              <Stand
+                                // e-conomic's cost beside the sheet's months over it: said, or the two totals contradict each other.
+                                quiet={!whole && !(row.costToDate.state === "known" && row.costToDate.source === "economic")}
+                                t={t}
+                                lang={lang}
+                                title={t.columns.budgetLeft}
+                                overTitle={t.project.overBudgetBy}
+                                figure={row.budgetLeft}
+                                // Where the cost to date is e-conomic's, it says so: the cost table below is the sheet's own, so its total
+                                // over budget can differ (the QA run of 2026-12-18 found the two looking like a contradiction).
+                                formula={
+                                  row.costToDate.state === "known" && row.costToDate.source === "economic"
+                                    ? t.project.budgetLeftIsEconomic
+                                    : t.project.budgetLeftIs
+                                }
+                                part={row.costToDate}
+                                whole={row.costBudget}
+                                bar="spent"
+                              />
+                            )}
+                            {unspent ? null : (
+                              <Stand
+                                quiet={!whole}
+                                t={t}
+                                lang={lang}
+                                title={t.columns.leftToInvoice}
+                                overTitle={t.project.invoicedBeyondSoldBy}
+                                figure={row.leftToInvoice}
+                                formula={t.project.leftToInvoiceIs}
+                                part={row.invoiced}
+                                whole={row.revenue}
+                                bar="invoiced"
+                                wide={noSheet}
+                              />
+                            )}
+                            {/* Dækningsbidrag on the original budget, and dækningsgrad, across the row beneath the two: worked out here,
+              exactly, of Budget PROJEKT's revenue and cost (lib/contribution.ts). */}
+                            {noSheet ? (
+                              <p className="no-sheet col-span-full m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-body text-ink-2">
+                                <Icon name="noBudgetark" size={15} className="shrink-0 text-warn" />
+                                {t.project.noSheetFigures}
+                                <button type="button" className={LINK} onClick={toSources}>
+                                  {t.project.toSources}
+                                </button>
+                              </p>
+                            ) : (
+                              <Stand
+                                quiet={!whole}
+                                t={t}
+                                lang={lang}
+                                third
+                                title={t.project.contribution}
+                                overTitle={t.project.contributionLoss}
+                                figure={db}
+                                formula={row.budget ? t.project.contributionIsOwn : t.project.contributionIs}
+                                // The bar is the contribution's own share of the revenue, as its figure is: it was the cost's, 81 % full under a
+                                // contribution of 19 % (the review of 2026-12-22). At a loss, the cost past the revenue, in red.
+                                part={db.state === "known" && !db.amount.startsWith("-") ? db : original.cost}
+                                whole={original.revenue}
+                                bar="contribution"
+                                // A negative ratio with the minus sign amounts have (U+2212), not a hyphen; where nothing is sold, why
+                                // there is none.
+                                extra={
+                                  db.state !== "known"
+                                    ? null
+                                    : dg === null
+                                      ? t.project.contributionNoRatio
+                                      : fill(t.project.contributionRatio, { ratio: formatPercent(lang, dg, 1).replace(/^-/, "−") })
+                                }
+                              />
+                            )}
+                          </div>
                         )}
                       </div>
-                    </div>
-                  </Panel>
+                    </Panel>
+                  )}
 
                   {/* The short sections go two by two where the page is wide (PAIR):
             the budget kept in Omnie (module 3), where there is a store of records, beside what waits for a signature. */}

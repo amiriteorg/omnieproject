@@ -357,6 +357,27 @@ for (const [name, options, most] of [
     n <= most[1] && !figures && drawn > 4,
     `${n} words`,
   );
+  // Sold, spent and invoiced on one scale: the same budget line through the sale and what is spent, the overrun past it.
+  const scale = await pg.locator(".one-scale").evaluate((e) => {
+    const box = (q) => e.querySelector(q).getBoundingClientRect();
+    const [costs, db, spent, over, invoiced] = [".scale-costs", ".scale-db", ".scale-spent", ".scale-over", ".scale-invoiced"].map(box);
+    const lines = [...e.querySelectorAll(".scale-budget")].map((l) => l.getBoundingClientRect().left);
+    return {
+      whole: db.right - costs.left,
+      over: over.width,
+      invoiced: invoiced.width,
+      line: Math.max(...lines.map((x) => Math.abs(x - over.left)), Math.abs(spent.right - over.left), Math.abs(db.left - over.left - 1)),
+      says: [...e.querySelectorAll(".scale-says")].map((x) => x.textContent),
+    };
+  });
+  check(
+    `on ${name}, Hvor projektet står is three bars on one scale, the overrun past the budget's line`,
+    scale.line < 1.6 &&
+      Math.abs(scale.over / scale.whole - 50_827 / 1_884_000) < 0.004 &&
+      Math.abs(scale.invoiced / scale.whole - 1_700_000 / 1_884_000) < 0.004 &&
+      scale.says.join("|") === "budget 1.520.000 · DB 364.000|50.827 over budget|184.000 mangler",
+    JSON.stringify(scale),
+  );
   await pg.locator(".ending-rule > details > summary").click();
   check(`on ${name}, and they are one press away`, await pg.locator(".ending-figures").isVisible());
   await pg.context().close();
@@ -655,6 +676,18 @@ for (const [name, options] of [
     }),
   );
   check(`…and its pictures stay inside their tiles`, out.length === 0, out.slice(0, 4).join(", "));
+  // Each offer is seen: a piece of the ring for each decided, and a part of a stage's bar for each in it.
+  const pieces = await pg
+    .locator(".quotes-rate .ring-pieces")
+    .evaluate((e) => e.getAttribute("stroke-dasharray").split(" ").length / 2 - 1);
+  const parts = await pg
+    .locator(".quote-tiles .tile")
+    .evaluateAll((l) => l.map((e) => e.querySelectorAll(".tile-parts > span").length || e.querySelectorAll(".tile-whose").length));
+  check(
+    `…each offer is a piece of its own ${name}`,
+    pieces === 8 && parts.join() === "2,2,1,8,5",
+    `${pieces} of the ring, ${parts.join()}`,
+  );
   await pg.locator(".quotes-rate").click();
   check("…pressed, the ring opens every figure", await pg.locator(".quotes-where").isVisible());
 

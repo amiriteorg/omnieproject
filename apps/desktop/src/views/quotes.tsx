@@ -6,9 +6,10 @@ import { EmptyForRole, EmptyPlace } from "../components/empty-place.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
 import { Answer, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { ChartKey, KpiStrip, Panel, PanelHead, QuietButton, Reading, Readout } from "../components/panel.tsx";
+import { PieceRing } from "../components/piece-ring.tsx";
 import { CountTile } from "../components/record-tiles.tsx";
 import { Segment, Segmented } from "../components/segmented.tsx";
-import { Ring, Tile } from "../components/tile.tsx";
+import { Tile } from "../components/tile.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { ExportButton, KPI_NOTE } from "../components.tsx";
 import { Icon, type IconName } from "../icons.tsx";
@@ -401,6 +402,15 @@ function NumbersSay({ t, lang, sales, today }: { t: DesktopUi; lang: Lang; sales
 const inGroup = (sales: readonly Sale[], group: Group): Sale[] =>
   group === "due" ? inStage(sales, "sent").filter((s) => s.due) : inStage(sales, group).filter((s) => !s.due);
 
+/** Each stage's quotes in the colour of its icon. */
+const LOOK: Record<Group, string | undefined> = {
+  due: "var(--lead-warn)",
+  sent: "var(--series-invoiced)",
+  draft: undefined,
+  won: "var(--gain)",
+  lost: undefined,
+};
+
 /** Where the quotes stand, a tile for each: how much, and how many. Pressed, its quotes are shown under them; a quote dragged
  * onto one is moved there. */
 function StageTiles({
@@ -455,6 +465,16 @@ function StageTiles({
               dark={at === group}
               pressed={at === group}
               go={() => choose(group)}
+              // One part for each quote, the dearest first: one large offer and eight small ones are not the same thing.
+              parts={of
+                .map((s) => ({
+                  colour: undefined,
+                  look: at === group ? undefined : LOOK[group],
+                  size: Number(s.value ?? 0),
+                  name: s.head.title,
+                }))
+                .filter((p) => p.size > 0)
+                .sort((a, b) => b.size - a.size)}
               beside={
                 <span className={cn("font-semibold text-title tabular-nums", at === group ? "opacity-80" : "text-ink-2")}>{of.length}</span>
               }
@@ -1042,9 +1062,9 @@ function YearPictures({
     <div className="tiles quotes-year mt-2.5 grid grid-flow-dense gap-2.5 @min-[620px]/work:grid-cols-2 @min-[860px]/work:mt-4 @min-[860px]/work:gap-4 @min-[980px]/work:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)]">
       <Tile name={k.rate} icon="check" tone="good" go={more} className="quotes-rate">
         <span className="m-auto grid justify-items-center gap-2.5 py-2" style={GAIN}>
-          <Ring percent={num(f.rate)} className="w-[132px]">
+          <PieceRing done={f.won.count} all={f.won.count + f.lost.count} className="w-[156px]">
             <span className="font-bold text-[28px] tracking-[-0.035em] tabular-nums">{share}</span>
-          </Ring>
+          </PieceRing>
           <span className="text-body text-ink-2 tabular-nums">
             {fill(k.rateNoteCount, { won: f.won.count, all: f.won.count + f.lost.count })}
           </span>

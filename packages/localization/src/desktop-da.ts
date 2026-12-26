@@ -46,6 +46,17 @@ export const desktopDa: DesktopUi = {
     contributionIs: "Indtægter − omkostninger i Budget PROJEKT",
     contributionIsOwn: "Solgt − omkostninger i budgettet i Omnie",
     contributionRatio: "Dækningsgrad (DG) {ratio}",
+    /** The three bars on Resultat: beside each, only what is over or left. */
+    scale: {
+      spent: "Brugt",
+      budget: "budget {amount}",
+      db: "DB {amount}",
+      over: "{amount} over budget",
+      left: "{amount} tilbage",
+      toInvoice: "{amount} mangler",
+      beyond: "{amount} ud over salget",
+      all: "intet mangler",
+    },
     endTitle: "Hvor ender vi?",
     endSays: {
       under: "Ender på {ratio} DG: {points} under budget",

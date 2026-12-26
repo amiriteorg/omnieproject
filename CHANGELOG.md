@@ -6,6 +6,10 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Resultat, Tilbud and Kalkyle on a phone, read at a glance.** Hvor projektet står is three bars on one scale: what the project is sold for, what is spent
+  and what is invoiced, with one line down through them where the budget ends, in place of three boxes. On Tilbud each offer is seen: a part of its
+  stage's bar as large as its price, and a piece of the hit rate's ring. On a phone Kalkyle shows each block with its sum, and under it only the lines
+  over their budget; a press opens the rest. Alt still has every figure.
 - **Fra salg til DB opens as one flow.** On a computer and a tablet too, Nøgletal first shows what all the projects are sold for running to DB and to each
   kind of cost, with every project a press away in the row over it. "Vis hvert projekt" lays them beside each other as before, and Omnie remembers it.
 - **Projekter shows the work done against the money spent.** A mark across each ring at how far its stade says the work is: the ring past the mark is a
