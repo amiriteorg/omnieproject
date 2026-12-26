@@ -1843,6 +1843,11 @@ async function child(url, fixtures) {
     );
     return torn;
   };
+  // As they are before they are spoilt, for 8i.
+  const own = {
+    "commitments.json": currentOf(await keptFile("commitments.json"), "commitments.json"),
+    "phases.json": currentOf(await keptFile("phases.json"), "phases.json"),
+  };
   const crewBefore = await keptFile("crew.json");
   const phasesTorn = await refusals(
     "phases",
@@ -3480,6 +3485,206 @@ async function child(url, fixtures) {
     check("the fitter's page asked the portal nothing these checks don't stand in for", unanswered.length === 0, unanswered.join(", "));
     await context.unroute(`${url}api/**`);
     if (wide) await page.setViewportSize(wide);
+    leaving.get(page)();
+    await page.reload();
+    await toList(page);
+    await settle();
+  }
+
+  // 8i. What the office shares (ADR-0010 amendment 7), with the portal's store stood in for: this browser's own orders, phases and
+  // closes are sent nowhere until they are offered and it is asked for; then they are the office's beside a colleague's, who is
+  // named. A colleague's save in between is kept beside the person's. A role that only reads is offered nothing to change, and a
+  // store that can't be reached is said, with no figure counted without it.
+  {
+    const org = "7c1e2f4a-0b3d-4e5f-8a9b-1c2d3e4f5a6b";
+    const people = { u1: "Test Kontor", u2: "Line Brandt" };
+    const store = new Map();
+    const writes = [];
+    const unanswered = [];
+    let role = "finance";
+    let down = false;
+    const uuid = (n) => `0000000${n}-0000-4000-8000-000000000000`;
+    const headOf = (kind, id, project, title, by, version = 1) => ({
+      kind,
+      id,
+      project,
+      subject: null,
+      title,
+      version,
+      state: "draft",
+      createdAt: "2026-12-10T09:00:00.000Z",
+      createdBy: by,
+      updatedAt: "2026-12-20T09:00:00.000Z",
+      updatedBy: by,
+      approvedAt: null,
+      approvedBy: null,
+      approvedRole: null,
+      approvedNote: null,
+    });
+    const order = (n, description) => ({
+      project: `plan:${testvej}`,
+      id: uuid(n),
+      description,
+      amount: "1000",
+      line: null,
+      month: null,
+    });
+    store.set(uuid(1), {
+      head: headOf("orders", uuid(1), testvej, `${testvej} Disponeret`, "u2"),
+      body: { format: 1, orders: [order(8, "Stillads, bestilt af Line")] },
+    });
+    await context.route(`${url}api/**`, (route) => {
+      const request = route.request();
+      const where = new URL(request.url());
+      const [, , area, kind, id] = where.pathname.split("/");
+      if (where.pathname === "/api/session") {
+        return route.fulfill({
+          json: {
+            user: { id: "u1", displayName: "Test Kontor" },
+            organization: { id: org, name: "Testorg" },
+            role,
+            organizations: [{ id: org, name: "Testorg", role }],
+          },
+        });
+      }
+      const shared = area === "records" && ["orders", "phases", "month-close", "close-key", "cost-types"].includes(kind);
+      if (shared && down) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+      if (shared && request.method() === "GET") {
+        if (!id) {
+          const records = [...store.values()].filter((r) => r.head.kind === kind);
+          return route.fulfill({
+            json: { records: where.searchParams.has("after") ? records : records.map((r) => r.head), cut: false, names: people },
+          });
+        }
+        const it = store.get(id);
+        const shown = { version: it.head.version, at: it.head.updatedAt, by: it.head.updatedBy, byName: people[it.head.updatedBy] };
+        return route.fulfill({ json: { head: it.head, shown, body: it.body, names: people } });
+      }
+      if (shared) {
+        const draft = JSON.parse(request.postData() ?? "{}");
+        writes.push({ method: request.method(), kind, project: draft.project });
+        const there = id
+          ? store.get(id)
+          : [...store.values()].find((r) => r.head.kind === kind && r.head.project === draft.project && kind !== "month-close");
+        if (id ? there.head.version !== draft.version : there) {
+          return route.fulfill({ status: 409, json: { error: "version_conflict", record: there.head, names: people } });
+        }
+        const at = id ?? uuid(store.size + 1);
+        const head = headOf(kind, at, draft.project, draft.title, "u1", id ? there.head.version + 1 : 1);
+        store.set(at, { head, body: draft.body });
+        return route.fulfill({ status: id ? 200 : 201, json: { record: head, names: people } });
+      }
+      if (where.pathname === "/api/quotes") return route.fulfill({ json: { quotes: [], cut: false, names: {} } });
+      if (area === "records" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
+      if (where.pathname === "/api/passkeys") return route.fulfill({ json: { passkeys: [] } });
+      if (where.pathname === `/api/organizations/${org}/connect-token`) return route.fulfill({ json: { connected: false, since: null } });
+      if (where.pathname === "/api/crew-plan") {
+        return route.fulfill({ json: { plan: { format: 1, people: [], assignments: [], away: [] }, revision: 0, at: null, byName: null } });
+      }
+      if (where.pathname === "/api/hours-cost")
+        return route.fulfill({ json: { project: testvej, currency: null, hours: "0", cost: "0", unpriced: "0", months: [], people: [] } });
+      if (where.pathname === "/api/office") return route.fulfill({ json: { people: [] } });
+      unanswered.push(`${request.method()} ${where.pathname}`);
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    });
+    const again = async () => {
+      leaving.get(page)();
+      await page.reload();
+      await toList(page);
+      await settle();
+    };
+    // What this person's browser kept in the organization before the office shared it (theirs is /<organization>/<user>/, W3b).
+    const mine = Object.values(JSON.parse(own["commitments.json"]).projects).flat();
+    await plainPage(`
+      const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("${org}")).getDirectoryHandle("u1");
+      for (const [name, text] of Object.entries(${JSON.stringify(own)})) {
+        const a = await (await dir.getFileHandle(name, { create: true })).createSyncAccessHandle();
+        a.truncate(0); a.write(new TextEncoder().encode(text), { at: 0 }); a.flush(); a.close();
+      }
+    `);
+    const keptOwn = () =>
+      page.evaluate(async (o) => {
+        const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle(o)).getDirectoryHandle("u1");
+        return (await (await dir.getFileHandle("commitments.json")).getFile()).text();
+      }, org);
+    await again();
+    // Their Budgetarks, which are the organization's in this browser as well.
+    await page.getByRole("button", { name: "Indstillinger" }).first().click();
+    await page.getByRole("button", { name: "Budgetark", exact: true }).first().click();
+    await add(
+      page,
+      good.map((g) => file(g.id)),
+    );
+    await settle();
+    await toList(page);
+    await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+    const offer = page.locator(".own-kept");
+    await offer.waitFor({ timeout: 15_000 }).catch(() => undefined);
+    const offered = (await offer.count()) === 0 ? "" : await flat(offer);
+    check(
+      "what this browser kept of its own is offered to the office, and nothing of it is sent before that is asked for",
+      mine.length > 0 &&
+        offered.includes(`${mine.length} disponering`) &&
+        offered.includes("Kontoret kan ikke se det.") &&
+        writes.length === 0,
+      `${offered} | ${JSON.stringify(writes)}`,
+    );
+    await offer.getByRole("button", { name: "Del med kontoret" }).click();
+    await offer.waitFor({ state: "detached", timeout: 15_000 });
+    await settle();
+    const orders = () => store.get(uuid(1)).body.orders.map((o) => o.description);
+    const allOrders = () =>
+      [...store.values()].filter((r) => r.head.kind === "orders").flatMap((r) => r.body.orders.map((o) => o.description));
+    check(
+      "asked for, they are the office's beside a colleague's, each once",
+      allOrders().includes("Stillads, bestilt af Line") && mine.every((o) => allOrders().filter((d) => d === o.description).length === 1),
+      allOrders().join(", "),
+    );
+    check("and this browser's own files stand as they were", (await keptOwn()) === own["commitments.json"]);
+    await toProject(page);
+    const shown = await flat(commitmentsPanel(page));
+    check(
+      "Disponeret has the colleague's order too, says it is shared, and who changed it",
+      shown.includes("Stillads, bestilt af Line") && shown.includes("Delt med kontoret") && /af (Test Kontor|Line Brandt)/.test(shown),
+      shown,
+    );
+    // Line adds one while the page is open; the person's goes beside it.
+    const lines = store.get(uuid(1));
+    store.set(uuid(1), {
+      head: { ...lines.head, version: lines.head.version + 1, updatedBy: "u2" },
+      body: { ...lines.body, orders: [...lines.body.orders, order(9, "Kran, bestilt af Line imens")] },
+    });
+    await addCommitment(page, "Glas, bestilt af mig", "2.000");
+    await commitmentsPanel(page).locator(".commitment-form").waitFor({ state: "detached", timeout: 15_000 });
+    check(
+      "a colleague's save in between is kept beside the person's, in the store and on the page",
+      orders().includes("Kran, bestilt af Line imens") &&
+        orders().includes("Glas, bestilt af mig") &&
+        (await flat(commitmentsPanel(page))).includes("Kran, bestilt af Line imens"),
+      orders().join(", "),
+    );
+    role = "auditor";
+    await again();
+    check("a role that can't write them is offered nothing of this browser's own", (await offer.count()) === 0);
+    await toProject(page);
+    check(
+      "and reads the orders with nothing to change",
+      (await flat(commitmentsPanel(page))).includes("Glas, bestilt af mig") &&
+        (await commitmentsPanel(page)
+          .getByRole("button", { name: /Tilføj disponering|Redigér|Fjern/ })
+          .count()) === 0,
+    );
+    role = "finance";
+    down = true;
+    await again();
+    const banners = (await page.locator(".banner").allInnerTexts()).join(" | ");
+    check(
+      "where the office's can't be reached, the list says what is missing, and this browser's own isn't shown for it",
+      banners.includes("Disponeringer, faser og månedsafslutninger mangler her"),
+      banners,
+    );
+    check("and the page asked the portal nothing these checks don't stand in for", unanswered.length === 0, unanswered.join(", "));
+    await context.unroute(`${url}api/**`);
     leaving.get(page)();
     await page.reload();
     await toList(page);

@@ -50,6 +50,8 @@ const WEB_BUILD_ONLY = [
   "order-book-checks.mjs",
   "money-flow-checks.mjs",
   "accuracy-checks.mjs",
+  // The orders, phases and closes the office shares: the demo's.
+  "shared-checks.mjs",
   // A project's documents, and what a fitter sees of them.
   "documents-checks.mjs",
   // A project's five columns, changed in their cells.
