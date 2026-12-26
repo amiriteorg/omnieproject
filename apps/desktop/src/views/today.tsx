@@ -100,6 +100,7 @@ export function TodayView({
   ways,
   committing,
   counted,
+  countOnly = false,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -114,6 +115,8 @@ export function TodayView({
   committing: Committing;
   /** How many things wait, for the menu; it stands there until the page is next read. */
   counted?: (waiting: number) => void;
+  /** Reads and counts, and draws nothing. */
+  countOnly?: boolean;
 }) {
   const y = t.today;
   const today = localToday();
@@ -477,6 +480,7 @@ export function TodayView({
       : { dark: id === "today-invoice" && now.length > 0, go: () => bringTo(document.getElementById(id), "start") };
   // Its tile says its name on a phone; the heading is there for a screen reader.
   const head = compact ? "sr-only" : "";
+  if (countOnly) return null;
   const empty = ready !== null && toInvoice.length + toDecide.length + follow.length + orders.length === 0;
 
   const dayName = new Intl.DateTimeFormat(lang === "da" ? "da-DK" : "en-GB", { weekday: "long", timeZone: "UTC" }).format(

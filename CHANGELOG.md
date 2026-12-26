@@ -6,6 +6,12 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Charts that answer on their own.** The last of the audit of 26 December. Underentreprenører draws each invoice as one wide bar on its contract, with a mark
+  at what may be paid. Betaling puts what is late first, and gives every instalment its state in colour. Hvor godt ramte vi? opens on the total, and its bars are
+  in kroner. Every pile in Ordrebogen says whose it is. A signed change order the budget leaves out has a tile on the project's Overblik. A project's hours have
+  its colour for each person too. Alt keeps the project's tabs and has an address of its own, Filer starts with the files, and Bemanding's dialogs have labels on a
+  phone. In Regneark a date is shown whole, a formula that reads its own cell is named, and a bracket left open is closed. I dag's count is there from the
+  start. What the audit found, and what became of it, is in `docs/audit/2026-12-26.md`.
 - **Fewer steps, and none that are silent.** Also from the audit of 26 December. Approving a calculation says that it wins the offer too, comes with a
   reason that can be written over, and asks once for a project number that was chosen and never written. A sheet given back with Gem i Omnie, or ⌘S, is saved:
   it had to be saved twice. ⌘Z takes back the last change in Kalkyle. A budget line goes on a change order by its name ("stål") as well as its number, from

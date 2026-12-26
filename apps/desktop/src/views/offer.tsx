@@ -89,7 +89,8 @@ export function OfferPanel({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
       title={
         <>
           {t.offer.title}
-          <span className={TAG}>{t.offer.source}</span>
+          {/* The sheet it is read from, where that isn't the heading again. */}
+          {t.offer.source === t.offer.title ? null : <span className={TAG}>{t.offer.source}</span>}
         </>
       }
       info={t.offer.intro}
@@ -156,7 +157,7 @@ export function OfferPanel({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
         {included.length > 0 ? (
           // A phone's width scrolls it sideways in its place, and says so; the page itself never does (at 320px it did).
           <ScrollX>
-            <table className="w-full max-w-[860px] border-collapse text-body text-ink tabular-nums">
+            <table className="w-full border-collapse text-body text-ink tabular-nums">
               <caption className="pb-[6px] text-left font-semibold text-body text-ink">
                 {t.offer.linesTitle} <span className="font-normal text-ink-3">{t.offer.pricesIncl}</span>
               </caption>

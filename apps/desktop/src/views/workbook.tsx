@@ -128,7 +128,8 @@ function measure(text: string, bold: boolean): number {
   ruler ??= document.createElement("canvas").getContext("2d");
   if (!ruler) return text.length * 7.2;
   ruler.font = `${bold ? "700 " : ""}13px Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif`;
-  const { width } = ruler.measureText(text);
+  // The cells' figures all have the width of a 0 (tabular-nums), and the canvas' own don't: a date lost its last digit.
+  const { width } = ruler.measureText(text.replace(/\d/g, "0"));
   if (widths.size > 20_000) widths.clear();
   widths.set(key, width);
   return width;
@@ -708,6 +709,7 @@ function SheetDesk({
       }
       desk.change([{ ...place, ...read }]);
       after();
+      if (desk.circular(place)) say(fill(w.circular, { cell: cellName(place.row, place.column) }));
     }
     setTyping(null);
     const next = { row: Math.max(0, place.row + move.row), column: Math.max(0, place.column + move.column) };
@@ -1590,6 +1592,11 @@ function Beside({
           </p>
         </>
       ) : null}
+      {desk.circular(place) ? (
+        <p className="m-0 mt-3 border-warn border-l-2 pl-2.5 text-note text-ink-2">
+          {fill(w.circular, { cell: cellName(at.row, at.column) })}
+        </p>
+      ) : null}
       {doubt ? (
         <p className="m-0 mt-3 border-warn border-l-2 pl-2.5 text-note text-ink-2">
           {doubt.kind === "differs"
@@ -1700,6 +1707,8 @@ function SheetList({
     setFresh(null);
   };
   const [column, setColumn] = useState(first);
+  // The one shown is marked, and in sight: it could start off the edge, and the figures belonged to nothing.
+  const marked = useCallback((e: HTMLButtonElement | null) => e?.scrollIntoView({ block: "nearest", inline: "center" }), []);
   const [open, setOpen] = useState<number | null>(null);
   const bar = useRef<HTMLDivElement>(null);
   const [filtering, setFiltering] = useState<FilterOpen | null>(null);
@@ -1779,6 +1788,7 @@ function SheetList({
             {columns.map((c) => (
               <button
                 key={c.column}
+                ref={c.column === first ? marked : undefined}
                 type="button"
                 aria-pressed={c.column === column}
                 className={cn(

@@ -26,7 +26,7 @@ import { type OwnBudget, withOwnProjects } from "./lib/own-projects.ts";
 import type { PaletteRecord } from "./lib/palette.ts";
 import { localToday } from "./lib/phases.ts";
 import { MAC } from "./lib/platform.ts";
-import type { Part } from "./lib/project-parts.ts";
+import { type Shown, WHOLE } from "./lib/project-parts.ts";
 import { actInDemo, CREW_PLAN_ROLES, DEMO_FITTER, mayWrite, recordsHere, TIMESHEET_READERS } from "./lib/records.ts";
 import { recall, remember } from "./lib/remember.ts";
 import { startPlace } from "./lib/start-place.ts";
@@ -80,7 +80,7 @@ type ListPlace = "projects" | "timeline" | "keyFigures" | "toFix" | "crew" | "ch
 type View =
   | { readonly kind: Exclude<Place, "settings"> }
   | { readonly kind: "settings"; readonly section?: Section | undefined }
-  | { readonly kind: "project"; readonly key: string; readonly from: ListPlace; readonly part?: Part };
+  | { readonly kind: "project"; readonly key: string; readonly from: ListPlace; readonly part?: Shown };
 
 const PLACE_KEY = "omnie.place";
 /** The day Omnie was last opened, for the first opening of each to be on I dag (lib/start-place.ts). */
@@ -703,6 +703,20 @@ export function App() {
   };
   // How many things wait on I dag, once it has been read: beside it in the menu.
   const [waits, setWaits] = useState<number | null>(null);
+  // Not opened yet: counted once Omnie is idle, so the menu says it from the start, not only once I dag has been visited
+  // (the audit of 2026-12-26). Its code is had first, so a lost connection is only a count that isn't there.
+  const counts = office && waits === null && place !== "today" && (loaded.data?.projects.length ?? 0) > 0;
+  const [counting, setCounting] = useState(false);
+  useEffect(() => {
+    if (!counts) return;
+    const later = setTimeout(() => {
+      void import("./views/today.tsx").then(
+        () => setCounting(true),
+        () => {},
+      );
+    }, 1500);
+    return () => clearTimeout(later);
+  }, [counts]);
   const todayWays = {
     toPaymentPlans,
     toStade,
@@ -717,6 +731,20 @@ export function App() {
     toQuote: (calculation: string) => toCalculation(calculation, () => go("today"), t.app.today),
     addressOf,
   };
+  const todayView = (countOnly: boolean) => (
+    <TodayView
+      t={t}
+      lang={lang}
+      loaded={loaded}
+      orgId={recordsOf}
+      waiting={!capabilities.demo && !portalAsked}
+      role={recordsRole}
+      ways={todayWays}
+      committing={committing}
+      counted={setWaits}
+      countOnly={countOnly}
+    />
+  );
   // Afslut måned from Gå til: to Projekter, where its dialog opens (views/projects.tsx), offered where the button there is.
   const [closeWanted, setCloseWanted] = useState(false);
   const closeOffered =
@@ -886,6 +914,7 @@ export function App() {
               </Suspense>
             </LoadBoundary>
           ) : null}
+          {counts && counting ? <Suspense fallback={null}>{todayView(true)}</Suspense> : null}
           <GuideContext.Provider value={guide}>
             <LoadBoundary t={t} resetKey={JSON.stringify(view)} reloads>
               <Suspense fallback={<Loading text={t.app.loading} />}>
@@ -954,7 +983,15 @@ export function App() {
                     toPart={(part) =>
                       setView({ kind: "project", key: project.key, from: view.from, ...(part ? { part } : {}) }, false, true)
                     }
-                    toProject={(key) => setView({ kind: "project", key, from: view.from, ...(view.part ? { part: view.part } : {}) })}
+                    // The same part of the other project; Alt is asked for of one project, not of them all.
+                    toProject={(key) =>
+                      setView({
+                        kind: "project",
+                        key,
+                        from: view.from,
+                        ...(view.part && view.part !== WHOLE ? { part: view.part } : {}),
+                      })
+                    }
                     toCrew={() => setView({ kind: "crew" })}
                     editing={editing}
                     phasing={phasing}
@@ -1121,17 +1158,7 @@ export function App() {
                     }}
                   />
                 ) : place === "today" ? (
-                  <TodayView
-                    t={t}
-                    lang={lang}
-                    loaded={loaded}
-                    orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
-                    waiting={!capabilities.demo && !portalAsked}
-                    role={recordsRole}
-                    ways={todayWays}
-                    committing={committing}
-                    counted={setWaits}
-                  />
+                  todayView(false)
                 ) : place === "timeline" ? (
                   <TimelineView
                     t={t}

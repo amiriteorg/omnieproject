@@ -1,8 +1,7 @@
 import { type DesktopUi, formatPercent, type Lang } from "@omnie/localization";
 import type { ReactNode } from "react";
 import { ChartKey } from "../components/panel.tsx";
-import type { RateState } from "../lib/plan-rates.ts";
-import { type RateSize, share } from "../lib/rate-track.ts";
+import { type RateSize, share, type TrackState } from "../lib/rate-track.ts";
 import { cn } from "../lib/utils.ts";
 import { OPEN_PART } from "./subcontracts-chart.tsx";
 
@@ -10,9 +9,12 @@ import { OPEN_PART } from "./subcontracts-chart.tsx";
 // the plan as one bar, each instalment as wide as its amount. Invoiced is filled, to come is open, overdue is red, as
 // Betalingsplaner's Rater has them. The words and figures carry it; the bar is drawn for the eye.
 
-const PART: Record<RateState, string> = {
+const PART: Record<TrackState, string> = {
   invoiced: "bg-series-invoiced forced-colors:forced-color-adjust-none forced-colors:bg-[Highlight]",
   overdue: "bg-bad forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]",
+  // Invoiced, and the money hasn't come: red over the blue it would be, so it isn't one that was never invoiced.
+  unpaid:
+    "bg-[repeating-linear-gradient(135deg,var(--bad)_0_7px,color-mix(in_srgb,var(--bad)_72%,var(--surface))_7px_11px)] forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]",
   coming: cn("[--part:var(--series-invoiced)]", OPEN_PART),
 };
 const SWATCH = "size-[10px] rounded-[3px]";
@@ -79,7 +81,7 @@ export function RateTrack({
 }) {
   const { drawn, percent } = share(parts);
   const r = t.paymentPlans.rates;
-  const has = (state: RateState) => drawn.some((p) => p.state === state);
+  const has = (state: TrackState) => drawn.some((p) => p.state === state);
   return (
     <div className="rate-track px-5 pt-3 pb-4">
       <dl className="m-0 mb-3 flex items-end justify-between gap-4">
@@ -104,6 +106,7 @@ export function RateTrack({
           <ChartKey
             keys={[
               ...(has("invoiced") ? [[cn(SWATCH, PART.invoiced), r.invoiced] as const] : []),
+              ...(has("unpaid") ? [[cn(SWATCH, PART.unpaid), r.unpaid] as const] : []),
               ...(has("overdue") ? [[cn(SWATCH, PART.overdue), r.overdue] as const] : []),
               ...(has("coming") ? [[cn(SWATCH, PART.coming), r.coming] as const] : []),
             ]}

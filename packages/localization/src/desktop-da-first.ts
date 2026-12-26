@@ -361,7 +361,7 @@ export const desktopDaFirst: FirstUi = {
     asCsv: "CSV-fil (.csv)",
     asPdf: "Rapport (.pdf)",
     saved: "Gemt som {name}.",
-    downloaded: "Hentet som {name}. Browseren gemmer filen der, hvor den gemmer overførsler.",
+    downloaded: "Hentet som {name}.",
     source: "kilde",
     economicRead: "e-conomic læst",
     readUnknown: "Tidspunkt ukendt",

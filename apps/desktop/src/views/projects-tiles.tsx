@@ -141,7 +141,10 @@ export function ProjectsTiles({
                     {used === null ? (
                       <Icon name={STATUS_ICON[p.status]} size={24} className={STATUS_TONE[p.status]} />
                     ) : (
-                      formatPercent(lang, String(used), 0)
+                      <>
+                        {formatPercent(lang, String(used), 0)}
+                        <span className="sr-only"> {t.tiles.ofSpent}, </span>
+                      </>
                     )}
                   </span>
                   <Done t={t} lang={lang} done={used === null ? undefined : done?.get(p.number)} />

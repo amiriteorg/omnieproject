@@ -1,3 +1,4 @@
+import { makeWorkbook, platformCompression } from "@omnie/workbook";
 import { describe, expect, it } from "vitest";
 import { exampleWorkbook } from "../demo/workbook.ts";
 import { Desk } from "./desk.ts";
@@ -33,5 +34,30 @@ describe("a sheet as a list", () => {
     // Named by the table's heads, not by the address that stands above the first number; and the amount is what is shown.
     expect(columns.map((c) => c.name)).toEqual(["Beløb", "Andel"]);
     expect(first).toBe(1);
+  });
+
+  it("calls a line by its name, not its number, and starts on what is sold", async () => {
+    const names = [
+      ["036", "Strandvejen 12"],
+      ["038", "Østerbrogade 88"],
+      ["052", "Service"],
+    ];
+    const cells: Parameters<typeof makeWorkbook>[0][number]["cells"] = {
+      A1: ["Nummer"],
+      B1: ["Projekt"],
+      C1: ["Solgt"],
+      D1: ["Mangler at fakturere"],
+      ...Object.fromEntries(
+        names.flatMap(([number = "", name = ""], i) => [
+          [`A${i + 2}`, [number]],
+          [`B${i + 2}`, [name]],
+          [`C${i + 2}`, [1000 * (i + 1)]],
+          [`D${i + 2}`, [10 * i]],
+        ]),
+      ),
+    };
+    const { lines, first } = linesOf(await Desk.open(await makeWorkbook([{ name: "Projekter", cells }], platformCompression)), 0);
+    expect(lines.map((l) => l.name)).toEqual(["Strandvejen 12", "Østerbrogade 88", "Service"]);
+    expect(first).toBe(2);
   });
 });

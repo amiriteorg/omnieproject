@@ -85,9 +85,13 @@
 .crew-track.with-away {
   grid-template-rows: repeat(var(--lanes), 28px) 20px;
 }
+/* A fingertip's room: the bars are taken hold of and pressed, one right under the other. */
 @media (pointer: coarse) {
+  .crew-track {
+    grid-template-rows: repeat(var(--lanes), 40px);
+  }
   .crew-track.with-away {
-    grid-template-rows: repeat(var(--lanes), 28px) 24px;
+    grid-template-rows: repeat(var(--lanes), 40px) 32px;
   }
 }
 .crew-free,

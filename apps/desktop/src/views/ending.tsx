@@ -662,6 +662,8 @@ export function WhereWeEnd({
     // "No line over its budget" is said by the cost table right under this: once is enough.
     (none && far === null) ||
     (!drawn && (regulated !== null || f.adjusted !== null || f.committed !== null || top.length > 0));
+  // Its heading only over something that says why: what the figure leaves out needs none (046 had "Hvorfor" over nothing).
+  const reasons = !drawn && (regulated !== null || f.adjusted !== null || f.committed !== null || top.length > 0 || (none && far === null));
   // Never what may make the forecast wrong: e-conomic not read is said where it is seen.
   const notRead = row.costToDate.state === "missing" && row.costToDate.reason === "not-read";
   const tucked = quiet && pictured && says !== null && f.result.state === "known" && !notRead;
@@ -737,8 +739,8 @@ export function WhereWeEnd({
           the bridge doesn't draw them; nothing where it has nothing more to say. */}
       {why ? (
         <div className="ending-why border-border border-t px-5 pt-[14px]">
-          {/* Named only where it says why: with the bridge drawn, what is left here is what the figure leaves out. */}
-          {drawn ? null : <h3 className={cn(H3, "mb-[6px]")}>{t.project.why}</h3>}
+          {/* With the bridge drawn, what is left here is what the figure leaves out. */}
+          {reasons ? <h3 className={cn(H3, "mb-[6px]")}>{t.project.why}</h3> : null}
           <ul className="m-0 list-none p-0">
             {!drawn && regulated !== null && f.regulated !== null ? (
               <li className={NOTE}>

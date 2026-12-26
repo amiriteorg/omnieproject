@@ -164,13 +164,13 @@ export function accuracy(projects: readonly ProjectRow[]): Accuracy {
  * press the kinds the money is in together. */
 const LARGE = 0.05;
 
-/** How far the drawing goes to each side, in percent: to the furthest mark of the kinds the money is in, in steps of 5, from
- * 10 and never past 100. A mark further out stands at the edge, its bar drawn broken; its figure is said as it is. */
+/** What a line ended at beyond what was calculated, in kroner; below it, negative. */
+export const missed = (h: Hit): Dec => h.ended.minus(h.planned);
+
+/** How far the drawing goes to each side of what was calculated, in kroner: to the furthest bar or mark. In kroner, so a
+ * small kind far off in percent isn't drawn as long as a large one (the audit of 2026-12-26). */
 export function reach(kinds: readonly KindHit[]): number {
-  const all = kinds.reduce((n, k) => n.plus(k.planned), zero());
-  const large = kinds.filter((k) => k.planned.gte(all.times(LARGE)));
-  const furthest = Math.max(0, ...large.flatMap((k) => [k.ratio, ...k.jobs.map((j) => j.ratio)]).map((r) => Math.abs(Number(r))));
-  return Math.min(100, Math.max(10, Math.ceil(furthest / 5) * 5));
+  return Math.max(1, ...kinds.flatMap((k) => [k, ...k.jobs]).map((h) => Math.abs(Number(missed(h)))));
 }
 
 /** The lane each mark is in, so that two at the same place are both seen: 0 on the line, then −1 over it and 1 under it. Those

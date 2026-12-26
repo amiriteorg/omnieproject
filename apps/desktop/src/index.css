@@ -765,13 +765,13 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     --tint: var(--series-cost);
     --tint-soft: color-mix(in srgb, var(--tint) 20%, var(--surface));
   }
-  /* One part of a project: its sections as tiles, evenly apart. */
-  .sections.of-part {
+  /* One part of a project, or all of it: its sections as tiles, evenly apart. */
+  .sections:is(.of-part, .of-all) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
   }
-  .sections.of-part > :empty {
+  .sections:is(.of-part, .of-all) > :empty {
     display: none;
   }
   .tile-press {
@@ -883,7 +883,10 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
       color: var(--ink);
     }
     .page-bar {
-      position: static;
+      /* It scrolls with the page, and still places what hangs under its buttons (where a file went). */
+      position: relative;
+      top: auto;
+      z-index: auto;
       min-height: 0;
       margin-bottom: 8px;
       padding-block: 14px 6px;
@@ -1428,9 +1431,9 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
 
 /* One part of a project: the sections' own room between them gives way to the grid's. Outside the layers, so it wins over
    their utilities. */
-.sections.of-part > *,
-.sections.of-part > * > .panel,
-.sections.of-part > * > * > .finances-head {
+.sections:is(.of-part, .of-all) > *,
+.sections:is(.of-part, .of-all) > * > .panel,
+.sections:is(.of-part, .of-all) > * > * > .finances-head {
   margin-block: 0;
 }
 

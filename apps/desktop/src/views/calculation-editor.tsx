@@ -1104,8 +1104,14 @@ function Group({
   };
   const headingId = `calc-group-${group.id}`;
   const name = group.name.trim() || fill(c.groupDefault, { letter: String(index + 1) });
+  const budgetName = (number: string | null) => {
+    const line = calc.budgetLines.find((b) => b.number === number);
+    return line ? `${line.number} ${line.name}` : undefined;
+  };
   const budgetSelect = (line: CalculationLine, n: number) => (
     <select
+      // Cut where the column is narrower: whole in its tip.
+      title={budgetName(line.budgetLine)}
       className={cn(
         SELECT,
         NARROW,
@@ -1127,7 +1133,7 @@ function Group({
   );
   return (
     <Panel aria-labelledby={headingId} className="calc-group">
-      <div className="flex flex-wrap items-center gap-x-1 gap-y-1 px-5">
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-1 px-5 pt-3">
         <h2 id={headingId} className="sr-only">
           {fill(c.groupActions, { name })}
         </h2>

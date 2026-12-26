@@ -4,13 +4,13 @@ import { type CSSProperties, useId, useState } from "react";
 import { Panel, PanelHead } from "../components/panel.tsx";
 import { tint } from "../components/tile.tsx";
 import { Icon } from "../icons.tsx";
-import { type Accuracy, type Hit, type JobHit, type KindHit, lanes, reach } from "../lib/accuracy.ts";
+import { type Accuracy, type Hit, type JobHit, type KindHit, lanes, missed, reach } from "../lib/accuracy.ts";
 import { headlineMoney } from "../lib/finances.ts";
 import { cn } from "../lib/utils.ts";
 import { kindName } from "./money-flow.tsx";
 
-// Hvor godt ramte vi? (Nøgletal): a line per kind of cost, with what was calculated as the line down the middle. The bar goes
-// from it to where the kind ended, red past it and green short of it, and each project is a dot in its colour where its own
+// Hvor godt ramte vi? (Nøgletal): how far off in all, then a line per kind of cost with what was calculated as the line down
+// the middle. The bar goes from it by the kroner the kind ended off, red past it and green short of it, and each project is a dot in its colour where its own
 // ended: filled once it is closed, a ring while it is going. Pressed, a kind lists its projects with their kroner.
 
 /** "+9 %", "−4 %"; a decimal under ten, so a small miss isn't said as none. */
@@ -19,7 +19,7 @@ const off = (lang: Lang, ratio: Dec): string => {
   return `${ratio.isZero() ? "" : ratio.isNegative() ? "−" : "+"}${said}`;
 };
 const kroner = (lang: Lang, h: Hit): string => {
-  const by = h.ended.minus(h.planned);
+  const by = missed(h);
   return `${by.isZero() ? "" : by.isNegative() ? "−" : "+"}${headlineMoney(lang, by.abs())}`;
 };
 const colourOf = (h: Hit) => (h.ratio.isZero() ? "text-ink" : h.ratio.isNegative() ? "text-gain" : "text-bad");
@@ -40,8 +40,8 @@ export function AccuracyChart({
   const c = t.keyFigures.accuracy;
   const [shown, setShown] = useState<string | null>(null);
   const far = reach(of.kinds);
-  /** Where a percentage stands across the drawing, in percent of its width. */
-  const at = (n: number) => ((Math.min(far, Math.max(-far, n)) + far) / (2 * far)) * 100;
+  /** Where an amount off stands across the drawing, in percent of its width. */
+  const at = (h: Hit) => ((Number(missed(h)) + far) / (2 * far)) * 100;
   const going = of.kinds.some((k) => k.jobs.some((j) => !j.closed));
   const counted =
     of.basis === "closed"
@@ -53,6 +53,16 @@ export function AccuracyChart({
         : fill(c.going, { count: of.counted });
   return (
     <div className="accuracy @container/hit">
+      {of.total ? (
+        // The answer first, and largest: how far off in all.
+        <p className="hit-total m-0 mt-1 mb-2 flex flex-wrap items-baseline gap-x-3 tabular-nums">
+          <span className="sr-only">{t.finances.total}</span>
+          <span className={cn("font-bold text-[2rem] leading-tight tracking-[-0.02em]", colourOf(of.total))}>
+            {off(lang, of.total.ratio)}
+          </span>
+          <span className="font-semibold text-ink-2 text-lead">{kroner(lang, of.total)}</span>
+        </p>
+      ) : null}
       <p className="m-0 mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-note text-ink-2">
         <span className="inline-flex items-center gap-1.5">
           <span
@@ -80,7 +90,6 @@ export function AccuracyChart({
             lang={lang}
             k={k}
             at={at}
-            beyond={Math.abs(Number(k.ratio)) > far}
             colours={colours}
             shown={shown === k.key}
             press={() => setShown(shown === k.key ? null : k.key)}
@@ -88,13 +97,6 @@ export function AccuracyChart({
           />
         ))}
       </ul>
-      {of.total ? (
-        <p className={cn(ROW, "hit-total m-0 border-border border-t py-2.5 font-semibold text-body")}>
-          <span>{t.finances.total}</span>
-          <span className="@max-[560px]/hit:hidden" />
-          <Off lang={lang} h={of.total} />
-        </p>
-      ) : null}
       {of.outside.gt(0) || of.leftOut.length > 0 ? (
         <p className="m-0 mt-1 text-note text-ink-3">
           {[
@@ -115,12 +117,12 @@ const ROW =
 /** Two marks nearer than this, in percent of the drawing's width, would cover one another. */
 const NEAR = 4;
 
-/** How far off, the percentage first, and its kroner. */
+/** How far off: the kroner, as the bar is drawn, and the percentage they are. */
 function Off({ lang, h }: { lang: Lang; h: Hit }) {
   return (
     <span className="flex items-baseline justify-end gap-2 whitespace-nowrap tabular-nums">
-      <span className="text-note font-normal text-ink-3">{kroner(lang, h)}</span>
-      <span className={cn("hit-off min-w-[56px] text-right font-semibold text-title", colourOf(h))}>{off(lang, h.ratio)}</span>
+      <span className={cn("hit-off font-semibold text-title", colourOf(h))}>{kroner(lang, h)}</span>
+      <span className="min-w-[48px] text-right font-normal text-ink-3 text-note">{off(lang, h.ratio)}</span>
     </span>
   );
 }
@@ -130,7 +132,6 @@ function KindRow({
   lang,
   k,
   at,
-  beyond,
   colours,
   shown,
   press,
@@ -139,18 +140,16 @@ function KindRow({
   t: DesktopUi;
   lang: Lang;
   k: KindHit;
-  at: (n: number) => number;
-  /** Further off than the drawing goes. */
-  beyond: boolean;
+  at: (h: Hit) => number;
   colours: ReadonlyMap<string, number>;
   shown: boolean;
   press: () => void;
   open: (key: string) => void;
 }) {
   const id = useId();
-  const zero = at(0);
-  const end = at(Number(k.ratio));
-  const places = k.jobs.map((j) => at(Number(j.ratio)));
+  const zero = 50;
+  const end = at(k);
+  const places = k.jobs.map(at);
   const lane = lanes(places, NEAR);
   const bar: CSSProperties = { left: `${Math.min(zero, end)}%`, width: `${Math.abs(end - zero)}%` };
   return (
@@ -186,12 +185,6 @@ function KindRow({
             className="hit-zero -translate-x-1/2 absolute inset-y-0 w-[2px] rounded-full bg-ink-2 forced-colors:bg-[CanvasText]"
             style={{ left: `${zero}%` }}
           />
-          {beyond ? (
-            <span
-              className="hit-beyond -translate-x-1/2 -translate-y-1/2 absolute top-1/2 h-[16px] w-[5px] rotate-[20deg] border-card border-x-2 bg-ink-3"
-              style={{ left: `${(zero + 3 * end) / 4}%` }}
-            />
-          ) : null}
           {k.jobs.map((j, i) => (
             <span
               key={j.key}

@@ -41,7 +41,7 @@ export interface StageOf<K extends string> {
 }
 
 /** Out of the running: only its outline. */
-export const OUTLINE = "border-[1.5px] border-line-strong border-solid";
+export const OUTLINE = "border border-[var(--rim)] border-solid bg-[var(--track)]";
 
 /** How many of a stage are shown at first: a firm's lost ones of many years are one press away. */
 const FEW = 8;

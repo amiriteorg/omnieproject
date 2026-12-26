@@ -235,7 +235,7 @@ const audit = async (pg) => {
   await pg.getByRole("button", { name: "Alle regneark" }).click();
   check(
     "the list says it is changed",
-    /7 ark · 157 formler · ændret/.test(await pg.locator(".workbooks").innerText()),
+    /7 ark · ændret/.test(await pg.locator(".workbooks").innerText()),
     await pg.locator(".workbooks").innerText(),
   );
   await pg

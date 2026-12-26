@@ -163,13 +163,15 @@ describe("reach", () => {
         ),
       ]).kinds,
     );
-  it("goes to the furthest mark, in even steps, from 10 and never past 100", () => {
-    expect(of(["100", "103"])).toBe(10);
-    expect(of(["100", "112"], ["100", "77"])).toBe(25);
-    expect(of(["100", "900"])).toBe(100);
+  it("goes to the furthest bar or mark in kroner, whichever way it went", () => {
+    expect(of(["100", "103"])).toBe(3);
+    expect(of(["100", "112"], ["100", "77"])).toBe(23);
   });
-  it("isn't set by a kind that is next to nothing", () => {
-    expect(of(["1000", "1110"], ["12", "0"])).toBe(15);
+  it("isn't set by a small kind that is far off in percent", () => {
+    expect(of(["10000", "10600"], ["10", "50"])).toBe(600);
+  });
+  it("is never nothing", () => {
+    expect(of(["100", "100"])).toBe(1);
   });
 });
 

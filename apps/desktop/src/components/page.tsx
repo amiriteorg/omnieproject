@@ -109,7 +109,8 @@ export function PageHead({
               className={cn(
                 "subtitle m-0 min-w-0 shrink-[99] truncate text-ink-3 tabular-nums",
                 // A record's is its version and when it was saved: some of it stays however long the name.
-                parent && "min-w-[9rem]",
+                // A project's is only its number (`gives-way`): it goes before a letter of the name does.
+                parent && "min-w-[9rem] has-[>.gives-way]:min-w-0 max-[1180px]:has-[>.gives-way]:sr-only",
                 // On a phone a place's buttons need the line: its count gives way rather than be cut to a letter or two.
                 !parent && actions && "max-[600px]:sr-only",
               )}

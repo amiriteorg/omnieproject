@@ -59,7 +59,9 @@ export function HourRatesPanel({
   const [said, setSaid] = useState<{ readonly text: string; readonly bad?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
-  const [all, setAll] = useState(!quiet);
+  // Null until the person chooses: under the tiles a few, as a sheet or a list all of them, also when that is changed here.
+  const [chosen, setAll] = useState<boolean | null>(null);
+  const all = quiet ? (chosen ?? false) : true;
 
   const reread = useCallback(async () => setRead(await readAll(records)), [records]);
   useEffect(() => {
@@ -99,7 +101,7 @@ export function HourRatesPanel({
         info={r.intro}
         actions={
           quiet && rows.length > 0 ? (
-            <QuietButton className="rates-all" aria-expanded={all} onClick={() => setAll((a) => !a)}>
+            <QuietButton className="rates-all" aria-expanded={all} onClick={() => setAll(!all)}>
               {all ? r.showFew : fill(r.showAll, { count: rows.length })}
             </QuietButton>
           ) : null

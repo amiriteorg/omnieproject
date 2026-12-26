@@ -14,7 +14,7 @@ import type { ProjectRow } from "../lib/ipc.ts";
 import { type Kalkyle, kalkyle } from "../lib/kalkyle.ts";
 import { margin, monthPoints, percentOf } from "../lib/pictures.ts";
 import { projectColours } from "../lib/project-colours.ts";
-import { PARTS, type Part } from "../lib/project-parts.ts";
+import { PARTS, type Part, type Shown, WHOLE } from "../lib/project-parts.ts";
 import { type RateSize, share } from "../lib/rate-track.ts";
 import { soldOffer } from "../lib/sold.ts";
 import { initials, lastSpan, type Moves, moves, worstLine } from "../lib/tile-sums.ts";
@@ -23,6 +23,7 @@ import { cn } from "../lib/utils.ts";
 import { fellFar } from "./ending.tsx";
 import { groupName } from "./finances.tsx";
 import { type Budgets, ColumnBar, Dg, DRAWN, Key, tallest, useFromRecords } from "./kalkyle.tsx";
+import type { SignedOutside } from "./project-budget.tsx";
 import type { NextRate } from "./project-payment-plan.tsx";
 import type { StadeWord } from "./project-stade.tsx";
 import { RateBar } from "./rate-track.tsx";
@@ -57,6 +58,7 @@ export function ProjectTiles({
   stade,
   rate,
   plan,
+  signed,
   fixes,
   today,
   go,
@@ -74,6 +76,8 @@ export function ProjectTiles({
   rate: NextRate | null;
   /** Every instalment of the plan, for its bar; null where there is no plan here. */
   plan: readonly RateSize[] | null;
+  /** Signed change orders no budget takes in yet: the sale above leaves them out, and says so here. */
+  signed: SignedOutside | null;
   /** How many things there are to put right in its Budgetark. */
   fixes: number;
   /** "2026-12-15". */
@@ -111,7 +115,7 @@ export function ProjectTiles({
   const budgeted = worst !== null || used !== null || row.plan !== null;
   // The sheet's own figures say so where e-conomic has the project's too: Kalkyle's are e-conomic's, and the two need not agree.
   const excel = twoSources(row) ? <FromExcel word={t.kalkyle.excel} /> : null;
-  const small = [budgeted, fixes > 0, crew && crew.length > 0, behind, row.plan].filter(Boolean).length;
+  const small = [budgeted, signed !== null, fixes > 0, crew && crew.length > 0, behind, row.plan].filter(Boolean).length;
   // Two pictures stand side by side, over the small tiles; one alone has them beside it.
   const pictures = (moved ? 1 : 0) + (months.length > 1 ? 1 : 0);
   const beside = pictures === 1;
@@ -267,6 +271,16 @@ export function ProjectTiles({
           </span>
         </Tile>
       )}
+
+      {signed ? (
+        <Tile name={t.budgets.project.changeOrdersTile} icon="signature" tone="warn" go={() => go("costs")} className="tile-signed">
+          <span className="mt-auto font-semibold text-[19px] leading-tight tracking-[-0.02em] tabular-nums">
+            {signed.revenue === null
+              ? signed.count
+              : `${parseDecimal(signed.revenue).isNegative() ? "−" : "+"}${short(parseDecimal(signed.revenue).abs().toFixed())}`}
+          </span>
+        </Tile>
+      ) : null}
 
       {fixes > 0 ? (
         <Tile name={t.app.toFix} icon="attention" tone="warn" go={() => go("sources")} className="tile-fix">
@@ -571,21 +585,21 @@ const WHY_BAR =
   "absolute inset-y-0 left-[calc(var(--from)*100%)] w-[calc((var(--to)-var(--from))*100%)] min-w-[2px] rounded-[5px] @min-[560px]/tiles:inset-x-0 @min-[560px]/tiles:top-auto @min-[560px]/tiles:bottom-[calc(var(--from)*var(--tall))] @min-[560px]/tiles:h-[calc((var(--to)-var(--from))*var(--tall))] @min-[560px]/tiles:min-h-[2px] @min-[560px]/tiles:w-auto";
 
 /** The project's tabs, in one quiet row under its name: its tiles, its parts, and all of them on one page ("Alt"). */
-export function PartsBar({ t, part, go, all }: { t: DesktopUi; part: Part | null; go: (part: Part | null) => void; all: () => void }) {
+export function PartsBar({ t, part, go }: { t: DesktopUi; part: Shown | null; go: (part: Shown | null) => void }) {
   const tab = (key: string, name: string, here: boolean, press: () => void): ReactNode => (
     <button
       key={key}
       type="button"
       aria-current={here ? "page" : undefined}
       onClick={press}
-      className="relative h-[44px] shrink-0 cursor-pointer border-0 bg-transparent px-0 font-medium text-[15px] text-ink-3 hover:text-ink aria-[current=page]:text-ink aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-0 aria-[current=page]:after:bottom-0 aria-[current=page]:after:h-[2px] aria-[current=page]:after:rounded-full aria-[current=page]:after:bg-[var(--fill)] forced-colors:aria-[current=page]:after:bg-[CanvasText]"
+      className="relative h-[44px] min-w-[28px] shrink-0 cursor-pointer border-0 bg-transparent px-0 font-medium text-[15px] text-ink-3 hover:text-ink aria-[current=page]:text-ink aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-0 aria-[current=page]:after:bottom-0 aria-[current=page]:after:h-[2px] aria-[current=page]:after:rounded-full aria-[current=page]:after:bg-[var(--fill)] forced-colors:aria-[current=page]:after:bg-[CanvasText]"
     >
       {name}
     </button>
   );
   return (
     <nav
-      aria-label={t.project.sections}
+      aria-label={t.project.pages}
       // The part shown is in sight, however narrow the window.
       ref={(nav) => {
         const here = nav?.querySelector<HTMLElement>("[aria-current]");
@@ -595,7 +609,7 @@ export function PartsBar({ t, part, go, all }: { t: DesktopUi; part: Part | null
     >
       {tab("overview", t.tiles.overview, part === null, () => go(null))}
       {PARTS.map((p) => tab(p, t.tiles.parts[p], p === part, () => go(p)))}
-      {tab("all", t.tiles.everything, false, all)}
+      {tab(WHOLE, t.tiles.everything, part === WHOLE, () => go(WHOLE))}
     </nav>
   );
 }
