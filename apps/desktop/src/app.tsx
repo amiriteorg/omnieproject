@@ -879,6 +879,7 @@ export function App() {
                         ? { orgId: capabilities.demo ? null : (portalSession?.orgId ?? null), role: recordsRole }
                         : null
                     }
+                    shared={capabilities.demo || Boolean(portalSession?.orgId)}
                     toSources={() => go("sources")}
                     editing={editing}
                     committing={committing}

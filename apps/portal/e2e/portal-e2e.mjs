@@ -595,6 +595,14 @@ try {
   const rows = one.page.locator(".portal-account .passkey");
   await rows.nth(1).waitFor({ timeout: 15_000 });
   check((await rows.count()) === 2, "Indstillinger lists both passkeys");
+  // What the office shares isn't on this computer, and the page doesn't say it is.
+  const about = (await one.page.locator("main").innerText()).replace(/\s+/g, " ");
+  check(
+    /gemmes på Omnies server i EU|is kept on Omnie's server in the EU/.test(about) &&
+      /Delt med kontoret: sendes aldrig|Shared with the office: never sent/.test(about) &&
+      !/Bliver på denne computer|Stays on this computer|connect\.json/.test(about),
+    "signed in, Om Omnie says the office's records are on Omnie's server",
+  );
   const removeAnswer = one.page.waitForResponse((r) => r.request().method() === "DELETE" && r.url().includes("/api/passkeys/"));
   one.page.once("dialog", (dialog) => dialog.accept());
   await one.page.getByRole("button", { name: /^(Fjern adgangsnøgle 1|Remove passkey 1),/ }).click();
