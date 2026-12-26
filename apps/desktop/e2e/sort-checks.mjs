@@ -174,6 +174,50 @@ for (const [key, column, width, shows] of [
   }
   await pg3.close();
 }
+// In the grid: whose books a project is in, where there is more than one company, and only its id kept of the choice.
+const inGrid = await launch({ grid: true });
+const two = structuredClone(p);
+for (const row of two.projects.filter((x) => x.economic).slice(0, 2)) {
+  row.economic.connectionId = "e-conomic-2";
+  row.economic.connectionName = "Eksempel Service ApS";
+}
+for (const [portfolio, more] of [
+  [p, false],
+  [two, true],
+]) {
+  const pg4 = await inGrid.newPage({ viewport: { width: 1440, height: 800 } });
+  await pg4.addInitScript(
+    ([pf, s, a]) => {
+      const answers = { portfolio: () => pf, settings: () => s, ai_settings: () => a };
+      window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => (answers[cmd] ? answers[cmd](args) : null), transformCallback: () => 0 };
+    },
+    [portfolio, settings, ai],
+  );
+  await pg4.goto(process.argv[2]);
+  await pg4.locator("[role=grid]").waitFor();
+  const company = pg4.locator('.grid-head[data-key="company"] button').first();
+  check(
+    `the grid has ${more ? "a column for the company where there are two" : "none where there is one"}`,
+    (await company.count()) === (more ? 1 : 0),
+  );
+  if (more) {
+    await company.click();
+    const only = pg4.getByRole("button", { name: "Kun Eksempel Service ApS" });
+    await only.locator("xpath=..").hover();
+    await only.click();
+    await pg4.keyboard.press("Escape");
+    await pg4.waitForTimeout(200);
+    const left = await pg4.locator(".grid-row").count();
+    const held = await pg4.evaluate(() => JSON.stringify({ ...localStorage }));
+    check(
+      "one company's projects alone, and its name is kept nowhere",
+      left === 2 && held.includes("e-conomic-2") && !held.includes("Eksempel Service"),
+      `${left} rows; ${held}`,
+    );
+  }
+  await pg4.close();
+}
+await inGrid.close();
 console.log(results.join("\n"));
 await browser.close();
 process.exit(results.some((x) => x.startsWith("FAIL")) ? 1 : 0);

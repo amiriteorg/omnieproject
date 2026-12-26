@@ -6,6 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Projekter sorts by what has moved since the sale.** The sheet has two new columns: DG mod solgt, in points, and DB mod solgt, in kroner. With more
+  than one e-conomic company it has a column for the company too, to filter by; only the company's id is kept on the computer, never its name. What is
+  chosen in a sheet is added up only where that means something: percentages are counted, not averaged, and never put together with kroner.
 - **Hvor godt ramte vi?** Nøgletal shows each kind of cost as the projects calculated it and what it ended at: a bar from the line in the middle, red past it
   and green short of it, with the percentage and the kroner, the most over first. Each project is a dot in its colour, filled once it is closed in
   e-conomic. A press lists the projects with their amounts. The figures are worked out on the closed projects, and while none is closed on all of them as
