@@ -53,7 +53,10 @@ const audit = async (pg) => {
   );
   const stands = await flat(phase(pg));
   check("so is the phase", stands.includes("Delt med kontoret") && / af Line Brandt/.test(stands), stands);
-  const forecast = pg.locator("section, .panel").filter({ has: pg.getByRole("heading", { name: /Hvor ender vi/ }) }).last();
+  const forecast = pg
+    .locator("section, .panel")
+    .filter({ has: pg.getByRole("heading", { name: /Hvor ender vi/ }) })
+    .last();
   const before = await flat(forecast);
   await orders(pg).getByRole("button", { name: "Tilføj disponering", exact: true }).click();
   await orders(pg).getByLabel("Hvad er bestilt, og hos hvem").fill("Kran, Eksempel Kran A/S");

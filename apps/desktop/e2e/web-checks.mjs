@@ -3501,6 +3501,7 @@ async function child(url, fixtures) {
     const store = new Map();
     const writes = [];
     const unanswered = [];
+    const problemsAt = problems.length;
     let role = "finance";
     let down = false;
     const uuid = (n) => `0000000${n}-0000-4000-8000-000000000000`;
@@ -3674,6 +3675,8 @@ async function child(url, fixtures) {
           .getByRole("button", { name: /Tilføj disponering|Redigér|Fjern/ })
           .count()) === 0,
     );
+    // Everything the project's page asks for, before it is left: a reload would cut it short.
+    await settle();
     role = "finance";
     down = true;
     await again();
@@ -3689,6 +3692,10 @@ async function child(url, fixtures) {
     await page.reload();
     await toList(page);
     await settle();
+    // The 409 a colleague's save is answered with, and the 503 of the store that can't be reached, are this section's.
+    const asked = (p) => /Failed to load resource: the server responded with a status of (409|503)\b/.test(p);
+    const during = problems.splice(problemsAt);
+    problems.push(...during.filter((p) => !asked(p)));
   }
 
   // 9. No page errors, nothing the CSP refused.
