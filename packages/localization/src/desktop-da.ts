@@ -148,6 +148,7 @@ export const desktopDa: DesktopUi = {
     whyMoreOne: "og 1 linje mere over budget",
     whyGo: "Vis linjen i omkostningstabellen",
     sections: "Afsnit",
+    pages: "Projektets sider",
     openAll: "Fold alt ud",
     foldAll: "Fold sammen",
     /** On a folded section: something in it needs a look. */

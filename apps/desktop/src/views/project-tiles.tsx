@@ -599,7 +599,7 @@ export function PartsBar({ t, part, go }: { t: DesktopUi; part: Shown | null; go
   );
   return (
     <nav
-      aria-label={t.project.sections}
+      aria-label={t.project.pages}
       // The part shown is in sight, however narrow the window.
       ref={(nav) => {
         const here = nav?.querySelector<HTMLElement>("[aria-current]");
