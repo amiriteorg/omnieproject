@@ -1,5 +1,6 @@
 import { type DesktopUi, fill, formatMoney, type Lang } from "@omnie/localization";
 import { LINK } from "../components/page.tsx";
+import { errorText } from "../components.tsx";
 
 type Total = { readonly count: number; readonly total: string | null };
 
@@ -9,6 +10,8 @@ export function UnreadBanners({
   t,
   lang,
   edits,
+  shared,
+  again,
   commitments,
   orphans,
   showOrphans,
@@ -19,6 +22,9 @@ export function UnreadBanners({
   t: DesktopUi;
   lang: Lang;
   edits: boolean;
+  /** Why what the office shares can't be fetched, or null: one banner for its commitments, phases and closes. */
+  shared: string | null;
+  again: () => Promise<void>;
   commitments: boolean;
   /** Commitments whose project is gone. */
   orphans: Total;
@@ -38,8 +44,16 @@ export function UnreadBanners({
           {t.adjust.unreadableBanner}
         </p>
       ) : null}
+      {shared !== null ? (
+        <p className="banner warning shared-unread" role="status">
+          {t.shared.unread} {errorText(t, shared)}{" "}
+          <button type="button" className={LINK} onClick={() => void again()}>
+            {t.app.tryAgain}
+          </button>
+        </p>
+      ) : null}
       {/* Commitments that can't be read: the forecasts are missing, each saying why, and this says so once. */}
-      {commitments ? (
+      {commitments && shared === null ? (
         <p className="banner warning" role="status">
           {t.commitments.unreadableBanner}
         </p>
@@ -81,7 +95,7 @@ export function UnreadBanners({
         </p>
       ) : null}
       {/* Phases that can't be read: none is shown or guessed, and the file is left as it is. */}
-      {phases ? (
+      {phases && shared === null ? (
         <p className="banner warning" role="status">
           {t.phases.unreadableBanner}
         </p>

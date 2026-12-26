@@ -48,7 +48,6 @@ import type { BudgetEditing } from "./budget-edit.tsx";
 import { OtherProjectNote } from "./budget-edit.tsx";
 import type { Closing } from "./closes.tsx";
 import type { Committing } from "./commitments.tsx";
-import { FirstSteps } from "./first-steps.tsx";
 import { exportPhaseOf, PhaseText, type Phasing, phaseFilterLabel } from "./phase.tsx";
 import { ProjectsTiles } from "./projects-tiles.tsx";
 import type { Section } from "./settings.tsx";
@@ -62,6 +61,8 @@ const ProjectsGrid = worded(() => import("./projects-grid.tsx").then((m) => m.Pr
 const PhaseFilterSelect = worded(() => import("./phase-filter.tsx").then((m) => m.PhaseFilterSelect));
 // Afslut måned's dialog loads when it is first asked for: it is no part of the first screen either.
 const CloseMonthDialog = worded(() => import("./close-month.tsx").then((m) => m.CloseMonthDialog));
+/** Kom i gang, on the portal alone. */
+const FirstSteps = worded(() => import("./first-steps.tsx").then((m) => m.FirstSteps));
 
 // Projekter: the portfolio's key figures, then one list of every project, by status (the worst first) unless another
 // order is chosen, that can be narrowed to the projects with a problem. Each row reads its budget in one bar: spent
@@ -444,7 +445,7 @@ export function ProjectsView({
   const [closeOpen, setCloseOpen] = useState(false);
   const [closeAsked, setCloseAsked] = useState(false);
   const closeButton = useRef<HTMLButtonElement>(null);
-  const closeOffered = loaded.data !== null && capabilities.editing && closing.ready && canClose(editing, committing.unknown);
+  const closeOffered = loaded.data !== null && closing.may && closing.ready && canClose(editing, committing.unknown);
   const projects = loaded.data?.projects ?? [];
   useEffect(() => {
     if (!closeWanted || !closeOffered) return;
@@ -759,7 +760,11 @@ export function ProjectsView({
           </LoadBoundary>
         ) : null}
         {session && loaded.data ? (
-          <FirstSteps t={t} session={session} data={loaded.data} toSettings={toSettings} onShown={setStepsShown} />
+          <LoadBoundary t={t} resetKey="first-steps" compact>
+            <Suspense fallback={null}>
+              <FirstSteps t={t} lang={lang} session={session} data={loaded.data} toSettings={toSettings} onShown={setStepsShown} />
+            </Suspense>
+          </LoadBoundary>
         ) : null}
         {/* The answer first, in solid ink, said to a screen reader as it changes; empty (and of no height) where the tab and
             the phase leave no project, whose own line then speaks. */}

@@ -79,8 +79,12 @@ export function SinceClose({
   const closed = close.projects.find((p) => p.key === row.key) ?? null;
   const unreadableLater = laterUnreadable(close, closing.unreadable);
   const month = formatMonth(lang, close.period);
-  const when = fill(close.restates === null ? t.closes.closedOn : t.closes.restatedOn, {
+  const says = close.madeBy
+    ? { first: t.closes.closedBy, again: t.closes.restatedBy }
+    : { first: t.closes.closedOn, again: t.closes.restatedOn };
+  const when = fill(close.restates === null ? says.first : says.again, {
     month,
+    name: close.madeBy ?? "",
     date: formatDateTime(lang, close.madeAt),
   });
   const thenText = (f: ClosedFigure, show: (amount: string) => string) =>
@@ -163,7 +167,7 @@ export function SinceClose({
               ) : check?.state === "newer" ? (
                 <p className="fingerprint-newer m-0 text-ink-3">{t.closes.newerCalculation}</p>
               ) : check?.state === "no-key" ? (
-                <p className="fingerprint-no-key m-0 text-ink-3">{t.closes.noKey}</p>
+                <p className="fingerprint-no-key m-0 text-ink-3">{closing.shared ? t.closes.noKeyShared : t.closes.noKey}</p>
               ) : check?.state === "not-read-now" ? (
                 <p className="m-0 text-ink-3">{t.closes.notReadNow}</p>
               ) : check?.state === "failed" ? (

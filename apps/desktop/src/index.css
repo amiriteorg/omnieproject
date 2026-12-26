@@ -95,6 +95,7 @@
 @source "./views/approving.tsx";
 @source "./views/today.tsx";
 @source "./views/unread-banners.tsx";
+@source "./views/own-kept.tsx";
 @source "./views/subcontracts-chart.tsx";
 @source "./views/project-subcontracts.tsx";
 @source "./views/key-figures.tsx";

@@ -4,7 +4,9 @@ import type { ProjectRow } from "./ipc.ts";
 import { listedNumbers, type OwnBudget } from "./own-projects.ts";
 import type { RecordKind, Records } from "./records.ts";
 
-// Reading the budgets lib/own-projects.ts makes projects of, apart from it: the first screen has no use for the budget's reader.
+// Reading the budgets lib/own-projects.ts makes projects of, apart from it: the first screen has no use for the budget's reader,
+// nor for them until there is one.
+export { withOwnProjects } from "./own-projects.ts";
 
 /** The kroner the portfolio is in: a budget in another currency gives its project, never an amount to add to the others'. */
 const CURRENCY = "DKK";

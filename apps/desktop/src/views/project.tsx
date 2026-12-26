@@ -15,6 +15,7 @@ import { financesReport, kalkyleTable } from "../lib/export.ts";
 import { currentMonth } from "../lib/finances.ts";
 import { allOpen, COST_LINES, OPENABLE } from "../lib/folds.ts";
 import { capabilities, type Figure, type Portfolio, type ProjectRow } from "../lib/ipc.ts";
+import type { Kept } from "../lib/kept.ts";
 import { useLook } from "../lib/look.ts";
 import { oneScale } from "../lib/one-scale.ts";
 import { openAtTop } from "../lib/open-at-top.ts";
@@ -167,6 +168,7 @@ export function ProjectView({
   phasing,
   committing,
   closing,
+  kept,
   budgets = null,
   toPaymentPlans = null,
   toStade = null,
@@ -197,6 +199,8 @@ export function ProjectView({
   committing: Committing;
   /** The monthly closes: this project against the last one (views/close-compare.tsx). */
   closing: Closing;
+  /** Where what the office shares is kept (lib/kept.ts); null while that isn't known. */
+  kept: Kept | null;
   /** The organization's records, for the project's budget (views/project-budget.tsx), and the way to Budgetter. */
   budgets?: {
     readonly orgId: string | null;
@@ -457,6 +461,7 @@ export function ProjectView({
                       editing={whole ? editing.from("kalkyle") : editing}
                       economic={economic}
                       budgets={budgets}
+                      kept={kept}
                       looked={part === "costs"}
                       main={!whole}
                       toSources={toSources}
