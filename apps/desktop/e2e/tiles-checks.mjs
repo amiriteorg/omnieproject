@@ -103,6 +103,54 @@ for (const [name, options] of [
   await pg.context().close();
 }
 
+// The work done, marked on each ring where the project has a stade: at the percent Stade itself says, and inside the ring.
+for (const [name, options] of [
+  ["a desktop", DESK],
+  ["a tablet", { ...PHONE, viewport: { width: 820, height: 1180 } }],
+  ["a 320 px phone", { ...PHONE, viewport: { width: 320, height: 640 } }],
+]) {
+  const pg = await open("projekter", options);
+  await pg.locator(".ring-done").first().waitFor();
+  const marks = await pg.locator(".projects-tiles li").evaluateAll((l) =>
+    l.flatMap((li) => {
+      const mark = li.querySelector(".ring-done");
+      if (!mark) return [];
+      const ring = li.querySelector(".share").getBoundingClientRect();
+      const words = li.querySelector(".ring-done-says");
+      const range = document.createRange();
+      range.selectNodeContents(words);
+      const said = range.getBoundingClientRect();
+      // The corner of the words furthest from the middle is inside the ring's inner edge (39 of its 50).
+      const [x, y] = [ring.x + ring.width / 2, ring.y + ring.height / 2];
+      const reach = Math.max(Math.hypot(said.left - x, said.bottom - y), Math.hypot(said.right - x, said.bottom - y)) / ring.width;
+      const turn = Number(/rotate\(([\d.]+)/.exec(mark.querySelector("rect").getAttribute("transform"))[1]);
+      return [
+        { name: li.innerText.replace(/\s+/g, " "), at: Math.round(turn / 3.6), text: words.textContent, reach: Math.round(reach * 100) },
+      ];
+    }),
+  );
+  const stade = await open("stade", DESK);
+  const done = Object.fromEntries(
+    await stade.locator(".stade-rings li").evaluateAll((l) =>
+      l.map((e) => {
+        const text = e.innerText.replace(/\s+/g, " ");
+        return [/udført (.+?) ?, /.exec(text)[1], Number(/(\d+) % udført,/.exec(text)[1])];
+      }),
+    ),
+  );
+  check(
+    `Projekter on ${name} marks how much of the work is done, as Stade says it`,
+    marks.length === 4 &&
+      marks.every((m) => {
+        const of = Object.entries(done).find(([project]) => m.name.includes(project));
+        return of && Math.abs(of[1] - m.at) <= 1 && m.text.includes(`${of[1]}`) && m.reach <= 40;
+      }),
+    JSON.stringify([marks, done]),
+  );
+  await stade.context().close();
+  await pg.context().close();
+}
+
 {
   const pg = await open("projekter");
   const rings = pg.locator(".projects-tiles li");

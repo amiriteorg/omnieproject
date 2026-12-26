@@ -777,6 +777,32 @@ html:has(.save-bar) {
   .tile-press:active {
     transform: scale(0.98);
   }
+  /* The work done on a project's ring: a mark across it, with the ground's own edge so it is seen on every colour, and its
+     word under the ring's, laid in so nothing moves when it comes. */
+  .ring-done rect {
+    fill: var(--ink);
+    stroke: var(--surface);
+    stroke-width: 2.6;
+    paint-order: stroke;
+  }
+  .ring-done-says {
+    position: absolute;
+    inset-inline: 0;
+    top: 68%;
+    font-size: 11px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .ring-done-says::before {
+    content: "";
+    display: inline-block;
+    width: 2px;
+    height: 9px;
+    margin-right: 4px;
+    border-radius: 1px;
+    background: var(--ink);
+    vertical-align: -1px;
+  }
   .months-line {
     fill: none;
     stroke-width: 3px;

@@ -812,6 +812,7 @@ export function ProjectsView({
               filter={filter}
               choose={choose}
               open={open}
+              orgId={session?.orgId ?? null}
             />
           </>
         ) : look === "grid" ? (

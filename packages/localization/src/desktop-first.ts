@@ -14,7 +14,6 @@ export type FirstArea =
   | "status"
   | "source"
   | "missing"
-  | "tiles"
   | "export"
   | "palette"
   | "toFix"
@@ -25,6 +24,22 @@ export type FirstArea =
 
 /** And the few sentences it says of areas that load with their own place. */
 type FirstOf = {
+  readonly tiles:
+    | "asGrid"
+    | "look"
+    | "asTiles"
+    | "asList"
+    | "everyProject"
+    | "chip"
+    | "clear"
+    | "ofSpent"
+    | "ofDone"
+    | "spentAll"
+    | "invoicedAll"
+    | "budget"
+    | "month"
+    | "monthSaid"
+    | "monthSpent";
   readonly portal: "consentsWaitingOne" | "consentsWaiting" | "consentsWaitingOpen";
   readonly project:
     | "economic"
