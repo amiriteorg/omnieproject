@@ -330,7 +330,8 @@ const audit = async (pg) => {
   );
   await quotes.context().close();
 
-  const phone = await open("projekter/046", PHONE);
+  // On a phone, with who else is on it: the first screen is pictures.
+  const phone = await open("projekter/046/hold", PHONE);
   const chip = phone.locator(".responsible-chip:visible").first();
   await chip.waitFor();
   const tall = await phone.locator(".responsible-chip:visible").evaluateAll((l) => l.map((e) => e.getBoundingClientRect().height));

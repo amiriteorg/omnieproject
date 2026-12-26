@@ -281,6 +281,9 @@ export function ProjectView({
   const scale = whole ? null : oneScale(row.revenue, row.costBudget, row.costToDate, row.invoiced);
   // Where nothing moves the DB, Hvor ender vi? has drawn the same bars already.
   const told = scale !== null && !odd && farOf(row) !== null;
+  // Who is responsible stands beside its name where there is room, and under it where there isn't: on a phone, whose first
+  // screen is pictures, with who else is on it (Hold).
+  const whoAt = whole ? "" : cn("min-[1180px]:hidden", part !== "crew" && "max-[620px]:hidden");
   const tiles = part === null && look === "tiles";
   // Kalkyle is as wide as its sheet: the other projects step aside for it.
   const beside = !whole && part !== "costs";
@@ -343,7 +346,7 @@ export function ProjectView({
                   ) : (
                     <SheetApartNote t={t} lang={lang} row={row} go={() => toPart("costs")} />
                   )}
-                  {who ? <ResponsibleChips t={t} who={who} project={row.number} className="max-[1180px]:hidden" /> : null}
+                  {who && !whole ? <ResponsibleChips t={t} who={who} project={row.number} className="max-[1180px]:hidden" /> : null}
                 </>
               }
               summary={
@@ -370,11 +373,11 @@ export function ProjectView({
               }
             />
 
-            {/* Its room while it is read, so the page doesn't move as it comes. Where there is room they are beside its name. */}
+            {/* Its room while it is read, so the page doesn't move as it comes. */}
             {who === undefined ? (
-              <div aria-hidden="true" className="mb-3 h-7 min-[1180px]:hidden pointer-coarse:h-[44px]" />
+              <div aria-hidden="true" className={cn("mb-3 h-7 pointer-coarse:h-[44px]", whoAt)} />
             ) : who === null ? null : (
-              <ResponsibleChips t={t} who={who} project={row.number} className="mb-3 min-[1180px]:hidden" />
+              <ResponsibleChips t={t} who={who} project={row.number} className={cn("mb-3", whoAt)} />
             )}
             {whole ? null : (
               <PartsBar

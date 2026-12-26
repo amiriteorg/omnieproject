@@ -20,7 +20,7 @@ export function ResponsibleChips({ t, who, project, className }: { t: DesktopUi;
   const chip = (role: "manager" | "seller", person: string | null, about: string | null) => {
     const name = person === null ? null : personName(who.people, person, w.gone);
     const label = w[role];
-    const sign = <Icon name={role === "manager" ? "crew" : "quote"} size={14} className="flex-none text-ink-3!" />;
+    const sign = <Icon name={role === "manager" ? "crew" : "quote"} size={14} className="flex-none text-ink-3" />;
     if (!who.may) {
       return name === null ? null : (
         <span key={role} className={CHIP} title={label}>

@@ -1,22 +1,13 @@
 import { NO_RESPONSIBLE, type Responsible, type ResponsibleChange, readResponsible, saidOf, withResponsible } from "@omnie/finance";
 import type { DesktopUi } from "@omnie/localization";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  mayWrite,
-  type OfficePerson,
-  type RecordHead,
-  type RecordKind,
-  type Records,
-  type RecordsFailure,
-  type Result,
-  recordsHere,
-} from "./records.ts";
+import { mayWrite, type OfficePerson, type RecordHead, type Records, type RecordsFailure, type Result, recordsHere } from "./records.ts";
 
 // Who runs each project, who sold it and who has each quote (ADR-0010 amendment 6): the organization's one `responsible`
 // record, read once for a whole list, with the names of the office beside it. A change goes into the newest there is, so two
 // people choosing at once both keep theirs.
 
-const RESPONSIBLE_KIND = "responsible" satisfies RecordKind;
+const RESPONSIBLE_KIND = "responsible";
 
 export interface ResponsibleRead {
   /** Null where the organization has none kept yet. */
@@ -72,7 +63,7 @@ export interface Responsibles {
   /** Said of the project itself, or else its sold quote's. */
   readonly seller: (project: string) => { readonly person: string; readonly fromQuote: boolean } | null;
   readonly quoteSeller: (calculation: string) => string | null;
-  /** The role may change them. */
+  /** The role may change them: who writes quotes, as the portal has it. */
   readonly may: boolean;
   /** Keeps a change; what went wrong, or null. */
   readonly set: (change: ResponsibleChange) => Promise<RecordsFailure | null>;
@@ -148,7 +139,7 @@ export function useResponsible(
         return quote ? { person: quote, fromQuote: true } : null;
       },
       quoteSeller: (calculation) => quotes.get(calculation) ?? null,
-      may: mayWrite(role, RESPONSIBLE_KIND),
+      may: mayWrite(role, "quote"),
       set,
       said: (change) => saidOf(read.said, change),
     };

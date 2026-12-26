@@ -7,7 +7,7 @@ repository on GitHub starts its own numbering.
 ## Unreleased
 
 - **A project manager and a salesperson.** Projekter has a column for each, and Tilbud one for who has the quote: chosen in the cell, filtered and grouped by,
-  with Fortryd. On a project they stand by its name, on a phone under it. The whole office sees the same. A project without a salesperson shows the one on the
+  with Fortryd. On a project they stand by its name, on a phone on Hold. The whole office sees the same. A project without a salesperson shows the one on the
   quote it was sold by. It decides nothing about who sees what.
 - **Amounts on an iPhone.** Safari there left a wide gap between an amount and "kr." where it has no øre. The gap is gone, and an amount is never broken
   over two lines.

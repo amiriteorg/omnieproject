@@ -10,7 +10,8 @@ import { useDone } from "../components/use-done.ts";
 import { STATUS_ICON } from "../components.tsx";
 import { currentMonth } from "../lib/finances.ts";
 import { forecast } from "../lib/forecast.ts";
-import type { Figure, ProjectRow, Status } from "../lib/ipc.ts";
+import { heldRole } from "../lib/held.ts";
+import { capabilities, type Figure, type ProjectRow, type Status } from "../lib/ipc.ts";
 import { margins } from "../lib/key-figures.ts";
 import { currentPhase, localToday, PHASES, type Phase, phaseName } from "../lib/phases.ts";
 import { monthPoints, percentOf } from "../lib/pictures.ts";
@@ -19,6 +20,7 @@ import { problemText } from "../lib/problems.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { useResponsible } from "../lib/responsible.ts";
 import { STATUS_ORDER } from "../lib/sort.ts";
+import type { PortalSession } from "../lib/web/portal.ts";
 import { projectColumns } from "./grid-columns.tsx";
 import type { Phasing } from "./phase.tsx";
 import { personColumn } from "./responsible-columns.tsx";
@@ -47,8 +49,7 @@ export function ProjectsGrid({
   tools,
   phasing,
   open,
-  orgId,
-  role,
+  session,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -58,15 +59,17 @@ export function ProjectsGrid({
   tools: ReactNode;
   phasing: Phasing;
   open: (key: string) => void;
-  /** Whose people run and sell them (lib/responsible.ts); `orgId` is null in the demo. */
-  orgId: string | null;
-  role: string | null;
+  /** Whose people run and sell them (lib/responsible.ts): the organization signed in to; null in the demo. */
+  session: PortalSession | null;
 }) {
   const w = t.grid.projects;
   const colours = useMemo(() => projectColours(projects.map((p) => p.number)), [projects]);
   const months = useMemo(() => monthPoints(portfolioMonths(projects).finances, currentMonth(new Date())), [projects]);
   const { hand, say } = useDone();
-  const who = useResponsible({ orgId, role }, t.responsible.title);
+  const who = useResponsible(
+    { orgId: session?.orgId ?? null, role: session ? heldRole(session) : capabilities.demo ? "management" : null },
+    t.responsible.title,
+  );
   const responsible = useRef(who);
   responsible.current = who;
   const takeBack = useRef(phasing.undo);

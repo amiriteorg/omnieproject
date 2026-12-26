@@ -327,12 +327,6 @@ export const SETTINGS_ROLES = {
   approve: [],
 } as const satisfies Record<string, readonly string[]>;
 
-/** Who runs each project and who sold it (ADR-0010 amendment 6): changed by who runs projects and who sells. Never approved. */
-export const RESPONSIBLE_ROLES = {
-  write: ["management", "finance", "project-manager", "sales"],
-  approve: [],
-} as const satisfies Record<string, readonly string[]>;
-
 const ROLES = {
   calculation: CALCULATION_ROLES,
   quote: QUOTE_ROLES,
@@ -347,7 +341,6 @@ const ROLES = {
   subcontract: SUBCONTRACT_ROLES,
   "subcontract-invoice": SUBCONTRACT_INVOICE_ROLES,
   settings: SETTINGS_ROLES,
-  responsible: RESPONSIBLE_ROLES,
 } as const;
 export type RecordKind = keyof typeof ROLES;
 
