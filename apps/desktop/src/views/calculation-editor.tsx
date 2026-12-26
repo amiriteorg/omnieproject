@@ -1780,6 +1780,7 @@ export function failureText(t: DesktopUi, failure: RecordsFailure, kind: RecordK
     if (isChangeOrderRule(rule)) return t.changeOrderRecords.rules[rule];
     if (rule === "stade-exists") return t.stade.rules[rule];
     if (rule === "settings-exist") return t.workflow.rules[rule];
+    if (rule === "responsible-exists") return t.responsible.notKept;
     if (isQuoteRule(rule)) return t.quotes.rules[rule];
     if (isHoursRule(rule)) return t.timesheets.rules[rule];
     if (isSubcontractRule(rule)) return t.subcontracts.rules[rule];

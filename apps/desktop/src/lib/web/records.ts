@@ -4,6 +4,7 @@ import {
   HOURS_PROBLEMS,
   PAYMENT_PLAN_PROBLEMS,
   QUOTE_PROBLEMS,
+  RESPONSIBLE_PROBLEMS,
   readCrewPlan,
   SETTINGS_PROBLEMS,
   STADE_PROBLEMS,
@@ -17,6 +18,7 @@ import type {
   HoursCost,
   KeptCrew,
   Names,
+  OfficePerson,
   QuoteRow,
   RecordHead,
   RecordRule,
@@ -49,6 +51,7 @@ const RULES: readonly RecordRule[] = [
   ...HOURS_PROBLEMS,
   ...PAYMENT_PLAN_PROBLEMS,
   ...QUOTE_PROBLEMS,
+  ...RESPONSIBLE_PROBLEMS,
   ...SETTINGS_PROBLEMS,
   ...STADE_PROBLEMS,
   ...SUBCONTRACT_PROBLEMS,
@@ -141,6 +144,12 @@ function keptCrew(b: Record<string, unknown>): KeptCrew | null {
 function fitter(item: unknown): Fitter[] {
   const f = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
   return typeof f.user === "string" && PERSON.test(f.user) && typeof f.name === "string" ? [{ user: f.user, name: f.name }] : [];
+}
+
+/** Someone in the office as the portal answers them; anything else is left out. */
+function officePerson(item: unknown): OfficePerson[] {
+  const [who] = fitter(item);
+  return who ? [{ ...who, active: (item as { active?: unknown }).active !== false }] : [];
 }
 
 const DECIMAL = /^-?\d+(\.\d+)?$/;
@@ -291,6 +300,9 @@ export function webRecords(orgId: string, fetcher: Fetch = (url, init) => fetch(
     },
     fitters() {
       return call(fetcher, orgId, "/api/fitters", {}, (b) => (Array.isArray(b.fitters) ? b.fitters.flatMap(fitter) : []));
+    },
+    office() {
+      return call(fetcher, orgId, "/api/office", {}, (b) => (Array.isArray(b.people) ? b.people.flatMap(officePerson) : []));
     },
     async hoursCost(project) {
       if (project.trim() === "" || project.length > 40) return refused();

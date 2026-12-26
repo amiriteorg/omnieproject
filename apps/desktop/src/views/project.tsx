@@ -24,6 +24,7 @@ import { localToday } from "../lib/phases.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { type Part, partOf, SECTIONS_OF } from "../lib/project-parts.ts";
 import type { RateSize } from "../lib/rate-track.ts";
+import { useResponsible } from "../lib/responsible.ts";
 import { fixesOf, moreText } from "../lib/to-fix.ts";
 import { unsignedNote } from "../lib/unsigned.ts";
 import { cn } from "../lib/utils.ts";
@@ -51,6 +52,7 @@ import { type NextRate, ProjectPaymentPlanPanel, type ToPaymentPlans } from "./p
 import { ProjectStadePanel, type StadeWord, type ToStade } from "./project-stade.tsx";
 import { ProjectSubcontractsPanel, type ToSubcontracts } from "./project-subcontracts.tsx";
 import { PartsBar, ProjectsBeside, ProjectTiles } from "./project-tiles.tsx";
+import { ResponsibleChips } from "./responsible-chips.tsx";
 import { OpenSheets } from "./sheet-viewer.tsx";
 import { FIX_HEADING, FixPanel } from "./to-fix.tsx";
 import { ToSign } from "./to-sign.tsx";
@@ -215,6 +217,11 @@ export function ProjectView({
   const original = soldAs(row);
   const { db } = original;
   const dg = contributionRatio(db, original.revenue);
+  // Who runs it and who sold it: null where the organization has no records to say it.
+  const who = useResponsible(
+    { orgId: budgets?.orgId ?? null, role: budgets?.role ?? null, off: !budgets || budgets.waiting },
+    t.responsible.title,
+  );
   const [asking, setAsking] = useState(false);
   // The project read in e-conomic, for Kalkyle, Fra e-conomic and the payment plan alike.
   const economic = useEconomicRead(row, data);
@@ -274,6 +281,9 @@ export function ProjectView({
   const scale = whole ? null : oneScale(row.revenue, row.costBudget, row.costToDate, row.invoiced);
   // Where nothing moves the DB, Hvor ender vi? has drawn the same bars already.
   const told = scale !== null && !odd && farOf(row) !== null;
+  // Who is responsible stands beside its name where there is room, and under it where there isn't: on a phone, whose first
+  // screen is pictures, with who else is on it (Hold).
+  const whoAt = whole ? "" : cn("min-[1180px]:hidden", part !== "crew" && "max-[620px]:hidden");
   const tiles = part === null && look === "tiles";
   // Kalkyle is as wide as its sheet: the other projects step aside for it.
   const beside = !whole && part !== "costs";
@@ -319,22 +329,25 @@ export function ProjectView({
               title={row.name || row.number}
               headingRef={heading}
               beside={
-                whole ? (
-                  <>
-                    <StatusBadge
-                      t={t}
-                      status={row.status}
-                      press={
-                        row.status === "no-budgetark" || row.status === "not-in-economic"
-                          ? { label: t.project.toSources, run: toSources }
-                          : undefined
-                      }
-                    />
-                    {capabilities.editing ? <PhaseChip t={t} lang={lang} row={row} phasing={phasing} /> : null}
-                  </>
-                ) : (
-                  <SheetApartNote t={t} lang={lang} row={row} go={() => toPart("costs")} />
-                )
+                <>
+                  {whole ? (
+                    <>
+                      <StatusBadge
+                        t={t}
+                        status={row.status}
+                        press={
+                          row.status === "no-budgetark" || row.status === "not-in-economic"
+                            ? { label: t.project.toSources, run: toSources }
+                            : undefined
+                        }
+                      />
+                      {capabilities.editing ? <PhaseChip t={t} lang={lang} row={row} phasing={phasing} /> : null}
+                    </>
+                  ) : (
+                    <SheetApartNote t={t} lang={lang} row={row} go={() => toPart("costs")} />
+                  )}
+                  {who && !whole ? <ResponsibleChips t={t} who={who} project={row.number} className="max-[1180px]:hidden" /> : null}
+                </>
               }
               summary={
                 !whole ? undefined : (
@@ -360,6 +373,12 @@ export function ProjectView({
               }
             />
 
+            {/* Its room while it is read, so the page doesn't move as it comes. */}
+            {who === undefined ? (
+              <div aria-hidden="true" className={cn("mb-3 h-7 pointer-coarse:h-[44px]", whoAt)} />
+            ) : who === null ? null : (
+              <ResponsibleChips t={t} who={who} project={row.number} className={cn("mb-3", whoAt)} />
+            )}
             {whole ? null : (
               <PartsBar
                 t={t}

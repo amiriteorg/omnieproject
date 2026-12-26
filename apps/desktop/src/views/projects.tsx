@@ -825,6 +825,7 @@ export function ProjectsView({
                 shown={shown}
                 phasing={phasing}
                 open={open}
+                session={session}
                 tools={
                   <FilterTabs
                     label={t.filter.label}

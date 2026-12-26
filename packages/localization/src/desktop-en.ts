@@ -4193,6 +4193,17 @@ const EN = {
       total: "Total",
     },
   },
+  // Who runs a project and who sold it (ADR-0010 amendment 6).
+  responsible: {
+    title: "Responsible",
+    manager: "Project manager",
+    seller: "Salesperson",
+    none: "No one",
+    gone: "No longer here",
+    chosen: "{role}: {name}",
+    fromQuote: "Salesperson on the quote",
+    notKept: "Not saved. Try again.",
+  },
   workflow: {
     title: "Workflow",
     intro: "How the organization works, for everyone in it.",

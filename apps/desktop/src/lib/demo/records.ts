@@ -30,11 +30,13 @@ import {
   readPaymentPlan,
   readQuote,
   readRates,
+  readResponsible,
   readSettings,
   readStade,
   readSubcontract,
   readSubcontractInvoice,
   readTimesheet,
+  responsibleProblem,
   type SharedCrewPlan,
   type SubcontractInvoice,
   settingsProblem,
@@ -98,6 +100,23 @@ const FITTERS = [
   // On no project yet: one to put on a crew.
   { id: "demo-jonas", name: "Jonas Friis" },
 ] as const;
+/** The office, for who runs a project and who sells. */
+const OFFICE = [
+  DEMO_PERSON,
+  { id: "demo-line", name: "Line Brandt" },
+  { id: "demo-jakob", name: "Jakob Storm" },
+  { id: "demo-mette", name: "Mette Krogh" },
+] as const;
+/** Who runs each of the invented projects, and who sold it. 046 is without a manager: one to choose. */
+const RESPONSIBLE = [
+  { project: "036", manager: "demo-line", seller: "demo-mette" },
+  { project: "038", manager: "demo-jakob", seller: "demo-mette" },
+  { project: "039", manager: "demo-line", seller: "demo" },
+  { project: "041", manager: "demo-jakob", seller: "demo-mette" },
+  { project: "044", manager: "demo-line", seller: "demo" },
+  { project: "046", manager: null, seller: "demo-mette" },
+  { project: "048", manager: "demo-jakob", seller: "demo" },
+] as const;
 const USERS = FITTERS.map((p) => ({ user: p.id, name: p.name }));
 const NAMES: Names = Object.fromEntries([DEMO_PERSON, ...FITTERS].map((p) => [p.id, p.name]));
 
@@ -159,6 +178,10 @@ function prepare(
   if (kind === "settings") {
     const read = readSettings(body);
     return read.ok ? { ok: true, body: { ...read.settings } } : { ok: false, problems: [...read.problems] };
+  }
+  if (kind === "responsible") {
+    const read = readResponsible(body);
+    return read.ok ? { ok: true, body: { ...read.responsible } } : { ok: false, problems: [...read.problems] };
   }
   if (kind === "quote") {
     const read = readQuote(body);
@@ -955,6 +978,14 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
       );
       return problem ? { code: "bad-basis", problem } : null;
     }
+    if (kind === "responsible") {
+      if (project !== null) return { code: "bad-input" };
+      const problem = responsibleProblem(
+        id,
+        heads("responsible").map((r) => r.head.id),
+      );
+      return problem ? { code: "bad-basis", problem } : null;
+    }
     if (kind === "quote") {
       if (project !== null) return { code: "bad-input" };
       const read = readQuote(body);
@@ -1153,6 +1184,7 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
     );
     // Jobs quoted over the past year, so Tilbud has something to show.
     const sentOn = new Map<string, string>();
+    const sellers: { calculation: string; seller: string }[] = [];
     for (const spec of QUOTES) {
       const on = (ago: number) => copenhagenDay(new Date(now().getTime() - ago * day));
       const calculation = await put(
@@ -1177,7 +1209,15 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
       };
       await put("quote", { title: spec.title, project: null, body: quote, note: null }, calculation.head.createdAt);
       if (quote.sent) sentOn.set(calculation.head.id, quote.sent.on);
+      sellers.push({ calculation: calculation.head.id, seller: sellers.length % 3 === 2 ? DEMO_PERSON.id : "demo-mette" });
     }
+    await put(
+      "responsible",
+      { title: "Ansvarlige", project: null, body: { format: 1, projects: RESPONSIBLE, quotes: sellers }, note: null },
+      new Date(now().getTime() - 60 * day).toISOString(),
+      undefined,
+      DEMO_PERSON,
+    );
     // Each numbered the day it was sent.
     for (const [id, day] of [...sentOn].sort((a, b) => a[1].localeCompare(b[1]))) giveNumber(id, day.slice(0, 4));
     // Four projects under way with a stade each (module 6), measured to the month just ended; the rest have none yet.
@@ -1355,6 +1395,7 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
         kind === "quote" ||
         kind === "subcontract" ||
         kind === "settings" ||
+        kind === "responsible" ||
         kind === "hours-approval" ||
         fitter()
       )
@@ -1460,6 +1501,11 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
       customers.set(calculation, customer);
       changed = true;
       return ok({ kept: true, customer });
+    },
+    async office() {
+      await ready;
+      if (fitter()) return forbidden();
+      return ok(OFFICE.map((p) => ({ user: p.id, name: p.name, active: true })).sort((a, b) => a.name.localeCompare(b.name, "da")));
     },
     async fitters() {
       await ready;

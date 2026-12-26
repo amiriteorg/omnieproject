@@ -125,6 +125,7 @@
 @source "./views/file-list.tsx";
 @source "./views/kalkyle.tsx";
 @source "./views/rate-track.tsx";
+@source "./views/responsible-chips.tsx";
 
 /* Monochrome (the owner, 2026-12-22: "remove nonsense, back to monochrome like the reference", and "I still want a
    beautiful light mode"). Dark: a near-black ground, one grey step per layer, white figures and bars. Light is drawn for

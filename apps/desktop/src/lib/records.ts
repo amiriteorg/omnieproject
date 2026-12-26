@@ -4,6 +4,7 @@ import type {
   HoursProblem,
   PaymentPlanProblem,
   QuoteProblem,
+  ResponsibleProblem,
   SettingsProblem,
   SharedCrewPlan,
   StadeProblem,
@@ -71,6 +72,7 @@ export type RecordRule =
   | HoursProblem
   | PaymentPlanProblem
   | QuoteProblem
+  | ResponsibleProblem
   | SettingsProblem
   | StadeProblem
   | SubcontractProblem;
@@ -141,6 +143,14 @@ export interface Fitter {
   readonly name: string;
 }
 
+/** One of the organization's people in the office, who can run a project or have a quote (`/api/office`); not `active`: they
+ * no longer sign in. */
+export interface OfficePerson {
+  readonly user: string;
+  readonly name: string;
+  readonly active: boolean;
+}
+
 /** A project's hours from everyone's timesheets and their cost at each person's rate on each day (module 7,
  * `/api/hours-cost`): in all, by month, and the hours by person, never a person's cost (it would say their rate). Hours
  * with no rate for their person and day are `unpriced`, not costed at nothing. Decimals as text; the currency the rates'
@@ -201,6 +211,8 @@ export interface Records {
   keepCrewPlan(revision: number, plan: SharedCrewPlan): Promise<Result<{ readonly kept: boolean; readonly crew: KeptCrew }>>;
   /** The organization's fitters, for a crew (module 7). */
   fitters(): Promise<Result<readonly Fitter[]>>;
+  /** The organization's people in the office, for who runs a project and who sells. */
+  office(): Promise<Result<readonly OfficePerson[]>>;
   /** A project's hours and what they cost (module 7). */
   hoursCost(project: string): Promise<Result<HoursCost>>;
   /** Every calculation with its quote, newest first. `cut`: there are more than were read. */

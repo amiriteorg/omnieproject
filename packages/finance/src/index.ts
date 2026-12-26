@@ -263,6 +263,21 @@ export {
   salesFigures,
 } from "./quote.ts";
 export {
+  NO_RESPONSIBLE,
+  type ProjectResponsible,
+  type QuoteResponsible,
+  RESPONSIBLE_FORMAT,
+  RESPONSIBLE_PROBLEMS,
+  type ReadResponsible,
+  type Responsible,
+  type ResponsibleChange,
+  type ResponsibleProblem,
+  readResponsible,
+  responsibleProblem,
+  saidOf,
+  withResponsible,
+} from "./responsible.ts";
+export {
   addDays,
   DEFAULT_SETTINGS,
   DUE_DAYS_MAX,
