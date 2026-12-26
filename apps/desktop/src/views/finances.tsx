@@ -323,7 +323,7 @@ function CostsPanel({
   const counted = lines.length - empty;
   const over = lines.filter((l) => isOver(l.figures)).length;
   const unknown = lines.filter((l) => isUnknown(l.figures)).length;
-  const anyShown = !onlyOver || over > 0 || edited.size > 0 || beside !== null;
+  const anyShown = !onlyOver || over > 0 || edited.size > 0;
   // The sheet's own cost to date beside e-conomic's, when the list shows e-conomic's and the two differ.
   const economic = row.costToDate.state === "known" && row.costToDate.source === "economic" ? row.costToDate.amount : null;
   const sheet = row.plan?.costToDate ?? null;
@@ -465,7 +465,8 @@ function CostsPanel({
               </tbody>
             );
           })}
-          {beside ? (
+          {/* On no line, so not one of those over budget. */}
+          {beside && !onlyOver ? (
             <tbody className="cost-elsewhere">
               <CostRow
                 t={t}
