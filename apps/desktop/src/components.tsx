@@ -164,7 +164,8 @@ export function Money({
   // exact, and one that has øre shows them.
   const whole = parts.some(({ part, minor }) => minor && part === "00");
   return (
-    <span className="money whitespace-nowrap">
+    // Their box is a place a line could break, which nothing else in an amount is.
+    <span className={cn("money", whole && "whitespace-nowrap")}>
       {parts.map(({ part, minor }, i) => {
         const nothing = whole && minor && (part === "00" || part === "," || part === ".");
         return (
