@@ -6,6 +6,8 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Fra salg til DB opens as one flow.** On a computer and a tablet too, Nøgletal first shows what all the projects are sold for running to DB and to each
+  kind of cost, with every project a press away in the row over it. "Vis hvert projekt" lays them beside each other as before, and Omnie remembers it.
 - **Projekter shows the work done against the money spent.** A mark across each ring at how far its stade says the work is: the ring past the mark is a
   project that spends faster than it builds. Said in percent under the figure, in amber where the cost is 15 points ahead, as Stade says it. A phone has
   the mark and its word. A project without a stade has none.

@@ -4652,6 +4652,8 @@ const EN = {
       hundred: "{amount}%",
       projects: "Projects",
       kinds: "DB and costs",
+      showEach: "Show each project",
+      showOne: "Show together",
       soldSaid: "sold",
       ofSaid: "{kind} of the sale",
       lossSaid: "{amount} more in costs than sold",

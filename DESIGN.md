@@ -267,7 +267,8 @@ row, and a small sheet for each way to begin (`components/sheet-pictures.tsx`). 
    up, has the year on every month named, and one round amount to measure by (`roundUnder`).
 4. **A bar on a track is a share.** A size beside others stands on nothing. What is so far, beside plans for the whole, is drawn lighter.
 5. **A bar never moves sideways:** at another width it is drawn anew; only its height glides.
-6. **On a phone, one flow at a time:** every project's together, in green and grey, or the one pressed, in its colour.
+6. **One flow at a time:** every project's together, in green and grey, or the one pressed, in its colour. Each beside the others is one press away
+   where there is width for it, never how it opens.
 7. **A project by its name**, not its number alone, where there is room for one. Red is on the amount that is wrong, not on the whole it is part of.
 8. **A large amount shows whose it is:** one bar under it, a part for each project in its colour, largest first (`CountTile`'s `parts`, `perProject`). Done
    to nothing, the bar's room stays. A count has one dot for each project, never one for each thing.
@@ -894,6 +895,9 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
   licence is in the folder): the projects at the left, each in its own colour and as tall as it is sold for; the DB, then the kinds of
   cost by size, at the right. The costs are as the job is expected to end, so its DB is the page's expected DB to the øre. On the
   tiles and in the list, the same chart.
+- **How it opens:** as one flow, every project's together, the projects in a row over it, each one press away. "Vis hvert projekt", beside
+  the sentence from 560px, lays every project beside the others as described here; "Vis samlet" puts them together. The choice is
+  remembered (`omnie.flow.shown`). Forty bands crossing answered no question at first sight (owner, 2026-12-26).
 - **The one thing first:** the bands to DB are 85 % of their project's colour, those to the costs 26 % (36 % in the dark), so what is
   left is seen before where the rest went. The costs' nodes are Ink 3, the DB's Gain: no hue is added.
 - **Of every 100 kroner:** the sentence, and the figure at each node at the right, are kroner of every 100 sold (whole; under ten, to
