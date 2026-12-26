@@ -777,6 +777,8 @@ const audit = async (pg) => {
 // ── A phone: the same sheet as a list ───────────────────────────────────────────────────────────────────────────────
 {
   const pg = await page({ width: 390, height: 844, hasTouch: true, isMobile: true });
+  // Once the kept workbooks are read: before that the page says only that it is reading them.
+  await pg.getByText("Åbn en Excel-fil").first().waitFor({ timeout: 15_000 });
   const empty = await pg.locator("main").innerText();
   check(
     "a phone isn't told to drag a file",

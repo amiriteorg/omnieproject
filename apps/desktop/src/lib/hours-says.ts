@@ -1,6 +1,6 @@
 import { addDays, type Period } from "@omnie/finance";
 import { type DesktopUi, fill, type Lang, LOCALES } from "@omnie/localization";
-import { hoursOf } from "./my-hours.ts";
+import { saidHours } from "./my-hours.ts";
 import { dayHours, type PersonMonth } from "./team-hours.ts";
 
 // Timer thinks out loud (DESIGN.md; place 7 of docs/plans/thinking-out-loud.md): the period's hours, approved and waiting,
@@ -31,8 +31,7 @@ export function spanHours(
   return { total: all.reduce((a, q) => a + q, 0), byPerson, people: all.filter((q) => q > 0).length };
 }
 
-const number = (lang: Lang, q: number) => (lang === "da" ? hoursOf(q).replace(".", ",") : hoursOf(q));
-const hours = (t: DesktopUi, lang: Lang, q: number) => fill(t.hours.unit, { hours: number(lang, q) });
+const hours = (t: DesktopUi, lang: Lang, q: number) => fill(t.hours.unit, { hours: saidHours(lang, q) });
 const at = (date: string) => new Date(`${date}T00:00:00Z`);
 const dayMonth = (lang: Lang, date: string) =>
   new Intl.DateTimeFormat(LOCALES[lang], { day: "numeric", month: "long", timeZone: "UTC" }).format(at(date));

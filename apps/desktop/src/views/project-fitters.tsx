@@ -7,7 +7,7 @@ import { Button } from "../components/ui/button.tsx";
 import { Track } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import type { ProjectRow } from "../lib/ipc.ts";
-import { copenhagenDay, hoursOf, quarters } from "../lib/my-hours.ts";
+import { copenhagenDay, quarters, saidHours } from "../lib/my-hours.ts";
 import {
   addable,
   budgetHours,
@@ -47,8 +47,7 @@ const monthName = (lang: Lang, month: string) =>
   new Intl.DateTimeFormat(LOCALES[lang], { month: "long", timeZone: "UTC" }).format(at(`${month}-01`));
 /** A sentence ending on an abbreviated date ("15. dec."): its full stop is the abbreviation's, not a second one. */
 const sentence = (text: string) => text.replace(/\.\.$/, ".");
-const hoursText = (t: DesktopUi, lang: Lang, hours: string) =>
-  fill(t.hours.unit, { hours: lang === "da" ? hoursOf(quarters(hours)).replace(".", ",") : hoursOf(quarters(hours)) });
+const hoursText = (t: DesktopUi, lang: Lang, hours: string) => fill(t.hours.unit, { hours: saidHours(lang, quarters(hours)) });
 
 async function readAll(records: Records, project: string, writes: boolean): Promise<Read> {
   const [list, cost, fitters] = await Promise.all([

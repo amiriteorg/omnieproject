@@ -372,7 +372,8 @@ export function PlanRates({
 
   const shortMonth = shortDates(lang, { month: "short", timeZone: "UTC" });
   const all = rates.count.invoiced + rates.count.coming + rates.count.overdue;
-  const labels = spaced(monthLabels(rates.from, rates.to, today.slice(0, 7), lang, px >= LABEL_ROOM), px);
+  // With room for every second name they are all asked for, and `spaced` keeps those that fit: the months to come too.
+  const labels = spaced(monthLabels(rates.from, rates.to, today.slice(0, 7), lang, px * 2 >= LABEL_ROOM), px);
   const grid = { "--months": count } as CSSProperties;
   // The months' bars: each state's share of the fullest month (what is below 0, a deduction, isn't drawn).
   const positive = (d: Dec) => (d.gt(0) ? Number(d.toFixed(2)) : 0);

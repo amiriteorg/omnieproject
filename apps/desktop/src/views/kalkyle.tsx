@@ -857,7 +857,7 @@ function Used({ lang, cells, most }: { lang: Lang; cells: Cells; most: number })
   if (used === null) return null;
   return (
     <span className="inline-flex items-center gap-2 font-normal">
-      <Track used={used} most={most} className="w-[72px]" />
+      <Track used={used} most={most} className="w-[88px]" />
       <span className={cn("w-[3.2em] text-note", used > 100 ? "text-bad" : "text-ink-2")}>{formatPercent(lang, String(used), 0)}</span>
     </span>
   );
@@ -876,7 +876,7 @@ function Track({ used, most, gain = false, className }: { used: number; most: nu
       </span>
       {used > 100 ? (
         <span
-          className="used-over absolute inset-y-0 min-w-[2px] rounded-r-full bg-bad forced-colors:bg-[Highlight]"
+          className="used-over -inset-y-[2px] absolute min-w-[4px] rounded-r-full bg-bad forced-colors:bg-[Highlight]"
           style={{ left: at(100), width: `calc(${at(used)} - ${at(100)})` }}
         />
       ) : null}
