@@ -1063,6 +1063,110 @@ describe("hours (module 7)", () => {
     expect(await put(1)).toMatchObject({ status: 409, json: { error: "version_conflict" } });
   });
 
+  it("what the office shares: one record a project or an organization, read whole, by its own roles", async () => {
+    const t = await crewed();
+    const sales = await world.join(t.admin, t.orgId, "off-sales@alpha.test", "sales", "Sara Salg");
+    const order = {
+      project: "plan:017",
+      id: "o1",
+      description: "Glas",
+      amount: "38500.5",
+      line: { number: "14", name: "Glas" },
+      month: "2027-01",
+    };
+    const orders = (list: unknown[]) => ({ title: "017", project: "017", body: { format: 1, orders: list } });
+    expect((await t.fitter.client.get("/api/records/orders?after=")).status).toBe(403);
+    expect((await sales.client.post("/api/records/orders", orders([order]))).status).toBe(403);
+    expect((await t.manager.client.post("/api/records/orders", { ...orders([order]), project: null })).json.error).toBe("bad_project");
+    expect((await t.manager.client.post("/api/records/orders", orders([{ ...order, amount: "0" }]))).status).toBe(400);
+    const made = await t.manager.client.post("/api/records/orders", orders([order]));
+    expect(made.status).toBe(201);
+    // The project has its one: another is answered with it, so the page puts its change into that.
+    expect(await t.manager.client.post("/api/records/orders", orders([]))).toMatchObject({
+      status: 409,
+      json: { error: "version_conflict", record: { id: made.json.record.id } },
+    });
+    const other = await t.manager.client.post("/api/records/orders", { ...orders([]), project: "018" });
+    expect(other.status).toBe(201);
+    // And it stays that project's, or the other could be given two.
+    const moved = { ...orders([order]), project: "018", version: 1 };
+    const at = `/api/records/orders/${made.json.record.id}`;
+    expect((await t.manager.client.request(at, { method: "PUT", json: moved })).json.error).toBe("bad_project");
+    // Read whole, with who changed it last; after the last there are none.
+    const whole = await sales.client.get("/api/records/orders?after=");
+    expect(whole.json.cut).toBe(false);
+    expect(whole.json.records.map((r: { head: { project: string } }) => r.head.project).sort()).toEqual(["017", "018"]);
+    expect(whole.json.records.find((r: { head: { project: string } }) => r.head.project === "017").body.orders).toEqual([order]);
+    expect(whole.json.names[t.manager.userId]).toBeTruthy();
+    const last = [made.json.record.id, other.json.record.id].sort().at(-1);
+    expect((await sales.client.get(`/api/records/orders?after=${last}`)).json.records).toEqual([]);
+    expect((await sales.client.get("/api/records/orders?after=x")).json.error).toBe("bad_after");
+    // Sales sets a phase; the lines cost types are on are the organization's, and never sales'.
+    const phase = { id: 1, projectName: "Testvej 1", phase: "opstart", from: "2026-12-01", at: "2026-12-14T08:00:00Z" };
+    const phases = { title: "017", project: "017", body: { format: 1, nextId: 2, changes: [phase] } };
+    expect((await sales.client.post("/api/records/phases", phases)).status).toBe(201);
+    const types = { title: "Omkostningstyper", project: null, body: { format: 1, types: [{ type: "1090", line: "14" }] } };
+    expect((await sales.client.post("/api/records/cost-types", types)).status).toBe(403);
+    expect((await t.manager.client.post("/api/records/cost-types", types)).status).toBe(201);
+    expect((await t.manager.client.post("/api/records/cost-types", types)).json.error).toBe("version_conflict");
+    const source = { title: "Budget", project: null, body: { format: 1, omnie: ["017"] } };
+    expect((await t.manager.client.post("/api/records/budget-source", source)).status).toBe(403);
+  });
+
+  it("a month's close is made by management or finance, never changed, and restated only from the last", async () => {
+    const t = await crewed();
+    const finance = await world.join(t.admin, t.orgId, "close-fin@alpha.test", "finance", "Finn Finans");
+    const figure = { known: "1000.5" };
+    const project = {
+      key: "plan:017",
+      number: "017",
+      expectedCost: figure,
+      expectedResult: figure,
+      ratio: { missing: "no-revenue" },
+      budget: figure,
+      edited: figure,
+      revenue: figure,
+      ordered: figure,
+      lines: [["0123456789abcdef", "1000.5"]],
+      onOrder: [{ line: null, amount: "20" }],
+      economic: { fingerprint: { scheme: "hmac-sha256/1", keyId: "0123456789abcdef", mac: "a".repeat(64), count: 3 } },
+    };
+    const close = (id: string, restates: string | null) => ({
+      title: "x",
+      project: null,
+      body: { format: 1, id, period: "2026-11", calculation: 1, restates, projects: [project] },
+    });
+    const post = (id: string, restates: string | null) => finance.client.post("/api/records/month-close", close(id, restates));
+    expect((await t.manager.client.post("/api/records/month-close", close("c1", null))).status).toBe(403);
+    const first = await post("c1", null);
+    expect(first.status).toBe(201);
+    expect(first.json.record.title).toBe("2026-11");
+    // Two at once: the second isn't the month's first, nor does it restate a close that was restated.
+    expect(await post("c2", null)).toMatchObject({
+      status: 409,
+      json: { error: "version_conflict", record: { id: first.json.record.id } },
+    });
+    expect((await post("c2", "c1")).status).toBe(201);
+    expect((await post("c3", "c1")).json.error).toBe("version_conflict");
+    expect((await post("c3", "nothing")).json.error).toBe("version_conflict");
+    const at = `/api/records/month-close/${first.json.record.id}`;
+    expect((await finance.client.request(at, { method: "PUT", json: { ...close("c1", null), version: 1 } })).status).toBe(403);
+    expect((await t.manager.client.get(at)).json.body.projects).toEqual([project]);
+    // An amount of e-conomic's has no place in it.
+    const leaked = close("c4", "c2");
+    leaked.body.projects = [{ ...project, economic: { ...project.economic, total: "1" } } as never];
+    expect((await finance.client.post("/api/records/month-close", leaked)).status).toBe(400);
+    // One key, for good.
+    const key = { title: "Nøgle", project: null, body: { format: 1, id: "0123456789abcdef", key: "b".repeat(64) } };
+    const kept = await finance.client.post("/api/records/close-key", key);
+    expect(kept.status).toBe(201);
+    expect((await finance.client.post("/api/records/close-key", key)).json.error).toBe("version_conflict");
+    expect(
+      (await finance.client.request(`/api/records/close-key/${kept.json.record.id}`, { method: "PUT", json: { ...key, version: 1 } }))
+        .status,
+    ).toBe(403);
+  });
+
   it("a fitter keeps their own month, on the projects they are on, up to today", async () => {
     const t = await crewed();
     const made = await t.fitter.client.post("/api/records/timesheet", sheet(t.fitter, [day("2026-12-01"), day("2026-12-14")]));

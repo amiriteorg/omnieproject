@@ -1,6 +1,7 @@
 // The organization's records over HTTP (ADR-0010), for a signed-in session:
 //
 //   GET  /api/records/<kind>[?project=<number>]        the records of a kind, newest first
+//   GET  /api/records/<kind>?after=<id>                its records whole, by ID, a part at a time: { records: [{ head, body }], cut }
 //   POST /api/records/<kind>                           a new record: { title, project, body, note? }
 //   GET  /api/records/<kind>/<id>[?version=<n>]        a record, at its head or at version n
 //   PUT  /api/records/<kind>/<id>                      a save: { version, title, project, body, note? }; 409 if not from the head
@@ -57,6 +58,7 @@ import {
   type HoursProblem,
   hoursByProject,
   newestApproved,
+  type OfficeRead,
   onCrew,
   oneOf,
   type PaymentPlanProblem,
@@ -72,6 +74,12 @@ import {
   readCrew,
   readCrewPlan,
   readHoursApproval,
+  readOfficeBudgetSource,
+  readOfficeClose,
+  readOfficeCloseKey,
+  readOfficeCostTypes,
+  readOfficeOrders,
+  readOfficePhases,
   readPaymentPlan,
   readQuote,
   readRates,
@@ -114,6 +122,8 @@ import { isWorkbooksPath, workbooksAnswer } from "./workbooks.ts";
 export const RECORD_BODY_BYTES = 256 * 1024;
 /** And so is its nesting, so a body can't be made to cost the parser more than its size. */
 const MAX_DEPTH = 24;
+/** A monthly close's: a busy firm's projects, line by line (200 of 60 lines come to about 0.6 MB). */
+const CLOSE_BODY_BYTES = 1024 * 1024;
 
 interface Kind {
   readonly read: readonly Role[];
@@ -128,6 +138,15 @@ interface Kind {
   /** Whether a record of the kind must belong to a project (a budget is a project's), or never does (a person's
    * timesheet spans their projects). */
   readonly project?: "required" | "none";
+  /** One for each project, or for the organization where the kind has none: another is answered as a version conflict, with
+   * the one there is. */
+  readonly once?: boolean;
+  /** Kept as it is made and never saved again. */
+  readonly fixed?: true;
+  /** The title it is kept under and what it restates of that title, both from its prepared body (a close: its month). */
+  readonly follows?: (body: Record<string, unknown>) => { readonly title: string; readonly id: string | null };
+  /** The most bytes of a body, where it isn't RECORD_BODY_BYTES. */
+  readonly bytes?: number;
   /** The person a record of the kind is about, from its prepared body: kept as the record's subject (OMN08). */
   readonly subject?: (body: Record<string, unknown>) => string;
   /** Roles that reach only the records whose subject they are: a fitter, their own timesheets (module 7). */
@@ -514,6 +533,14 @@ async function checkResponsible(
   );
 }
 
+/** What the office shares (ADR-0010 amendment 7), each read in full. */
+const prepareOffice =
+  (read: (body: unknown) => OfficeRead<object>) =>
+  (body: Record<string, unknown>): Prepared => {
+    const got = read(body);
+    return got.ok ? { ok: true, body: { ...got.value } } : got;
+  };
+
 const EVERYONE_BUT_INTEGRATION: readonly Role[] = ["organization-admin", "management", "finance", "project-manager", "sales", "auditor"];
 
 export const KINDS: Readonly<Record<string, Kind>> = {
@@ -651,6 +678,64 @@ export const KINDS: Readonly<Record<string, Kind>> = {
     project: "none",
     check: checkResponsible,
   },
+  // What the office shares (ADR-0010 amendment 7), kept on each computer before: what is ordered on a project and not yet
+  // invoiced, and its phases, one record a project, each change a version with who made it.
+  orders: {
+    read: EVERYONE_BUT_INTEGRATION,
+    write: ["management", "finance", "project-manager"],
+    approve: [],
+    prepare: prepareOffice(readOfficeOrders),
+    project: "required",
+    once: true,
+  },
+  phases: {
+    read: EVERYONE_BUT_INTEGRATION,
+    write: ["management", "finance", "project-manager", "sales"],
+    approve: [],
+    prepare: prepareOffice(readOfficePhases),
+    project: "required",
+    once: true,
+  },
+  // A month's close: made by management or finance, never changed, and closed again only as a restatement of the last one.
+  // Of e-conomic's figures it has a keyed fingerprint alone (ADR-0002 decision 6), and the key is its own record, so
+  // everyone's closes can be set against each other's.
+  "month-close": {
+    read: EVERYONE_BUT_INTEGRATION,
+    write: ["management", "finance"],
+    approve: [],
+    prepare: prepareOffice(readOfficeClose),
+    project: "none",
+    fixed: true,
+    follows: (body) => ({ title: String(body.period), id: typeof body.restates === "string" ? body.restates : null }),
+    bytes: CLOSE_BODY_BYTES,
+  },
+  "close-key": {
+    read: EVERYONE_BUT_INTEGRATION,
+    write: ["management", "finance"],
+    approve: [],
+    prepare: prepareOffice(readOfficeCloseKey),
+    project: "none",
+    once: true,
+    fixed: true,
+  },
+  // Which of the budget's lines an e-conomic cost type is counted on, and the projects that are done with their Budgetark:
+  // both change a forecast, so they are the organization's and not one computer's.
+  "cost-types": {
+    read: EVERYONE_BUT_INTEGRATION,
+    write: ["management", "finance", "project-manager"],
+    approve: [],
+    prepare: prepareOffice(readOfficeCostTypes),
+    project: "none",
+    once: true,
+  },
+  "budget-source": {
+    read: EVERYONE_BUT_INTEGRATION,
+    write: ["management", "finance"],
+    approve: [],
+    prepare: prepareOffice(readOfficeBudgetSource),
+    project: "none",
+    once: true,
+  },
   // A subcontractor's invoice (module 8), judged by how far the firm's work has got. Approving it says what is approved
   // of it, for paying in e-conomic; it is frozen from then on and kept as bookkeeping material (compliance plan §2).
   "subcontract-invoice": {
@@ -708,6 +793,7 @@ export function isRecordsPath(path: string): boolean {
 
 /** A person's portal user ID, as a subject asked for. */
 const PERSON = /^[A-Za-z0-9_-]{1,64}$/;
+const ID = /^[0-9a-f-]{36}$/;
 
 /** The day in Denmark at `ms`, "YYYY-MM-DD": where the work is, whatever the Worker's clock zone. */
 export function danishDate(ms: number): string {
@@ -981,12 +1067,21 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
       const asked = ctx.url.searchParams.get("subject");
       if (asked !== null && !PERSON.test(asked)) return badRequest("bad_subject");
       const subject = mine ? session.userId : (asked ?? undefined);
+      // The kind's records whole, each at its head, a part at a time: `after` is the last ID of the part before, "" for the
+      // first, and `cut` says there is another.
+      const after = ctx.url.searchParams.get("after");
+      if (after !== null) {
+        if (after !== "" && !ID.test(after)) return badRequest("bad_after");
+        const part = await store.newest(kindName, { after, ...(subject === undefined ? {} : { subject }) });
+        const heads = part.records.map((r) => r.head);
+        return json({ records: part.records.map(({ head, body }) => ({ head, body })), cut: part.cut, names: await names(ctx, heads) });
+      }
       const records = await store.list(kindName, project === null ? undefined : project, subject);
       return json({ records, names: await names(ctx, records) });
     }
     if (method === "POST") {
       if (!may(kind.write)) return forbidden();
-      const input = await recordInput(ctx);
+      const input = await recordInput(ctx, false, kind.bytes);
       if (typeof input === "string") return badRequest(input);
       const prepared = kind.prepare ? kind.prepare(input.body) : { ok: true as const, body: input.body };
       if (!prepared.ok) return json({ error: "bad_record", problems: prepared.problems.slice(0, 20) }, 400);
@@ -996,7 +1091,9 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
       if (mine && subject !== session.userId) return forbidden();
       const refused = kind.check ? await kind.check(store, prepared.body, input.project, { id: null, approving: false, today }) : null;
       if (refused) return json({ error: "bad_basis", problem: refused }, 409);
-      return written(ctx, await store.create({ kind: kindName, ...input, subject, body: prepared.body, actor, at }), 201);
+      const follows = kind.follows?.(prepared.body);
+      const bound = { ...(kind.once ? { once: true } : {}), ...(follows ? { title: follows.title, follows: { id: follows.id } } : {}) };
+      return written(ctx, await store.create({ kind: kindName, ...input, ...bound, subject, body: prepared.body, actor, at }), 201);
     }
     return notFound();
   }
@@ -1011,15 +1108,17 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
       return json({ ...found, names: await names(ctx, [found.head]) });
     }
     if (method === "PUT") {
-      if (!may(kind.write)) return forbidden();
+      if (kind.fixed || !may(kind.write)) return forbidden();
       const input = await recordInput(ctx, true);
       if (typeof input === "string") return badRequest(input);
       const prepared = kind.prepare ? kind.prepare(input.body) : { ok: true as const, body: input.body };
       if (!prepared.ok) return json({ error: "bad_record", problems: prepared.problems.slice(0, 20) }, 400);
       if (bindsProject(input.project)) return badRequest("bad_project");
-      if (kind.subject || mine) {
+      if (kind.subject || kind.once || mine) {
         const now = await store.get(kindName, id);
         if (!now || !sees(now.head)) return notFound();
+        // A project's only one stays that project's.
+        if (kind.once && input.project !== now.head.project) return badRequest("bad_project");
         // Whose it is doesn't change: a person's hours stay theirs (OMN08).
         if (kind.subject && kind.subject(prepared.body) !== now.head.subject) return badRequest("bad_subject");
       }
@@ -1091,8 +1190,8 @@ interface RecordInput {
 
 /** A create's or save's body, checked: a title, a project number or null, the record's own body (a JSON object within the
  * bounds), a note, and for a save the version it was made from. A string is the error code. */
-async function recordInput(ctx: Ctx, save = false): Promise<RecordInput | string> {
-  const raw = await readJson(ctx.request, RECORD_BODY_BYTES);
+async function recordInput(ctx: Ctx, save = false, bytes = RECORD_BODY_BYTES): Promise<RecordInput | string> {
+  const raw = await readJson(ctx.request, bytes);
   if (!raw) return "bad_body";
   const { title, project, body, note, version } = raw;
   if (typeof title !== "string" || !plainText(title, 200) || title.trim() === "") return "bad_title";
