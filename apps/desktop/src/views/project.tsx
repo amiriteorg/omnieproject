@@ -44,7 +44,7 @@ import { Pairing } from "./pairing.tsx";
 import { PaymentPlanPanel } from "./payment-plan.tsx";
 import type { Phasing } from "./phase.tsx";
 import { PhaseChip, PhasePanel } from "./phase-panel.tsx";
-import { ProjectBudgetPanel, type ToBudgets } from "./project-budget.tsx";
+import { ProjectBudgetPanel, type SignedOutside, type ToBudgets } from "./project-budget.tsx";
 import { ProjectFittersPanel } from "./project-fitters.tsx";
 import { type NextRate, ProjectPaymentPlanPanel, type ToPaymentPlans } from "./project-payment-plan.tsx";
 import { ProjectStadePanel, type StadeWord, type ToStade } from "./project-stade.tsx";
@@ -291,6 +291,7 @@ export function ProjectView({
   const [crew, setCrew] = useState<readonly string[] | null>(null);
   const [rate, setRate] = useState<NextRate | null>(null);
   const [plan, setPlan] = useState<readonly RateSize[] | null>(null);
+  const [signed, setSigned] = useState<SignedOutside | null>(null);
   const tellPlan = useCallback((next: NextRate | null, parts: readonly RateSize[] | null) => {
     setRate(next);
     setPlan(parts);
@@ -391,6 +392,7 @@ export function ProjectView({
                     stade={stadeSays}
                     rate={rate}
                     plan={plan}
+                    signed={signed}
                     fixes={row.plan ? fixes.length + row.plan.moreProblems : 0}
                     today={localToday()}
                     go={toPart}
@@ -636,6 +638,7 @@ export function ProjectView({
                         revenue={row.revenue}
                         costBudget={row.costBudget}
                         quiet={!whole}
+                        onSigned={setSigned}
                         {...budgets}
                       />
                     ) : null}

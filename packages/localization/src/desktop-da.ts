@@ -2676,6 +2676,7 @@ export const desktopDa: DesktopUi = {
       differs: "Projektets tal siger ikke det samme som {stage}:",
       differsLine: "{label} {figure} ({source}), budgettet {budget}",
       differsFix: "Omnie ændrer ikke Budgetarket. Ret det dér, eller revidér budgettet i Budgetter.",
+      changeOrdersTile: "Tillæg, ikke i budgettet",
       changeOrdersWaiting: "{count} underskrevne aftalesedler er ikke i budgettet: {revenue} mere i omsætning.",
       changeOrdersWaitingOne: "1 underskreven aftaleseddel er ikke i budgettet: {revenue} mere i omsætning.",
       changeOrdersRevise: "Lav revision med dem",

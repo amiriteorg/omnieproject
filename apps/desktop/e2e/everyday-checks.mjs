@@ -158,6 +158,53 @@ await part("weeks drawn over", async () => {
   check("and are the weeks of the new plan", (await weeks.inputValue()) === "3", await weeks.inputValue());
 });
 
+await part("a signed change order on its project's overview", async () => {
+  const pg = await open("tillaeg");
+  await pg
+    .getByRole("button", { name: /^(Ny|Lav den første) aftaleseddel$|^Ny aftaleseddel/ })
+    .first()
+    .click();
+  await pg.getByLabel("Projekt", { exact: true }).selectOption("038");
+  await pg.getByRole("textbox", { name: "Hvad der er aftalt" }).fill("Ekstra gelænder mod gården");
+  await pg.getByRole("textbox", { name: "Pris for kunden" }).fill("18500");
+  await pg.getByLabel("Status", { exact: true }).selectOption({ label: "Sendt til kunden" });
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  await pg.locator(".save-bar").waitFor({ state: "detached" });
+  const there = async () => {
+    await pg.evaluate(() => {
+      location.hash = "#/projekter/038";
+    });
+    await pg.locator(".tile").first().waitFor();
+    await pg.waitForTimeout(1_500);
+    return pg.locator(".tile-signed").count();
+  };
+  const before = await there();
+  await pg.goBack();
+  await pg.waitForTimeout(500);
+  await picture(pg, "tilbage-paa-tillaeg");
+  // The list, or the change order still open where it was left.
+  if ((await pg.locator(".change-order-editor").count()) === 0)
+    await pg.locator("table.change-order-records-table").getByRole("button", { name: "1", exact: true }).click();
+  await pg.getByRole("button", { name: "Marker som underskrevet" }).click();
+  const dialog = pg.getByRole("alertdialog");
+  await dialog.getByRole("textbox", { name: "Hvordan kunden har skrevet under" }).fill("På mail");
+  await dialog.getByRole("button", { name: "Marker som underskrevet" }).click();
+  await pg.locator(".change-order-signed").waitFor();
+  await there();
+  const tile = flat(await pg.locator(".tile-signed").innerText());
+  await picture(pg, "tillaeg-paa-projektet");
+  await pg.locator(".tile-signed").click();
+  await pg
+    .locator(".project-budget")
+    .getByText(/underskreven aftaleseddel er ikke i budgettet/)
+    .waitFor();
+  check(
+    "a signed change order the budget leaves out has a tile, only once it is signed, and leads to the budget",
+    before === 0 && tile === "Tillæg, ikke i budgettet +19 t kr.",
+    `${before} ${tile}`,
+  );
+});
+
 await part("a filtered grid's export", async () => {
   const pg = await open("projekter");
   const search = pg.locator('.view-actions input[type="search"]');

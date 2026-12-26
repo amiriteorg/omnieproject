@@ -23,6 +23,7 @@ import { cn } from "../lib/utils.ts";
 import { fellFar } from "./ending.tsx";
 import { groupName } from "./finances.tsx";
 import { type Budgets, ColumnBar, Dg, DRAWN, Key, tallest, useFromRecords } from "./kalkyle.tsx";
+import type { SignedOutside } from "./project-budget.tsx";
 import type { NextRate } from "./project-payment-plan.tsx";
 import type { StadeWord } from "./project-stade.tsx";
 import { RateBar } from "./rate-track.tsx";
@@ -57,6 +58,7 @@ export function ProjectTiles({
   stade,
   rate,
   plan,
+  signed,
   fixes,
   today,
   go,
@@ -74,6 +76,8 @@ export function ProjectTiles({
   rate: NextRate | null;
   /** Every instalment of the plan, for its bar; null where there is no plan here. */
   plan: readonly RateSize[] | null;
+  /** Signed change orders no budget takes in yet: the sale above leaves them out, and says so here. */
+  signed: SignedOutside | null;
   /** How many things there are to put right in its Budgetark. */
   fixes: number;
   /** "2026-12-15". */
@@ -111,7 +115,7 @@ export function ProjectTiles({
   const budgeted = worst !== null || used !== null || row.plan !== null;
   // The sheet's own figures say so where e-conomic has the project's too: Kalkyle's are e-conomic's, and the two need not agree.
   const excel = twoSources(row) ? <FromExcel word={t.kalkyle.excel} /> : null;
-  const small = [budgeted, fixes > 0, crew && crew.length > 0, behind, row.plan].filter(Boolean).length;
+  const small = [budgeted, signed !== null, fixes > 0, crew && crew.length > 0, behind, row.plan].filter(Boolean).length;
   // Two pictures stand side by side, over the small tiles; one alone has them beside it.
   const pictures = (moved ? 1 : 0) + (months.length > 1 ? 1 : 0);
   const beside = pictures === 1;
@@ -267,6 +271,16 @@ export function ProjectTiles({
           </span>
         </Tile>
       )}
+
+      {signed ? (
+        <Tile name={t.budgets.project.changeOrdersTile} icon="signature" tone="warn" go={() => go("costs")} className="tile-signed">
+          <span className="mt-auto font-semibold text-[19px] leading-tight tracking-[-0.02em] tabular-nums">
+            {signed.revenue === null
+              ? signed.count
+              : `${parseDecimal(signed.revenue).isNegative() ? "−" : "+"}${short(parseDecimal(signed.revenue).abs().toFixed())}`}
+          </span>
+        </Tile>
+      ) : null}
 
       {fixes > 0 ? (
         <Tile name={t.app.toFix} icon="attention" tone="warn" go={() => go("sources")} className="tile-fix">

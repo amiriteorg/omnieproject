@@ -40,6 +40,21 @@ const money = (lang: Lang, d: Dec): ReactNode => <Money lang={lang} amount={d.to
 const said = (lang: Lang, d: Dec, currency: string): string =>
   formatMoney(lang, d.toDecimalPlaces(2).toFixed(), currency).replace(/^-/, "\u2212");
 
+/** Signed change orders no budget takes in yet: how many, and what they bring in (null where one isn't in DKK). */
+export interface SignedOutside {
+  readonly count: number;
+  readonly revenue: string | null;
+}
+const signedOutside = (orders: readonly KeptChangeOrder[]): SignedOutside | null =>
+  orders.length === 0
+    ? null
+    : {
+        count: orders.length,
+        revenue: orders.every((k) => k.order.currency === "DKK")
+          ? changeOrderTotals(orders.map((k) => ({ record: "approved" as const, order: k.order }))).signed.revenue.toFixed()
+          : null,
+      };
+
 export function ProjectBudgetPanel({
   t,
   lang,
@@ -51,9 +66,12 @@ export function ProjectBudgetPanel({
   waiting,
   role,
   toBudgets,
+  onSigned,
 }: {
   t: DesktopUi;
   lang: Lang;
+  /** Told the signed change orders the budget doesn't take in, for the project's tiles; null where there are none. */
+  onSigned?: (signed: SignedOutside | null) => void;
   /** The project's number. */
   project: string;
   /** The project's own Solgt and Omkostningsbudget, which the budget in force is set beside. */
@@ -92,9 +110,6 @@ export function ProjectBudgetPanel({
     void load();
   }, [load]);
 
-  // Nothing until it is known there is a store: the desktop app keeps no records, and shows no budget.
-  if (!records) return null;
-
   const ready = read.state === "ready" ? read : null;
   const chain = ready ? (budgetChains(ready.kept).get(project) ?? null) : null;
   const current = chain?.current ?? null;
@@ -124,6 +139,12 @@ export function ProjectBudgetPanel({
     : [];
   // The project's change orders beside the budget in force: the signed ones it doesn't take in, and those with the customer.
   const beside = ready ? changeOrdersBeside(project, ready.changeOrders, current?.budget ?? null) : null;
+  const signed = beside ? signedOutside(beside.waiting) : null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: told when what it says changes.
+  useEffect(() => onSigned?.(signed), [signed?.count, signed?.revenue]);
+
+  // Nothing until it is known there is a store: the desktop app keeps no records, and shows no budget.
+  if (!records) return null;
 
   if (quiet && read.state !== "failed" && !chain && waitingFor.length === 0 && unreadable === 0 && !beside?.waiting.length) return null;
 

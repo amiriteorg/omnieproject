@@ -3195,6 +3195,7 @@ const EN = {
       differs: "The project's figures don't agree with {stage}:",
       differsLine: "{label} {figure} ({source}), the budget {budget}",
       differsFix: "Omnie doesn't change the Budgetark. Correct it there, or revise the budget in Budgets.",
+      changeOrdersTile: "Change orders, not in the budget",
       changeOrdersWaiting: "{count} signed change orders aren't in the budget: {revenue} more in revenue.",
       changeOrdersWaitingOne: "1 signed change order isn't in the budget: {revenue} more in revenue.",
       changeOrdersRevise: "Make a revision with them",
