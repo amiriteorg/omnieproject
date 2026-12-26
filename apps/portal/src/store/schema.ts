@@ -15,6 +15,7 @@
 // | OMN10 | The crew plan is the organization's one, kept only as it stands; its trail says who and when, never what (migration 4). |
 // | OMN11 | A workbook is erased whole or not at all, by a named person with a reason, and nothing is put in it again (migration 5). |
 // | OMN12 | An offer's number is the organization's next of its year, given to a calculation once: never changed, never given again (migration 6). |
+// | OMN13 | A document's file, name and link are never changed. It is erased whole, by a named person with a reason, and nothing is put in it again (migration 7). |
 //
 // The audit trail is the database's job, as in ADR-0005: triggers write it, in the same transaction as the change, from what
 // the change itself says (who, when, which version), so no write is left out of it.
@@ -364,5 +365,97 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
      BEGIN SELECT RAISE(ABORT, 'OMN12: an offer number is never changed'); END`,
     `CREATE TRIGGER offer_number_never_deleted BEFORE DELETE ON offer_number
      BEGIN SELECT RAISE(ABORT, 'OMN12: an offer number is never given again'); END`,
+  ],
+  // 7. A project's documents (ADR-0013): a file as it came, byte for byte, or a link to where it is. Like a workbook a document
+  // can be erased, as it holds people's names: the database then takes the file, and what stays is that it was there, on
+  // which project, who erased it, when and why. The trail never has its name.
+  [
+    `CREATE TABLE document (
+      id TEXT PRIMARY KEY CHECK (length(id) = 36),
+      name TEXT CHECK (name IS NULL OR length(name) BETWEEN 1 AND 200),
+      project TEXT NOT NULL CHECK (length(project) BETWEEN 1 AND 40),
+      kind TEXT NOT NULL CHECK (kind IN ('contract', 'drawing', 'photo', 'other')),
+      crew INTEGER NOT NULL CHECK (crew IN (0, 1)),
+      link TEXT CHECK (link IS NULL OR (link LIKE 'https://%' AND length(link) <= 2000)),
+      type TEXT CHECK (type IS NULL OR type IN ('pdf', 'png', 'jpg', 'webp', 'heic', 'dwg', 'docx', 'xlsx')),
+      size INTEGER CHECK (size IS NULL OR size BETWEEN 1 AND 20971520),
+      sha256 TEXT CHECK (sha256 IS NULL OR length(sha256) = 64),
+      created_at TEXT NOT NULL CHECK (length(created_at) > 0),
+      created_by TEXT NOT NULL CHECK (length(created_by) > 0),
+      created_by_name TEXT NOT NULL CHECK (length(created_by_name) > 0),
+      erased_at TEXT,
+      erased_by TEXT,
+      erased_by_name TEXT,
+      erased_note TEXT CHECK (erased_note IS NULL OR length(erased_note) <= 500),
+      -- A file or a link, never both and never neither; an erased one has none of them.
+      CHECK ((type IS NULL) = (size IS NULL) AND (type IS NULL) = (sha256 IS NULL)),
+      CHECK (erased_at IS NOT NULL OR (name IS NOT NULL AND (link IS NULL) <> (type IS NULL) AND erased_by IS NULL
+        AND erased_by_name IS NULL AND erased_note IS NULL)),
+      CHECK (erased_at IS NULL OR (name IS NULL AND link IS NULL AND type IS NULL AND length(erased_at) > 0
+        AND ifnull(length(erased_by), 0) > 0 AND ifnull(length(erased_by_name), 0) > 0 AND ifnull(length(trim(erased_note)), 0) > 0))
+    ) WITHOUT ROWID`,
+    `CREATE INDEX document_by_project ON document (project)`,
+    `CREATE TABLE document_piece (
+      document TEXT NOT NULL REFERENCES document (id),
+      n INTEGER NOT NULL CHECK (n >= 0),
+      bytes BLOB NOT NULL CHECK (typeof(bytes) = 'blob' AND length(bytes) BETWEEN 1 AND 1000000),
+      PRIMARY KEY (document, n)
+    )`,
+    `CREATE TABLE document_event (
+      seq INTEGER PRIMARY KEY,
+      at TEXT NOT NULL CHECK (length(at) > 0),
+      actor TEXT NOT NULL CHECK (length(actor) > 0),
+      actor_name TEXT NOT NULL CHECK (length(actor_name) > 0),
+      action TEXT NOT NULL CHECK (action IN ('create', 'share', 'unshare', 'erase')),
+      document TEXT NOT NULL,
+      note TEXT
+    )`,
+    `CREATE TRIGGER document_starts BEFORE INSERT ON document
+     BEGIN
+       SELECT RAISE(ABORT, 'OMN13: a new document isn''t erased') WHERE NEW.erased_at IS NOT NULL;
+       SELECT RAISE(ABORT, 'OMN13: a document is never put over another') WHERE EXISTS (SELECT 1 FROM document WHERE id = NEW.id);
+     END`,
+    `CREATE TRIGGER document_kept AFTER INSERT ON document
+     BEGIN
+       INSERT INTO document_event (at, actor, actor_name, action, document)
+       VALUES (NEW.created_at, NEW.created_by, NEW.created_by_name, 'create', NEW.id);
+     END`,
+    `CREATE TRIGGER document_never_deleted BEFORE DELETE ON document
+     BEGIN SELECT RAISE(ABORT, 'OMN13: a document is erased, so who did it, when and why is kept'); END`,
+    `CREATE TRIGGER document_changes BEFORE UPDATE ON document
+     BEGIN
+       SELECT RAISE(ABORT, 'OMN13: an erased document is never changed') WHERE OLD.erased_at IS NOT NULL;
+       SELECT RAISE(ABORT, 'OMN13: a document keeps its project, its kind, who put it there and when')
+         WHERE NEW.id IS NOT OLD.id OR NEW.project IS NOT OLD.project OR NEW.kind IS NOT OLD.kind
+            OR NEW.created_at IS NOT OLD.created_at OR NEW.created_by IS NOT OLD.created_by
+            OR NEW.created_by_name IS NOT OLD.created_by_name;
+       SELECT RAISE(ABORT, 'OMN13: another file, name or link is another document')
+         WHERE NEW.erased_at IS NULL AND (NEW.name IS NOT OLD.name OR NEW.link IS NOT OLD.link OR NEW.type IS NOT OLD.type
+            OR NEW.size IS NOT OLD.size OR NEW.sha256 IS NOT OLD.sha256);
+     END`,
+    `CREATE TRIGGER document_erased AFTER UPDATE OF erased_at ON document WHEN NEW.erased_at IS NOT NULL
+     BEGIN
+       DELETE FROM document_piece WHERE document = NEW.id;
+       INSERT INTO document_event (at, actor, actor_name, action, document, note)
+       VALUES (NEW.erased_at, NEW.erased_by, NEW.erased_by_name, 'erase', NEW.id, NEW.erased_note);
+     END`,
+    `CREATE TRIGGER document_piece_not_in_erased BEFORE INSERT ON document_piece
+     BEGIN
+       SELECT RAISE(ABORT, 'OMN13: nothing is put in an erased document, nor in a link')
+         WHERE (SELECT sha256 FROM document WHERE id = NEW.document) IS NULL;
+       SELECT RAISE(ABORT, 'OMN13: a piece is never put over another')
+         WHERE EXISTS (SELECT 1 FROM document_piece WHERE document = NEW.document AND n = NEW.n);
+     END`,
+    `CREATE TRIGGER document_piece_never_changed BEFORE UPDATE ON document_piece
+     BEGIN SELECT RAISE(ABORT, 'OMN13: a document''s file is never changed'); END`,
+    `CREATE TRIGGER document_piece_goes_whole BEFORE DELETE ON document_piece
+     BEGIN
+       SELECT RAISE(ABORT, 'OMN13: a document is erased whole or not at all')
+         WHERE (SELECT erased_at FROM document WHERE id = OLD.document) IS NULL;
+     END`,
+    `CREATE TRIGGER document_event_never_changed BEFORE UPDATE ON document_event
+     BEGIN SELECT RAISE(ABORT, 'OMN04: the audit trail is append-only'); END`,
+    `CREATE TRIGGER document_event_never_deleted BEFORE DELETE ON document_event
+     BEGIN SELECT RAISE(ABORT, 'OMN04: the audit trail is append-only'); END`,
   ],
 ];

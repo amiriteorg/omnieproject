@@ -27,6 +27,11 @@ export interface PortalSession {
   readonly agents: boolean;
 }
 
+/** Whether this portal keeps projects' documents (ADR-0013), as it said with the session: until then, and without it, no page
+ * asks for them. The portal's own, the same for every organization. */
+let keepsDocuments = false;
+export const documentsOn = (): boolean => keepsDocuments;
+
 /** The token's state for the organization: whether one is stored, and since when. */
 export interface TokenState {
   readonly connected: boolean;
@@ -119,7 +124,9 @@ export async function portalSession(fetcher: Fetch = fetch): Promise<PortalSessi
       organizations?: unknown;
       operator?: unknown;
       agents?: unknown;
+      documents?: unknown;
     };
+    keepsDocuments = body.documents === true;
     const user = body.user?.id;
     const id = body.organization?.id;
     const name = body.organization?.name;

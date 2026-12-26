@@ -1,6 +1,7 @@
 import { type Cell, columnName, type Edge, isError, type Look, SIDES } from "@omnie/workbook";
 import { type ComponentProps, type CSSProperties, Fragment, memo, type ReactNode } from "react";
 import { Icon } from "../icons.tsx";
+import "../icons-sheet.ts";
 import { cn } from "../lib/utils.ts";
 import type { Block, Desk } from "../lib/workbooks/desk.ts";
 import { type Geometry, HEAD_HEIGHT, HEAD_WIDTH, mergeAt } from "../lib/workbooks/geometry.ts";

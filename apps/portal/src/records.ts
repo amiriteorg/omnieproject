@@ -97,12 +97,14 @@ import {
   subcontractInvoiceProblem,
   type Timesheet,
   timesheetProblem,
+  type WorkDays,
   withUsers,
   workOf,
 } from "@omnie/finance";
 import type { Role } from "./constants.ts";
 import { badRequest, type Ctx, forbidden, notFound, readJson } from "./ctx.ts";
-import type { Env } from "./env.ts";
+import { documentsAnswer, isDocumentsPath } from "./documents.ts";
+import { documentsOn, type Env } from "./env.ts";
 import { holds, type Session } from "./session.ts";
 import { type Actor, CREW_PLAN_BYTES, type KeptCrewPlan, type OrgRecords, type RecordHead, type Written } from "./store/records.ts";
 import { json } from "./util.ts";
@@ -697,6 +699,7 @@ export function isRecordsPath(path: string): boolean {
     path === "/api/quotes" ||
     path === "/api/crew-plan" ||
     isWorkbooksPath(path) ||
+    isDocumentsPath(path) ||
     CUSTOMER_PATH.test(path) ||
     OFFER_NUMBER_PATH.test(path) ||
     RECORD_PATH.test(path)
@@ -732,6 +735,18 @@ async function fittersOf(ctx: Ctx, org: string): Promise<{ user: string; name: s
   return results;
 }
 
+/** The projects a person is on, by their crews and by the crew plan, with their days on each. */
+async function workFor(store: OrgRecords, user: string, plan: SharedCrewPlan): Promise<WorkDays[]> {
+  const crews: { project: string; crew: ProjectCrew }[] = [];
+  for (const head of await store.list("crew")) {
+    if (head.project === null) continue;
+    const kept = await store.get("crew", head.id);
+    const read = kept ? readCrew(kept.body) : null;
+    if (read?.ok) crews.push({ project: head.project, crew: read.crew });
+  }
+  return workOf(user, crews, plan);
+}
+
 /** The organization's people in the office, by name: who may run a project or sell one. One suspended is given too, as no
  * longer `active`: what they had still says who. */
 async function officeOf(ctx: Ctx, org: string): Promise<{ user: string; name: string; active: boolean }[]> {
@@ -754,6 +769,14 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
   const method = ctx.request.method;
   const path = ctx.url.pathname;
   if (isWorkbooksPath(path)) return workbooksAnswer(ctx, session, store);
+  if (isDocumentsPath(path)) {
+    if (!documentsOn(ctx.env)) return notFound();
+    return documentsAnswer(ctx, session, store, async () => {
+      const today = danishDate(ctx.deps.now());
+      const work = await workFor(store, session.userId, await planOf(store));
+      return new Set(work.filter((w) => w.to === null || w.to >= today).map((w) => w.project));
+    });
+  }
 
   if (path === "/api/records-audit") {
     if (method !== "GET") return notFound();
@@ -822,20 +845,13 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
   // a fitter is shown. And the days they are away themselves, as the office has them: never a colleague's.
   if (path === "/api/my-work") {
     if (method !== "GET") return notFound();
-    const crews: { project: string; crew: ProjectCrew }[] = [];
-    for (const head of await store.list("crew")) {
-      if (head.project === null) continue;
-      const kept = await store.get("crew", head.id);
-      const read = kept ? readCrew(kept.body) : null;
-      if (read?.ok) crews.push({ project: head.project, crew: read.crew });
-    }
     const plan = await planOf(store);
     const me = plan.people.find((p) => p.user === session.userId);
     const away = plan.away
       .filter((a) => a.person === me?.id)
       .map(({ kind, from, to }) => ({ kind, from, to }))
       .sort((a, b) => a.from.localeCompare(b.from));
-    return json({ work: workOf(session.userId, crews, plan), away });
+    return json({ work: await workFor(store, session.userId, plan), away });
   }
 
   // The organization's one crew plan (ADR-0010 amendment 4), with every fitter among its people. Saved whole, from the

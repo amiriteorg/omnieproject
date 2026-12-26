@@ -106,7 +106,7 @@ describe("the store in workerd", () => {
     await refused(`UPDATE record SET version = 2, title = 'x' WHERE id = '${id}'`, "OMN01");
     expect(await call("org-rules", "probe", "SELECT n FROM schema_migration")).toEqual({
       ok: true,
-      rows: [{ n: 1 }, { n: 2 }, { n: 3 }, { n: 4 }, { n: 5 }, { n: 6 }],
+      rows: [{ n: 1 }, { n: 2 }, { n: 3 }, { n: 4 }, { n: 5 }, { n: 6 }, { n: 7 }],
     });
   });
 

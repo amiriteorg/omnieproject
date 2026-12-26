@@ -5,7 +5,9 @@
 
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "../env.ts";
+import type { CreateDocumentInput, DocumentHead, DocumentWritten, ErasedDocument } from "./documents.ts";
 import {
+  type Actor,
   type ApproveInput,
   type AuditEvent,
   type CreateInput,
@@ -122,5 +124,23 @@ export class OrgStore extends DurableObject<Env> implements OrgRecords {
   }
   eraseWorkbook(input: EraseWorkbookInput): Promise<boolean> {
     return this.#store.eraseWorkbook(input);
+  }
+  documents(project?: string): Promise<{ readonly documents: DocumentHead[]; readonly erased: ErasedDocument[] }> {
+    return this.#store.documents(project);
+  }
+  documentHead(id: string): Promise<DocumentHead | null> {
+    return this.#store.documentHead(id);
+  }
+  documentFile(id: string): Promise<Uint8Array | null> {
+    return this.#store.documentFile(id);
+  }
+  createDocument(input: CreateDocumentInput): Promise<DocumentWritten> {
+    return this.#store.createDocument(input);
+  }
+  shareDocument(input: { id: string; crew: boolean; actor: Actor; at: string }): Promise<DocumentHead | null> {
+    return this.#store.shareDocument(input);
+  }
+  eraseDocument(input: { id: string; note: string; actor: Actor; at: string }): Promise<boolean> {
+    return this.#store.eraseDocument(input);
   }
 }

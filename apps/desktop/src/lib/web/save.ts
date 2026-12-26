@@ -5,6 +5,7 @@
 // its save dialog where it has one (`showSaveFilePicker`), otherwise a download. The page gets the file's name back,
 // never a path; nothing is kept and nothing is sent anywhere.
 
+import type { DocumentType } from "@omnie/finance";
 import { invisible } from "../export.ts";
 import type { Saved } from "../ipc.ts";
 
@@ -23,6 +24,17 @@ const TYPES: Record<SaveKind, { readonly description: string; readonly mime: str
   xlsm: { description: "Excel", mime: "application/vnd.ms-excel.sheet.macroEnabled.12" },
   pdf: { description: "PDF", mime: "application/pdf" },
 };
+/** The files a project's documents may be, beside those (lib/documents.ts): saved as they came. */
+const DOCUMENTS: Record<Exclude<DocumentType, SaveKind>, { readonly description: string; readonly mime: string }> = {
+  png: { description: "PNG", mime: "image/png" },
+  jpg: { description: "JPEG", mime: "image/jpeg" },
+  webp: { description: "WebP", mime: "image/webp" },
+  heic: { description: "HEIC", mime: "image/heic" },
+  dwg: { description: "DWG", mime: "image/vnd.dwg" },
+  docx: { description: "Word", mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+};
+const FILES = { ...TYPES, ...DOCUMENTS };
+export const mimeOf = (kind: SaveKind | DocumentType): string => FILES[kind].mime;
 
 /** Names Windows keeps for devices, whatever their extension: "CON.csv" is not a file there. */
 function reservedOnWindows(name: string): boolean {
@@ -102,8 +114,13 @@ export const browserSaver = (): Saver => ({ picker: (globalThis as SaveWindow).s
  * answered as `downloaded`: the browser names and places it (it may number a name that is taken, or ask), so the page
  * never says it was saved under that name. A file that can't be written is `export-not-saved`.
  */
-export async function saveBytes(name: string, kind: SaveKind, bytes: Uint8Array, saver: Saver = browserSaver()): Promise<Saved> {
-  const type = TYPES[kind];
+export async function saveBytes(
+  name: string,
+  kind: SaveKind | DocumentType,
+  bytes: Uint8Array,
+  saver: Saver = browserSaver(),
+): Promise<Saved> {
+  const type = FILES[kind];
   const blob = new Blob([bytes as BlobPart], { type: type.mime });
   if (typeof saver.picker === "function") {
     let handle: SaveHandle | null = null;

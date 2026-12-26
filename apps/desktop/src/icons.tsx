@@ -1,3 +1,5 @@
+import type { SheetIconName } from "./icons-sheet.ts";
+
 // The app's icons, drawn on one 24-unit grid with one stroke, so they read as a set at any size. An icon is aria-hidden:
 // the word beside it is the label, or, where it stands alone (the ⓘ beside a panel's title), its button's name.
 
@@ -47,9 +49,6 @@ const PATHS = {
   menu: "M4 7h16M4 12h16M4 17h16",
   // The menu folded away or back: a page with its side.
   panel: "M4 5.5h16v13H4Zm5.5 0v13",
-  // A cell's colour (a tilted pot, its drop), and words going on on the next line.
-  fill: "m10.5 4 8 8-6.5 6.500a1.500 1.500 0 0 1-2 0l-5.500-5.500a1.500 1.500 0 0 1 0-2Zm-6.500 8h14M20.500 16.500c1 1.400 1 2.800 0 2.800s-1-1.400 0-2.800",
-  wrap: "M4 6h16M4 12h13a3 3 0 0 1 0 6h-4m2-2-2 2 2 2M4 18h5",
   export: "M12 3.5v11m-4.5-4.5 4.5 4.5 4.5-4.5M4.5 15.5v4h15v-4",
   import: "M12 14.5v-11m-4.5 4.5 4.5-4.5 4.5 4.5M4.5 15.5v4h15v-4",
   sortUp: "m7 14 5-5 5 5",
@@ -76,11 +75,7 @@ const PATHS = {
   // A hard hat: another firm's crew on the job, a subcontractor (module 8).
   subcontract: "M3.5 18h17M5.5 18v-2.5a6.5 6.5 0 0 1 13 0V18M10 9.2V6.5h4v2.7",
   remove: "M4.5 7h15M9.5 7V4.5h5V7m-8 0 1 13h9l1-13",
-  // A sheet's rows and columns: where the new one goes, and a row with one more under it for them all.
-  rowAbove: "M4 12.5h16v7H4ZM12 3.500v5M9.500 6h5",
-  rowBelow: "M4 4.500h16v7H4ZM12 15.500v5M9.500 18h5",
-  columnLeft: "M12.500 4h7v16h-7ZM3.500 12h5M6 9.500v5",
-  columnRight: "M4.500 4h7v16h-7ZM15.500 12h5M18 9.500v5",
+  // A row with one more under it.
   rows: "M4 4.500h16v6H4Zm0 6v6h7M17 14.500v6M14 17.500h6",
   // Rows put in order: the arrow the way they are read, the lines growing or shrinking along it.
   sortRising: "M7 5v14m-3-3 3 3 3-3M13.500 6h2.500M13.500 12H18M13.500 18h7",
@@ -97,11 +92,7 @@ const PATHS = {
   chartColumn: "M4 20h16M7 17v-6m5 6V5m5 12V9",
   chartBar: "M4 4v16M7 7h6m-6 5h12M7 17h8",
   chartLine: "M4 4v16h16M7.500 15l4-5 3 3 5-6.500",
-  chartRing: "M12 4a8 8 0 1 0 8 8M12 8.500a3.500 3.500 0 1 0 3.500 3.500M15.500 3.500a8.500 8.500 0 0 1 5 5",
-  chartStacked: "M4 20.500h16M6 17.500v-9h4v9Zm0-4.500h4M14 17.500v-12h4v12Zm0-6h4",
   rename: "m5 19 1-4L16 5l3 3L9 18ZM13.500 7.500l3 3",
-  cut: "M6.500 9a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Zm0 11a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM8.500 8 20 18M8.500 16 20 6",
-  paste: "M8 5.500H5.500v15h13v-15H16M8.500 3.500h7v4h-7Z",
   up: "m6 14.5 6-6 6 6",
   down: "m6 9.5 6 6 6-6",
   copy: "M8.5 8.5h11v11h-11Zm-4 7v-11h11",
@@ -112,7 +103,14 @@ const PATHS = {
     "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.5 7.5 0 0 0-.1-1.2l2-1.6-2-3.4-2.4.9a7.4 7.4 0 0 0-2-1.2L14.5 3h-5l-.4 2.5a7.4 7.4 0 0 0-2 1.2l-2.4-.9-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-.9a7.4 7.4 0 0 0 2 1.2l.4 2.5h5l.4-2.5a7.4 7.4 0 0 0 2-1.2l2.4.9 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z",
 } as const;
 
-export type IconName = keyof typeof PATHS;
+export type IconName = keyof typeof PATHS | SheetIconName;
+
+/** Every icon there is to draw: these, and a spreadsheet's own once Regneark is opened (icons-sheet.ts), which the first screen
+ * doesn't carry. */
+const drawn: Partial<Record<IconName, string>> = { ...PATHS };
+export const drawMore = (more: Partial<Record<IconName, string>>): void => {
+  Object.assign(drawn, more);
+};
 
 export function Icon({ name, size = 16, className }: { name: IconName; size?: number; className?: string }) {
   return (
@@ -129,7 +127,7 @@ export function Icon({ name, size = 16, className }: { name: IconName; size?: nu
       aria-hidden="true"
       focusable="false"
     >
-      <path d={PATHS[name]} />
+      <path d={drawn[name]} />
     </svg>
   );
 }

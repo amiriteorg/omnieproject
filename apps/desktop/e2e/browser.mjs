@@ -54,7 +54,7 @@ export const SAFARI_MAC_AGENT =
 /** Every section of a project's page a person can open (src/lib/folds.ts), as the app remembers them open: fold-checks.mjs
  * holds this against what "Fold alt ud" writes. */
 export const ALL_OPEN =
-  "costs-title,kalkyle-title,months-title,since-close-title,figures-title,project-budget-title,to-sign,economic-costs,project-payment-plan,payments-title,project-stade,project-subcontracts,offer-title,hours-title,commitments-title,phase-title,crew-on,fitters-title,sources-title";
+  "costs-title,kalkyle-title,months-title,since-close-title,figures-title,project-budget-title,to-sign,economic-costs,project-payment-plan,payments-title,project-stade,project-subcontracts,documents-title,offer-title,hours-title,commitments-title,phase-title,crew-on,fitters-title,sources-title";
 
 /** What such a person has left on their computer (src/lib/look.ts, app.tsx). */
 const LEFT_AS_LISTS = {

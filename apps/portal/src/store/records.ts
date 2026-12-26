@@ -8,9 +8,10 @@
 // only from the signed-in session's organization (records.ts).
 
 import { sha256Hex } from "../util.ts";
+import { DocumentStore, type OrgDocuments } from "./documents.ts";
 import { MIGRATIONS } from "./schema.ts";
 import type { Sql, SqlValue } from "./sql.ts";
-import { type OrgWorkbooks, WorkbookStore } from "./workbooks.ts";
+import type { OrgWorkbooks } from "./workbooks.ts";
 
 export interface Actor {
   readonly id: string;
@@ -124,7 +125,7 @@ export const CREW_PLAN_BYTES = 1_500_000;
 
 /** What the Worker may ask of an organization's store: the Durable Object's RPC methods (store/object.ts), and in the tests the
  * store itself. */
-export interface OrgRecords extends OrgWorkbooks {
+export interface OrgRecords extends OrgWorkbooks, OrgDocuments {
   /** A kind's records, newest first: a project's where `project` is given, a person's where `subject` is. */
   list(kind: string, project?: string | null, subject?: string): Promise<RecordHead[]>;
   get(kind: string, id: string, version?: number): Promise<StoredRecord | null>;
@@ -265,8 +266,9 @@ function version(row: Row): VersionInfo {
   };
 }
 
-/** The organization's one store: its records, and its workbooks (store/workbooks.ts) in the same database. */
-export class RecordStore extends WorkbookStore implements OrgRecords {
+/** The organization's one store: its records, its workbooks (store/workbooks.ts) and its documents (store/documents.ts) in the
+ * same database. */
+export class RecordStore extends DocumentStore implements OrgRecords {
   readonly #sql: Sql;
   constructor(sql: Sql) {
     super(sql);

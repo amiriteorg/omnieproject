@@ -36,6 +36,7 @@
 @source "./views/projects.tsx";
 @source "./views/first-steps.tsx";
 @source "./views/project.tsx";
+@source "./views/documents.tsx";
 @source "./views/to-fix.tsx";
 @source "./views/change-orders.tsx";
 @source "./views/change-order-records.tsx";

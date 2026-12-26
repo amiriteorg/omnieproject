@@ -6,6 +6,11 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **A project's documents, built and switched off** (ADR-0013). A project's Filer opens on its contract, drawings and photos: files dropped or
+  picked, or a link, their kind guessed and shown before anything is kept. A press on a document shows it to the crew, who find it under their hours. A
+  picture opens in the page, any other file is saved, and one is erased only with a reason. The demo has it, in the page's memory. The portal keeps none
+  until `DOCUMENTS` is on, and nothing looks for malware in a file. Once deployed, a portal with this can't be rolled back to one without it.
+- **A sheet or a picture covers a phone.** The bar of places lay over the foot of an open Budgetark.
 - **A project manager and a salesperson.** Projekter has a column for each, and Tilbud one for who has the quote: chosen in the cell, filtered and grouped by,
   with Fortryd. On a project they stand by its name, on a phone on Hold. The whole office sees the same. A project without a salesperson shows the one on the
   quote it was sold by. It decides nothing about who sees what.

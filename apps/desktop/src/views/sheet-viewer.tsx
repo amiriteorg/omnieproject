@@ -188,7 +188,7 @@ export function SheetViewer({ t, lang, file, onClose }: { t: DesktopUi; lang: La
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="liquid-scrim fixed inset-0 z-50" />
         <DialogPrimitive.Content
-          className="sheet-viewer liquid fixed inset-0 z-50 flex min-h-0 flex-col overflow-hidden border-border sm:inset-4 sm:rounded-xl sm:border lg:inset-8"
+          className="sheet-viewer liquid fixed inset-0 z-[52] flex min-h-0 flex-col overflow-hidden border-border sm:inset-4 sm:rounded-xl sm:border lg:inset-8"
           aria-describedby={undefined}
         >
           <header className="flex items-start gap-3 border-border border-b px-4 pt-3 pb-2.5 sm:px-5">
