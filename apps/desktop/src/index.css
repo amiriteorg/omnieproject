@@ -560,6 +560,13 @@ html:has(.save-bar) {
   }
 }
 
+/* While something isn't saved, its bar has the foot of a phone to itself: the places' bar floated over it, and a press on Gem
+   opened the menu (the audit of 2026-12-26). The way back stays at the top. Nor is it over a dialog. */
+html:has(.save-bar) .tabbar,
+html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
+  display: none;
+}
+
 [data-radix-select-viewport] {
   scrollbar-width: none;
 }
@@ -1837,11 +1844,12 @@ html:has(.save-bar) {
     padding-right: 8px;
     font-weight: 500;
   }
-  /* Moving a line and taking it out: on the line being worked on. */
+  /* Moving a line and taking it out: on the line last worked on. It stays there when the finger leaves it: gone with the
+     focus, it moved the page up under the finger, and the first press on Tilføj linje hit nothing (the audit of 2026-12-26). */
   .calc-lines .line-act {
     grid-area: act;
   }
-  .calc-lines > tbody > tr:not(:focus-within) .line-act {
+  .calc-lines > tbody > tr:not([data-at]) .line-act {
     display: none;
   }
   .budget-lines > tbody > tr {

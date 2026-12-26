@@ -1334,7 +1334,7 @@ function StadeEditor({
 
       {editable && dirty ? (
         <form
-          className="save-bar liquid sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3"
+          className="save-bar liquid sticky bottom-[max(12px,env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3"
           onSubmit={(ev: FormEvent) => {
             ev.preventDefault();
             void save();

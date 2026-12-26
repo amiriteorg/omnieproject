@@ -1,13 +1,17 @@
+import type { Calculation } from "@omnie/finance";
 import { describe, expect, it } from "vitest";
 import {
   addGroup,
   addLine,
+  budgetLineFor,
   budgetLinesOf,
   calculate,
   calculationOf,
+  copiedCells,
   copyGroup,
   describeLine,
   forReading,
+  type ItemColumn,
   knownItems,
   moveLine,
   newCalculation,
@@ -17,6 +21,7 @@ import {
   paragraphs,
   parseField,
   parseFieldExpression,
+  pasteLines,
   removeGroup,
   sameCalculation,
   setBudgetLines,
@@ -240,5 +245,54 @@ describe("forReading", () => {
   it("leaves what isn't a plain decimal as the field would show it", () => {
     expect(forReading("", "da")).toBe("");
     expect(forReading("12.5.3", "da")).toBe("12,5.3");
+  });
+});
+
+// The audit of 2026-12-26: rows copied in Excel all landed in the one field they were pasted in, and steel stood as wages.
+describe("rows pasted from a spreadsheet", () => {
+  const { c, g } = oneType();
+  const at = g.lines[0]?.id ?? "";
+  const lines = (calc: Calculation) =>
+    (calc.groups[0]?.lines ?? []).map((l) => (l.kind === "item" ? [l.text, l.quantity, l.unit, l.unitCost] : [l.text]));
+  const paste = (text: string, from: ItemColumn = "text") => pasteLines(c, g.id, at, from, copiedCells(text) ?? [], "da", new Map());
+
+  it("become a line each, over the one pasted in and on from the last", () => {
+    const got = paste("Glas\t12\tm2\t1.450,00 kr.\r\nHåndliste\t24\tm\t320\r\n");
+    expect([got.rows, got.unread]).toEqual([2, 0]);
+    expect(lines(got.calculation).slice(0, 2)).toEqual([
+      ["Glas", "12", "m2", "1450"],
+      ["Håndliste", "24", "m", "320"],
+    ]);
+  });
+  it("take a price for a price where the unit was left out, and heads for heads", () => {
+    const got = paste("Beskrivelse\tAntal\tPris\nGlas\t12\t1450\n\nHåndliste\t24\t320");
+    expect(got.rows).toBe(2);
+    expect(lines(got.calculation)[1]?.[3]).toBe("320");
+  });
+  it("fall from the field pasted in, and say what they couldn't read", () => {
+    const got = paste("7\tm\taftales", "quantity");
+    expect(got.unread).toBe(1);
+    expect(lines(got.calculation)[0]?.slice(1, 3)).toEqual(["7", "m"]);
+  });
+  it("are only for cells: plain text is the field's own", () => {
+    expect(copiedCells("Glas 12 m2")).toBeNull();
+    expect(copiedCells("Glas\n")).toBeNull();
+  });
+});
+
+describe("the budget line a description names", () => {
+  const budget = [
+    { number: "1", name: "Montage altaner" },
+    { number: "2", name: "Stål" },
+    { number: "3", name: "Underentreprenør" },
+  ];
+  it("is the one that shares its word, and none where none does or two do", () => {
+    expect(["Stål HEB 200", "Underentreprenør, murer", "Montage 2 mand", "Glas"].map((t) => budgetLineFor(budget, t))).toEqual([
+      "2",
+      "3",
+      "1",
+      null,
+    ]);
+    expect(budgetLineFor([...budget, { number: "4", name: "Montage tag" }], "Montage")).toBeNull();
   });
 });

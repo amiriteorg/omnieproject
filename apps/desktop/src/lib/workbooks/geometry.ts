@@ -20,8 +20,17 @@ export const HEAD_HEIGHT = 26;
 /** Room past the last cell, to go on writing in. */
 const MORE_ROWS = 30;
 const MORE_COLUMNS = 4;
+/** As far as a sheet goes here: Excel's own go further, and nobody has been there. */
+export const LAST = { row: 99_999, column: 1_023 } as const;
 
-export function geometryOf(desk: Desk, sheet: number, rowHeight: number, measure: (text: string, bold: boolean) => number): Geometry {
+/** `room` is what there is to be room for besides what is written: the cell one has gone to, and the width in sight. */
+export function geometryOf(
+  desk: Desk,
+  sheet: number,
+  rowHeight: number,
+  measure: (text: string, bold: boolean) => number,
+  room: { readonly row: number; readonly column: number; readonly width: number } = { row: 0, column: 0, width: 0 },
+): Geometry {
   const layout = desk.sheets[sheet];
   const used = desk.file.book.sheet(sheet).used;
   // A chart may reach past the last cell: there is room for it all.
@@ -29,8 +38,8 @@ export function geometryOf(desk: Desk, sheet: number, rowHeight: number, measure
     column: c.to?.column ?? c.from.column + Math.ceil((c.from.across + (c.size?.width ?? 0)) / 60),
     row: c.to?.row ?? c.from.row + Math.ceil((c.from.down + (c.size?.height ?? 0)) / rowHeight),
   }));
-  const columns = Math.max(used.column + 1 + MORE_COLUMNS, 12, ...reach.map((r) => r.column + 2));
-  const rows = Math.max(used.row + 1 + MORE_ROWS, ...reach.map((r) => r.row + 2));
+  const least = Math.max(Math.max(used.column, room.column) + 1 + MORE_COLUMNS, 12, ...reach.map((r) => r.column + 2));
+  const rows = Math.max(Math.max(used.row, room.row) + 1 + MORE_ROWS, ...reach.map((r) => r.row + 2));
   const merged = layout?.merged ?? [];
   const inMerge = (row: number, column: number) =>
     merged.some((m) => row >= m.fromRow && row <= m.toRow && column >= m.fromColumn && column <= m.toColumn);
@@ -50,7 +59,10 @@ export function geometryOf(desk: Desk, sheet: number, rowHeight: number, measure
     );
   }
   const x = [0];
-  for (let c = 0; c < columns; c += 1) {
+  // On to the edge of the window: a sheet that ended half way across a wide screen looked broken.
+  let columns = least;
+  for (let c = 0; c < columns || (c < least + 60 && HEAD_WIDTH + (x[c] ?? 0) < room.width); c += 1) {
+    columns = Math.max(columns, c + 1);
     const width = layout?.widths.get(c) ?? layout?.columnWidth ?? 9;
     x.push((x[c] ?? 0) + (width === 0 ? 0 : Math.max(30, Math.round(width * 7 + 5), Math.min(180, Math.ceil(needs.get(c) ?? 0)))));
   }

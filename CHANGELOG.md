@@ -6,6 +6,11 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Nothing typed goes missing, and Gem is always in reach.** From an audit of the whole app on 26 December. In Regneark a sheet now goes on past its last
+  row and column, as in Excel: what was typed there went over the cell before it. A new sheet fills the window, and F6 takes the keyboard out of it. On a phone
+  a new sheet can be written in, and Gem has the foot of the screen to itself, where the menu lay over it. Rows copied in Excel become lines in a calculation,
+  a line that names a budget line goes on it, and one press on Tilføj linje is enough. A column's filter keeps both its limits. A subcontract or an order
+  begun and left is there when you come back.
 - **Indstillinger says where things are kept.** Signed in, Om Omnie still said the crew plan stays on this computer, though the office has shared one since
   it moved to Omnie's server in the EU. It now says which is which. On a phone, every subcontractor's invoice has its amount at the right. On a tablet, Tidslinje's
   line beside its title and the project names in Betalingsplaner's chart are no longer cut.

@@ -63,6 +63,8 @@ const WEB_BUILD_ONLY = [
   "still-checks.mjs",
   // A refused file with unsaved work held: the demo's records, and its payment plans.
   "unsaved-reload-checks.mjs",
+  // What is typed, pasted or begun and must not go missing: the demo's records and sheets.
+  "nothing-lost-checks.mjs",
 ];
 const OTHERS = ["list-sweep2.mjs", "axe-audit.mjs", "axe-unsigned.mjs", "axe-to-sign.mjs", "axe-payments.mjs"];
 const suites = readdirSync(dir)
