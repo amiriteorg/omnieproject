@@ -703,6 +703,20 @@ export function App() {
   };
   // How many things wait on I dag, once it has been read: beside it in the menu.
   const [waits, setWaits] = useState<number | null>(null);
+  // Not opened yet: counted once Omnie is idle, so the menu says it from the start, not only once I dag has been visited
+  // (the audit of 2026-12-26). Its code is had first, so a lost connection is only a count that isn't there.
+  const counts = office && waits === null && place !== "today" && (loaded.data?.projects.length ?? 0) > 0;
+  const [counting, setCounting] = useState(false);
+  useEffect(() => {
+    if (!counts) return;
+    const later = setTimeout(() => {
+      void import("./views/today.tsx").then(
+        () => setCounting(true),
+        () => {},
+      );
+    }, 1500);
+    return () => clearTimeout(later);
+  }, [counts]);
   const todayWays = {
     toPaymentPlans,
     toStade,
@@ -717,6 +731,20 @@ export function App() {
     toQuote: (calculation: string) => toCalculation(calculation, () => go("today"), t.app.today),
     addressOf,
   };
+  const todayView = (countOnly: boolean) => (
+    <TodayView
+      t={t}
+      lang={lang}
+      loaded={loaded}
+      orgId={recordsOf}
+      waiting={!capabilities.demo && !portalAsked}
+      role={recordsRole}
+      ways={todayWays}
+      committing={committing}
+      counted={setWaits}
+      countOnly={countOnly}
+    />
+  );
   // Afslut måned from Gå til: to Projekter, where its dialog opens (views/projects.tsx), offered where the button there is.
   const [closeWanted, setCloseWanted] = useState(false);
   const closeOffered =
@@ -886,6 +914,7 @@ export function App() {
               </Suspense>
             </LoadBoundary>
           ) : null}
+          {counts && counting ? <Suspense fallback={null}>{todayView(true)}</Suspense> : null}
           <GuideContext.Provider value={guide}>
             <LoadBoundary t={t} resetKey={JSON.stringify(view)} reloads>
               <Suspense fallback={<Loading text={t.app.loading} />}>
@@ -1129,17 +1158,7 @@ export function App() {
                     }}
                   />
                 ) : place === "today" ? (
-                  <TodayView
-                    t={t}
-                    lang={lang}
-                    loaded={loaded}
-                    orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
-                    waiting={!capabilities.demo && !portalAsked}
-                    role={recordsRole}
-                    ways={todayWays}
-                    committing={committing}
-                    counted={setWaits}
-                  />
+                  todayView(false)
                 ) : place === "timeline" ? (
                   <TimelineView
                     t={t}

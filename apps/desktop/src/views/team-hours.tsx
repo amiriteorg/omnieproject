@@ -253,6 +253,7 @@ export function TeamHoursView({
           away: ready.away.filter((a) => a.person === opened.person),
           date: opened.date,
           locked: !writes,
+          projects: projects.map((p) => p.number),
           back: () => {
             setOpened(null);
             void reread(true);
