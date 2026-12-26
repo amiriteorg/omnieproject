@@ -26,6 +26,8 @@ export const ringsOf = (count: number) =>
 
 export interface PartOf {
   readonly colour: number | undefined;
+  /** A colour of its own, for what belongs to no project: a quote, in the colour of its stage. */
+  readonly look?: string | undefined;
   readonly size: number;
   /** Whose it is: said where it is the only one, since a full bar would read as something finished. */
   readonly name?: string | undefined;
@@ -36,7 +38,12 @@ export interface PartOf {
 function Parts({ parts }: { parts: readonly PartOf[] }) {
   const [only, more] = parts;
   // With no project it is grey, on paper and on ink.
-  const look = (p: PartOf) => ({ "--tint": "color-mix(in srgb, currentColor 40%, transparent)", ...tint(p.colour) }) as CSSProperties;
+  const look = (p: PartOf) =>
+    ({
+      "--tint": "color-mix(in srgb, currentColor 40%, transparent)",
+      ...tint(p.colour),
+      ...(p.look ? { "--tint": p.look } : {}),
+    }) as CSSProperties;
   return (
     <span className="mt-2 flex h-[18px] items-end">
       {only?.name && !more ? (

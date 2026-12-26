@@ -136,6 +136,26 @@ for (const [name, options] of [
   check(`on ${name} it is no wider than the screen`, past <= 0, `${past}`);
   // A tablet held upright leaves Forbrug out, for what is left.
   if (name !== "a tablet") {
+    // Each block is its sum and its bar; of its lines only the one over its budget stands under it, until it is opened.
+    const names = () =>
+      pg
+        .locator(".kalkyle-rows section [id] > button > span:first-child > span:first-child")
+        .evaluateAll((l) => l.map((e) => e.textContent.trim()));
+    const first = await names();
+    const blocks = pg.locator(".kalkyle-rows .kalkyle-block > button");
+    check(
+      `on ${name} the blocks come first, with only what is over its budget under them`,
+      (await blocks.count()) === 3 && first.includes("Glas") && !first.includes("Stål") && !first.includes("VVS"),
+      first.join(" | "),
+    );
+    for (const b of await blocks.all()) await b.tap();
+    const every = await names();
+    check(
+      `and every line is a press away on ${name}`,
+      ["Stål", "iBond", "Glas", "VVS", "Affald"].every((n) => every.includes(n)) &&
+        (await blocks.evaluateAll((l) => l.every((e) => e.getAttribute("aria-expanded") === "true"))),
+      every.join(" | "),
+    );
     // How far past its budget a line is, drawn: the budget at the same place on every line, 108 % longer than 107 %.
     const tracks = await pg.locator(".kalkyle .used-track").evaluateAll((l) =>
       l

@@ -572,6 +572,12 @@ function HowFar({ t, lang, s }: { t: DesktopUi; lang: Lang; s: Standing }) {
 /** A line of Hvorfor that is a fact, not a way to a row. */
 const NOTE = "ending-note py-[4px] text-body tabular-nums";
 
+/** How far the job is, where nothing moves its DB: drawn under the answer in the bridge's place. Null where there is a bridge. */
+export function farOf(row: ProjectRow): Standing | null {
+  if (!row.plan || bridge(row.plan, row.costToDate, row.commitments) !== null) return null;
+  return standing(row.revenue, row.invoiced, row.costToDate, forecast(row.plan, row.costToDate, row.commitments).cost);
+}
+
 export function WhereWeEnd({
   t,
   lang,
@@ -612,7 +618,7 @@ export function WhereWeEnd({
   // said the chart again in sentences). Without a bridge, Hvorfor says them all, as before.
   const drawn = b !== null;
   // Where nothing moves the DB, how far the job is is drawn in its place, and says what the answer hasn't.
-  const far = drawn ? null : standing(row.revenue, row.invoiced, row.costToDate, f.cost);
+  const far = farOf(row);
   const pictured = drawn || far !== null;
   const original = pictured ? originalSays(t, lang, row) : null;
   const none =

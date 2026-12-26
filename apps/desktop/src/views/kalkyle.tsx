@@ -999,6 +999,8 @@ function Rows({ t, lang, k, most, row, visible, lines, idOf, cell, who, editing,
   const own = row.plan === null;
   const [open, setOpen] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  // Each block is its sum and its bar, and only a line over its budget stands under it: the rest are a press away.
+  const [unfolded, setUnfolded] = useState<ReadonlySet<number>>(new Set());
   const totals = (name: string, cells: Cells, tone = false) => (
     <Entry
       id={name}
@@ -1036,29 +1038,43 @@ function Rows({ t, lang, k, most, row, visible, lines, idOf, cell, who, editing,
       {k.groups.map((g, i) => {
         const shown = g.lines.filter((l) => visible.includes(l));
         if (shown.length === 0) return null;
+        const alone = g.lines.length < 2;
+        const all = alone || unfolded.has(i);
+        // A line being looked at stays, whatever its block does.
+        const seen = all ? shown : shown.filter((l) => (share(l.cells) ?? 0) > 100 || open === idOf(l) || l.source.edit !== undefined);
         return (
           // biome-ignore lint/suspicious/noArrayIndexKey: the sheet's blocks never reorder, and two may share a name
           <section key={i} className="border-line-strong border-t" aria-label={groupName(t, g)}>
-            {g.lines.length > 1 ? (
+            {alone ? null : (
               // The block's own sum, as the sheet has it on the block's line.
-              <p className="kalkyle-block m-0 flex justify-between gap-3 px-5 pt-3.5 pb-0.5 font-medium text-note text-ink-3">
-                {groupName(t, g)}
-                <span className="shrink-0 whitespace-nowrap tabular-nums">
-                  <span className={(share(g.cells) ?? 0) > 100 ? "text-bad" : "text-ink-2"}>
-                    <Figure t={t} lang={lang} value={g.cells.actual} />
-                  </span>
-                  {" / "}
-                  <Figure t={t} lang={lang} value={g.cells.revised} />
-                </span>
-              </p>
-            ) : null}
-            {shown.map((l) => (
+              <Entry
+                id={`kalkyle-block-${i}`}
+                className="kalkyle-block"
+                t={t}
+                lang={lang}
+                name={groupName(t, g)}
+                strong
+                fold
+                cells={g.cells}
+                most={most}
+                open={all}
+                toggle={() =>
+                  setUnfolded((was) => {
+                    const now = new Set(was);
+                    if (!now.delete(i)) now.add(i);
+                    return now;
+                  })
+                }
+              />
+            )}
+            {seen.map((l) => (
               <Entry
                 key={idOf(l)}
                 id={idOf(l)}
                 t={t}
                 lang={lang}
                 name={l.source.name.trim()}
+                under={!alone}
                 cells={l.cells}
                 most={most}
                 open={open === idOf(l)}
@@ -1118,6 +1134,9 @@ function Entry({
   mayPass = false,
   most,
   gain = false,
+  fold = false,
+  under = false,
+  className,
   children,
 }: {
   t: DesktopUi;
@@ -1135,20 +1154,35 @@ function Entry({
   most: number;
   /** DB, green as wherever it is drawn. */
   gain?: boolean;
-  children: ReactNode;
+  /** A block, whose lines it opens under it. */
+  fold?: boolean;
+  /** A line of a block: its name is set in under it, and its bar isn't, or 108 % of one would be shorter than 107 % of another. */
+  under?: boolean;
+  className?: string;
+  children?: ReactNode;
 }) {
   const used = share(cells);
   const over = mayPass ? cells.actual.state === "amount" && cells.actual.amount.startsWith("-") : used !== null && used > 100;
   return (
-    <div id={strong ? undefined : id} className="border-border border-b last:border-b-0">
+    <div id={strong ? undefined : id} className={cn("border-border border-b last:border-b-0", className)}>
       <button
         type="button"
         aria-expanded={open}
         onClick={toggle}
-        className="grid w-full cursor-pointer gap-1.5 border-0 bg-transparent px-5 py-3 text-left text-body text-ink hover:bg-hover"
+        className={cn("grid w-full cursor-pointer gap-1.5 border-0 bg-transparent px-5 py-3 text-left text-body text-ink hover:bg-hover")}
       >
         <span className="flex items-baseline justify-between gap-3">
-          <span className={cn("min-w-0 [overflow-wrap:anywhere]", strong ? "font-semibold" : "font-medium")}>
+          <span className={cn("min-w-0 [overflow-wrap:anywhere]", strong ? "font-semibold" : "font-medium", under && "pl-[17px]")}>
+            {fold ? (
+              <Icon
+                name="down"
+                size={13}
+                className={cn(
+                  "mr-1.5 -ml-0.5 inline-block align-[-1px] text-ink-3 transition-transform duration-200 motion-reduce:transition-none",
+                  open && "rotate-180",
+                )}
+              />
+            ) : null}
             <Slashed name={name} />
             {edited ? (
               <span aria-hidden="true" className="ml-1.5 inline-block size-[7px] rounded-full bg-[var(--accent)] align-middle" />
@@ -1168,7 +1202,7 @@ function Entry({
           </span>
         </span>
       </button>
-      {open ? <div className="px-5 pb-4">{children}</div> : null}
+      {open && children ? <div className={cn("px-5 pb-4")}>{children}</div> : null}
     </div>
   );
 }
