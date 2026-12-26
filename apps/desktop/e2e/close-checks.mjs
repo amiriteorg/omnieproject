@@ -647,6 +647,8 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
     ([pf, s, a, kept]) => {
       localStorage.setItem("omnie.lang", "da");
       localStorage.setItem("omnie.place", "projects");
+      // From the start: the check looks for it before the first is asked.
+      window.__asks = [];
       const answers = {
         portfolio: () => pf,
         settings: () => s,
@@ -658,7 +660,7 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
           return { revision: month.length, closes: month };
         },
         economic_project: (args) => {
-          window.__asks = [...(window.__asks ?? []), args];
+          window.__asks.push(args);
           throw "economic-unavailable";
         },
         closes_key_id: () => {
