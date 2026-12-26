@@ -1,4 +1,4 @@
-import { type DesktopUi, fill, formatMoney, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatAmount, formatMoney, type Lang } from "@omnie/localization";
 import { Icon } from "../icons.tsx";
 import { headlineMoney } from "../lib/finances.ts";
 import type { ProjectRow } from "../lib/ipc.ts";
@@ -40,10 +40,10 @@ export function SheetApartNote({ t, lang, row, go }: { t: DesktopUi; lang: Lang;
     >
       <Icon name="sheet" size={14} />
       <span className="max-[600px]:hidden">{said}</span>
-      {/* On a phone the sheet and what it is short of, or has more. */}
+      {/* On a phone the sheet and what it is short of, or has more, in whole kroner: "24 t" was read as hours. */}
       <span className="min-[601px]:hidden">
         {apart.behind ? "−" : "+"}
-        {headlineMoney(lang, apart.by)}
+        {formatAmount(lang, apart.by.toFixed(0), 0)}
       </span>
     </button>
   );

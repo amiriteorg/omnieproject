@@ -44,17 +44,18 @@ const active = (pg) =>
   const focused = await pg.evaluate(() => document.activeElement?.getAttribute("role"));
   const all = await options(pg);
   check(
-    "⌘K opens it on the field, the places, Afslut måned, then every project",
+    "⌘K opens it on the field, the places, Hent nyeste, Afslut måned, then every project",
     focused === "combobox" &&
-      all.length === 9 + p.projects.length &&
+      all.length === 10 + p.projects.length &&
       all[0].startsWith("Projekter") &&
       all[4].startsWith("Nøgletal") &&
       all[2].startsWith("Bemanding") &&
       all[3].startsWith("Tillæg") &&
       all[7].startsWith("Indstillinger") &&
-      all[8] === "Afslut måned" &&
-      all[9].startsWith("036"),
-    `${all.length}: ${all.slice(0, 9).join(" / ").replaceAll("\n", " ")}`,
+      all[8] === "Hent nyeste" &&
+      all[9] === "Afslut måned" &&
+      all[10].startsWith("036"),
+    `${all.length}: ${all.slice(0, 10).join(" / ").replaceAll("\n", " ")}`,
   );
   await pg.keyboard.press("ArrowUp");
   const wrapped = await active(pg);

@@ -636,9 +636,9 @@ export function App() {
       .catch(() => {})
       .finally(() => go("subcontracts"));
   // And Kalkulationer's, from Tilbud: a quote's calculation, or a new one.
-  const toCalculation = (which: string | "new", back: (() => void) | null = () => go("quotes")) =>
+  const toCalculation = (which: string | "new", back: (() => void) | null = () => go("quotes"), to?: string) =>
     void import("./views/calculations.tsx")
-      .then((m) => m.showInCalculations(which, back))
+      .then((m) => m.showInCalculations(which, back, to))
       .catch(() => {})
       .finally(() => {
         // From Gå til over Kalkulationer itself: shown afresh, so it opens what was asked for.
@@ -714,7 +714,7 @@ export function App() {
             .catch(() => {})
             .finally(() => go("hours"))
       : null,
-    toQuote: (calculation: string) => toCalculation(calculation, () => go("today")),
+    toQuote: (calculation: string) => toCalculation(calculation, () => go("today"), t.app.today),
     addressOf,
   };
   // Afslut måned from Gå til: to Projekter, where its dialog opens (views/projects.tsx), offered where the button there is.
@@ -1016,7 +1016,7 @@ export function App() {
                     orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
                     waiting={!capabilities.demo && !portalAsked}
                     role={recordsRole}
-                    open={toCalculation}
+                    open={(id) => toCalculation(id)}
                     add={() => toCalculation("new")}
                   />
                 ) : place === "calculations" ? (
