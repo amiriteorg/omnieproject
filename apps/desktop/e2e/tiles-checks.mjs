@@ -1238,7 +1238,13 @@ for (const theme of ["light", "dark"]) {
   // What is overdue, not all that is left, is in red; and why not to approve is said whole.
   const pg = await open("betalingsplaner", DESK);
   const valby = flat(await pg.locator(".plans-rings li", { hasText: "Valby Langgade 60" }).innerText());
-  check("an overdue plan says how much of it is overdue", /592 t kr\. forfalden/.test(valby) && !/mangler/.test(valby), valby);
+  check("an overdue plan says how much of it to invoice now", /fakturér 592 t kr\./.test(valby) && !/mangler/.test(valby), valby);
+  const plan = await pg.locator(".plans-late .rate-bar > span").evaluateAll((l) => l.map((e) => e.dataset.state));
+  check(
+    "and the plan itself stands beside it, its one late instalment in it",
+    plan.length === 5 && plan.filter((x) => x === "overdue").length === 1,
+    plan.join(", "),
+  );
   await pg.context().close();
   const today = await open("i-dag", DESK);
   const why = await today
@@ -1354,6 +1360,11 @@ for (const theme of ["light", "dark"]) {
     check(`on ${name}, what is realised is said to be so far`, /hidtil 7,6 %/.test(words), words);
     const over = flat(await pg.locator(".tile-worst").innerText());
     check(`on ${name}, an overrun names its two bars`, /Budget 588 t kr\. Brugt 640 t kr\. \+52 t kr\./.test(over), over);
+    // Kalkyle has 630.626 for that line, from e-conomic: each figure that is the sheet's own says so.
+    const marked = await pg
+      .locator(".tile-worst, .tile-why, .tile-months")
+      .evaluateAll((l) => l.map((e) => e.querySelector(".from-excel")?.textContent ?? "none"));
+    check(`on ${name}, what is the sheet's own says Excel`, marked.length === 3 && marked.every((m) => m === "Excel"), marked.join(", "));
     const green = await pg.evaluate(() => {
       const probe = document.body.appendChild(document.createElement("i"));
       probe.style.color = "var(--gain)";

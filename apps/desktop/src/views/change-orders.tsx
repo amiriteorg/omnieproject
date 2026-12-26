@@ -125,9 +125,9 @@ const STAGES = ["unsigned", "not-invoiced", "invoiced-unknown", "settled"] as co
 /** How each stage looks, in the colours a payment plan has (views/rate-track.tsx). */
 const STAGE: Readonly<Record<Need, Pick<StageOf<Need>, "icon" | "tone" | "bar">>> = {
   unsigned: { icon: "signature", tone: "warn", bar: "bg-[var(--amber)]" },
-  "not-invoiced": { icon: "pending", tone: "out", bar: cn("[--part:var(--series-invoiced)]", OPEN_PART) },
+  "not-invoiced": { icon: "pending", tone: "plain", bar: cn("[--part:var(--series-invoiced)]", OPEN_PART) },
   "invoiced-unknown": { icon: "attention", tone: "warn", bar: OUTLINE },
-  settled: { icon: "check", tone: "good", bar: "bg-series-invoiced" },
+  settled: { icon: "check", tone: "out", bar: "bg-series-invoiced" },
 };
 
 /** Whether it is invoiced, in a word or two: the list's own column says it in full. */

@@ -284,6 +284,10 @@ row, and a small sheet for each way to begin (`components/sheet-pictures.tsx`). 
 14. **Two shares of one whole are two rings, one inside the other,** from the same point: on Stade the work done in the project's colour and what is
     invoiced inside it, thinner and blue, with a key over them. The figure in the middle is the outer one's.
 On the tiles, Stade says "Ikke faktureret" and "Faktureret forud"; its list and records keep the glossary's Underfaktureret and Overfaktureret.
+15. **A figure says where it is from where it could be from two places** (`components/from-excel.tsx`): with costs in e-conomic and in the Budgetark
+    both, the sheet's carry its mark, the icon alone on a phone. Kalkyle names each column's source.
+16. **What is past its budget is drawn past it:** a line at the budget and the rest in red beyond it, on one scale for the page, never a full bar that
+    looks the same at 101 % and 180 %.
 
 What a picture draws is worked out by the same rules as the part it leads to (`lib/pictures.ts`), and a drawing is never alone: a
 screen reader is told the same in words.

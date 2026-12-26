@@ -132,6 +132,13 @@ export function StadeTiles({
                       </StateChip>
                     )
                   ) : null}
+                  {/* The inner ring's own figure; a screen reader has it with the ring's. */}
+                  {inside === null ? null : (
+                    <span aria-hidden="true" className="ring-inside-says inline-flex items-center gap-1">
+                      <span className="size-[8px] rounded-full bg-series-invoiced forced-colors:border" />
+                      {formatPercent(lang, String(inside), 0)}
+                    </span>
+                  )}
                   {billing == null ? null : billing.state === "even" ? (
                     <StateChip wrap tone="good" icon="check">
                       {s.tiles.even}

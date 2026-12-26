@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { Folding, FoldSays, FoldTitle, useFold } from "../components/fold.tsx";
+import { FromExcel, twoSources } from "../components/from-excel.tsx";
 import { LINK } from "../components/page.tsx";
 import { AboutButton, AboutText, ChartKey, PANEL_FOOT, Panel, QuietButton, Readout, useAbout } from "../components/panel.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
@@ -1140,6 +1141,7 @@ export function MonthsPanel({
   finances,
   summed,
   targets,
+  from = null,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -1147,6 +1149,8 @@ export function MonthsPanel({
   summed?: Summed;
   /** A project's budget and sold price: given, the chart can also be seen to date, its running totals against them. */
   targets?: Targets;
+  /** Where the figures are from, where that needs saying. */
+  from?: ReactNode;
 }) {
   const [asTable, setAsTable] = useState(false);
   const [view, setView] = useState<MonthsView>("month");
@@ -1189,6 +1193,7 @@ export function MonthsPanel({
             <FoldTitle fold={fold}>{title}</FoldTitle>
           </Heading>
           {fold?.open === false ? null : <AboutButton about={about} of={titleId} />}
+          {from}
         </div>
         <FoldSays fold={fold}>
           {anything && sum ? (
@@ -1414,6 +1419,7 @@ export function ProjectMonths({ t, lang, row }: { t: DesktopUi; lang: Lang; row:
         budget: row.costBudget.state === "known" ? row.costBudget.amount : null,
         sold: row.revenue.state === "known" ? row.revenue.amount : null,
       }}
+      from={twoSources(row) ? <FromExcel word={t.kalkyle.excel} /> : null}
     />
   );
 }

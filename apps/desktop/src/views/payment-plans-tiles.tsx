@@ -7,10 +7,12 @@ import { Ring } from "../components/tile.tsx";
 import { Icon } from "../icons.tsx";
 import { headlineAmount, headlineMoney } from "../lib/finances.ts";
 import { overdueOn } from "../lib/payment-plan-record.ts";
+import { rateState } from "../lib/plan-rates.ts";
 import { overdueSum } from "../lib/plans-say.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { perProject } from "../lib/tile-sums.ts";
 import { cn } from "../lib/utils.ts";
+import { PlanBeside } from "./rate-track.tsx";
 
 // Betalingsplaner as tiles (the owner's "Go" of 2026-12-23): what should have been invoiced by now, in ink; what is left, with
 // how much is invoiced as a ring; and each project's plan as a ring in its colour. The instalments over the months stand
@@ -78,7 +80,8 @@ export function PaymentPlansTiles({
       <div className={cn("tiles plans-lead", LEAD)}>
         {soon ? (
           <CountTile
-            name={late.length > 0 ? p.rates.overdue : p.tiles.soon}
+            // What to do, as I dag says it: "Forfalden" alone read as a customer who hasn't paid.
+            name={late.length > 0 ? t.today.invoice.title : p.tiles.soon}
             icon={late.length > 0 ? "attention" : "paymentPlan"}
             tone={late.length > 0 ? "bad" : "out"}
             dark={late.length > 0}
@@ -92,6 +95,15 @@ export function PaymentPlansTiles({
                       .filter((r) => r.currency === currency)
                       .map((r) => [r.project ?? "", Number(overdueSum(r.milestones, today))] as const),
                   ).map(([n, size]) => ({ colour: colours.get(n), size, name: late.find((r) => r.project === n)?.name }))
+            }
+            // One plan late: the plan itself, with the late one in it.
+            beside={
+              late.length === 1 && soon.next?.due ? (
+                <PlanBeside
+                  says={formatDate(lang, soon.next.due).replace(/\s?\d{4}$/, "")}
+                  parts={soon.milestones.map((m) => ({ key: m.id, amount: m.amount, state: rateState(m, today) }))}
+                />
+              ) : undefined
             }
             className="plans-late col-span-2"
           >

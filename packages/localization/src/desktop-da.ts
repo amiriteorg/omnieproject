@@ -2859,7 +2859,7 @@ export const desktopDa: DesktopUi = {
     /** On its tiles (views/payment-plans-tiles.tsx). */
     tiles: {
       left: "{amount} mangler",
-      late: "{amount} forfalden",
+      late: "fakturér {amount}",
       share: "{percent} af planerne faktureret",
       of: "faktureret",
       soon: "Næste rate",

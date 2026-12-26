@@ -1,6 +1,7 @@
 import { parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatMoney, formatMonth, formatPercent, formatPoints, type Lang } from "@omnie/localization";
 import { type CSSProperties, Fragment, type RefObject, useState } from "react";
+import { FromExcel, twoSources } from "../components/from-excel.tsx";
 import { Answer, H3 } from "../components/page.tsx";
 import { AboutButton, AboutText, ChartKey, Panel, useAbout } from "../components/panel.tsx";
 import { bringTo, SectionsBar } from "../components/section-bar.tsx";
@@ -406,6 +407,7 @@ function DbBridge({
           {x.title}
         </h3>
         <AboutButton about={about} of="ending-bridge-title" />
+        {twoSources(row) ? <FromExcel word={t.kalkyle.excel} className="ml-auto" /> : null}
       </div>
       <AboutText about={about} className="mt-[2px] mb-[8px] text-note">
         <p>{x.note}</p>

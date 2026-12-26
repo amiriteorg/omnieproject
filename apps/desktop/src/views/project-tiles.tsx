@@ -1,6 +1,7 @@
 import { parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatDate, formatPercent, formatPoints, type Lang } from "@omnie/localization";
 import { type CSSProperties, type ReactNode, useMemo } from "react";
+import { FromExcel, twoSources } from "../components/from-excel.tsx";
 import { SmallPapers } from "../components/sheet-pictures.tsx";
 import { Ring, Tile, tint } from "../components/tile.tsx";
 import { Gauge, TwoBars } from "../components/tile-charts.tsx";
@@ -101,6 +102,8 @@ export function ProjectTiles({
   // The last tile takes the room left in its row, two across on a phone and four on a wide window, so no hole is left.
   // Without a sheet there is no budget to have spent of: no ring for it.
   const budgeted = worst !== null || used !== null || row.plan !== null;
+  // The sheet's own figures say so where e-conomic has the project's too: Kalkyle's are e-conomic's, and the two need not agree.
+  const excel = twoSources(row) ? <FromExcel word={t.kalkyle.excel} /> : null;
   const small = [budgeted, fixes > 0, crew && crew.length > 0, behind, row.plan].filter(Boolean).length;
   // Two pictures stand side by side, over the small tiles; one alone has them beside it.
   const pictures = (moved ? 1 : 0) + (months.length > 1 ? 1 : 0);
@@ -222,7 +225,7 @@ export function ProjectTiles({
             beside ? "@min-[860px]/work:col-start-3" : "@min-[860px]/work:col-start-1",
           )}
         >
-          <Why t={t} lang={lang} row={row} m={moved} />
+          <Why t={t} lang={lang} row={row} m={moved} from={excel} />
         </Tile>
       ) : null}
 
@@ -236,9 +239,12 @@ export function ProjectTiles({
               ]}
             />
           </span>
-          <span className="font-bold text-[19px] text-bad tracking-[-0.02em] tabular-nums">
-            +{short(worst.over)}
-            <span className="sr-only"> {t.status["over-budget"]}</span>
+          <span className="flex items-baseline justify-between gap-2">
+            <span className="font-bold text-[19px] text-bad tracking-[-0.02em] tabular-nums">
+              +{short(worst.over)}
+              <span className="sr-only"> {t.status["over-budget"]}</span>
+            </span>
+            {excel}
           </span>
         </Tile>
       ) : !budgeted ? null : (
@@ -301,7 +307,12 @@ export function ProjectTiles({
 
       {months.length > 1 ? (
         <Tile
-          name={w.parts.months}
+          name={
+            <span className="flex items-center gap-2">
+              {w.parts.months}
+              {excel}
+            </span>
+          }
           icon="chartLine"
           live
           go={() => go("ending")}
@@ -429,7 +440,7 @@ function Columns({ t, lang, k }: { t: DesktopUi; lang: Lang; k: Kalkyle }) {
 /** What moves the DB from the budget to where it is expected to end: a column for each thing, hanging from where the one before it
  * ended. On a phone the same, laid down: each with its whole name beside it. Drawn as in Resultat (views/ending.tsx `DbBridge`), where
  * every line is. */
-function Why({ t, lang, row, m }: { t: DesktopUi; lang: Lang; row: ProjectRow; m: Moves }) {
+function Why({ t, lang, row, m, from }: { t: DesktopUi; lang: Lang; row: ProjectRow; m: Moves; from: ReactNode }) {
   const w = t.project.bridge.short;
   const levels = [0, m.start, m.end, ...m.steps.map((s) => s.to)];
   const low = Math.min(...levels);
@@ -470,6 +481,7 @@ function Why({ t, lang, row, m }: { t: DesktopUi; lang: Lang; row: ProjectRow; m
           {said(by)}
         </span>
         <span className="text-body text-ink-2">DB</span>
+        {from ? <span className="ml-auto">{from}</span> : null}
       </span>
       <span className="why-columns mt-auto grid gap-1.5 pt-4 text-note tabular-nums [--tall:150px] @min-[560px]/tiles:auto-cols-fr @min-[560px]/tiles:grid-flow-col @min-[560px]/tiles:gap-2 @min-[860px]/work:[--tall:200px]">
         {columns.map((c, i) => {

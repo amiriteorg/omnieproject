@@ -34,6 +34,17 @@ export function RateBar({ parts, className }: { parts: readonly RateSize[]; clas
   );
 }
 
+/** Beside a large figure of what is late: the whole plan as its bar, the late one red, with when it was due over it. */
+export function PlanBeside({ parts, says }: { parts: readonly RateSize[]; says: string }) {
+  return (
+    // Up into the row of the tile's name: it takes no height of its own, so nothing under it moves when it goes.
+    <span className="plan-beside -mt-6 grid w-[46%] shrink-0 gap-1.5 text-right">
+      <span className="truncate font-medium text-note opacity-80">{says}</span>
+      <RateBar parts={parts} className="h-[28px]" />
+    </span>
+  );
+}
+
 export function RateTrack({
   t,
   lang,

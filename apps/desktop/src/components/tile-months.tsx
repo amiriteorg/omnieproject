@@ -27,6 +27,7 @@ export function Months({ t, lang, points, tall = false }: { t: FirstUi; lang: La
   const scale = alike && most >= 1e6 ? parseDecimal("999999") : largest;
   const x = (i: number) => (i / last) * 100;
   const y = (v: string) => 100 - (Math.max(0, Number(v)) / most) * 94;
+  const met = both && Math.abs(y(point.spent) - y(point.invoiced ?? "0")) < 6;
   const line = (of: (p: MonthPoint) => string) => points.map((p, i) => `${i === 0 ? "M" : "L"}${x(i)} ${y(of(p))}`).join("");
   const to = (i: number) => setHeld(points[Math.min(last, Math.max(0, i))]?.month ?? null);
   const drag = (e: PointerEvent<HTMLDivElement>) => {
@@ -116,12 +117,14 @@ export function Months({ t, lang, points, tall = false }: { t: FirstUi; lang: La
             className="absolute -top-1 bottom-0 w-[2px] -translate-x-1/2 bg-ink forced-colors:bg-[CanvasText]"
             style={{ left: `${x(at)}%` }}
           />
+          {/* The first is larger where the two meet, so both are seen. */}
           {(both ? [point.spent, point.invoiced ?? "0"] : [point.spent]).map((v, i) => (
             <span
               key={i === 0 ? "spent" : "invoiced"}
               aria-hidden="true"
               className={cn(
-                "absolute size-[12px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-[var(--surface)]",
+                "absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-[var(--surface)]",
+                i === 0 && met ? "size-[18px]" : "size-[12px]",
                 i === 0
                   ? "bg-[var(--series-cost)] forced-colors:bg-[CanvasText]"
                   : "bg-[var(--series-invoiced)] forced-colors:border-2 forced-colors:border-[Highlight] forced-colors:bg-[Canvas]",

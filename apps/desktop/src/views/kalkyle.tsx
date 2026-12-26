@@ -170,6 +170,7 @@ export function KalkylePanel({
   const lines = k?.groups.flatMap((g) => g.lines) ?? [];
   const empty = lines.filter((l) => STEPS.every((s) => zero(l.cells[s])));
   const visible = showEmpty ? lines : lines.filter((l) => !empty.includes(l));
+  const most = k ? mostUsed(k) : 100;
   const idOf = (l: KalkyleLine) => (main ? costRowId(l.group, l.line) : `kalkyle-line-${l.group}-${l.line}`);
   const groups = row.plan?.finances.groups ?? [];
   const mayEdit = (l: KalkyleLine) => canEdit && editable(groups, l.source);
@@ -204,7 +205,7 @@ export function KalkylePanel({
   const place = (type: EconomicCostLine, line: KalkyleLine | null) => {
     if (type.number) setPlacing((was) => placed(was, type.number ?? "", line?.source ?? null));
   };
-  const parts = { t, lang, k, row, groups, visible, idOf, cell, who, editing, place, lines } as const;
+  const parts = { t, lang, k, most, row, groups, visible, idOf, cell, who, editing, place, lines } as const;
   const both = k !== null && row.plan !== null && row.costToDate.state === "known" && row.costToDate.source === "economic";
 
   return (
@@ -538,7 +539,7 @@ export function Key({ t, className }: { t: DesktopUi; className?: string }) {
   );
 }
 
-export function Dg({ lang, ratio, className }: { lang: Lang; ratio: string | null; className?: string }) {
+export function Dg({ lang, ratio, className }: { lang: Lang; ratio: string | null; className?: string | undefined }) {
   return ratio === null ? null : (
     <span className={cn("font-semibold text-body tabular-nums", ratio.startsWith("-") ? "text-bad" : cn("text-ink", className))}>
       {formatPercent(lang, ratio, 1).replace(/^-/, "−")}
@@ -566,6 +567,8 @@ interface Parts {
   readonly t: DesktopUi;
   readonly lang: Lang;
   readonly k: Kalkyle;
+  /** What the longest track goes to, in percent of its budget. */
+  readonly most: number;
   readonly row: ProjectRow;
   readonly groups: NonNullable<ProjectRow["plan"]>["finances"]["groups"];
   readonly visible: readonly KalkyleLine[];
@@ -589,6 +592,7 @@ function Sheet({
   t,
   lang,
   k,
+  most,
   row,
   visible,
   lines,
@@ -637,8 +641,9 @@ function Sheet({
                     </span>
                   ) : (
                     <>
-                      <Dg lang={lang} ratio={k.dg[step]} />
-                      <ColumnBar k={k} step={step} top={top} className="h-[120px]" />
+                      <SoFar t={t} step={step} />
+                      <Dg lang={lang} ratio={k.dg[step]} className={step === "actual" ? "text-ink-2" : undefined} />
+                      <ColumnBar k={k} step={step} top={top} className={cn("h-[120px]", step === "actual" && FAINT)} />
                     </>
                   )}
                 </span>
@@ -723,7 +728,7 @@ function Sheet({
                   {STEPS.map((step) => total(step, g.cells))}
                   {rest(g.rest)}
                   <td className={cn(TD, USED, "pr-5")}>
-                    <Used lang={lang} cells={g.cells} />
+                    <Used lang={lang} cells={g.cells} most={most} />
                   </td>
                 </tr>
               ) : null}
@@ -757,7 +762,7 @@ function Sheet({
                     ))}
                     {rest(l.rest)}
                     <td className={cn(TD, USED, "pr-5")}>
-                      <Used lang={lang} cells={l.cells} />
+                      <Used lang={lang} cells={l.cells} most={most} />
                     </td>
                   </tr>
                   {note === idOf(l) ? (
@@ -789,7 +794,7 @@ function Sheet({
             {STEPS.map((step) => total(step, k.cost))}
             {rest(k.rest)}
             <td className={cn(TD, USED, "pr-5")}>
-              <Used lang={lang} cells={k.cost} />
+              <Used lang={lang} cells={k.cost} most={most} />
             </td>
           </tr>
           <tr className="font-semibold">
@@ -817,7 +822,10 @@ function Sheet({
                 {step === "correction" ? null : k.dg[step] === null ? (
                   <Figure t={t} lang={lang} value={{ state: "blank" }} />
                 ) : (
-                  <Dg lang={lang} ratio={k.dg[step]} />
+                  <span className="inline-flex items-baseline gap-1.5">
+                    <SoFar t={t} step={step} />
+                    <Dg lang={lang} ratio={k.dg[step]} className={step === "actual" ? "text-ink-2" : undefined} />
+                  </span>
                 )}
               </td>
             ))}
@@ -830,25 +838,51 @@ function Sheet({
   );
 }
 
+/** What is realised so far is no plan for all of it: its bar lighter and its DG said to be so far, so neither is read as where the job ends. */
+const FAINT = "opacity-50 forced-colors:opacity-100";
+function SoFar({ t, step }: { t: DesktopUi; step: Step }) {
+  return step === "actual" ? <span className="so-far font-normal text-note text-ink-3">{t.kalkyle.soFar}</span> : null;
+}
+
+/** What every track on the page goes to: the budget, or as far past it as the line furthest over (twice it at most), so 108 % is
+ * drawn longer than 101 %. */
+function mostUsed(k: Kalkyle): number {
+  const all = [k.cost, ...k.groups.flatMap((g) => [g.cells, ...g.lines.map((l) => l.cells)])].map((c) => share(c) ?? 0);
+  return Math.min(200, Math.max(100, ...all));
+}
+
 /** How far through its revised budget a line is: a thin bar, and the percent; past it, in red. */
-function Used({ lang, cells }: { lang: Lang; cells: Cells }) {
+function Used({ lang, cells, most }: { lang: Lang; cells: Cells; most: number }) {
   const used = share(cells);
   if (used === null) return null;
   return (
     <span className="inline-flex items-center gap-2 font-normal">
-      <Track used={used} className="w-[56px]" />
+      <Track used={used} most={most} className="w-[72px]" />
       <span className={cn("w-[3.2em] text-note", used > 100 ? "text-bad" : "text-ink-2")}>{formatPercent(lang, String(used), 0)}</span>
     </span>
   );
 }
 
-function Track({ used, className }: { used: number; className?: string }) {
+/** The budget is the grey track, with a line across it at its end where any line is past its own; what is over runs on in red. */
+function Track({ used, most, gain = false, className }: { used: number; most: number; gain?: boolean; className?: string }) {
+  const at = (v: number) => `${(Math.min(most, Math.max(0, v)) / most) * 100}%`;
   return (
-    <span aria-hidden="true" className={cn("block h-[6px] shrink-0 overflow-hidden rounded-full bg-[var(--line-strong)]", className)}>
-      <span
-        className={cn("block h-full rounded-full", used > 100 ? "bg-bad" : "bg-[var(--tint)]")}
-        style={{ width: `${Math.min(100, Math.max(0, used))}%` }}
-      />
+    <span aria-hidden="true" data-used={used} className={cn("used-track relative block h-[6px] shrink-0", className)}>
+      <span className="absolute inset-y-0 left-0 overflow-hidden rounded-full bg-[var(--line-strong)]" style={{ width: at(100) }}>
+        <span
+          className={cn("block h-full forced-colors:bg-[CanvasText]", gain ? "bg-gain" : "bg-[var(--tint)]")}
+          style={{ width: `${Math.min(100, Math.max(0, used))}%` }}
+        />
+      </span>
+      {used > 100 ? (
+        <span
+          className="used-over absolute inset-y-0 min-w-[2px] rounded-r-full bg-bad forced-colors:bg-[Highlight]"
+          style={{ left: at(100), width: `calc(${at(used)} - ${at(100)})` }}
+        />
+      ) : null}
+      {most > 100 ? (
+        <span className="used-budget absolute -inset-y-[3px] w-[2px] -translate-x-1/2 rounded-full bg-ink" style={{ left: at(100) }} />
+      ) : null}
     </span>
   );
 }
@@ -959,7 +993,7 @@ function Placed({ t, type, lines, place }: PlaceProps & { type: EconomicCostLine
 
 // ── On a phone ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-function Rows({ t, lang, k, row, visible, lines, idOf, cell, who, editing, place }: Parts) {
+function Rows({ t, lang, k, most, row, visible, lines, idOf, cell, who, editing, place }: Parts) {
   const w = t.kalkyle;
   const top = tallest(k);
   const own = row.plan === null;
@@ -976,6 +1010,8 @@ function Rows({ t, lang, k, row, visible, lines, idOf, cell, who, editing, place
       cells={cells}
       t={t}
       mayPass={name !== w.cost}
+      most={most}
+      gain={tone}
     >
       <Five t={t} lang={lang} cells={cells} tone={tone} />
     </Entry>
@@ -986,8 +1022,9 @@ function Rows({ t, lang, k, row, visible, lines, idOf, cell, who, editing, place
         <div role="img" aria-label={w.picture} className="flex items-end gap-3">
           {DRAWN.map((step) => (
             <span key={step} className="grid min-w-0 flex-1 justify-items-center gap-1.5">
-              <Dg lang={lang} ratio={k.dg[step]} />
-              <ColumnBar k={k} step={step} top={top} className="h-[128px]" />
+              <SoFar t={t} step={step} />
+              <Dg lang={lang} ratio={k.dg[step]} className={step === "actual" ? "text-ink-2" : undefined} />
+              <ColumnBar k={k} step={step} top={top} className={cn("h-[128px]", step === "actual" && FAINT)} />
               <span className="max-w-full truncate font-medium text-note text-ink">{w.short[step]}</span>
               <span className="-mt-1.5 max-w-full truncate text-note text-ink-3">{kalkyleSource(t, k, step, own)}</span>
             </span>
@@ -1002,7 +1039,19 @@ function Rows({ t, lang, k, row, visible, lines, idOf, cell, who, editing, place
         return (
           // biome-ignore lint/suspicious/noArrayIndexKey: the sheet's blocks never reorder, and two may share a name
           <section key={i} className="border-line-strong border-t" aria-label={groupName(t, g)}>
-            {g.lines.length > 1 ? <p className="m-0 px-5 pt-3.5 pb-0.5 font-medium text-note text-ink-3">{groupName(t, g)}</p> : null}
+            {g.lines.length > 1 ? (
+              // The block's own sum, as the sheet has it on the block's line.
+              <p className="kalkyle-block m-0 flex justify-between gap-3 px-5 pt-3.5 pb-0.5 font-medium text-note text-ink-3">
+                {groupName(t, g)}
+                <span className="shrink-0 whitespace-nowrap tabular-nums">
+                  <span className={(share(g.cells) ?? 0) > 100 ? "text-bad" : "text-ink-2"}>
+                    <Figure t={t} lang={lang} value={g.cells.actual} />
+                  </span>
+                  {" / "}
+                  <Figure t={t} lang={lang} value={g.cells.revised} />
+                </span>
+              </p>
+            ) : null}
             {shown.map((l) => (
               <Entry
                 key={idOf(l)}
@@ -1011,6 +1060,7 @@ function Rows({ t, lang, k, row, visible, lines, idOf, cell, who, editing, place
                 lang={lang}
                 name={l.source.name.trim()}
                 cells={l.cells}
+                most={most}
                 open={open === idOf(l)}
                 toggle={() => setOpen(open === idOf(l) ? null : idOf(l))}
                 edited={l.source.edit !== undefined}
@@ -1066,6 +1116,8 @@ function Entry({
   strong = false,
   edited = false,
   mayPass = false,
+  most,
+  gain = false,
   children,
 }: {
   t: DesktopUi;
@@ -1079,6 +1131,10 @@ function Entry({
   edited?: boolean;
   /** Past its budget is as good as it gets: income and DB, not a cost. */
   mayPass?: boolean;
+  /** What the page's longest track goes to, in percent. */
+  most: number;
+  /** DB, green as wherever it is drawn. */
+  gain?: boolean;
   children: ReactNode;
 }) {
   const used = share(cells);
@@ -1104,8 +1160,9 @@ function Entry({
           </span>
         </span>
         <span className="flex items-center gap-3">
-          <Track used={mayPass ? Math.min(used ?? 0, 100) : (used ?? 0)} className="flex-1" />
-          <span className="shrink-0 text-note text-ink-3 tabular-nums">
+          <Track used={mayPass ? Math.min(used ?? 0, 100) : (used ?? 0)} most={most} gain={gain} className="flex-1" />
+          {/* As wide on every line, so every budget ends at the same place. */}
+          <span className="min-w-[4.6rem] shrink-0 text-right text-note text-ink-3 tabular-nums">
             <span aria-hidden="true">/ </span>
             <Figure t={t} lang={lang} value={cells.revised} />
           </span>

@@ -26,6 +26,7 @@ import {
   waitingForPlan,
 } from "../lib/payment-plan-record.ts";
 import { localToday } from "../lib/phases.ts";
+import { rateState } from "../lib/plan-rates.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { inStage, readSales, type Sale } from "../lib/quotes.ts";
 import { mayApprove, mayWrite, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
@@ -38,6 +39,7 @@ import { cn } from "../lib/utils.ts";
 import { type Going, kr, onceAPress, TAKE_BACK, TakeBack, useApprovals } from "./approving.tsx";
 import { amount, failureText } from "./calculation-editor.tsx";
 import type { PlansTarget } from "./payment-plans.tsx";
+import { PlanBeside } from "./rate-track.tsx";
 import { dueText, flawText } from "./subcontracts.tsx";
 
 // I dag: the first place in the morning (the owner, 2026-12-21: a premier, fast and functional tool for the small and
@@ -407,6 +409,8 @@ export function TodayView({
   };
   const open = chosen !== null && has[chosen] ? chosen : (["today-invoice", "today-decide", "today-follow"] as const).find((id) => has[id]);
   const shows = (id: ListId) => has[id] && (!compact || open === id);
+  // What is to be invoiced now is all of one plan.
+  const one = now[0] && now.every((x) => x.plan === now[0]?.plan) ? now[0] : null;
   const tile = (id: ListId) =>
     compact
       ? { dark: open === id, pressed: open === id, go: () => setChosen(id) }
@@ -457,6 +461,15 @@ export function TodayView({
                       .filter((x) => x.plan.plan.currency === "DKK")
                       .map((x) => [x.plan.head.project ?? "", Number(x.amount)] as const),
                   ).map(([n, size]) => ({ colour: colours.get(n), size, name: projects?.find((x) => x.number === n)?.name }))}
+                  // One plan's: the plan itself, with what is due in it.
+                  beside={
+                    one ? (
+                      <PlanBeside
+                        says={formatDate(lang, one.milestone.due).replace(/\s?\d{4}$/, "")}
+                        parts={one.plan.plan.milestones.map((m) => ({ key: m.id, amount: m.amount, state: rateState(m, today) }))}
+                      />
+                    ) : undefined
+                  }
                   className="today-tile col-span-2"
                 >
                   {now.length > 0 && !due.isZero() ? headlineMoney(lang, due) : String(toInvoice.length - sent.size)}

@@ -138,7 +138,8 @@ export function KeyFiguresTiles({
       {records ? (
         <>
           <CountTile
-            name={k.overdue}
+            // As the same tile is named on I dag and Betalingsplaner.
+            name={t.today.invoice.title}
             icon="attention"
             tone={records.late?.gt(0) ? "bad" : "plain"}
             go={records.toPlans}

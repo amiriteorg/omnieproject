@@ -6,6 +6,12 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Whose figure it is, and overruns as long as they are.** Where a project's costs are both in e-conomic and in its Budgetark, the two need not agree on
+  the day, and a figure out of the sheet now carries the sheet's mark: the line gone over, Fra budget til forventet and the months. Kalkyle's Forbrug
+  runs past a line at the budget, so 108 % is longer than 101 %; what is realised is drawn lighter and said to be "hidtil" there too; on a phone each
+  block has its sum. I dag and Betalingsplaner show the plan itself beside what is to be invoiced, the late instalment red, and Betalingsplaner and
+  Nøgletal call it Fakturér, as I dag does: "Forfalden" read as a customer who hasn't paid. Stade says the inner ring's percent. Budgetter's sum lies over its
+  columns, which have the whole width.
 - **Tillæg by what each needs, and Stade's two rings.** Tillæg is one bar, then Ikke underskrevet, Ikke faktureret and Faktureret, each with its sum over
   its change orders, the largest first; those written in Omnie stand the same way, from draft to signed. A state is said once, not on every card. On
   Stade a thinner blue ring inside each project's shows how much is invoiced, so work not invoiced yet is seen before it is read.
