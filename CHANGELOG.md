@@ -6,6 +6,10 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **A closed project ends at what it cost.** Once a project is closed in e-conomic, its page, Projekter, Nøgletal and the closed months count what it cost,
+  and no longer expect the rest of its budget to be spent or anything on order to come. The page says Lukket instead of Prognose, and what was never spent is
+  a step of its own on the way from the budget to the result. Opened again in e-conomic, it is a forecast again. A month closed before this says where the
+  way of counting has changed.
 - **Orders, phases and closed months are the whole office's.** What is written under Disponeret, a project's phase and Afslut måned were kept on the computer
   they were made on, so two people saw two forecasts. Signed in, everyone now sees the same, and who changed it and when. Two people on the same project at
   once are told, and nothing is written over. What a computer has from before is offered to the office once, on Projekter. The cost types put on a budget line

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Bridge, bridge, costRowId, expectedLoss, forecast, forecastOf, overruns, wholeKroner } from "./forecast.ts";
+import { type Bridge, bridge, costEnds, costRowId, expectedLoss, forecast, forecastOf, overruns, wholeKroner } from "./forecast.ts";
 import type { Commitment, CostFigures, CostGroup, CostLine, Figure, Finances, PaymentItem, Plan, ProjectRow, SheetValue } from "./ipc.ts";
 
 // Invented lines only.
@@ -537,5 +537,76 @@ describe("a job budgeted in Omnie alone", () => {
 
   it("isn't known with no budget at all", () => {
     expect(forecastOf(job(known("100"), [], null)).cost.state).toBe("missing");
+  });
+});
+
+// The owner's decision of 2026-12-27 (audit F12: a closed project's Resultat still expected its unspent bonus to be spent).
+describe("a job closed in e-conomic", () => {
+  // Sold for 1.000 against a budget of 450: Glas 40 past its 200, Bonus of 250 with 100 spent.
+  const job = plan("1000", [group(line("Glas", a("200"), a("240"), "1")), group(line("Bonus", a("250"), a("100"), "2"))], {}, "450");
+  const order: Commitment = { id: "c1", description: "Bestilt", amount: "70", line: { number: "2", name: "Bonus" }, month: null };
+  const sum = (b: Bridge) => b.steps.reduce((n, s) => n + Number(s.amount), Number(b.start));
+
+  it("ends at what it cost, with nothing left to spend and nothing on order", () => {
+    expect(forecast(job, economic("340"), [order])).toMatchObject({ cost: { amount: "490" } });
+    expect(forecast(job, economic("340"), [order], true)).toMatchObject({
+      cost: { amount: "340" },
+      result: { amount: "660" },
+      ratio: "66.0",
+      setBy: "closed",
+      raisedTo: null,
+      committed: null,
+      unplaced: null,
+    });
+    // Orders that can't be read are nothing to wait for.
+    expect(forecast(job, economic("340"), { unknown: "commitments-unreadable" }, true).cost).toMatchObject({ amount: "340" });
+    expect(forecast(job, economic("340"), { unknown: "commitments-unreadable" }).cost.state).toBe("missing");
+  });
+
+  it("ends at e-conomic's figure where the sheet says another", () => {
+    expect(forecast(job, economic("360"), [], true).cost).toMatchObject({ amount: "360" });
+    expect(forecast(job, economic("300"), [], true).cost).toMatchObject({ amount: "300" });
+  });
+
+  it("is as the plain rule says where what it cost isn't known, or it was closed before it was begun", () => {
+    const missing: Figure = { state: "missing", reason: "not-read" };
+    expect(forecast(job, missing, [], true)).toEqual(forecast(job, missing));
+    expect(forecast(job, economic("0"), [], true)).toEqual(forecast(job, economic("0")));
+    expect(forecast(job, undefined, [order], true)).toEqual(forecast(job, undefined, [order]));
+  });
+
+  it("is drawn from the budget to what it ended at, with what wasn't spent as a step up", () => {
+    const b = bridge(job, economic("360"), [order], undefined, true);
+    expect(b?.steps.map((s) => [s.kind, s.amount])).toEqual([
+      ["type", "-40"],
+      ["unspent", "150"],
+      ["economic", "-20"],
+    ]);
+    expect([b?.start, b?.end, b && sum(b)]).toEqual(["550", "640", 640]);
+    // The lines come to more than is booked: no step says that, so none are drawn.
+    expect(bridge(job, economic("300"), [], undefined, true)).toBeNull();
+  });
+
+  it("has what each kind of cost came to, adding up to what it cost", () => {
+    expect(costEnds(job, economic("360"), [order], true)).toEqual({ groups: ["240", "100"], unplaced: "20" });
+    expect(costEnds(job, economic("300"), [], true)).toBeNull();
+  });
+
+  it("says a loss where it cost more than it was sold for", () => {
+    expect(expectedLoss(job, economic("1100"), [], true)).toBe("100");
+  });
+
+  it("is the same for one budgeted in Omnie alone", () => {
+    const known = (amount: string): Figure => ({ state: "known", amount, source: "calculated" });
+    const own = (closed: boolean) =>
+      ({
+        plan: null,
+        budget: { revenue: known("1000"), cost: known("780") },
+        costToDate: economic("500"),
+        commitments: [order],
+        economic: { closed },
+      }) as unknown as ProjectRow;
+    expect(forecastOf(own(false))).toMatchObject({ cost: { amount: "780" } });
+    expect(forecastOf(own(true))).toMatchObject({ cost: { amount: "500" }, result: { amount: "500" }, setBy: "closed", committed: null });
   });
 });

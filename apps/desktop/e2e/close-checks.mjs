@@ -533,7 +533,8 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
 // doesn't have, so the comparison says so, and e-conomic isn't read to recheck it.
 {
   const newer = structuredClone(start);
-  newer.closes[0].calculation = 2;
+  // This version's own is 2 (lib/closes.ts, CALCULATION).
+  newer.closes[0].calculation = 3;
   const pg = await open("da", newer, fingerprintKey);
   await toProject(pg, "038");
   const section = pg.locator(".since-close");

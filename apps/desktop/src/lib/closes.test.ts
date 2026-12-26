@@ -558,10 +558,13 @@ describe("a close's own calculation version", () => {
     expect(await fingerprint(read(), "2026-11", SIGNS_A, CALCULATION + 1)).toEqual({ notRead: "calculation-newer" });
   });
 
-  it("is said where it is older than the app's", () => {
+  // Version 2 (2026-12-27) changed only what a project closed in e-conomic ends at: of any other, an older close still says the same.
+  it("is said where it is older than the app's, of a project it has changed", () => {
     const kept: ClosedProject = { ...snapshot(row(plan("500", A, B))), economic: null };
-    expect(compare(kept, row(plan("500", A, B)), CALCULATION).olderCalculation).toBe(false);
-    expect(compare(kept, row(plan("500", A, B)), CALCULATION - 1).olderCalculation).toBe(true);
+    const ended = row(plan("500", A, B), { economic: { ...economic, closed: true } });
+    expect(compare(kept, ended, CALCULATION).olderCalculation).toBe(false);
+    expect(compare(kept, ended, CALCULATION - 1).olderCalculation).toBe(true);
+    expect(compare(kept, row(plan("500", A, B)), CALCULATION - 1).olderCalculation).toBe(false);
     // The third review of #50: and where it is newer, the comparison of Omnie's own figures says so too.
     expect(compare(kept, row(plan("500", A, B)), CALCULATION).newerCalculation).toBe(false);
     expect(compare(kept, row(plan("500", A, B)), CALCULATION + 1).newerCalculation).toBe(true);
@@ -737,5 +740,34 @@ describe("the closes in the webview", () => {
       // Their names, not the word: "Escape closes it" is about a dialog.
       expect(text).not.toMatch(/closes\.(ts|tsx|json)|useCloses|closesSave|closedProject|lastClose|månedsafslut|monthly close/i);
     }
+  });
+});
+
+describe("a project closed in e-conomic", () => {
+  const ended = (booked: string, sheets: string | null = "300") =>
+    row(
+      { ...plan("500", A, B), costToDate: sheets },
+      {
+        economic: { ...economic, closed: true },
+        costToDate: { state: "known", amount: booked, source: "economic" } satisfies Figure,
+      },
+    );
+
+  it("is kept at what the sheet says it cost, where e-conomic says the same", () => {
+    expect(snapshot(ended("300"))).toMatchObject({ expectedCost: { known: "300" }, expectedResult: { known: "200" } });
+  });
+
+  it("isn't kept where the figure is e-conomic's alone (ADR-0002 decision 6)", () => {
+    const why = { missing: "economic-figure" };
+    expect(snapshot(ended("310"))).toMatchObject({ expectedCost: why, expectedResult: why, ratio: why });
+    expect(snapshot(ended("310", null))).toMatchObject({ expectedCost: why });
+  });
+
+  it("is set against a close made while it was open: what wasn't spent is the rest, no budget and no order", () => {
+    // 350 expected while it was open (Glas at its budget of 100); it cost 300.
+    const kept: ClosedProject = { ...snapshot(row(plan("500", A, B), { commitments: [ordered("c", "10")] })), economic: null };
+    const c = compare(kept, ended("300"));
+    expect([c.costChange, c.budget, c.ordered, c.rest]).toEqual(["-50", "0", "0", "-50"]);
+    expect(worsened(kept, ended("300"))).toBeNull();
   });
 });

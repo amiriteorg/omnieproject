@@ -1,5 +1,5 @@
 import { type Dec, parseDecimal } from "@omnie/finance";
-import { costEnds } from "./forecast.ts";
+import { costEnds, isClosed } from "./forecast.ts";
 import type { CostGroup, ProjectRow } from "./ipc.ts";
 import type { Margins } from "./key-figures.ts";
 
@@ -68,7 +68,7 @@ export function moneyFlow(projects: readonly ProjectRow[], m: Margins): MoneyFlo
   const leftOut: string[] = [];
   for (const r of m.rows) {
     const p = byKey.get(r.key);
-    const ends = p ? costEnds(p.plan, p.costToDate, p.commitments) : null;
+    const ends = p ? costEnds(p.plan, p.costToDate, p.commitments, isClosed(p)) : null;
     if (!p?.plan || !ends) {
       leftOut.push(r.number);
       continue;

@@ -87,7 +87,8 @@ const audit = async (pg) => {
   const named = [...piles].sort((a, b) => a.left - b.left);
   check(
     "each pile says whose it is, no name over another",
-    piles.length === 7 &&
+    // Two at the same DG share a pile, and its name says how many more: every project is in one.
+    piles.reduce((n, x) => n + 1 + Number(/ \+(\d+)$/.exec(x.text)?.[1] ?? 0), 0) === 7 &&
       piles.some((x) => x.text === "Strandvejen 12") &&
       named.every((x, i) => i === 0 || x.left >= named[i - 1].right - 1 || Math.abs(x.y - named[i - 1].y) >= 16),
     JSON.stringify(named.map((x) => x.text)),
