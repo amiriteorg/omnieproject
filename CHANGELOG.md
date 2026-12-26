@@ -6,6 +6,10 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Resultat starts at the sale.** The picture of what moved a project's DB begins at the DB it was sold with, then the change orders and what the budget
+  changed, then the budget and on to what is expected, adding up to the krone. The sale is the sheet's own Budget SALG, as on Kalkyle; a sheet without one
+  begins at the budget as before. A step that raises the DB now has a plus. In Nøgletal, the order book and the export, the DB and DG held against what is
+  expected are called the budget's: they are Budget PROJEKT's, and were called "som solgt", which Kalkyle shows as another figure.
 - **More from the audit.** Tidslinje marks the work done on each project's bar, as Projekter does, so spending ahead of the work is seen. On Kalkyle an
   overrun of 1 % no longer looks like one of 8 %. Stade and Betalingsplaner have signs of their own in the menu: they were too like Budgetter's and I dag's.
 - **Projekter sorts by how far a project is from its budget.** The sheet has two new columns: DG mod budget, in points, and DB mod budget, in kroner, both

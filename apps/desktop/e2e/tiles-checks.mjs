@@ -1524,7 +1524,8 @@ for (const theme of ["light", "dark"]) {
     const left = await pg.locator(".bar-left").evaluateAll((l) => l.map((e) => getComputedStyle(e).backgroundColor));
     check(
       `on ${name}, DB is the same green in Resultat and Budgetter`,
-      totals.length === 2 && left.length > 5 && [...totals, ...left].every((c) => c === green),
+      // As sold, in the budget, and as expected.
+      totals.length === 3 && left.length > 5 && [...totals, ...left].every((c) => c === green),
       [...new Set([...totals, ...left])].join(" | "),
     );
     await pg.context().close();
