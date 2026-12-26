@@ -104,24 +104,12 @@ export function Tile({
   );
 }
 
-/** The most pieces a ring is cut into, and the gap between two, in percent of it. */
-const PIECES = 24;
-const GAP = 1.6;
-/** The first `done` of `all` pieces drawn, and the rest of the way round not. */
-const dashes = (done: number, all: number): string => {
-  const piece = 100 / all - GAP;
-  return done === all
-    ? `${piece} ${GAP}`
-    : `${Array.from({ length: done }, () => `${piece} ${GAP}`).join(" ")} 0 ${100 - (100 / all) * done}`;
-};
-
 /** A share as a ring: the used part in the tile's colour; past the whole, the whole ring, and what is past it in red. */
 export function Ring({
   percent,
   over = false,
   stroke = 11,
   of,
-  pieces,
   className,
   children,
 }: {
@@ -131,12 +119,9 @@ export function Ring({
   stroke?: number;
   /** What it is a share of, in one small word under the figure: the same ring says spent, done and invoiced on three places. */
   of?: string | undefined;
-  /** What it counts, where that is few enough to be seen one by one: a piece for each, those done first. */
-  pieces?: { readonly done: number; readonly all: number } | undefined;
   className?: string;
   children?: ReactNode;
 }) {
-  const cut = pieces && pieces.all > 1 && pieces.all <= PIECES ? pieces : null;
   const used = Math.min(100, percent ?? 0);
   const past = over && percent !== null && percent > 100 ? Math.min(100, percent - 100) : 0;
   const circle = { cx: 50, cy: 50, r: 50 - stroke / 2, fill: "none", strokeWidth: stroke, pathLength: 100 };
@@ -151,20 +136,8 @@ export function Ring({
   return (
     <span className={cn("share relative grid aspect-square place-items-center", className)}>
       <svg viewBox="0 0 100 100" aria-hidden="true" className="absolute inset-0 size-full -rotate-90">
-        <circle
-          {...circle}
-          {...(cut ? { strokeDasharray: dashes(cut.all, cut.all), strokeDashoffset: -GAP / 2 } : {})}
-          className="picture-rest stroke-[var(--tint-soft)]"
-        />
-        {cut && cut.done > 0 ? (
-          <circle
-            {...circle}
-            strokeDasharray={dashes(cut.done, cut.all)}
-            strokeDashoffset={-GAP / 2}
-            className="ring-pieces stroke-[var(--tint)] forced-colors:stroke-[CanvasText]"
-          />
-        ) : null}
-        {!cut && used > 0 ? (
+        <circle {...circle} className="picture-rest stroke-[var(--tint-soft)]" />
+        {used > 0 ? (
           <circle {...circle} {...drawn(used)} className="tile-draw stroke-[var(--tint)] forced-colors:stroke-[CanvasText]" />
         ) : null}
         {/* Cut straight whatever its size: a round end drew 104 % as a dot, smaller than the wedge of 103 %. */}

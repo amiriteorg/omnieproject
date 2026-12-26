@@ -293,7 +293,7 @@ row, and a small sheet for each way to begin (`components/sheet-pictures.tsx`). 
 18. **Amounts that are held against each other share a scale** (`components/one-scale.tsx`): on Resultat sold, spent and invoiced are three bars, the budget's
     end one line through them, and beside each only what is over or left. The boxes with the øre and the workings are on Alt. Where Hvor ender vi? has
     drawn the same bars (nothing moves the DB), they aren't drawn twice.
-19. **What is few is seen one by one:** a hit rate of 8 of 13 is a ring of 13 pieces (`Ring`'s `pieces`, up to 24), and a stage of offers a bar with a part for each.
+19. **What is few is seen one by one:** a hit rate of 8 of 13 is a ring of 13 pieces (`components/piece-ring.tsx`, up to 24), and a stage of offers a bar with a part for each.
 20. **On a phone, Kalkyle is its blocks:** each its sum and its bar, and under it only the lines over their budget (and one edited or open). A press on the block
     has the rest.
 On the tiles, Stade says "Ikke faktureret" and "Faktureret forud"; its list and records keep the glossary's Underfaktureret and Overfaktureret.

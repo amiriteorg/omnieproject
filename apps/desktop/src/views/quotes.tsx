@@ -6,9 +6,10 @@ import { EmptyForRole, EmptyPlace } from "../components/empty-place.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
 import { Answer, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { ChartKey, KpiStrip, Panel, PanelHead, QuietButton, Reading, Readout } from "../components/panel.tsx";
+import { PieceRing } from "../components/piece-ring.tsx";
 import { CountTile } from "../components/record-tiles.tsx";
 import { Segment, Segmented } from "../components/segmented.tsx";
-import { Ring, Tile } from "../components/tile.tsx";
+import { Tile } from "../components/tile.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { ExportButton, KPI_NOTE } from "../components.tsx";
 import { Icon, type IconName } from "../icons.tsx";
@@ -1061,9 +1062,9 @@ function YearPictures({
     <div className="tiles quotes-year mt-2.5 grid grid-flow-dense gap-2.5 @min-[620px]/work:grid-cols-2 @min-[860px]/work:mt-4 @min-[860px]/work:gap-4 @min-[980px]/work:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)]">
       <Tile name={k.rate} icon="check" tone="good" go={more} className="quotes-rate">
         <span className="m-auto grid justify-items-center gap-2.5 py-2" style={GAIN}>
-          <Ring percent={num(f.rate)} pieces={{ done: f.won.count, all: f.won.count + f.lost.count }} className="w-[156px]">
+          <PieceRing done={f.won.count} all={f.won.count + f.lost.count} className="w-[156px]">
             <span className="font-bold text-[28px] tracking-[-0.035em] tabular-nums">{share}</span>
-          </Ring>
+          </PieceRing>
           <span className="text-body text-ink-2 tabular-nums">
             {fill(k.rateNoteCount, { won: f.won.count, all: f.won.count + f.lost.count })}
           </span>
