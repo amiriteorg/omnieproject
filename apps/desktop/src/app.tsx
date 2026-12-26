@@ -685,7 +685,14 @@ export function App() {
   };
   // How many things wait on I dag, once it has been read: beside it in the menu.
   const [waits, setWaits] = useState<number | null>(null);
-  const todayWays = { toPaymentPlans, toStade, toSubcontracts, toHours: hours ? () => go("hours") : null, toQuotes: () => go("quotes") };
+  const todayWays = {
+    toPaymentPlans,
+    toStade,
+    toSubcontracts,
+    toHours: hours ? () => go("hours") : null,
+    toQuotes: () => go("quotes"),
+    addressOf,
+  };
   // Afslut måned from Gå til: to Projekter, where its dialog opens (views/projects.tsx), offered where the button there is.
   const [closeWanted, setCloseWanted] = useState(false);
   const closeOffered =
@@ -1091,6 +1098,7 @@ export function App() {
                     waiting={!capabilities.demo && !portalAsked}
                     role={recordsRole}
                     ways={todayWays}
+                    committing={committing}
                     counted={setWaits}
                   />
                 ) : place === "timeline" ? (
