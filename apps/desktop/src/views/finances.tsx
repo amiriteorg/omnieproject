@@ -357,7 +357,7 @@ function CostsPanel({
         </p>
       </header>
       <AboutText about={about} className="px-5 pb-[10px]">
-        <p>{t.finances.costsNote}</p>
+        <p>{row.sheetPlan ? t.finances.costsNoteBooked : t.finances.costsNote}</p>
       </AboutText>
       {/* Edits the sheet no longer has a place for, and what the last edit did, with Fortryd. */}
       <UnplacedEdits t={t} lang={lang} who={who} unplaced={row.adjusted?.unplaced ?? []} editing={editing} />

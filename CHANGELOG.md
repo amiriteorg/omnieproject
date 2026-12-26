@@ -10,6 +10,10 @@ repository on GitHub starts its own numbering.
   they were made on, so two people saw two forecasts. Signed in, everyone now sees the same, and who changed it and when. Two people on the same project at
   once are told, and nothing is written over. What a computer has from before is offered to the office once, on Projekter. The cost types put on a budget line
   in Kalkyle are shared too. Only the fingerprint is still kept of e-conomic's figures in a closed month.
+- **Where Excel and e-conomic disagree, e-conomic's figure shows.** Kalkyle had what is booked in e-conomic on each line, while Overblik, Resultat and
+  every forecast counted with the sheet's own, which may be weeks behind. Now all of them have e-conomic's, and the DG a project is expected to end at counts
+  a line that is already over. What is booked on no line has a row of its own. How far the sheet is behind stands by the project's name as before, and
+  Kalkyle can still show the sheet's own.
 - **Omnie opens faster.** The first page's code comes in one file and weighs a twelfth less.
 - **A project's documents, built and switched off** (ADR-0013). A project's Filer opens on its contract, drawings and photos: files dropped or
   picked, or a link, their kind guessed and shown before anything is kept. A press on a document shows it to the crew, who find it under their hours. A

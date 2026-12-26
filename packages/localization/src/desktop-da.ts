@@ -445,6 +445,7 @@ export const desktopDa: DesktopUi = {
     title: "Økonomi",
     costsTitle: "Omkostninger efter type",
     costsNote: "Fra Budgetarket: hver linjes reviderede budget og arkets egne omkostninger til dato.",
+    costsNoteBooked: "Budgettet er Budgetarkets reviderede. Brugt er det, der er bogført i e-conomic.",
     rounded: "Afrundet til hele kr.",
     costType: "Omkostningstype",
     budget: "Budget",

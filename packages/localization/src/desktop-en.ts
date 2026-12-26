@@ -276,6 +276,7 @@ const EN = {
     clearSearch: "Clear search",
     caption: "Projects: sold, budget and to date, in DKK excluding VAT",
     expectedLoss: "Expected loss {amount}",
+    costsNoteBooked: "The budget is the Budgetark's revised one. Spent is what is booked in e-conomic.",
     rounded: "Rounded to whole kroner.",
     usually: "Usually from {source}",
   },
