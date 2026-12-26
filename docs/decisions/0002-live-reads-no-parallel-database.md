@@ -203,6 +203,8 @@ e-conomic's figure shows**, on the project's lines too and in what is expected o
 - A cost type goes on the line the office has put it on, else the line of its number. What is on no line is shown beside
   them and added to the expected cost. Where that is more than a tenth, the sheet's own lines stay and are marked Excel.
 - A monthly close is still made from the Budgetark's own lines, and held against them: it keeps nothing of e-conomic's.
+- Betalingsplaner reads the invoices of each paired project the same way as the page is opened (Kunderne skylder): three at a time,
+  once for each time the list is read, in the page's memory only.
 
 Omnie Project's backups (§7.3) contain no accounting data unless e-conomic consents to closed figures.
 

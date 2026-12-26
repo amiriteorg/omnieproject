@@ -80,7 +80,7 @@ import type { Section } from "./views/settings.tsx";
 // sources, and the settings.
 
 /** The places a project's page is opened from, and goes back to. */
-type ListPlace = "projects" | "timeline" | "keyFigures" | "toFix" | "crew" | "changeOrders" | "sources";
+type ListPlace = "projects" | "timeline" | "keyFigures" | "toFix" | "crew" | "changeOrders" | "paymentPlans" | "sources";
 type View =
   | { readonly kind: Exclude<Place, "settings"> }
   | { readonly kind: "settings"; readonly section?: Section | undefined }
@@ -544,7 +544,6 @@ export function App() {
     place === "quotes" ||
     place === "calculations" ||
     place === "budgets" ||
-    place === "paymentPlans" ||
     place === "stade" ||
     place === "hours" ||
     place === "subcontracts"
@@ -1022,9 +1021,11 @@ export function App() {
                               ? t.app.crew
                               : view.from === "changeOrders"
                                 ? t.app.changeOrders
-                                : view.from === "sources"
-                                  ? t.app.sources
-                                  : t.app.projects
+                                : view.from === "paymentPlans"
+                                  ? t.app.paymentPlans
+                                  : view.from === "sources"
+                                    ? t.app.sources
+                                    : t.app.projects
                     }
                     back={() => setView({ kind: view.from })}
                     part={view.part ?? null}
@@ -1166,6 +1167,11 @@ export function App() {
                     role={recordsRole}
                     projects={loaded.data?.projects ?? []}
                     connections={loaded.data?.connections ?? []}
+                    readAt={loaded.data?.retrievedAt ?? null}
+                    toPayment={(number) => {
+                      const to = loaded.data?.projects.find((x) => x.number === number);
+                      if (to) setView({ kind: "project", key: to.key, from: "paymentPlans", part: "money" });
+                    }}
                   />
                 ) : place === "changeOrders" ? (
                   <ChangeOrdersView

@@ -1205,6 +1205,79 @@ for (const theme of ["light", "dark"]) {
   await pg.close();
 }
 
+{
+  // Kunderne skylder: the invoices e-conomic has as not paid, over all projects, under one figure that they add up to.
+  const pg = await page(1440, { plans: true });
+  await toPlans(pg);
+  const coming = await pg.locator(".owed").evaluate((el) => [el.hasAttribute("aria-busy"), el.getBoundingClientRect().height]);
+  await pg.locator(".owed-total").waitFor({ timeout: 15_000 });
+  const come = await pg.locator(".owed").evaluate((el) => el.getBoundingClientRect().height);
+  check("read or being read it is as tall, so nothing under it moves", coming[1] === come, `${coming} ${come}`);
+  await pg.locator(".owed-show").click();
+  const read = () =>
+    pg.locator(".owed").evaluate((el) => {
+      const kr = (text) => Number(text.replace(/\D*$/, "").replaceAll(".", "").replace(",", "."));
+      return {
+        total: kr(el.querySelector(".owed-total").title),
+        ages: [...el.querySelectorAll("ul:not(.owed-list) > li")].map((li) => kr(li.title)),
+        rows: [...el.querySelectorAll(".owed-list > li")].map((li) => {
+          const text = li.querySelector("button").innerText.replace(/\s+/g, " ");
+          return {
+            text,
+            days: Number(/(\d+) dage? over/.exec(text)?.[1] ?? 0),
+            amount: kr(li.querySelector("button > span:last-child").textContent),
+          };
+        }),
+      };
+    });
+  const owed = await read();
+  const add = (all) => Math.round(all.reduce((a, n) => a + n, 0) * 100) / 100;
+  check(
+    "what the customers owe is its invoices added up, and its ages too",
+    owed.total > 0 && add(owed.rows.map((x) => x.amount)) === owed.total && add(owed.ages) === owed.total,
+    `${owed.total}: ${owed.rows.map((x) => x.amount).join(" + ")}; ${owed.ages.join(" + ")}`,
+  );
+  check(
+    "the longest past its date first",
+    owed.rows.length > 2 && owed.rows.every((x, i) => i === 0 || x.days <= owed.rows[i - 1].days),
+    owed.rows.map((x) => x.days).join(", "),
+  );
+  // Left and come back to, it is not asked for again: no wait.
+  await toPlace(pg, /^Projekter/);
+  await pg.getByRole("heading", { name: "Projekter" }).waitFor();
+  await toPlans(pg);
+  await pg.locator(".owed").waitFor();
+  check("…its invoices shown, as they were left", (await pg.locator(".owed-list > li").count()) === owed.rows.length);
+  check("back on the page it is there at once", (await pg.locator(".owed[aria-busy]").count()) === 0);
+  const name = (await pg.locator(".owed-list button .font-medium").first().innerText()).trim();
+  await pg.locator(".owed-list button").first().click();
+  await pg
+    .getByRole("heading", { name: new RegExp(name) })
+    .first()
+    .waitFor({ timeout: 15_000 });
+  check("an invoice opens its project's payments", /#\/projekter\/\d+\/betaling$/.test(pg.url()), pg.url());
+  await pg.goBack();
+  await pg.locator(".owed").waitFor({ timeout: 15_000 });
+  check("and Back comes back to Betalingsplaner", pg.url().endsWith("#/betalingsplaner"), pg.url());
+  await pg.setViewportSize({ width: 390, height: 844 });
+  const wide = await pg.evaluate(() => ({
+    over: document.documentElement.scrollWidth - innerWidth,
+    small: [...document.querySelectorAll(".owed-list button")].filter((b) => b.getBoundingClientRect().height < 44).length,
+  }));
+  check("on a phone it fits, each invoice a fingertip tall", wide.over <= 0 && wide.small === 0, JSON.stringify(wide));
+  for (const scheme of ["light", "dark"]) {
+    await pg.emulateMedia({ colorScheme: scheme });
+    await pg.waitForTimeout(400);
+    await pg.evaluate(axe);
+    const found = await pg.evaluate(async () => {
+      const got = await window.axe.run(".owed", { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] });
+      return got.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
+    });
+    check(`axe finds nothing in it, ${scheme}`, found.length === 0, found.join(" | "));
+  }
+  await pg.close();
+}
+
 check("no errors in the page", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log(results.join("\n"));

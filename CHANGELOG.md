@@ -18,6 +18,9 @@ repository on GitHub starts its own numbering.
   says which of the two counts, and Ledelse and Økonomi can change it in a press. With Omnie's, everything on the project is counted by that budget, for the
   whole office, and nothing is read from the sheet. The file is left as it is, and a press goes back to it. A closed month now keeps the forecast of a
   project budgeted in Omnie too.
+- **What the customers owe.** Betalingsplaner says how much is invoiced and not paid over all projects, incl. VAT, and how much of it is past its date: not
+  due, 1 to 30, 31 to 60 or over 60 days. A press lists the invoices, the longest overdue first, and each opens its project's payments. Read from
+  e-conomic as the page opens and not kept. A project that can't be read is named.
 - **Free weeks are seen in Bemanding.** A week someone is free in has a mark on their row, the same as the one by Ledige, so a free person is no longer an
   empty row. What is booked on no budget line has one name everywhere, Ikke på en linje. Kalkyle's key keeps its colours in Windows' high contrast.
 - **Omnie opens faster.** The first page's code comes in one file and weighs a twelfth less.

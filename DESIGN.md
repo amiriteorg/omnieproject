@@ -953,6 +953,13 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
 - **Bars:** each sold calculation waiting for a budget, and each budget in force, is a 14px bar: its cost in `series-cost`, then what is left of its price (DB) in `series-earned`, 2px apart; where it costs more than it is sold for, how far past in the bad colour in DB's place. A job is as long as it is big beside those in its own list, the largest the whole width; the two lists' bars aren't as wide, so they don't share a scale. Price and DG stand at the right; on a phone the bar goes under the name. A calculation that can't be read, or is in another currency, has no bar. Drawn only, aria-hidden. Forced colours: GrayText, CanvasText and Highlight.
 - **The table on a phone** (a work area under 700px): the project, revenue and DG; the budget, what is in progress and what wants a look stand under the project's name.
 
+#### Betalingsplaner: Kunderne skylder
+- **Style:** a Panel over Rater, only where a connection gives invoices one by one: the sum in 34px bold with "inkl. moms", and what is past its date with the
+  attention icon; a 22px bar of it by age, 2px between the parts, pale violet where it isn't due and then redder (42 %, 70 % and all of Bad); the four ages
+  under it, always all four, each with its mark and amount, one that is nothing a dash. As tall while it is read as with its figures: nothing under it moves.
+- **Its invoices:** under a press, remembered. A row each, the longest past its date first: the project's dot and name over the invoice's number, how many days
+  over in Bad, a bar beside the others, and the exact amount. It opens the project's Betaling. On a phone the days stand under the name and the bar is left out.
+
 #### Betalingsplaner: Rater
 - **Held:** where the person may change plans, an instalment not invoiced (in a plan without unsaved changes) is a 24px
   slider, `grab`, that can be carried to another month from this one to three past the last instalment (24 months at
