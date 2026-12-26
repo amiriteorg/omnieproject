@@ -176,6 +176,18 @@ for (const [name, options] of [
   await pg.context().close();
 }
 
+{
+  const pg = await page();
+  await pg.goto(`${url}#/indstillinger`);
+  await pg.getByRole("heading", { name: "Om Omnie" }).waitFor();
+  const about = flat(await pg.locator("main").innerText());
+  check(
+    "Om Omnie says the plan is the office's too, never that it stays on this computer",
+    about.includes("Delt med kontoret: sendes aldrig") && !about.includes("Bliver på denne computer"),
+  );
+  await pg.context().close();
+}
+
 check("no page errors", errors.length === 0, errors.join(" | "));
 console.log(results.join("\n"));
 console.log(`\n${results.filter((r) => r.startsWith("PASS")).length} pass, ${results.filter((r) => r.startsWith("FAIL")).length} fail`);

@@ -1084,7 +1084,15 @@ function DecisionLine({
       <div className="grid gap-0.5 @min-[760px]/work:min-w-[9rem] @min-[760px]/work:justify-items-end @min-[760px]/work:text-right">
         <span className="font-semibold text-lead tabular-nums">{amount(lang, parseDecimal(bill.body.amount))}</span>
         {figures.may && !figures.may.eq(parseDecimal(bill.body.amount)) ? (
-          <span className="text-note text-ink-2 tabular-nums">{fill(u.may, { amount: amount(lang, figures.may) })}</span>
+          // Narrow, the button beside it says the same amount: read out only, so the invoice's own keeps its place at the right.
+          <span
+            className={cn(
+              "text-note text-ink-2 tabular-nums",
+              writes && approves && !held && !figures.may.isZero() && "sr-only @min-[760px]/work:not-sr-only",
+            )}
+          >
+            {fill(u.may, { amount: amount(lang, figures.may) })}
+          </span>
         ) : null}
       </div>
       {writes ? (

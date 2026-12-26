@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, firefox, webkit } from "playwright-core";
 import { WEB_CSP } from "../web-csp.ts";
-import { ENGINE, launch, OUT } from "./browser.mjs";
+import { ENGINE, launch, leftAs, OUT } from "./browser.mjs";
 import { chunkFailureChecks } from "./chunk-failure.mjs";
 import { reloadMidReadChecks } from "./reload-mid-read.mjs";
 
@@ -206,7 +206,7 @@ async function child(url, fixtures) {
   const profile = ENGINE === "webkit" ? mkdtempSync(join(OUT, "web-profile-")) : null;
   const browser = ENGINE === "webkit" ? null : await launch();
   const context = profile
-    ? await webkit.launchPersistentContext(profile, { headless: true, ...options })
+    ? await leftAs(await webkit.launchPersistentContext(profile, { headless: true, ...options }))
     : await browser.newContext(options);
   const problems = [];
   const violations = [];
@@ -644,7 +644,9 @@ async function child(url, fixtures) {
         missing.length ? `missing ${missing.join(" | ")} in ${JSON.stringify(line)}` : "",
       );
     }
-    check(`${label}: the total is the sum, exactly`, body.includes(money(rows.totals.revenue.amount)), money(rows.totals.revenue.amount));
+    // An amount's ",00" is in the page and not drawn (components.tsx), and WebKit's innerText leaves out what isn't drawn.
+    const exact = ((await pg.locator("main").textContent()) ?? "").replace(/\s+/g, " ");
+    check(`${label}: the total is the sum, exactly`, exact.includes(money(rows.totals.revenue.amount)), money(rows.totals.revenue.amount));
     // The rows, and the Alle tab's count (the head says its title alone since Projekter's answer came first, place 3).
     const listed = await pg.locator("table.list-table tbody tr").count();
     const all = (await pg.locator(".tabs .tab").first().innerText()).replace(/\s+/g, " ").trim();
@@ -699,7 +701,7 @@ async function child(url, fixtures) {
     .getByRole("button", { name: /^Tillæg/ })
     .click();
   await page.getByRole("heading", { name: "Tillæg", level: 1 }).waitFor({ timeout: 15_000 });
-  const ordersListed = (await page.locator("table.change-order-table tbody tr").allInnerTexts()).map((s) => s.replace(/\s+/g, " "));
+  const ordersListed = (await page.locator("table.change-order-table tbody tr").allTextContents()).map((s) => s.replace(/\s+/g, " "));
   const ordersFoot = (await page.locator(".view-body > .finance-foot").innerText()).replace(/\s+/g, " ");
   const withNone = rows.projects.filter((r) => r.plan?.changeOrders && r.plan.changeOrders.items.length === 0).length;
   check(
@@ -3185,12 +3187,15 @@ async function child(url, fixtures) {
       `everywhere ${portal.everywhere}, signed out ${portal.signedOut}`,
     );
     await page.getByLabel("Ryd mine filer i denne browser", { exact: false }).check();
-    // Log ud goes to the portal's sign-in (here this origin's /): a navigation these checks start. The page is at that URL
-    // already, so waiting for the URL would return at once, in the document being left; what is waited for is the new
-    // document's load, and then that it is the sign-in.
+    // Log ud goes to the portal's sign-in (here this origin's /, where the app is again): a navigation these checks start. The app
+    // then opens where it was left and puts that in the address, before or after the load event as the engine has it, so the
+    // address is watched from before the press, and the load is the new document's.
     leaving.get(page)();
-    await Promise.all([page.waitForEvent("load", { timeout: 15_000 }), page.getByRole("button", { name: "Log ud", exact: true }).click()]);
-    await page.waitForURL(url, { timeout: 15_000 });
+    await Promise.all([
+      page.waitForURL(url, { waitUntil: "commit", timeout: 15_000 }),
+      page.waitForEvent("load", { timeout: 15_000 }),
+      page.getByRole("button", { name: "Log ud", exact: true }).click(),
+    ]);
     await settle();
     const after = await filesUnder([org, "u1"]);
     check(
