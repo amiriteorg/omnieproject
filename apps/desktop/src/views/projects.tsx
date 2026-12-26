@@ -365,6 +365,7 @@ export function ProjectsView({
   closeWanted = false,
   closeShown,
   session = null,
+  role,
 }: {
   t: FirstUi;
   lang: Lang;
@@ -376,6 +377,8 @@ export function ProjectsView({
   toSettings: (section: Section) => void;
   /** On the portal, who is signed in: Kom i gang (views/first-steps.tsx) is shown from it. Null elsewhere. */
   session?: PortalSession | null;
+  /** What the person may do with the organization's records; null where there are none. */
+  role: string | null;
   /** Goes to Kilder, from a list that couldn't be read. */
   toSources: () => void;
   /** The projects' phases (views/phase.tsx): a column, and a filter. */
@@ -825,6 +828,8 @@ export function ProjectsView({
                 shown={shown}
                 phasing={phasing}
                 open={open}
+                orgId={session?.orgId ?? null}
+                role={role}
                 tools={
                   <FilterTabs
                     label={t.filter.label}

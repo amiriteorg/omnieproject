@@ -1,11 +1,15 @@
 import { LOST_REASONS, type LostReason, QUOTE_SOURCES, QUOTE_STAGES, type Quote, type QuoteSource, type QuoteStage } from "@omnie/finance";
 import { type DesktopUi, fill, formatDateShort, type Lang } from "@omnie/localization";
-import { type ReactNode, useMemo, useRef } from "react";
+import { type ReactNode, useEffect, useMemo, useRef } from "react";
+import { DoneBar } from "../components/done-bar.tsx";
 import { Grid, type GridColumn } from "../components/grid.tsx";
 import { type ChipTone, StateChip } from "../components/state-chip.tsx";
+import { useDone } from "../components/use-done.ts";
 import type { Sale } from "../lib/quotes.ts";
+import { useResponsible } from "../lib/responsible.ts";
 import { useUndoKey } from "../lib/undo-key.ts";
 import { type SalesHand, StageMark } from "./quote-card.tsx";
+import { personColumn } from "./responsible-columns.tsx";
 
 // Tilbud on a computer (components/grid.tsx): every quote a row, its stage, its day to follow up, why it was lost and where it
 // came from each changed where it stands, as it is in its own fields. Fortryd is the page's own.
@@ -20,6 +24,8 @@ export function QuotesGrid({
   writes,
   tools,
   open,
+  orgId,
+  role,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -28,10 +34,24 @@ export function QuotesGrid({
   writes: boolean;
   tools?: ReactNode;
   open: (calculation: string) => void;
+  /** Whose people sell; `orgId` is null in the demo. */
+  orgId: string | null;
+  role: string | null;
 }) {
   const now = useRef(hand);
   now.current = hand;
   useUndoKey(hand.undo, hand.done?.before !== undefined);
+  // Who has each is kept apart from the quote, with its own way back: one thing done last is said at a time.
+  const who = useResponsible({ orgId, role }, t.responsible.title);
+  const responsible = useRef(who);
+  responsible.current = who;
+  const own = useDone();
+  const { say } = own;
+  const forget = useRef(own.hand.dismiss);
+  forget.current = own.hand.dismiss;
+  useEffect(() => {
+    if (hand.done) forget.current();
+  }, [hand.done]);
   const columns = useMemo((): GridColumn<Sale>[] => {
     const q = t.quotes;
     const w = t.grid.quotes;
@@ -86,6 +106,28 @@ export function QuotesGrid({
         value: (s) => s.value,
         about: (s) => (s.price === null ? q.card.noPrice : s.price.currency === "DKK" ? null : `${s.price.amount} ${s.price.currency}`),
       },
+      ...(who
+        ? [
+            personColumn<Sale>(
+              t,
+              who,
+              sales,
+              {
+                key: "seller",
+                value: (s) => who.quoteSeller(s.head.id),
+                change: (s, person) => ({ of: "quote", calculation: s.head.id, person }),
+                name: (s) => s.head.title,
+              },
+              () => ({
+                who: responsible.current,
+                say: (text, back) => {
+                  now.current.dismiss();
+                  say(text, back);
+                },
+              }),
+            ),
+          ]
+        : []),
       { key: "customer", name: w.customer, kind: "text", width: 210, value: (s) => s.customer },
       {
         key: "followUp",
@@ -139,20 +181,23 @@ export function QuotesGrid({
       },
       { key: "number", name: w.number, kind: "text", width: 96, value: (s) => s.number },
     ];
-  }, [t, lang, writes]);
+  }, [t, lang, writes, sales, who, say]);
   return (
-    <Grid
-      t={t}
-      lang={lang}
-      place="quotes"
-      label={t.quotes.title}
-      columns={columns}
-      rows={sales}
-      rowKey={(s) => s.head.id}
-      rowName={(s) => s.head.title}
-      open={(s) => open(s.head.id)}
-      plain={{ group: "stage" }}
-      tools={tools}
-    />
+    <>
+      <Grid
+        t={t}
+        lang={lang}
+        place="quotes"
+        label={t.quotes.title}
+        columns={columns}
+        rows={sales}
+        rowKey={(s) => s.head.id}
+        rowName={(s) => s.head.title}
+        open={(s) => open(s.head.id)}
+        plain={{ group: "stage" }}
+        tools={tools}
+      />
+      <DoneBar t={t} hand={own.hand} />
+    </>
   );
 }

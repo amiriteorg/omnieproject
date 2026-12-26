@@ -17,9 +17,11 @@ import { monthPoints, percentOf } from "../lib/pictures.ts";
 import { portfolioMonths } from "../lib/portfolio-months.ts";
 import { problemText } from "../lib/problems.ts";
 import { projectColours } from "../lib/project-colours.ts";
+import { useResponsible } from "../lib/responsible.ts";
 import { STATUS_ORDER } from "../lib/sort.ts";
 import { projectColumns } from "./grid-columns.tsx";
 import type { Phasing } from "./phase.tsx";
+import { personColumn } from "./responsible-columns.tsx";
 
 // Projekter on a computer (components/grid.tsx): every project a row, its figures beside each other as in the Budgetark they
 // come from, and its phase changed where it stands. Under it, all of them together through the months.
@@ -45,6 +47,8 @@ export function ProjectsGrid({
   tools,
   phasing,
   open,
+  orgId,
+  role,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -54,11 +58,17 @@ export function ProjectsGrid({
   tools: ReactNode;
   phasing: Phasing;
   open: (key: string) => void;
+  /** Whose people run and sell them (lib/responsible.ts); `orgId` is null in the demo. */
+  orgId: string | null;
+  role: string | null;
 }) {
   const w = t.grid.projects;
   const colours = useMemo(() => projectColours(projects.map((p) => p.number)), [projects]);
   const months = useMemo(() => monthPoints(portfolioMonths(projects).finances, currentMonth(new Date())), [projects]);
   const { hand, say } = useDone();
+  const who = useResponsible({ orgId, role }, t.responsible.title);
+  const responsible = useRef(who);
+  responsible.current = who;
   const takeBack = useRef(phasing.undo);
   takeBack.current = phasing.undo;
   const setPhase = useRef(phasing.set);
@@ -132,6 +142,35 @@ export function ProjectsGrid({
             } satisfies GridColumn<ProjectRow>,
           ]
         : []),
+      ...(who
+        ? [
+            personColumn<ProjectRow>(
+              t,
+              who,
+              projects,
+              {
+                key: "manager",
+                value: (p) => who.manager(p.number),
+                change: (p, person) => ({ of: "project", project: p.number, role: "manager", person }),
+                name: (p) => p.name || p.number,
+              },
+              () => ({ who: responsible.current, say }),
+            ),
+            personColumn<ProjectRow>(
+              t,
+              who,
+              projects,
+              {
+                key: "seller",
+                value: (p) => who.seller(p.number)?.person ?? null,
+                about: (p) => (who.seller(p.number)?.fromQuote ? t.responsible.fromQuote : null),
+                change: (p, person) => ({ of: "project", project: p.number, role: "seller", person }),
+                name: (p) => p.name || p.number,
+              },
+              () => ({ who: responsible.current, say }),
+            ),
+          ]
+        : []),
       money("revenue", t.columns.revenue, (p) => p.revenue),
       money("budget", w.budget, (p) => p.costBudget),
       money("spent", w.spent, (p) => p.costToDate, { width: 104 }),
@@ -200,7 +239,7 @@ export function ProjectsGrid({
           ]
         : []),
     ];
-  }, [t, lang, w, projects, colours, phasing.changes, phasesKnown, say]);
+  }, [t, lang, w, projects, colours, phasing.changes, phasesKnown, say, who]);
 
   return (
     <>

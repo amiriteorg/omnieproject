@@ -305,6 +305,26 @@ describe("the portal's records, from the page", () => {
     expect(asked[0]?.url).toBe("/api/fitters");
   });
 
+  it("reads the office's people, one suspended as no longer there, and leaves out what isn't a person", async () => {
+    const { records, asked } = portal(() =>
+      json({
+        people: [
+          { user: "u1", name: "Ida Testesen", active: true },
+          { user: "u2", name: "Bo Prøve", active: false },
+          { user: "x y", name: "Z" },
+        ],
+      }),
+    );
+    expect(await records.office()).toEqual({
+      ok: true,
+      value: [
+        { user: "u1", name: "Ida Testesen", active: true },
+        { user: "u2", name: "Bo Prøve", active: false },
+      ],
+    });
+    expect(asked.map((a) => a.url)).toEqual(["/api/office"]);
+  });
+
   it("a project's hours and their cost, asked by its number; an answer that isn't one is unexpected (module 7)", async () => {
     const answer = {
       project: "036",

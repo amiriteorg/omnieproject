@@ -267,6 +267,85 @@ const audit = async (pg) => {
   await pg.context().close();
 }
 
+// ── Who runs a project, and who sold it ─────────────────────────────────────────────────────────────────────────────
+{
+  const pg = await open("projekter");
+  const row = "Valby Langgade 60";
+  await cell(pg, row, "manager").waitFor();
+  const none = await said(pg, row, "manager");
+  await cell(pg, row, "manager").click();
+  await pg.keyboard.press("l");
+  await pg.keyboard.press("Enter");
+  await pg.waitForTimeout(400);
+  const chosen = await said(pg, row, "manager");
+  check("a project's manager is chosen by the first letter of their name", none === "" && chosen === "Line Brandt", `${none} → ${chosen}`);
+  check(
+    "and said with a way back",
+    flat(await pg.locator(".quote-done").innerText()).startsWith("Valby Langgade 60: Projektleder Line Brandt"),
+  );
+  await head(pg, "manager").click();
+  const only = pg.getByRole("button", { name: "Kun Line Brandt" });
+  await only.locator("xpath=..").hover();
+  await only.click();
+  await pg.keyboard.press("Escape");
+  await pg.waitForTimeout(200);
+  const theirs = await names(pg);
+  const stored = await pg.evaluate(() => JSON.stringify({ ...localStorage }));
+  check(
+    "one manager's projects are a press away, and their name is kept nowhere",
+    theirs.length === 4 && !stored.includes("Line"),
+    theirs.join(),
+  );
+  await pg.locator(".grid-filters button").click();
+  await pg.locator(".quote-done button").first().click();
+  await pg.waitForTimeout(400);
+  check("Fortryd leaves it without one again", (await said(pg, row, "manager")) === "", await said(pg, row, "manager"));
+
+  // On the project's own page too, and the sheet has it after.
+  await go(pg, "projekter/046");
+  await pg.locator(".responsible-chip:visible").first().click();
+  await pg.getByRole("option", { name: "Jakob Storm" }).click();
+  await pg.waitForTimeout(400);
+  const chips = await pg.locator(".responsible-chip:visible").allInnerTexts();
+  check("chosen on the project's page", chips.map(flat).join() === "Jakob Storm,Mette Krogh", chips.join());
+  const broken = await audit(pg);
+  check("a project's page with them passes WCAG AA", broken.length === 0, broken.join(" | "));
+  await pg.context().close();
+
+  const quotes = await open("tilbud");
+  await cell(quotes, "Ahornvej 12", "seller").waitFor();
+  const was = await said(quotes, "Ahornvej 12", "seller");
+  await cell(quotes, "Ahornvej 12", "seller").click();
+  await quotes.keyboard.press("j");
+  await quotes.keyboard.press("Enter");
+  await quotes.waitForTimeout(400);
+  const now = await said(quotes, "Ahornvej 12", "seller");
+  await quotes.keyboard.press("Meta+z");
+  await quotes.waitForTimeout(400);
+  const back = await said(quotes, "Ahornvej 12", "seller");
+  check(
+    "a quote is given to another, and ⌘Z gives it back",
+    now === "Jakob Storm" && back === was && was !== "",
+    `${was} → ${now} → ${back}`,
+  );
+  await quotes.context().close();
+
+  const phone = await open("projekter/046", PHONE);
+  const chip = phone.locator(".responsible-chip:visible").first();
+  await chip.waitFor();
+  const tall = await phone.locator(".responsible-chip:visible").evaluateAll((l) => l.map((e) => e.getBoundingClientRect().height));
+  await chip.tap();
+  // Once the list has opened: it grows as it does.
+  await phone.waitForTimeout(500);
+  const options = await phone.getByRole("option").evaluateAll((l) => l.map((e) => e.getBoundingClientRect().height));
+  check(
+    "on a phone each is large enough to press",
+    [...tall, ...options].every((h) => h >= 44) && options.length > 3,
+    `${tall}; ${options}`,
+  );
+  await phone.context().close();
+}
+
 // ── Changed as a sheet is ───────────────────────────────────────────────────────────────────────────────────────────
 {
   const pg = await open("tilbud");

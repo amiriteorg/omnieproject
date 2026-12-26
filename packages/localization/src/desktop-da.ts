@@ -3684,6 +3684,17 @@ export const desktopDa: DesktopUi = {
       total: "I alt",
     },
   },
+  // Who runs a project and who sold it (ADR-0010 amendment 6).
+  responsible: {
+    title: "Ansvarlige",
+    manager: "Projektleder",
+    seller: "Sælger",
+    none: "Ingen",
+    gone: "Ikke her længere",
+    chosen: "{role}: {name}",
+    fromQuote: "Sælger på tilbuddet",
+    notKept: "Blev ikke gemt. Prøv igen.",
+  },
   workflow: {
     title: "Arbejdsgang",
     intro: "Hvordan organisationen arbejder, for alle i den.",

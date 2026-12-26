@@ -217,7 +217,7 @@ export function QuotesView({
           ) : null}
           {view === "grid" ? (
             <Suspense fallback={<GridComing />}>
-              <QuotesGrid t={t} lang={lang} sales={sales} hand={hand} writes={writes} open={open} />
+              <QuotesGrid t={t} lang={lang} sales={sales} hand={hand} writes={writes} open={open} orgId={orgId} role={role} />
             </Suspense>
           ) : null}
           {view === "tiles" && at !== null ? (

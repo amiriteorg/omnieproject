@@ -1118,6 +1118,7 @@ export function App() {
                     closeWanted={closeWanted}
                     closeShown={() => setCloseWanted(false)}
                     session={portalSession}
+                    role={recordsRole || null}
                   />
                 )}
                 <OpenAtTop

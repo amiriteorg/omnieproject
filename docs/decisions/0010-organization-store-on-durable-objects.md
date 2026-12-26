@@ -69,6 +69,19 @@
     next of the year, once per calculation, and never changes or takes back one (OMN12).
   - Who writes calculations gives it, and who reads them reads it. It says nothing of who the customer is.
   - An offer made before it keeps the code it was sent with on the customer's copy; made again, it takes a number.
+- **Amendment 6, proposed 2026-12-26, waiting for the owner's yes:** who runs each project, who sold it and who has each
+  quote are kept for the whole organization.
+  - One record of its own kind, `responsible`, one for the organization, so Projekter and Tilbud read it once for every row.
+    A change made on an older copy is refused (FIN-013), and the page puts it into the newest, so two people choosing at once
+    both keep theirs.
+  - It names people by their portal user IDs alone. A version is kept for good, so a name isn't let into one: a body with a
+    space in an ID is refused. The names come from the portal's users when it is read (`/api/office`): the organization's
+    people with an office role, by ID and name, with no address and no role. One suspended still has their name there.
+  - Who writes calculations writes it: management, finance, project managers and sales. Every office role reads it. A fitter
+    reads neither it nor the office's names. The MCP server doesn't offer it. No one approves it.
+  - It says who is responsible, for finding and filtering. It opens or closes nothing: a project manager still sees every
+    project. It is never used to rank people.
+  - No store migration: it is one more kind. Code from before it answers the kind as not found, and loses nothing.
 - **Keeps:**
   - ADR-0005 decision 6's rules, enforced by the database: OMN01, OMN03, OMN04, OMN05, OMN06 and OMN07. OMN02 arrives
     with change orders (module 4).
