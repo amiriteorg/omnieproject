@@ -7,6 +7,7 @@ import { Ring } from "../components/shell/mark.tsx";
 import { Skeleton } from "../components/ui/skeleton.tsx";
 import { Amount, errorText, Money, unbroken } from "../components.tsx";
 import { Icon } from "../icons.tsx";
+import { bySheet } from "../lib/by-sheet.ts";
 import { againstContract, compareCosts } from "../lib/cost-compare.ts";
 import type { EconomicCostLine, Finances, Portfolio, ProjectRow } from "../lib/ipc.ts";
 import { decimal } from "../lib/portfolio-months.ts";
@@ -309,7 +310,8 @@ export function EconomicCosts({
   const gives = read ? { costs: read.lines !== null && read.total !== null, invoiced: read.netInvoiced !== null } : economic.gives;
   const intro = !gives.costs ? t.economic.introInvoiced : !gives.invoiced ? t.economic.introCosts : t.economic.intro;
   // Beside the Budgetark where it has cost lines to compare with (not where its text was too much to read them).
-  const sheet = row.plan?.finances;
+  // The sheet's own lines beside e-conomic's.
+  const sheet = bySheet(row).plan?.finances;
   const finances = sheet && !sheet.leftOut && sheet.groups.some((g) => g.lines.length > 0) ? sheet : null;
   const count = read?.invoiceCount ?? 0;
   // The invoiced sentence around its amount, each half filled, so a language may put the count on either side.

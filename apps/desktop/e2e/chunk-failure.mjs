@@ -182,7 +182,9 @@ export async function chunkFailureChecks(context, url, check, { languageChunk = 
 
     // 5. The rest of the Danish, a chunk that comes with the first place opened (packages/localization desktop-lang.ts): the first
     // screen is said without it; a place that needs it says it couldn't be loaded, as for its own file, and opens once it is back.
-    {
+    // Five times: a banner over the page whose words were still asked for when the next place was chosen kept its message
+    // there, and whether they are is a matter of milliseconds.
+    for (let round = 1; round <= 5; round += 1) {
       const rest = /\/assets\/desktop-da-[\w-]{8}\.js(\?|$)/;
       const { pg, state } = await refusing(context, rest, { stamped: true });
       // The pages before it left English stored.
@@ -204,7 +206,7 @@ export async function chunkFailureChecks(context, url, check, { languageChunk = 
       await pg.unroute(rest);
       await places.getByRole("button", { name: /Fejl i Budgetark/ }).click();
       await pg.getByRole("heading", { name: "Fejl i Budgetark", level: 1 }).waitFor({ timeout: 15_000 });
-      check("and places open once it is back", (await failed(pg).count()) === 0);
+      check("and places open once it is back", (await failed(pg).count()) === 0, `round ${round}`);
       check("no page errors from it", state.errors.length === 0, state.errors.join(" | "));
       await pg.close();
     }

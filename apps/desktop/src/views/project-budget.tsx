@@ -3,8 +3,9 @@ import { type DesktopUi, fill, formatDateTime, formatMoney, formatPercent, type 
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { SaysOf } from "../components/fold.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { Segment, Segmented } from "../components/segmented.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { KPI_NOTE, Money } from "../components.tsx";
+import { errorText, KPI_NOTE, Money } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import {
   type BudgetsRead,
@@ -17,7 +18,7 @@ import {
   stageName,
 } from "../lib/budget.ts";
 import type { KeptChangeOrder } from "../lib/change-order.ts";
-import type { Figure } from "../lib/ipc.ts";
+import { errorCode, type Figure } from "../lib/ipc.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
 // A type only, gone from the built page: Budgetter's chunk loads when it is opened, not with the project's.
 import type { BudgetsTarget } from "./budgets.tsx";
@@ -61,6 +62,9 @@ export function ProjectBudgetPanel({
   project,
   revenue,
   costBudget,
+  sheet,
+  done,
+  doneWith,
   quiet = false,
   orgId,
   waiting,
@@ -77,6 +81,12 @@ export function ProjectBudgetPanel({
   /** The project's own Solgt and Omkostningsbudget, which the budget in force is set beside. */
   revenue: Figure;
   costBudget: Figure;
+  /** The project's Budgetark, by its file's name; null where it has none. */
+  sheet: string | null;
+  /** Whether the office is done with it: the budget in force here counts, and nothing on the page is the sheet's. */
+  done: boolean;
+  /** Changes that; null where the person may not. */
+  doneWith: ((project: string, done: boolean) => Promise<void>) | null;
   /** Nothing said where there is nothing in Omnie: the project's budget is its Budgetark, shown right above. */
   quiet?: boolean;
   /** The organization whose records these are (the portal session's); null in the demo. */
@@ -275,6 +285,11 @@ export function ProjectBudgetPanel({
                 }
               />
             ) : null}
+            {/* Of two budgets the Budgetark's counts, until the office is done with it (the owner's decision of 2026-12-26). One in
+                another currency can't: the page's figures are in kroner. */}
+            {current && sheet !== null && (done || current.budget.currency === "DKK") ? (
+              <Counts t={t} sheet={sheet} done={done} set={doneWith ? (next) => doneWith(project, next) : null} />
+            ) : null}
             {current && differs.length > 0 ? (
               <div className="project-budget-differs banner warning m-0" role="status">
                 {/* The banner's icon beside the words, which stack. */}
@@ -293,6 +308,49 @@ export function ProjectBudgetPanel({
         )}
       </div>
     </Panel>
+  );
+}
+
+/** Which of the project's two budgets counts, and the way to the other. */
+function Counts({ t, sheet, done, set }: { t: DesktopUi; sheet: string; done: boolean; set: ((done: boolean) => Promise<void>) | null }) {
+  const c = t.budgets.project.counts;
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const choose = (next: boolean) => async () => {
+    if (!set || busy || next === done) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      await set(next);
+    } catch (e) {
+      setProblem(errorText(t, errorCode(e)));
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="project-budget-counts grid gap-1.5 text-body" aria-busy={busy}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="font-medium text-ink">{c.label}</span>
+        {set ? (
+          <Segmented label={c.label}>
+            <Segment pressed={!done} onClick={() => void choose(false)()}>
+              {c.sheet}
+            </Segment>
+            <Segment pressed={done} onClick={() => void choose(true)()}>
+              {c.omnie}
+            </Segment>
+          </Segmented>
+        ) : (
+          <span className="text-ink-2">{done ? c.omnie : c.sheet}</span>
+        )}
+      </div>
+      {done ? <p className="m-0 text-ink-2">{fill(c.done, { file: sheet })}</p> : null}
+      {problem ? (
+        <p className="m-0 text-bad" role="alert">
+          {problem}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

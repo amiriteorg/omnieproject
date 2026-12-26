@@ -47,24 +47,20 @@ export class LoadBoundary extends Component<
   { failed: boolean }
 > {
   override state = { failed: false };
-  /** The key the failure happened under: the place that failed is asked for again only once another one is chosen. */
-  private failedAt: string | undefined;
   static getDerivedStateFromError() {
     return { failed: true };
   }
   override componentDidCatch(error: unknown) {
-    this.failedAt = this.props.resetKey;
     // A place that was asked for and whose file is gone: the page reloads once, for the files a deploy replaced. Not for a
     // view fetched ahead (no one asked, nothing is shown), nor for the small panels, whose open form a reload would lose,
     // nor while anything unsaved is held (lib/unsaved.ts): the message is shown, and the page reloads when asked.
     if (this.props.reloads && isLoadFailure(error) && !anythingUnsaved()) reloadOnce();
   }
-  override componentDidUpdate() {
-    // componentDidUpdate runs before componentDidCatch in the commit that shows the failure, so a failure not yet recorded
-    // is not a reset: only a key different from the one it failed under is.
-    if (this.state.failed && this.failedAt !== undefined && this.props.resetKey !== this.failedAt) {
-      // Another place is chosen: the one that failed is asked for again if it is chosen again, not served the failure.
-      this.failedAt = undefined;
+  override componentDidUpdate(before: Readonly<{ resetKey: string }>) {
+    // Another place is chosen: what failed is asked for again, not served the failure. Also a failure first shown as the key
+    // changes: it was asked for under the old one (still waiting when the place was chosen), and would otherwise stay there
+    // with nothing wrong any more. The key changes once, so a failure under the new one is shown and not asked for in a loop.
+    if (this.state.failed && this.props.resetKey !== before.resetKey) {
       forgetFailedLoads();
       this.setState({ failed: false });
     }

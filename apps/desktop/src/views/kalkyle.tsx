@@ -19,7 +19,8 @@ import { Button } from "../components/ui/button.tsx";
 import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { amountForInput, editable, lineRef, parseTypedNumber, sheetFigure } from "../lib/adjust.ts";
-import { useCostTypes } from "../lib/cost-types.ts";
+import { bySheet } from "../lib/by-sheet.ts";
+import type { CostTypes } from "../lib/cost-types.ts";
 import { kalkyleSource } from "../lib/export.ts";
 import { COST_LINES } from "../lib/folds.ts";
 import { costRowId } from "../lib/forecast.ts";
@@ -35,7 +36,6 @@ import {
   type Step,
   share,
 } from "../lib/kalkyle.ts";
-import type { Kept } from "../lib/kept.ts";
 import { recordsHere } from "../lib/records.ts";
 import { recall, remember } from "../lib/remember.ts";
 import { type FromRecords, soldFromRecords, soldOffer } from "../lib/sold.ts";
@@ -107,6 +107,9 @@ export interface Budgets {
   readonly waiting: boolean;
   readonly role: string | null;
   readonly toBudgets: ToBudgets;
+  /** Says whether the office is done with a project's Budgetark, by its number, so its budget in Omnie counts; null where the
+   * person may not. */
+  readonly doneWith: ((project: string, done: boolean) => Promise<void>) | null;
 }
 
 export function KalkylePanel({
@@ -116,7 +119,7 @@ export function KalkylePanel({
   editing,
   economic,
   budgets,
-  kept,
+  costTypes,
   looked,
   main,
   toSources,
@@ -128,8 +131,8 @@ export function KalkylePanel({
   editing: BudgetEditing;
   economic: EconomicRead;
   budgets: Budgets | null;
-  /** Where the lines the cost types are on are kept. */
-  kept: Kept | null;
+  /** The lines the cost types are on. */
+  costTypes: CostTypes;
   /** The person has opened this part of the project: e-conomic is read for it, once. */
   looked: boolean;
   /** The page's one cost table: what leads to a cost line leads here. Not on Alt, where that is the sheet's own table. */
@@ -144,7 +147,6 @@ export function KalkylePanel({
   const shown = looked || (folds?.only === null && folds.open.has(id));
   const from = useFromRecords(row.number, shown, budgets);
   const [actual, setActual] = useState<ActualFrom>(() => recall(ACTUAL_KEY, ["economic", "sheet"], "economic"));
-  const costTypes = useCostTypes(kept);
   const { placing } = costTypes;
   /** Why a cost type wasn't put on a line. */
   const [notPlaced, setNotPlaced] = useState<string | null>(null);
@@ -160,7 +162,7 @@ export function KalkylePanel({
 
   const sold = from?.sold ?? soldOffer(row);
   const k = useMemo(
-    () => kalkyle({ row, own: from?.budget ?? null, sold, booked: read, actual, placing }),
+    () => kalkyle({ row: bySheet(row), own: from?.budget ?? null, sold, booked: read, actual, placing }),
     [row, from, sold, read, actual, placing],
   );
   const [box, wide] = useWide();

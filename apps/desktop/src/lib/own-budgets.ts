@@ -11,10 +11,15 @@ export { withOwnProjects } from "./own-projects.ts";
 /** The kroner the portfolio is in: a budget in another currency gives its project, never an amount to add to the others'. */
 const CURRENCY = "DKK";
 
-/** The approved budgets of projects without a Budgetark, by number. Null where the records can't be read: then the list is as
+/** The approved budgets of the projects no Budgetark counts for, by number: those without one, and those the office is done with
+ * theirs (`done`). Null where the records can't be read: then the list is as
  * it was. Only those projects' budgets are read whole. */
-export async function readOwnBudgets(records: Records, projects: readonly ProjectRow[]): Promise<readonly OwnBudget[] | null> {
-  const listed = listedNumbers(projects);
+export async function readOwnBudgets(
+  records: Records,
+  projects: readonly ProjectRow[],
+  done: readonly string[] = [],
+): Promise<readonly OwnBudget[] | null> {
+  const listed = listedNumbers(projects, done);
   const chains = await approvedChains(records, (project) => !listed.has(numberKey(project)));
   if (chains === null) return null;
   if (chains.size === 0) return [];

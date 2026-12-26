@@ -5,12 +5,14 @@ import {
   type OfficePhase,
   type OfficePhases,
   type OfficeRead,
+  readOfficeBudgetSource,
   readOfficeClose,
   readOfficeCloseKey,
   readOfficeCostTypes,
   readOfficeOrders,
   readOfficePhases,
 } from "@omnie/finance";
+import { numberKey } from "./commitments.ts";
 import type { Close, Commitment, NewClose } from "./ipc.ts";
 import type { Placing } from "./kalkyle.ts";
 import type { By, Kept, WithBy } from "./kept.ts";
@@ -162,6 +164,8 @@ export function sharedKept(records: Records, role: string | null, now: () => Dat
   const phases = new OnePerProject(records, "phases", readOfficePhases);
   const types = new OnePerProject(records, "cost-types", readOfficeCostTypes);
   const placed = (): Placing => new Map((types.all.get(null)?.value.types ?? []).map((p) => [p.type, p.line]));
+  const sources = new OnePerProject(records, "budget-source", readOfficeBudgetSource);
+  const left = () => sources.all.get(null)?.value.omnie ?? [];
   // One at a time, so a list read before a save is never put over it.
   let last: Promise<unknown> = Promise.resolve();
   const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
@@ -280,6 +284,18 @@ export function sharedKept(records: Records, role: string | null, now: () => Dat
             types: [...(was?.types ?? []).filter((p) => p.type !== type), ...(line === null ? [] : [{ type, line }])],
           }));
           return placed();
+        }),
+    },
+    doneWith: {
+      read: () => inTurn(async () => (await sources.read(), left())),
+      set: (project, done) =>
+        inTurn(async () => {
+          const same = numberKey(project);
+          await sources.change(null, "Budgettet i Omnie", (was) => ({
+            format: OFFICE_FORMAT,
+            omnie: [...(was?.omnie ?? []).filter((p) => numberKey(p) !== same), ...(done ? [project] : [])],
+          }));
+          return left();
         }),
     },
     closesKey,

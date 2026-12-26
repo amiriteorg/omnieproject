@@ -16,6 +16,7 @@ import { keepClearOfBar } from "./lib/clear-of-bar.ts";
 import { canClose } from "./lib/closes.ts";
 import { commitmentsTotal, moveState, orphanCommitments, withCommitments } from "./lib/commitments.ts";
 import { useCompact } from "./lib/compact.ts";
+import { useCostTypes } from "./lib/cost-types.ts";
 import { type Guide, GuideContext } from "./lib/guide.ts";
 import { heldRole, holds } from "./lib/held.ts";
 import { api, capabilities, errorCode, isRecordFile, onExternalChange, type Portfolio } from "./lib/ipc.ts";
@@ -32,6 +33,7 @@ import { actInDemo, CREW_PLAN_ROLES, DEMO_FITTER, mayWrite, recordsHere, TIMESHE
 import { recall, remember } from "./lib/remember.ts";
 import { startPlace } from "./lib/start-place.ts";
 import { sheetsToFix } from "./lib/to-fix.ts";
+import { useBooked } from "./lib/use-booked.ts";
 import { cn } from "./lib/utils.ts";
 import { sameView, stateOf, viewIn } from "./lib/view-history.ts";
 import type { PortalSession } from "./lib/web/portal.ts";
@@ -437,19 +439,29 @@ export function App() {
   // The monthly closes (closes.rs): the list and a project's page set each project against the last one. Kept on this computer
   // and never sent anywhere.
   const closing = useCloses(kept, round);
-  // The budgets approved in Omnie for projects with no Budgetark (lib/own-projects.ts), read once it is known whose they are.
-  const [own, setOwn] = useState<{ readonly budgets: readonly OwnBudget[]; readonly put: typeof withOwnProjects } | null>(null);
-  const adjusted = useMemo(
+  // The budgets approved in Omnie for projects no Budgetark counts for (lib/own-projects.ts), read once it is known whose they
+  // are, and the projects the office is done with the Budgetark of.
+  const [own, setOwn] = useState<{
+    readonly budgets: readonly OwnBudget[];
+    readonly done: readonly string[];
+    readonly put: typeof withOwnProjects;
+  } | null>(null);
+  const [sourceSet, setSourceSet] = useState(0);
+  const counted = useMemo(
     () =>
       read.data
         ? withCommitments(
-            adjustPortfolio(own ? own.put(read.data, own.budgets) : read.data, editing.edits),
+            adjustPortfolio(own ? own.put(read.data, own.budgets, own.done) : read.data, editing.edits),
             committing.projects,
             committing.unknown,
           )
         : null,
     [read.data, own, editing.edits, committing.projects, committing.unknown],
   );
+  // Where a Budgetark and e-conomic don't agree on what is spent, e-conomic's figure shows, on the lines too (the owner's
+  // decision of 2026-12-26; lib/booked.ts), on the lines the office has put its cost types on.
+  const costTypes = useCostTypes(kept);
+  const { data: adjusted, reading: booking } = useBooked(read.data, counted, costTypes.placing);
   // Commitments kept under a project the list doesn't have now (its Budgetark gone, renamed or not read): said, never let go of
   // silently, with the way to Indstillinger, where they are listed and can be removed.
   const orphans = useMemo(() => {
@@ -475,8 +487,8 @@ export function App() {
     [adjusted, read.error, read.loading, read.reload, read.again],
   );
   const fresh: Freshness = useMemo(
-    () => ({ loading: loaded.loading, retrievedAt: loaded.data?.retrievedAt ?? null, again: loaded.again }),
-    [loaded],
+    () => ({ loading: loaded.loading || booking, retrievedAt: loaded.data?.retrievedAt ?? null, again: loaded.again }),
+    [loaded, booking],
   );
   // The projects' phases (phases.rs): kept on this computer only and shown by the webview alone, never sent anywhere.
   const phasing = usePhases(kept, round);
@@ -559,6 +571,7 @@ export function App() {
   const budgetedIn = view.kind === "budgets" || view.kind === "calculations";
   const recordsOf = capabilities.demo ? null : (portalSession?.orgId ?? null);
   const office = calculations && recordsRole !== "fitter" && (capabilities.demo || portalAsked);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `round` and `sourceSet` move on when the office's are to be read again.
   useEffect(() => {
     const listed = read.data?.projects;
     if (!office || budgetedIn || !listed) return;
@@ -566,15 +579,18 @@ export function App() {
     void (async () => {
       const records = await recordsHere(recordsOf);
       const { readOwnBudgets, withOwnProjects: put } = await import("./lib/own-budgets.ts");
-      const found = records && (await readOwnBudgets(records, listed));
-      // Not to be read this time: the list keeps what it had.
-      if (!gone && found) setOwn((had) => (JSON.stringify(had?.budgets ?? []) === JSON.stringify(found) ? had : { budgets: found, put }));
+      // Not to be read this time, either of them: the list keeps what it had.
+      const done = (await kept?.doneWith?.read()) ?? [];
+      const budgets = records && (await readOwnBudgets(records, listed, done));
+      if (gone || !budgets) return;
+      const same = (had: typeof own) => JSON.stringify([had?.budgets ?? [], had?.done ?? []]) === JSON.stringify([budgets, done]);
+      setOwn((had) => (same(had) ? had : { budgets, done, put }));
       // Nor where its code can't be loaded (the page left while it was, a connection lost).
     })().catch(() => {});
     return () => {
       gone = true;
     };
-  }, [office, budgetedIn, recordsOf, read.data]);
+  }, [office, budgetedIn, recordsOf, read.data, kept, round, sourceSet]);
   // Opened on I dag by itself, where it turns out there is none (no records for this person, or no projects yet, where Kom i
   // gang is what is needed): Projekter instead, as it always was.
   useEffect(() => {
@@ -1030,12 +1046,19 @@ export function App() {
                     phasing={phasing}
                     committing={committing}
                     closing={closing}
-                    kept={kept}
+                    costTypes={costTypes}
                     budgets={{
                       orgId: capabilities.demo ? null : (portalSession?.orgId ?? null),
                       waiting: !capabilities.demo && !portalAsked,
                       role: recordsRole,
                       toBudgets,
+                      doneWith:
+                        kept?.doneWith && kept.may("budget-source")
+                          ? async (number, done) => {
+                              await kept.doneWith?.set(number, done);
+                              setSourceSet((n) => n + 1);
+                            }
+                          : null,
                     }}
                     toPaymentPlans={toPaymentPlans}
                     toStade={toStade}

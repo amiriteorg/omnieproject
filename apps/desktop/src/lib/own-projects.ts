@@ -1,12 +1,12 @@
 import { numberKey } from "./commitments.ts";
-import type { Figure, Portfolio, ProjectRow, Status, Totals } from "./ipc.ts";
+import type { Figure, Plan, Portfolio, ProjectRow, Status, Totals } from "./ipc.ts";
 import { decimal } from "./portfolio-months.ts";
 import { scaled } from "./sort.ts";
 
 // A project budgeted in Omnie and nowhere else yet: sold and approved here, with no Budgetark (the audit of 2026-12-22: it was
 // in Budgetter alone, not among the projects, and no one could be put on it). It is a project from its budget's approval on,
-// with what that budget says; a Budgetark of its number takes over the day there is one. Worked out in the webview, over the
-// portfolio as it is read, and never written to it.
+// with what that budget says; a Budgetark of its number takes over the day there is one, until the office says it is done with
+// it (the owner's decision of 2026-12-26). Worked out in the webview, over the portfolio as it is read, and never written to it.
 
 /** A project's budget in force in Omnie, as far as a project's row needs it. */
 export interface OwnBudget {
@@ -16,8 +16,11 @@ export interface OwnBudget {
   readonly cost: string;
 }
 
-/** The projects with a Budgetark, by number. */
-export const listedNumbers = (projects: readonly ProjectRow[]) => new Set(projects.flatMap((p) => (p.plan ? [numberKey(p.number)] : [])));
+/** The projects whose Budgetark counts, by number: all that have one, but those the office is done with theirs (`done`). */
+export function listedNumbers(projects: readonly ProjectRow[], done: readonly string[] = []): ReadonlySet<string> {
+  const left = new Set(done.map(numberKey));
+  return new Set(projects.map((p) => (p.plan ? numberKey(p.number) : "")).filter((n) => n !== "" && !left.has(n)));
+}
 
 const own = (amount: string): Figure =>
   scaled(amount) === null || amount === ""
@@ -40,6 +43,14 @@ function statusOf(row: Omit<ProjectRow, "status">): Status {
 }
 
 const NONE: Figure = { state: "missing", reason: "not-provided" };
+
+/** Without its Budgetark: what is left of the row is e-conomic's, and the sheet beside it, to go back to. */
+function withoutSheet(row: ProjectRow, sheet: Plan): ProjectRow {
+  const economics = (f: Figure): Figure => (f.state === "known" && f.source !== "economic" ? NONE : f);
+  // Read as it came, before any edit made in Omnie of the sheet's lines (lib/adjust.ts): those wait with it.
+  const { adjusted: _, ...rest } = row;
+  return { ...rest, plan: null, doneWith: sheet, costToDate: economics(row.costToDate), invoiced: economics(row.invoiced) };
+}
 
 function rowOf(it: OwnBudget, economic: ProjectRow | undefined): ProjectRow {
   const revenue = own(it.revenue);
@@ -90,12 +101,14 @@ function totalsOf(rows: readonly ProjectRow[]): Totals {
 }
 
 /** The portfolio with the projects budgeted in Omnie alone among the others, each once; one e-conomic has by the same number is
- * that row, held against the budget. The portfolio itself where there is none. */
-export function withOwnProjects(portfolio: Portfolio, budgets: readonly OwnBudget[]): Portfolio {
-  const listed = listedNumbers(portfolio.projects);
+ * that row, held against the budget, and so is one whose Budgetark the office is done with (`done`). One of those with no
+ * budget to count by keeps its Budgetark. The portfolio itself where there is none. */
+export function withOwnProjects(portfolio: Portfolio, budgets: readonly OwnBudget[], done: readonly string[] = []): Portfolio {
+  const listed = listedNumbers(portfolio.projects, done);
   const mine = budgets.filter((b) => !listed.has(numberKey(b.number)));
   if (mine.length === 0) return portfolio;
-  const projects = [...portfolio.projects];
+  const counts = new Set(mine.map((b) => numberKey(b.number)));
+  const projects = portfolio.projects.map((p) => (p.plan && counts.has(numberKey(p.number)) ? withoutSheet(p, p.plan) : p));
   for (const it of mine) {
     const same = projects.flatMap((p, i) => (p.plan === null && numberKey(p.number) === numberKey(it.number) ? [i] : []));
     const at = same.length === 1 ? same[0] : undefined;

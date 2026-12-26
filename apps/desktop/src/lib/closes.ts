@@ -1,3 +1,4 @@
+import { bySheet } from "./by-sheet.ts";
 import { currentMonth } from "./finances.ts";
 import { forecast } from "./forecast.ts";
 import type { Close, ClosedFigure, ClosedProject, Closes, Commitment, CommitmentsUnknown, FingerprintKey, ProjectRow } from "./ipc.ts";
@@ -101,8 +102,9 @@ export const canClose = (edits: { readonly ready: boolean; readonly problem: str
 const HALF_ORE = 5_000_000_000n;
 
 /** How much worse the expected result is than at the close, as a positive amount, where it is worse by an øre or more; null
- * where it isn't, or either isn't known. The list's marker. */
-export function worsened(closed: ClosedProject, row: ProjectRow): string | null {
+ * where it isn't, or either isn't known. The list's marker. By the Budgetark's own figures, as the close was made. */
+export function worsened(closed: ClosedProject, shown: ProjectRow): string | null {
+  const row = bySheet(shown);
   if (!row.plan) return null;
   const then = units(closed.expectedResult);
   const result = forecast(row.plan, row.costToDate, commitmentsOf(row)).result;

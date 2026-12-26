@@ -19,6 +19,7 @@ import {
   type Lang,
   TIME_ZONE,
 } from "@omnie/localization";
+import { besideLines } from "./booked.ts";
 import { type Entry, invoicedText, signedText } from "./change-orders.ts";
 import { columnsOf } from "./finances.ts";
 import type { CostFigures, CostLine, Figure, Finances, MonthFigures, ProjectRow, SheetValue, UnplacedEdit } from "./ipc.ts";
@@ -687,7 +688,10 @@ export function financesReport(
       if (line.edit?.changed) notes.push(`${lineName(line)}: ${t.adjust.changed}.`);
     }
   }
-  const total = finances.total;
+  const beside = besideLines(finances);
+  if (beside)
+    costs.push(plain([null, text(t.kalkyle.elsewhere), null, ...withNote(t, [beside.row.budget, beside.row.toDate, beside.row.left])]));
+  const total = beside?.total ?? finances.total;
   costs.push({
     cells: [
       null,
@@ -712,7 +716,7 @@ export function financesReport(
           t.finances.costType,
           t.export.group,
           t.finances.budget,
-          t.finances.spent,
+          row.sheetPlan ? `${t.finances.spent} (${t.source.economic})` : t.finances.spent,
           t.finances.left,
           t.export.note,
           ...(edited ? [t.adjust.exportSheet, t.adjust.exportEdit] : []),

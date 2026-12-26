@@ -20,6 +20,8 @@ import { Button } from "../components/ui/button.tsx";
 import { Amount, ExportButton, Meter } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { editable } from "../lib/adjust.ts";
+import { besideLines } from "../lib/booked.ts";
+import { bySheet } from "../lib/by-sheet.ts";
 import { bar, position, scaleFor } from "../lib/chart.ts";
 import { financesReport } from "../lib/export.ts";
 import {
@@ -315,6 +317,8 @@ function CostsPanel({
     });
   };
   const lines = finances.groups.flatMap((g) => g.lines);
+  // Where the lines have e-conomic's booked costs (lib/booked.ts): what of them is on no line, and the total with it.
+  const beside = besideLines(finances);
   const empty = lines.filter((l) => emptyLine(l.figures)).length;
   const counted = lines.length - empty;
   const over = lines.filter((l) => isOver(l.figures)).length;
@@ -353,7 +357,7 @@ function CostsPanel({
         </p>
       </header>
       <AboutText about={about} className="px-5 pb-[10px]">
-        <p>{t.finances.costsNote}</p>
+        <p>{row.sheetPlan ? t.finances.costsNoteBooked : t.finances.costsNote}</p>
       </AboutText>
       {/* Edits the sheet no longer has a place for, and what the last edit did, with Fortryd. */}
       <UnplacedEdits t={t} lang={lang} who={who} unplaced={row.adjusted?.unplaced ?? []} editing={editing} />
@@ -378,7 +382,9 @@ function CostsPanel({
                 {t.finances.spent}
                 {/* Where it is from, as the list's columns say theirs: the sheet's own, which can lag e-conomic's (the QC
                     of 2026-12-20: "I alt … over" here was read against Over budget med, from e-conomic). */}
-                <span className="th-source mt-px block font-normal text-note text-ink-3">{t.source.budgetark}</span>
+                <span className="th-source mt-px block font-normal text-note text-ink-3">
+                  {row.sheetPlan ? t.source.economic : t.source.budgetark}
+                </span>
               </th>
               <th scope="col" className={cn(HEAD, NUM)}>
                 {t.finances.left}
@@ -459,6 +465,20 @@ function CostsPanel({
               </tbody>
             );
           })}
+          {/* On no line, so not one of those over budget. */}
+          {beside && !onlyOver ? (
+            <tbody className="cost-elsewhere">
+              <CostRow
+                t={t}
+                lang={lang}
+                kind="line"
+                name={t.kalkyle.elsewhere}
+                drawId="elsewhere"
+                figures={beside.row}
+                action={withActions ? null : undefined}
+              />
+            </tbody>
+          ) : null}
           <tfoot>
             <CostRow
               t={t}
@@ -466,7 +486,7 @@ function CostsPanel({
               kind="total"
               name={t.finances.total}
               drawId="total"
-              figures={finances.total}
+              figures={beside?.total ?? finances.total}
               // The sum of every line, so shown under every line.
               hidden={onlyOver}
               action={withActions ? null : undefined}
@@ -1408,7 +1428,8 @@ export function FinancesSection({
 
 /** A project's costs and invoicing month by month, from the Budgetark: with the sections that fold, below the money. */
 export function ProjectMonths({ t, lang, row }: { t: DesktopUi; lang: Lang; row: ProjectRow }) {
-  const finances = row.plan?.finances;
+  // The months are the sheet's, and are held against its own lines.
+  const finances = bySheet(row).plan?.finances;
   if (!finances || finances.leftOut) return null;
   return (
     <MonthsPanel

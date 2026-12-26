@@ -196,6 +196,14 @@ Amendment of 2026-12-14: how the desktop's monthly close (#50, #55) meets decisi
 - **On the portal, since 2026-12-26** (ADR-0010 amendment 7), the closes and the key are the organization's, in its own store
   in the EU. What is kept of e-conomic's is the same fingerprint. The key is a record beside the closes there.
 
+Amendment of 2026-12-26, the owner's decision that day: **where a Budgetark and e-conomic don't agree on what is spent,
+e-conomic's figure shows**, on the project's lines too and in what is expected of it.
+- When the list is read, the booked cost by cost type is read with it for each project the two don't agree on, three at a
+  time, and held in the page's memory only. It is still a read the person asks for, never one on a schedule.
+- A cost type goes on the line the office has put it on, else the line of its number. What is on no line is shown beside
+  them and added to the expected cost. Where that is more than a tenth, the sheet's own lines stay and are marked Excel.
+- A monthly close is still made from the Budgetark's own lines, and held against them: it keeps nothing of e-conomic's.
+
 Omnie Project's backups (§7.3) contain no accounting data unless e-conomic consents to closed figures.
 
 ## Rollback

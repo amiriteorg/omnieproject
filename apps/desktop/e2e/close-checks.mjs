@@ -134,7 +134,19 @@ async function open(lang = "da", start = { revision: 0, closes: [] }, key = null
   );
   await pg.goto(process.argv[2]);
   await pg.locator("table.list-table tbody tr").first().waitFor();
+  await listsOwn(pg);
   return pg;
+}
+
+/** What is read with the list itself: the booked cost, up to today, of the three projects whose Budgetark and e-conomic don't agree
+ * on it (the owner's decision of 2026-12-26). Off the record from here on, which is of what the closes ask for. */
+async function listsOwn(pg) {
+  await pg.waitForFunction(() => window.__asks.length >= 3, null, { timeout: 15_000 });
+  const own = await pg.evaluate(() => window.__asks.splice(0));
+  const said = own.map((a) => `${a.key} ${a.to}`).join(", ");
+  if (said !== "plan:038 2026-12-15, plan:039 2026-12-15, plan:041 2026-12-15") {
+    check("read with the list: only the projects the two don't agree on, up to today", false, said);
+  }
 }
 
 const dialog = (pg) => pg.getByRole("alertdialog");
@@ -645,8 +657,8 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
           const month = kept.closes.filter((c) => c.period === args.period);
           return { revision: month.length, closes: month };
         },
-        economic_project: () => {
-          window.__asks = (window.__asks ?? 0) + 1;
+        economic_project: (args) => {
+          window.__asks = [...(window.__asks ?? []), args];
           throw "economic-unavailable";
         },
         closes_key_id: () => {
@@ -659,6 +671,7 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
   );
   await pg.goto(process.argv[2]);
   await pg.locator("table.list-table tbody tr").first().waitFor();
+  await listsOwn(pg);
   const note = await noteOn(pg, "038");
   check(
     "with November unreadable, the list's note says it is set against October",
@@ -678,7 +691,7 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
   );
   await dialog(pg).getByRole("button", { name: "Afslut november 2026" }).click({ force: true });
   await pg.waitForTimeout(300);
-  check("and nothing is read from e-conomic for it", (await pg.evaluate(() => window.__asks ?? 0)) === 0);
+  check("and nothing is read from e-conomic for it", (await pg.evaluate(() => window.__asks.length)) === 0);
   await pg.keyboard.press("Escape");
   await toProject(pg, "038");
   const said = flat(await pg.locator(".since-close-later-unreadable").innerText());

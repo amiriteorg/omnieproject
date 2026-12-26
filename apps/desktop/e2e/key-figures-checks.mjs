@@ -117,7 +117,8 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   const expected = await figure(pg, "Forventet DG");
   check(
     "expected DG, and how far it moved since it was sold",
-    expected === "Forventet DG 17,1 % -1,4 procentpoint mod budgettet",
+    // With what e-conomic has booked on each line, and on none, since 2026-12-26: 17,1 % by the sheets' own.
+    expected === "Forventet DG 16,1 % Faldet -2,4 procentpoint mod budgettet",
     expected,
   );
   const invoiced = await figure(pg, "Faktureret");
@@ -153,9 +154,13 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   check(
     "DG per project: every project with a Budgetark, the most fallen first",
     lines.length === 7 &&
-      lines[0]?.startsWith("036 Strandvejen 12: DG 20,4 % budgetteret, 13,3 % forventet nu, -7,1 procentpoint.") &&
-      lines[1]?.startsWith("041 Frederiksberg Allé 3, bagbygning: DG 18,6 % budgetteret, 14,5 % forventet nu, -4,1 procentpoint.") &&
-      lines.slice(2).every((l) => l.includes("uændret")),
+      lines[0]?.startsWith("036 Strandvejen 12: DG 20,4 % budgetteret, 11,7 % forventet nu, -8,7 procentpoint.") &&
+      lines[1]?.startsWith("041 Frederiksberg Allé 3, bagbygning: DG 18,6 % budgetteret, 13,0 % forventet nu, -5,6 procentpoint.") &&
+      // The rest by what e-conomic has booked on none of their lines, each less than the one before: 29.700 of 046's 1.786.000 is 1,6.
+      lines[2]?.includes("22,7 % budgetteret, 21,1 % forventet nu, -1,6 procentpoint.") &&
+      lines[3]?.includes("17,4 % budgetteret, 15,9 % forventet nu, -1,5 procentpoint.") &&
+      lines[4]?.includes("15,9 % budgetteret, 15,1 % forventet nu, -0,8 procentpoint.") &&
+      lines[6]?.includes("uændret"),
     lines.join(" / "),
   );
   const fallen = pg.locator(".kf-margins li button").first();
@@ -167,9 +172,9 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   );
   check(
     "the page's one sentence: where DG ends, and how far under the sale",
-    flat(await pg.locator(".kf-says").innerText()) === "DG ender på 17,1 %, 1,4 procentpoint under budgettet",
+    flat(await pg.locator(".kf-says").innerText()) === "DG ender på 16,1 %, 2,4 procentpoint under budgettet",
   );
-  check("its name for a screen reader says the whole line", (await fallen.getAttribute("title"))?.endsWith("−7,1 procentpoint.") ?? false);
+  check("its name for a screen reader says the whole line", (await fallen.getAttribute("title"))?.endsWith("−8,7 procentpoint.") ?? false);
   // Under DG pr. projekt, once; the Ordrebogen above says it under its own figures (order-book-checks.mjs).
   check("the chart of what moved the margin stands under the answer, before the figures", await pictureFirst(pg));
   check("the project left out is said, and why", (await pg.locator(".kf-margins").getByText("Ikke med: 1 uden Budgetark.").count()) === 1);
@@ -235,7 +240,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   const first = flat(await look.locator(":scope > ul > li").first().innerText());
   check(
     "each said in words with its icon: the fall in DG, over budget, a subcontractor beyond the work, invoiced behind the work",
-    first.includes("DG er 7,1 procentpoint under budgettet") &&
+    first.includes("DG er 8,7 procentpoint under budgettet") &&
       // The QC of 2026-12-20: with its amount, the words of the project's page; in whole kroner (the owner,
       // 2026-12-21), the exact amount a press away and in the export.
       first.includes("Over budget med 50.827 kr.") &&
@@ -369,7 +374,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       late.endsWith("1 rate fra 1. december 2026") &&
       kroner(late) > 0 &&
       Math.abs(kroner(soon) / kroner(late) - 1.5) < 1e-9 &&
-      (await pg.locator(".key-figures .text-bad svg").count()) === 1,
+      (await pg.locator(".key-figures > *", { hasText: "Forfalden fakturering" }).locator(".text-bad svg").count()) === 1,
     `${soon} | ${late}`,
   );
   const look = pg.locator(".kf-look");
@@ -655,7 +660,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       csv.includes('"036";"Strandvejen 12"') &&
       // Fra salg til DB: what 036 is sold for, each kind of cost, and what is left.
       csv.includes('"Projekt";"Projektnavn";"Omsætning";"Egen montage";"Altaner"') &&
-      /"036";"Strandvejen 12";1884000;640063,94;/.test(csv) &&
+      /"036";"Strandvejen 12";1884000;630625,55;/.test(csv) &&
       // Hvor godt ramte vi?: the closed project's labour, as calculated and as it ended.
       csv.includes('"Slags omkostning";"Projekt";"Projektnavn";"Lukket i e-conomic";"Projektkalkyle"') &&
       csv.includes('"Egen montage";"041";"Frederiksberg Allé 3, bagbygning";"Ja";') &&
@@ -690,7 +695,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       paper.includes("(Eksempel Altaner A/S)") &&
       paper.includes("(036 Strandvejen 12)") &&
       paper.includes("(Side 1 af ") &&
-      // "DG ender på 17,1 %": the letters past ASCII are octal in the file.
+      // "DG ender på 16,1 %": the letters past ASCII are octal in the file.
       paper.includes(`DG ender p\\345 ${/\d+,\d/.exec(says)?.[0]}`) &&
       paper.split(" c h ").length > 14,
     `${report.name} ${report.bytes.length} bytes, ${says}`,
@@ -711,7 +716,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     labels[0] === "Sold" &&
       labels[1] === "Expected DG" &&
       (await pg.locator(".kf-margins").getByText("Not included: 1 without a Budgetark.").count()) === 1 &&
-      first === "036 Strandvejen 12: DG 20.4% budgeted, 13.3% expected now, -7.1 pp.",
+      first === "036 Strandvejen 12: DG 20.4% budgeted, 11.7% expected now, -8.7 pp.",
     `${labels.join(" | ")} / ${first}`,
   );
   const fits = await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);

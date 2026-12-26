@@ -11,11 +11,11 @@ import { tint } from "../components/tile.tsx";
 import { BudgetBar, DrawScope, ExportButton, Kpi, Money, StatusBadge, sourceNote } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { contributionRatio, soldAs } from "../lib/contribution.ts";
+import type { CostTypes } from "../lib/cost-types.ts";
 import { financesReport, kalkyleTable } from "../lib/export.ts";
 import { currentMonth } from "../lib/finances.ts";
 import { allOpen, COST_LINES, OPENABLE } from "../lib/folds.ts";
 import { capabilities, type Figure, type Portfolio, type ProjectRow } from "../lib/ipc.ts";
-import type { Kept } from "../lib/kept.ts";
 import { useLook } from "../lib/look.ts";
 import { oneScale } from "../lib/one-scale.ts";
 import { openAtTop } from "../lib/open-at-top.ts";
@@ -41,13 +41,13 @@ import { useEconomicRead } from "./economic-read.ts";
 import { farOf, SectionBar, WhereWeEnd } from "./ending.tsx";
 import { FinancesSection, ProjectMonths } from "./finances.tsx";
 import { HoursPanel } from "./hours.tsx";
-import { KalkylePanel } from "./kalkyle.tsx";
+import { type Budgets, KalkylePanel } from "./kalkyle.tsx";
 import { OfferPanel } from "./offer.tsx";
 import { Pairing } from "./pairing.tsx";
 import { PaymentPlanPanel } from "./payment-plan.tsx";
 import type { Phasing } from "./phase.tsx";
 import { PhaseChip, PhasePanel } from "./phase-panel.tsx";
-import { ProjectBudgetPanel, type SignedOutside, type ToBudgets } from "./project-budget.tsx";
+import { ProjectBudgetPanel, type SignedOutside } from "./project-budget.tsx";
 import { ProjectFittersPanel } from "./project-fitters.tsx";
 import { type NextRate, ProjectPaymentPlanPanel, type ToPaymentPlans } from "./project-payment-plan.tsx";
 import { ProjectStadePanel, type StadeWord, type ToStade } from "./project-stade.tsx";
@@ -168,7 +168,7 @@ export function ProjectView({
   phasing,
   committing,
   closing,
-  kept,
+  costTypes,
   budgets = null,
   toPaymentPlans = null,
   toStade = null,
@@ -199,15 +199,10 @@ export function ProjectView({
   committing: Committing;
   /** The monthly closes: this project against the last one (views/close-compare.tsx). */
   closing: Closing;
-  /** Where what the office shares is kept (lib/kept.ts); null while that isn't known. */
-  kept: Kept | null;
+  /** The lines e-conomic's cost types are counted on (lib/cost-types.ts). */
+  costTypes: CostTypes;
   /** The organization's records, for the project's budget (views/project-budget.tsx), and the way to Budgetter. */
-  budgets?: {
-    readonly orgId: string | null;
-    readonly waiting: boolean;
-    readonly role: string | null;
-    readonly toBudgets: ToBudgets;
-  } | null;
+  budgets?: Budgets | null;
   /** The way to Betalingsplaner, for the project's payment plan kept in Omnie (module 5); where `budgets` is. */
   toPaymentPlans?: ToPaymentPlans | null;
   /** The way to Stade, for the project's stade kept in Omnie (module 6); where `budgets` is. */
@@ -461,7 +456,7 @@ export function ProjectView({
                       editing={whole ? editing.from("kalkyle") : editing}
                       economic={economic}
                       budgets={budgets}
-                      kept={kept}
+                      costTypes={costTypes}
                       looked={part === "costs"}
                       main={!whole}
                       toSources={toSources}
@@ -662,6 +657,8 @@ export function ProjectView({
                         project={row.number}
                         revenue={row.revenue}
                         costBudget={row.costBudget}
+                        sheet={(row.plan ?? row.doneWith)?.file ?? null}
+                        done={row.doneWith !== undefined}
                         quiet={!whole}
                         onSigned={setSigned}
                         {...budgets}
@@ -817,7 +814,13 @@ export function ProjectView({
                               </div>
                             </>
                           ) : (
-                            <p className="m-0 text-ink-3">{row.budget ? t.project.ownBudget : t.project.noBudgetark}</p>
+                            <p className="m-0 text-ink-3">
+                              {row.doneWith
+                                ? fill(t.budgets.project.counts.done, { file: row.doneWith.file })
+                                : row.budget
+                                  ? t.project.ownBudget
+                                  : t.project.noBudgetark}
+                            </p>
                           )}
                         </Panel>
                         <Panel as="article" className="grid content-start gap-1.5 px-5 py-4">
@@ -830,7 +833,7 @@ export function ProjectView({
                               </p>
                               {/* A project only in e-conomic isn't paired with anything (the QA run of 2026-12-18 found it said "by hand"). */}
                               <p className="m-0 text-ink-3">
-                                {!row.plan
+                                {!row.plan && !row.doneWith
                                   ? t.project.economicOnly
                                   : row.economic.byNumber
                                     ? t.project.pairedByNumber

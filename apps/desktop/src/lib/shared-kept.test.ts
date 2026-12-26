@@ -121,6 +121,18 @@ describe("what the office shares", () => {
     expect([...((await theirs.placing?.read()) ?? [])]).toEqual([["2000", "labour"]]);
   });
 
+  it("says which projects are done with their Budgetark, whoever said so, each once", async () => {
+    const store = records();
+    const [mine, theirs] = [sharedKept(store, "management"), sharedKept(store, "finance")];
+    expect(await mine.doneWith?.read()).toEqual([]);
+    await mine.doneWith?.set("036", true);
+    expect(await theirs.doneWith?.set("038", true)).toEqual(["036", "038"]);
+    // The number as another writes it.
+    expect(await mine.doneWith?.set("36", true)).toEqual(["038", "36"]);
+    expect(await theirs.doneWith?.set("036", false)).toEqual(["038"]);
+    expect(await mine.doneWith?.read()).toEqual(["038"]);
+  });
+
   it("is changed by who may, as the portal has it", () => {
     const may = (role: string) =>
       (["orders", "phases", "month-close", "cost-types", "budget-source"] as const).filter((kind) => sharedKept(records(), role).may(kind));

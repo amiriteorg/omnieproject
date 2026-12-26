@@ -57,7 +57,8 @@ const kept = (pg) => pg.evaluate(() => localStorage.getItem("omnie.project.open"
   const over = await lines(pg);
   check(
     "only the lines over budget are shown, under their type",
-    over.join("|") === "Altaner|Stål|Glas|Montage altaner (Timeløn)",
+    // By what is booked in e-conomic: Stål, 274.777 of 275.120, is within its own.
+    over.join("|") === "Altaner|Glas|Montage altaner (Timeløn)",
     over.join("|"),
   );
   check("the sum of every line isn't shown under a few of them", !(await pg.locator('[data-fold="costs-title"] tfoot tr').isVisible()));
@@ -105,7 +106,7 @@ const kept = (pg) => pg.evaluate(() => localStorage.getItem("omnie.project.open"
     `${every.length} rows`,
   );
   await pg.locator(".costs-all").click();
-  check("and only those over budget again", (await lines(pg)).length === 4);
+  check("and only those over budget again", (await lines(pg)).length === 3);
   await pg.close();
 }
 
@@ -130,7 +131,7 @@ const kept = (pg) => pg.evaluate(() => localStorage.getItem("omnie.project.open"
   check("Fold alt ud opens everything", (await folded(pg)).length === 0 && (await lines(pg)).length > 15);
   check("the checks' own list is every section there is", (await kept(pg)) === ALL_OPEN, await kept(pg));
   await pg.getByRole("button", { name: "Fold sammen" }).click();
-  check("Fold sammen folds it again", (await folded(pg)).length >= 15 && (await lines(pg)).length === 4);
+  check("Fold sammen folds it again", (await folded(pg)).length >= 15 && (await lines(pg)).length === 3);
   await pg.close();
 }
 
@@ -151,7 +152,7 @@ const kept = (pg) => pg.evaluate(() => localStorage.getItem("omnie.project.open"
   await pg.getByRole("button", { name: /Justér.*Glas/ }).click();
   await row(pg, "costs-title").locator("input").first().fill("250000");
   await row(pg, "costs-title").locator("form").getByRole("button", { name: "Gem" }).click();
-  await pg.waitForFunction(() => /2 af 15/.test(document.querySelector('[data-fold="costs-title"]')?.innerText ?? ""));
+  await pg.waitForFunction(() => /1 af 15/.test(document.querySelector('[data-fold="costs-title"]')?.innerText ?? ""));
   const after = await lines(pg);
   check("a line put right stays in sight on the page it was put right on", after.includes("Glas"), after.join("|"));
   await pg.close();
@@ -176,7 +177,7 @@ const kept = (pg) => pg.evaluate(() => localStorage.getItem("omnie.project.open"
   // along the section bar. The bar at the top never said which project it was, nothing said where on the page it had come
   // to, the arrows lay against the screen's edge, two sections had one amount and no word for it, and there was no picture.
   const phone = { viewport: { width: 440, height: 956 }, hasTouch: true, isMobile: true };
-  const pg = await open("039", phone);
+  const pg = await open("044", phone);
   // The strip at the top is there once the page's own title has scrolled away.
   const where = async () => ((await pg.locator(".topbar-where").count()) ? flat(await pg.locator(".topbar-where").innerText()) : "");
   const here = async () => (await pg.locator(".section-bar [aria-current]").allInnerTexts()).join("|");
@@ -227,7 +228,7 @@ const kept = (pg) => pg.evaluate(() => localStorage.getItem("omnie.project.open"
   check("an amount on a folded row says what it is, in sight", words.length === 2 && words.every((w) => w > 100), words.join(", "));
 
   await scroll(420);
-  check("scrolled past its title, the bar says which project it is", (await where()) === "Amagerbrogade 140", await where());
+  check("scrolled past its title, the bar says which project it is", (await where()) === "Nørre Allé 7", await where());
   await pg.locator(".section-bar").getByRole("button", { name: "Bemanding", exact: true }).tap();
   await pg.waitForTimeout(500);
   const chip = await pg.locator(".section-bar").getByRole("button", { name: "Bemanding", exact: true }).boundingBox();
@@ -247,7 +248,7 @@ const kept = (pg) => pg.evaluate(() => localStorage.getItem("omnie.project.open"
   await pg.goto(`${url}#/tidslinje`);
   await pg.locator(".timeline, h1").first().waitFor();
   await pg.waitForTimeout(300);
-  check("another page's bar doesn't keep the project's name", (await where()) !== "Amagerbrogade 140", await where());
+  check("another page's bar doesn't keep the project's name", (await where()) !== "Nørre Allé 7", await where());
   await pg.close();
 }
 
@@ -264,6 +265,15 @@ for (const [width, height] of [
     const tall = await pg.locator("[data-folded]").evaluateAll((l) => Math.max(...l.map((e) => e.getBoundingClientRect().height)));
     check(`at ${width} px every row is one line and nothing is cut at the side (${theme})`, over <= 0 && tall <= 50, `${over}, ${tall} px`);
     await pg.addScriptTag({ content: axe });
+    // The theme's colours in full: halfway from light to dark, one was read as too faint (2026-12-26, four suites at once).
+    await pg.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => a instanceof CSSTransition)
+          .map((a) => a.finished.catch(() => undefined)),
+      ),
+    );
     const found = await pg.evaluate(async () => {
       const r = await window.axe.run(document.querySelector("main") ?? document, {
         runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"],

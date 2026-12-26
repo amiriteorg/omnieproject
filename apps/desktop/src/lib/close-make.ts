@@ -1,6 +1,7 @@
+import { bySheet } from "./by-sheet.ts";
 import { addMonths, CALCULATION, commitmentsOf, type FingerprintSigner, newestOf, units } from "./closes.ts";
 import { currentMonth } from "./finances.ts";
-import { forecast, lineKey } from "./forecast.ts";
+import { type Forecast, forecast, forecastOf, lineKey } from "./forecast.ts";
 import type {
   Close,
   ClosedFigure,
@@ -94,8 +95,45 @@ function onOrderOf(list: readonly Commitment[]): ClosedProject["onOrder"] | null
   return [...by.values()].map(({ line, sum }) => ({ line, amount: decimal(sum) }));
 }
 
+/** What is expected of a project, as a close keeps it: not where it is e-conomic's cost that sets it (`full`, against `own`
+ * without it), which would keep e-conomic's amount. */
+function expectedKept(row: ProjectRow, full: Forecast, own: Forecast): Pick<ClosedProject, "expectedCost" | "expectedResult" | "ratio"> {
+  const fromEconomic =
+    row.costToDate.state === "known" &&
+    row.costToDate.source === "economic" &&
+    full.cost.state === "known" &&
+    (own.cost.state !== "known" || scaled(own.cost.amount) !== scaled(full.cost.amount));
+  if (fromEconomic) {
+    const why = missing("economic-figure");
+    return { expectedCost: why, expectedResult: why, ratio: why };
+  }
+  return {
+    expectedCost: fromFigure(full.cost),
+    expectedResult: fromFigure(full.result),
+    ratio:
+      full.ratio !== null
+        ? { known: full.ratio }
+        : full.result.state === "known"
+          ? missing("no-ratio")
+          : missing(full.result.state === "missing" ? full.result.reason : "incomplete"),
+  };
+}
+
+/** The same of a project counted by its budget in Omnie, with that budget. */
+function ownExpected(row: ProjectRow) {
+  const unspent: ProjectRow = { ...row, costToDate: { state: "missing", reason: "not-provided" } };
+  const none: Figure = { state: "missing", reason: "incomplete" };
+  return {
+    ...expectedKept(row, forecastOf(row), forecastOf(unspent)),
+    budget: fromFigure(row.budget?.cost ?? none),
+    revenue: fromFigure(row.budget?.revenue ?? none),
+  };
+}
+
 /** Everything a close keeps of a project, but e-conomic's fingerprint (`makeClose` adds that). */
-export function snapshot(row: ProjectRow, read: { readonly edits?: string | null } = {}): Omit<ClosedProject, "economic"> {
+export function snapshot(shown: ProjectRow, read: { readonly edits?: string | null } = {}): Omit<ClosedProject, "economic"> {
+  // By the Budgetark's own figures: a line e-conomic has booked on would be e-conomic's figure, kept.
+  const row = bySheet(shown);
   const given = commitmentsOf(row);
   const list = "unknown" in given ? null : given;
   const onOrder = list === null ? null : onOrderOf(list);
@@ -109,6 +147,7 @@ export function snapshot(row: ProjectRow, read: { readonly edits?: string | null
   // (ADR-0002 decision 6; the review of #50). Nothing set against a close needs it.
   const base = { key: row.key, number: row.number, ordered, onOrder: onOrder ?? [] };
   const plan = row.plan;
+  if (!plan && row.budget) return { ...base, ...ownExpected(row), edited: known(0n), lines: [] };
   if (!plan) {
     const none = missing("no-budgetark");
     return { ...base, expectedCost: none, expectedResult: none, ratio: none, budget: none, edited: none, revenue: none, lines: [] };
@@ -129,25 +168,7 @@ export function snapshot(row: ProjectRow, read: { readonly edits?: string | null
   });
   // Hvor ender vi?, and again without e-conomic's booked cost: where they differ, that figure set the forecast, which would then
   // keep e-conomic's amount. Not kept until e-conomic consents (ADR-0002 decision 6, D-5).
-  const full = forecast(plan, row.costToDate, given);
-  const own = forecast(plan, undefined, given);
-  const fromEconomic =
-    row.costToDate.state === "known" &&
-    row.costToDate.source === "economic" &&
-    full.cost.state === "known" &&
-    (own.cost.state !== "known" || scaled(own.cost.amount) !== scaled(full.cost.amount));
-  const expected = fromEconomic
-    ? { expectedCost: missing("economic-figure"), expectedResult: missing("economic-figure"), ratio: missing("economic-figure") }
-    : {
-        expectedCost: fromFigure(full.cost),
-        expectedResult: fromFigure(full.result),
-        ratio:
-          full.ratio !== null
-            ? { known: full.ratio }
-            : full.result.state === "known"
-              ? missing("no-ratio")
-              : missing(full.result.state === "missing" ? full.result.reason : "incomplete"),
-      };
+  const expected = expectedKept(row, forecast(plan, row.costToDate, given), forecast(plan, undefined, given));
   // The budget edits not read (`read.edits`, why): the budget, the edits and the forecast they go into are missing, never kept
   // as the sheet's alone with the edits as 0 (FIN-011; the review of #50).
   if (read.edits) {
@@ -367,22 +388,25 @@ const costOf = (f: { readonly cost: Figure }): bigint | null => (f.cost.state ==
  * say it came from. In turn: the forecast now; the same with the budgets as the close kept them (the difference is the budget
  * revised); then with what was on order then too (the difference is what is on order); and the rest, from that to the close's own
  * figure, is cost booked since and anything else. Worked out live, never kept. */
-export function compare(closed: ClosedProject, row: ProjectRow, calculation = CALCULATION): Comparison {
+export function compare(closed: ClosedProject, shown: ProjectRow, calculation = CALCULATION): Comparison {
+  const row = bySheet(shown);
   const given = commitmentsOf(row);
-  const now = row.plan
-    ? forecast(row.plan, row.costToDate, given)
-    : {
-        cost: { state: "missing", reason: "no-budgetark" } as Figure,
-        result: { state: "missing", reason: "no-budgetark" } as Figure,
-        ratio: null,
-      };
+  const now =
+    row.plan || row.budget
+      ? forecastOf(row)
+      : {
+          cost: { state: "missing", reason: "no-budgetark" } as Figure,
+          result: { state: "missing", reason: "no-budgetark" } as Figure,
+          ratio: null,
+        };
   const atClose = { cost: closed.expectedCost, result: closed.expectedResult, ratio: closed.ratio };
   const eNow = costOf(now);
   const asThen = row.plan && closed.lines.length > 0 ? withBudgetsOf(row.plan, closed.lines) : null;
   const eBudget = asThen ? costOf(forecast(asThen, row.costToDate, given)) : null;
   const eOrdered =
     asThen && "known" in closed.ordered ? costOf(forecast(asThen, row.costToDate, orderedAsCommitments(asThen, closed.onOrder))) : null;
-  const revenueNow = row.plan?.revenue == null ? null : scaled(row.plan.revenue);
+  const sold = row.budget?.revenue.state === "known" ? row.budget.revenue.amount : (row.plan?.revenue ?? null);
+  const revenueNow = sold === null ? null : scaled(sold);
   const revenueThen = units(closed.revenue);
   const revenue = revenueNow === null || revenueThen === null || revenueNow === revenueThen ? null : decimal(revenueNow - revenueThen);
   return {
