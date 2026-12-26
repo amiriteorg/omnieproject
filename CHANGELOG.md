@@ -18,6 +18,8 @@ repository on GitHub starts its own numbering.
   says which of the two counts, and Ledelse and Økonomi can change it in a press. With Omnie's, everything on the project is counted by that budget, for the
   whole office, and nothing is read from the sheet. The file is left as it is, and a press goes back to it. A closed month now keeps the forecast of a
   project budgeted in Omnie too.
+- **Free weeks are seen in Bemanding.** A week someone is free in has a mark on their row, the same as the one by Ledige, so a free person is no longer an
+  empty row. What is booked on no budget line has one name everywhere, Ikke på en linje. Kalkyle's key keeps its colours in Windows' high contrast.
 - **Omnie opens faster.** The first page's code comes in one file and weighs a twelfth less.
 - **A project's documents, built and switched off** (ADR-0013). A project's Filer opens on its contract, drawings and photos: files dropped or
   picked, or a link, their kind guessed and shown before anything is kept. A press on a document shows it to the crew, who find it under their hours. A

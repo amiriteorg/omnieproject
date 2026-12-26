@@ -4859,7 +4859,7 @@ const EN = {
       ofSaid: "{kind} of the sale",
       lossSaid: "{amount} more in costs than sold",
       each: "of the sale",
-      unplaced: "Without a line",
+      unplaced: "Not on a line",
       restKinds: "The rest",
       restProjects: "{count} others",
       putBack: "Put back",

@@ -537,11 +537,11 @@ export function Key({ t, className }: { t: DesktopUi; className?: string }) {
   return (
     <span aria-hidden="true" className={cn("text-note text-ink-2", className)}>
       <span className="flex items-center gap-2">
-        <span className="size-[10px] rounded-[3px] bg-gain" />
+        <span className="size-[10px] rounded-[3px] bg-gain forced-colors:bg-[GrayText]" />
         {t.kalkyle.db}
       </span>
       <span className="flex items-center gap-2">
-        <span className="size-[10px] rounded-[3px] bg-[var(--tint)]" />
+        <span className="size-[10px] rounded-[3px] bg-[var(--tint)] forced-colors:bg-[CanvasText]" />
         {t.kalkyle.costs}
       </span>
     </span>

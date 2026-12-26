@@ -4377,7 +4377,7 @@ export const desktopDa: DesktopUi = {
       ofSaid: "{kind} af salget",
       lossSaid: "{amount} mere i omkostninger end solgt",
       each: "af salget",
-      unplaced: "Uden linje",
+      unplaced: "Ikke på en linje",
       restKinds: "Andet",
       restProjects: "{count} andre",
       putBack: "Læg tilbage",
