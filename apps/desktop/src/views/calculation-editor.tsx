@@ -25,6 +25,7 @@ import { type DesktopUi, fill, formatAmount, formatDateTime, formatPercent, type
 import {
   type ComponentProps,
   type FormEvent,
+  type ClipboardEvent as ReactClipboardEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   useCallback,
@@ -59,9 +60,12 @@ import {
   CALCULATION_UNIT,
   calculate,
   calculationOf,
+  copiedCells,
   copyGroup,
   describeLine,
   type Field,
+  ITEM_COLUMNS,
+  type ItemColumn,
   itemKey,
   type KnownItem,
   knownItems,
@@ -70,6 +74,7 @@ import {
   newPercent,
   nextGroupName,
   nextItem,
+  pasteLines,
   plain,
   removeGroup,
   removeLine,
@@ -811,6 +816,13 @@ export function CalculationEditor({
                 change={change}
                 known={known}
                 removed={(name) => setMessage({ text: fill(c.removed, { name }), undo: true })}
+                pasted={(rows, unread) =>
+                  setMessage({
+                    text: `${fill(rows === 1 ? c.pastedOne : c.pasted, { count: rows })} ${unread === 0 ? "" : fill(unread === 1 ? c.unreadOne : c.unread, { count: unread })}`.trim(),
+                    undo: true,
+                    ...(unread > 0 ? { alert: true } : {}),
+                  })
+                }
               />
             );
           })}
@@ -856,7 +868,7 @@ export function CalculationEditor({
 
       {editable && dirty ? (
         <form
-          className="save-bar liquid sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3"
+          className="save-bar liquid sticky bottom-[max(12px,env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3"
           onSubmit={(e: FormEvent) => {
             e.preventDefault();
             void save();
@@ -995,6 +1007,14 @@ function Pricing({
   );
 }
 
+/** The fields of a line, as its cells are marked. */
+const PASTES: Readonly<Record<ItemColumn, string>> = {
+  text: "line-text",
+  quantity: "line-quantity",
+  unit: "line-unit",
+  unitCost: "line-each",
+};
+
 function Group({
   t,
   lang,
@@ -1005,6 +1025,7 @@ function Group({
   change,
   known,
   removed,
+  pasted,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -1015,12 +1036,16 @@ function Group({
   change: (fn: (c: Calculation) => Calculation, key?: string | null) => void;
   known: ReadonlyMap<string, KnownItem>;
   removed: (name: string) => void;
+  /** Rows were pasted: how many, and how many of their numbers couldn't be read. */
+  pasted: (rows: number, unread: number) => void;
 }) {
   const c = t.calculation;
   const group = calc.groups[index];
   // A line added from the keyboard (Enter on the last line) takes the focus, at its description.
   const body = useRef<HTMLTableSectionElement>(null);
   const focusLine = useRef<string | null>(null);
+  /** The line last worked on. */
+  const [at, setAt] = useState<string | null>(null);
   useEffect(() => {
     if (!focusLine.current) return;
     body.current?.querySelector<HTMLInputElement>(`tr[data-line="${focusLine.current}"] input`)?.focus();
@@ -1050,6 +1075,18 @@ function Group({
     } else if (!e.shiftKey) {
       addItem(true);
     }
+  };
+  /** Rows copied in a spreadsheet, pasted in a line: each its own line, from the field pasted in. */
+  const onPaste = (e: ReactClipboardEvent<HTMLTableSectionElement>) => {
+    const cells = copiedCells(e.clipboardData.getData("text/plain"));
+    const cell = (e.target as HTMLElement).closest("td");
+    const line = cell?.closest<HTMLElement>("tr")?.dataset.line;
+    const column = ITEM_COLUMNS.find((name) => cell?.classList.contains(PASTES[name]));
+    if (!cells || !editable || !line || !column) return;
+    e.preventDefault();
+    const got = pasteLines(calc, group.id, line, column, cells, lang, known);
+    change(() => got.calculation);
+    pasted(got.rows, got.unread);
   };
   const headingId = `calc-group-${group.id}`;
   const name = group.name.trim() || fill(c.groupDefault, { letter: String(index + 1) });
@@ -1197,13 +1234,19 @@ function Group({
               ) : null}
             </tr>
           </thead>
-          <tbody ref={body} onKeyDown={onKey}>
+          <tbody ref={body} onKeyDown={onKey} onPaste={onPaste}>
             {group.lines.map((line, i) => {
               const n = i + 1;
               const label = (what: string) => `${what}, ${fill(c.lineActions, { n, group: name })}`;
               const cost = figures?.lines[i];
               return (
-                <tr key={line.id} data-line={line.id} className="group/line border-border border-t">
+                <tr
+                  key={line.id}
+                  data-line={line.id}
+                  data-at={at === line.id ? "" : undefined}
+                  className="group/line border-border border-t"
+                  onFocus={() => setAt(line.id)}
+                >
                   <td className={cn(CELL, "line-text")}>
                     <TextField
                       className={QUIET_FIELD}
@@ -1368,6 +1411,9 @@ function Budget({
     setProblem(null);
   };
   const off = !figures.undistributed.isZero();
+  // Several lines, and every krone on one of several budget lines: more often forgotten than meant, so it is said.
+  const used = calc.budgetLines.filter((_, i) => figures.budget[i] !== undefined && !figures.budget[i].cost.isZero());
+  const only = calc.budgetLines.length > 1 && used.length === 1 && calc.groups.flatMap((g) => g.lines).length > 2 ? used[0] : undefined;
   return (
     <Panel aria-labelledby="calc-budget">
       <PanelHead id="calc-budget" title={c.budget} info={c.budgetNote} />
@@ -1440,7 +1486,11 @@ function Budget({
         </table>
       </ScrollX>
       <p className={cn("m-0 px-5 pb-3 text-body", off ? "text-bad" : "text-ink-3")} role="status">
-        {off ? fill(c.undistributedNote, { amount: amount(lang, figures.undistributed) }) : c.distributed}
+        {off
+          ? fill(c.undistributedNote, { amount: amount(lang, figures.undistributed) })
+          : only
+            ? fill(c.distributedOne, { line: `${only.number} ${only.name}`.trim() })
+            : c.distributed}
       </p>
       {editable ? (
         <form className="flex flex-wrap items-start gap-2 border-border border-t px-5 py-3" onSubmit={add}>

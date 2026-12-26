@@ -46,6 +46,7 @@ import {
 } from "../lib/subcontracts.ts";
 import { kroner, subcontractsSays } from "../lib/subcontracts-says.ts";
 import { perProject } from "../lib/tile-sums.ts";
+import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { approvalNote, type Going, kr, onceAPress, pct, TakeBack, useApprovals } from "./approving.tsx";
 import { amount, failureText, Key, money } from "./calculation-editor.tsx";
@@ -90,6 +91,18 @@ interface Written {
   readonly assessed: string;
 }
 let written: Written | null = null;
+/** A new subcontract being written, kept in the same way. */
+interface WrittenFirm {
+  readonly project: string;
+  readonly name: string;
+  readonly trade: string;
+  readonly value: string;
+  readonly retention: string;
+  readonly part: string | null;
+  readonly extras: readonly (Subcontract["extras"][number] & { readonly text: string })[];
+}
+let writtenFirm: WrittenFirm | null = null;
+holdsUnsaved(() => written !== null || writtenFirm !== null);
 type Said = { readonly text: string; readonly bad?: boolean; readonly undo?: () => Promise<void> };
 
 const dayDiff = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
@@ -188,7 +201,9 @@ export function SubcontractsView({
   const [fromTile, setFromTile] = useState<string | null>(null);
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
   const [read, setRead] = useState<Read>({ state: "loading" });
-  const [form, setForm] = useState<Form | null>(written && { kind: "invoice", firm: written.firm });
+  const [form, setForm] = useState<Form | null>(
+    writtenFirm ? { kind: "firm", edit: null } : written && { kind: "invoice", firm: written.firm },
+  );
   // A form closed, the keyboard goes back to the button that opened it.
   const opener = useRef<HTMLElement | null>(null);
   const openForm = (next: Form) => {
@@ -197,6 +212,7 @@ export function SubcontractsView({
   };
   const closeForm = () => {
     written = null;
+    writtenFirm = null;
     setForm(null);
     opener.current?.focus();
   };
@@ -1753,14 +1769,24 @@ function FirmForm({
   const f = u.firmForm;
   const id = useId();
   const first = useRef<HTMLSelectElement & HTMLInputElement>(null);
-  const [project, setProject] = useState(edit?.firm.head.project ?? startProject ?? "");
+  const kept = edit ? null : writtenFirm;
+  const [project, setProject] = useState(edit?.firm.head.project ?? kept?.project ?? startProject ?? "");
   const start: Subcontract = edit?.firm.body ?? newSubcontract(startProject ? (stades.get(startProject) ?? null) : null);
-  const [name, setName] = useState(start.name);
-  const [trade, setTrade] = useState(start.trade);
-  const [value, setValue] = useState(edit ? forField(start.value, lang) : "");
-  const [retention, setRetention] = useState(amountForInput(start.retention, lang));
-  const [part, setPart] = useState<string | null>(start.part);
-  const [extras, setExtras] = useState(start.extras.map((e) => ({ ...e, text: forField(e.value, lang) })));
+  const [name, setName] = useState(kept?.name ?? start.name);
+  const [trade, setTrade] = useState(kept?.trade ?? start.trade);
+  const [value, setValue] = useState(kept?.value ?? (edit ? forField(start.value, lang) : ""));
+  const [retention, setRetention] = useState(kept?.retention ?? amountForInput(start.retention, lang));
+  const [part, setPart] = useState<string | null>(kept ? kept.part : start.part);
+  const [extras, setExtras] = useState<WrittenFirm["extras"]>(
+    kept?.extras ?? start.extras.map((e) => ({ ...e, text: forField(e.value, lang) })),
+  );
+  useEffect(() => {
+    if (edit) return;
+    writtenFirm =
+      [name, trade, value].some((x) => x.trim() !== "") || extras.length > 0
+        ? { project, name, trade, value, retention, part, extras }
+        : null;
+  }, [edit, project, name, trade, value, retention, part, extras]);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const stade = project ? (stades.get(project) ?? null) : null;
@@ -1777,8 +1803,8 @@ function FirmForm({
     const sum = parseAmount(value, lang);
     if (!sum.ok || sum.amount.startsWith("-"))
       return refuse(setProblem, u.amountProblems[sum.ok ? "negative" : sum.problem], `${id}-value`);
-    const kept = parsePercent(retention, lang);
-    if (!kept.ok || (kept.percent !== null && parseDecimal(kept.percent).gt(50)))
+    const held = parsePercent(retention, lang);
+    if (!held.ok || (held.percent !== null && parseDecimal(held.percent).gt(50)))
       return refuse(setProblem, u.percentProblem, `${id}-retention`);
     const read: Subcontract["extras"][number][] = [];
     for (const [i, x] of extras.entries()) {
@@ -1792,7 +1818,7 @@ function FirmForm({
       name: name.trim(),
       trade: trade.trim(),
       value: sum.amount,
-      retention: kept.percent ?? "0",
+      retention: held.percent ?? "0",
       part,
       extras: read,
     };

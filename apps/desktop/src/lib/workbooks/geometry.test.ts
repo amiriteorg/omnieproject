@@ -15,6 +15,15 @@ describe("where cells sit", () => {
     expect((wide.x[4] ?? 0) - (wide.x[3] ?? 0)).toBe(180);
   });
 
+  // The audit of 2026-12-26: the last column was the end, and what was typed past it went over what stood there.
+  it("goes on past where one has gone, and to the edge of what is in sight", async () => {
+    const desk = await Desk.open(bytes);
+    const at = (room: { row: number; column: number; width: number }) => geometryOf(desk, 4, 24, (t) => t.length * 7, room);
+    expect(at({ row: 200, column: 40, width: 0 })).toMatchObject({ rows: 231, columns: 45 });
+    const wide = at({ row: 0, column: 0, width: 3000 });
+    expect(wide.x.at(-1)).toBeGreaterThan(3000 - 46);
+  });
+
   it("finds the column under a point, hidden ones passed over", () => {
     expect([0, 9, 10, 29, 30, 500].map((p) => indexAt([0, 10, 10, 30, 60], p))).toEqual([0, 0, 2, 2, 3, 3]);
   });
