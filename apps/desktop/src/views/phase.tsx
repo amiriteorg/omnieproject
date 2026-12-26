@@ -1,11 +1,21 @@
 import type { FirstUi, Lang } from "@omnie/localization";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PhaseOf } from "../lib/export.ts";
-import { api, errorCode, onExternalChange, RECORD_FILES } from "../lib/ipc.ts";
-import { currentPhase, exportPhases, isPhase, type Phase, type PhaseChange, type PhaseFilter, phaseName } from "../lib/phases.ts";
+import { errorCode, onExternalChange, RECORD_FILES } from "../lib/ipc.ts";
+import type { By, Kept, WithBy } from "../lib/kept.ts";
+import {
+  currentPhase,
+  exportPhases,
+  isPhase,
+  type Phase,
+  type PhaseChange,
+  type PhaseFilter,
+  type Phases,
+  phaseName,
+} from "../lib/phases.ts";
 
 // A project's phase (DESK-076): set on its page from the lifecycle's ten, with the date it took effect (today, or
-// earlier; never later), kept on this computer only (phases.rs) and never sent anywhere. Here: the phases as the app
+// earlier; never later), kept by the organization where someone is signed in, or else on this computer (lib/kept.ts). Here: the phases as the app
 // holds them, with the last change undoable while the app is open; the project page's panel; and the list's column
 // and filter.
 
@@ -30,16 +40,31 @@ export interface Phasing {
   /** Each answers with the error code it failed with, or null; one asked while another runs does nothing. */
   readonly set: (project: string, projectName: string, phase: Phase, from: string) => Promise<string | null>;
   readonly undo: () => Promise<string | null>;
+  /** The whole office's, with who changed a project's last; else this computer's own. */
+  readonly shared: boolean;
+  readonly by: Readonly<Record<string, By>>;
+  /** The person's role may set them. */
+  readonly may: boolean;
 }
 
 /** The phases as Rust keeps them; an answer without any (no file yet, or a backend that has none) is none. */
 const changesOf = (got: { readonly changes?: readonly PhaseChange[] } | null | undefined): readonly PhaseChange[] =>
   (got?.changes ?? []).filter((c) => isPhase(c.phase));
 
-/** The phases, read once on start and after each change, as Rust saved them. */
-export function usePhases(): Phasing {
+/** The phases, read once on start and after each change, as they were kept: `kept` is where (null: not known yet), and
+ * `round` moves on when the office's are to be read again. */
+export function usePhases(kept: Kept | null, round: number): Phasing {
   const [changes, setChanges] = useState<readonly PhaseChange[]>([]);
+  const [by, setBy] = useState<Readonly<Record<string, By>>>({});
   const [ready, setReady] = useState(false);
+  /** The place they were last read from. */
+  const from = useRef<Kept | null>(null);
+  const take = useCallback((got: WithBy<Phases> | null | undefined) => {
+    const list = changesOf(got);
+    setChanges(list);
+    setBy(got?.by ?? {});
+    return list;
+  }, []);
   const [problem, setProblem] = useState<string | null>(null);
   const [last, setLast] = useState<LastPhase | null>(null);
   // One request at a time: a set and an undo that crossed could take away the wrong change.
@@ -60,47 +85,51 @@ export function usePhases(): Phasing {
   const [reads, setReads] = useState(0);
   useEffect(() => onExternalChange((file) => (file === RECORD_FILES.phases ? setReads((n) => n + 1) : undefined)), []);
   useEffect(() => {
+    if (!kept) return;
     let live = true;
     void reads;
-    api
+    void round;
+    kept
       .phases()
       .then((got) => {
         if (!live) return;
-        setChanges(changesOf(got));
+        from.current = kept;
+        take(got);
         setProblem(null);
         setReady(true);
       })
       .catch((e: unknown) => {
-        if (live) setProblem(errorCode(e));
+        // The office's, read once and not to be reached again now: what was read stands.
+        if (live && !(kept.shared && from.current === kept)) setProblem(errorCode(e));
       });
     return () => {
       live = false;
     };
-  }, [reads]);
+  }, [kept, reads, round, take]);
   const set = useCallback<Phasing["set"]>(
-    (project, projectName, phase, from) =>
+    (project, projectName, phase, on) =>
       exclusive(async () => {
         try {
-          const list = changesOf(await api.phaseSet(project, projectName, phase, from));
+          if (!kept) return "phases-not-saved";
+          const list = take(await kept.phaseSet(project, projectName, phase, on));
           // The change just made: the project's with the highest number (each new one gets the next, never one given
           // before).
           const made = list.filter((c) => c.project === project).reduce<PhaseChange | null>((a, c) => (a && a.id > c.id ? a : c), null);
-          setChanges(list);
           if (made) setLast({ project, change: made, current: currentPhase(list, project)?.id === made.id, undone: false });
           return null;
         } catch (e) {
           return errorCode(e);
         }
       }),
-    [exclusive],
+    [exclusive, kept, take],
   );
   const undo = useCallback<Phasing["undo"]>(() => {
     const target = last;
     if (!target || target.undone) return Promise.resolve(null);
     return exclusive(async () => {
       try {
-        const list = changesOf(await api.phaseRemove(target.project, target.change.id));
-        setChanges(list);
+        if (!kept) return "phases-not-saved";
+        take(await kept.phaseRemove(target.project, target.change.id));
         // Only the change it was for is said undone: not one made since.
         setLast((now) => (now && now.change.id === target.change.id ? { ...now, undone: true } : now));
         return null;
@@ -108,8 +137,19 @@ export function usePhases(): Phasing {
         return errorCode(e);
       }
     });
-  }, [last, exclusive]);
-  return { changes, ready, problem, last, busy, set, undo };
+  }, [last, exclusive, kept, take]);
+  return {
+    changes,
+    ready,
+    problem,
+    last,
+    busy,
+    set,
+    undo,
+    shared: kept?.shared ?? false,
+    by,
+    may: kept?.may("phases") ?? false,
+  };
 }
 
 /** The phases as an export says them (lib/phases.ts exportPhases). */

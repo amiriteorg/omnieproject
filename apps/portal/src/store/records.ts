@@ -186,6 +186,9 @@ export interface NewestOf {
   readonly projects?: readonly string[];
   readonly subject?: string;
   readonly month?: string;
+  /** Those after this record ID, in the order of their IDs ("" from the first): a kind read whole, a part at a time, and
+   * none is missed because it was saved between two parts. */
+  readonly after?: string;
 }
 
 export interface Newest {
@@ -209,9 +212,14 @@ export interface CreateInput {
   readonly note: string | null;
   readonly actor: Actor;
   readonly at: string;
+  /** The project's only record of the kind, or the organization's where it has no project: one there already is a conflict. */
+  readonly once?: boolean;
+  /** What a monthly close restates (ADR-0010 amendment 7): the ID in the body of its title's last one, null for the title's
+   * first. Any other is a conflict, so two people who close a month at once can't both be its first. */
+  readonly follows?: { readonly id: string | null };
 }
 
-export interface SaveInput extends Omit<CreateInput, "kind" | "subject"> {
+export interface SaveInput extends Omit<CreateInput, "kind" | "subject" | "once" | "follows"> {
   readonly kind: string;
   readonly id: string;
   /** The version the change was made from: the head, or the save is refused as a conflict. */
@@ -341,8 +349,12 @@ export class RecordStore extends DocumentStore implements OrgRecords {
       where.push("json_extract(v.body, '$.month') = ?");
       bindings.push(of.month);
     }
+    if (of.after !== undefined) {
+      where.push("r.id > ?");
+      bindings.push(of.after);
+    }
     const from = `FROM record r JOIN record_version v ON v.kind = r.kind AND v.id = r.id AND v.version = r.version
-                 WHERE ${where.join(" AND ")} ORDER BY r.updated_at DESC, r.id`;
+                 WHERE ${where.join(" AND ")} ORDER BY ${of.after === undefined ? "r.updated_at DESC, r.id" : "r.id"}`;
     // The sizes first, then as many bodies as the limit takes, in the same order: nothing runs between the two (no await),
     // so both see the same records.
     const sizes = this.#sql.all<{ size: number }>(
@@ -395,8 +407,26 @@ export class RecordStore extends DocumentStore implements OrgRecords {
     const text = JSON.stringify(input.body);
     const sum = await sha256Hex(text);
     const id = crypto.randomUUID();
-    return this.#sql.transaction(() => {
+    return this.#sql.transaction((): Written => {
       const { kind, project, title, actor, at, note } = input;
+      const stands = input.once ? this.#sql.all(`${HEAD} WHERE kind = ? AND project IS ? LIMIT 1`, kind, project)[0] : undefined;
+      if (stands) return { ok: false, error: "conflict", head: head(stands) };
+      if (input.follows) {
+        // The title's chain: the record none restates is its end.
+        const chain = this.#sql.all(
+          `SELECT r.id, json_extract(v.body, '$.id') AS said, json_extract(v.body, '$.restates') AS restates
+             FROM record r JOIN record_version v ON v.kind = r.kind AND v.id = r.id AND v.version = r.version
+            WHERE r.kind = ? AND r.title = ?`,
+          kind,
+          title,
+        );
+        const restated = new Set(chain.map((r) => r.restates));
+        const end = chain.find((r) => !restated.has(r.said ?? ""));
+        if ((end?.said ?? null) !== input.follows.id) {
+          const now = end ? this.#head(kind, String(end.id)) : null;
+          return now ? { ok: false, error: "conflict", head: now } : { ok: false, error: "not-found" };
+        }
+      }
       this.#sql.all(
         `INSERT INTO record (kind, id, project, subject, title, version, state, created_at, created_by, updated_at, updated_by)
          VALUES (?, ?, ?, ?, ?, 1, 'draft', ?, ?, ?, ?)`,

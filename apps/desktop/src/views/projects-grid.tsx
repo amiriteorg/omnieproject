@@ -134,7 +134,7 @@ export function ProjectsGrid({
               options: PHASES.map((key) => ({ key, name: phaseName(lang, key) })),
               value: (p) => currentPhase(phasing.changes, p.number)?.phase ?? null,
               edit: {
-                may: () => true,
+                may: () => phasing.may,
                 save: async (p, phase) => {
                   if (phase === null) return null;
                   const wrong = await setPhase.current(p.number, p.name, phase as Phase, localToday());
@@ -245,7 +245,7 @@ export function ProjectsGrid({
           ]
         : []),
     ];
-  }, [t, lang, w, projects, colours, phasing.changes, phasesKnown, say, who]);
+  }, [t, lang, w, projects, colours, phasing.changes, phasing.may, phasesKnown, say, who]);
 
   return (
     <>

@@ -1,4 +1,4 @@
-import { type FirstUi, fill } from "@omnie/localization";
+import { type DesktopUi, fill, type Lang } from "@omnie/localization";
 import { useEffect, useId, useState } from "react";
 import { QuietButton } from "../components/panel.tsx";
 import { type Step, StepTiles } from "../components/step-tiles.tsx";
@@ -32,7 +32,9 @@ export function FirstSteps({
   toSettings,
   onShown,
 }: {
-  t: FirstUi;
+  t: DesktopUi;
+  /** Asked for by the view's loader (views/worded.ts). */
+  lang: Lang;
   session: PortalSession;
   data: Portfolio;
   toSettings: (section: Section) => void;

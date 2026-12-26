@@ -19,10 +19,11 @@ import { useCompact } from "./lib/compact.ts";
 import { type Guide, GuideContext } from "./lib/guide.ts";
 import { heldRole, holds } from "./lib/held.ts";
 import { api, capabilities, errorCode, isRecordFile, onExternalChange, type Portfolio } from "./lib/ipc.ts";
+import { useKept } from "./lib/kept.ts";
 import { keyAction } from "./lib/keys.ts";
 import { createLangChooser, hasStoredLang, rememberLang, startedWithoutStoredLang, storedLang } from "./lib/lang.ts";
 import { openAtTop } from "./lib/open-at-top.ts";
-import { type OwnBudget, withOwnProjects } from "./lib/own-projects.ts";
+import type { OwnBudget, withOwnProjects } from "./lib/own-projects.ts";
 import type { PaletteRecord } from "./lib/palette.ts";
 import { localToday } from "./lib/phases.ts";
 import { MAC } from "./lib/platform.ts";
@@ -48,6 +49,7 @@ import {
   FitterApp,
   KeyFiguresView,
   NotForRole,
+  OwnKept,
   PaymentPlansView,
   ProjectView,
   QuotesView,
@@ -149,13 +151,16 @@ export interface Loaded {
 }
 
 // Opening the list is what reads e-conomic (ADR-0002): once on start, then when the person asks.
-function usePortfolio(): Loaded {
+function usePortfolio(): Loaded & { readonly asked: number } {
   const [data, setData] = useState<Portfolio | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const shown = useRef<Portfolio | null>(null);
+  const [asked, setAsked] = useState(0);
   const again = useCallback(async () => {
     setLoading(true);
+    // Hent nyeste fetches what the office shares too (lib/kept.ts).
+    if (shown.current) setAsked((n) => n + 1);
     try {
       const next = await api.portfolio();
       const was = shown.current;
@@ -177,7 +182,7 @@ function usePortfolio(): Loaded {
   // The web build: another tab of this person changed a file, so the list is read again (ADR-0009 decision 3). A change to
   // budget edits, phases or the crew plan is for their own views, which read them again; the list is made of the Budgetarks.
   useEffect(() => onExternalChange((file) => (isRecordFile(file) ? undefined : void reload())), [reload]);
-  return { data, error, loading, reload, again };
+  return { data, error, loading, reload, again, asked };
 }
 
 /**
@@ -392,23 +397,58 @@ export function App() {
   }, [setView]);
   useEffect(() => warmWhenIdle(), []);
   const read = usePortfolio();
+  // On the portal (the web build), who is signed in: Brugere is offered to an administrator of the organization, and Projekter
+  // shows Kom i gang from it. The portal's client is loaded only here, after the first screen, and the portal checks the role
+  // again on every request.
+  const [portalSession, setPortalSession] = useState<PortalSession | null>(null);
+  // Whether the portal has said who is signed in (or that no one is): until then Kalkulationer reads, rather than say it
+  // has nothing.
+  const [portalAsked, setPortalAsked] = useState(!capabilities.browserStorage);
+  // Why it couldn't be asked, though the page is the portal's: what the office shares isn't known then, never empty.
+  const [portalUnsure, setPortalUnsure] = useState<string | null>(null);
+  const portalAdmin = portalSession?.role === "organization-admin";
+  const portalOperator = portalSession?.operator === true;
+  // The demo is seen as the office or as one of its fitters (module 7): a fitter is shown Mine timer and nothing else.
+  const [demoAs, setDemoAs] = useState<"office" | "fitter">("office");
+  const seeDemoAs = (as: "office" | "fitter") => {
+    actInDemo(as);
+    setDemoAs(as);
+  };
+  // The demo's office is management, who may do all the office does (module 7 made finance too narrow for it: hours are
+  // approved, and crews kept, by who runs the projects).
+  const recordsRole = capabilities.demo ? (demoAs === "fitter" ? "fitter" : "management") : portalSession && heldRole(portalSession);
+  // Where the office's commitments, phases and closes are kept: the organization's store, or this computer (lib/kept.ts).
+  const { kept, round } = useKept({
+    known: portalAsked,
+    problem: portalUnsure,
+    office: capabilities.demo
+      ? demoAs === "office"
+      : portalSession !== null && portalSession.role !== "integration-admin" && portalSession.role !== "fitter",
+    orgId: portalSession?.orgId ?? null,
+    role: recordsRole,
+    asked: read.asked,
+  });
   // Budget edits made in Omnie (budget_edits.rs), applied to the portfolio every place shows (lib/adjust.ts): its lines,
   // totals, forecasts, Penge pr. uge and exports all use them. The AI and MCP read the Budgetarks' own figures in Rust.
   const editing = useBudgetEdits();
   // The projects' open commitments (commitments.rs), put on their rows, so every forecast counts them: Hvor ender vi?, the
   // list's expected loss and Penge pr. uge (lib/commitments.ts). Kept on this computer and never sent anywhere.
-  const committing = useCommitments();
+  const committing = useCommitments(kept, round);
   // The monthly closes (closes.rs): the list and a project's page set each project against the last one. Kept on this computer
   // and never sent anywhere.
-  const closing = useCloses();
+  const closing = useCloses(kept, round);
   // The budgets approved in Omnie for projects with no Budgetark (lib/own-projects.ts), read once it is known whose they are.
-  const [ownBudgets, setOwnBudgets] = useState<readonly OwnBudget[]>([]);
+  const [own, setOwn] = useState<{ readonly budgets: readonly OwnBudget[]; readonly put: typeof withOwnProjects } | null>(null);
   const adjusted = useMemo(
     () =>
       read.data
-        ? withCommitments(adjustPortfolio(withOwnProjects(read.data, ownBudgets), editing.edits), committing.projects, committing.unknown)
+        ? withCommitments(
+            adjustPortfolio(own ? own.put(read.data, own.budgets) : read.data, editing.edits),
+            committing.projects,
+            committing.unknown,
+          )
         : null,
-    [read.data, ownBudgets, editing.edits, committing.projects, committing.unknown],
+    [read.data, own, editing.edits, committing.projects, committing.unknown],
   );
   // Commitments kept under a project the list doesn't have now (its Budgetark gone, renamed or not read): said, never let go of
   // silently, with the way to Indstillinger, where they are listed and can be removed.
@@ -439,7 +479,7 @@ export function App() {
     [loaded],
   );
   // The projects' phases (phases.rs): kept on this computer only and shown by the webview alone, never sent anywhere.
-  const phasing = usePhases();
+  const phasing = usePhases(kept, round);
   // Updates: a quiet check at launch, at most once a day (components/update.tsx).
   const updater = useUpdater();
   const t = firstDesktopUi(lang);
@@ -512,24 +552,6 @@ export function App() {
     setFolded(!folded);
     remember(MENU_KEY, folded ? "open" : "folded");
   };
-  // On the portal (the web build), who is signed in: Brugere is offered to an administrator of the organization, and Projekter
-  // shows Kom i gang from it. The portal's client is loaded only here, after the first screen, and the portal checks the role
-  // again on every request.
-  const [portalSession, setPortalSession] = useState<PortalSession | null>(null);
-  // Whether the portal has said who is signed in (or that no one is): until then Kalkulationer reads, rather than say it
-  // has nothing.
-  const [portalAsked, setPortalAsked] = useState(!capabilities.browserStorage);
-  const portalAdmin = portalSession?.role === "organization-admin";
-  const portalOperator = portalSession?.operator === true;
-  // The demo is seen as the office or as one of its fitters (module 7): a fitter is shown Mine timer and nothing else.
-  const [demoAs, setDemoAs] = useState<"office" | "fitter">("office");
-  const seeDemoAs = (as: "office" | "fitter") => {
-    actInDemo(as);
-    setDemoAs(as);
-  };
-  // The demo's office is management, who may do all the office does (module 7 made finance too narrow for it: hours are
-  // approved, and crews kept, by who runs the projects).
-  const recordsRole = capabilities.demo ? (demoAs === "fitter" ? "fitter" : "management") : portalSession && heldRole(portalSession);
   // Kalkulationer: the demo's invented records, or the organization's on the portal for anyone signed in whose role reads
   // them (not an integration administrator). The portal decides again on every request.
   const calculations = capabilities.demo || (portalSession !== null && portalSession.role !== "integration-admin");
@@ -543,9 +565,10 @@ export function App() {
     let gone = false;
     void (async () => {
       const records = await recordsHere(recordsOf);
-      const found = records && (await (await import("./lib/own-budgets.ts")).readOwnBudgets(records, listed));
+      const { readOwnBudgets, withOwnProjects: put } = await import("./lib/own-budgets.ts");
+      const found = records && (await readOwnBudgets(records, listed));
       // Not to be read this time: the list keeps what it had.
-      if (!gone && found) setOwnBudgets((had) => (JSON.stringify(had) === JSON.stringify(found) ? had : found));
+      if (!gone && found) setOwn((had) => (JSON.stringify(had?.budgets ?? []) === JSON.stringify(found) ? had : { budgets: found, put }));
       // Nor where its code can't be loaded (the page left while it was, a connection lost).
     })().catch(() => {});
     return () => {
@@ -569,9 +592,10 @@ export function App() {
     if (!capabilities.browserStorage) return;
     let alive = true;
     void import("./lib/web/portal.ts")
-      .then((portal) => portal.portalSession())
-      .then((s) => {
+      .then(async (portal) => {
+        const s = await portal.portalSession();
         if (alive) setPortalSession(s);
+        if (alive) setPortalUnsure(s ? null : portal.sessionProblem());
       })
       .catch(() => undefined)
       .finally(() => {
@@ -747,8 +771,7 @@ export function App() {
   );
   // Afslut måned from Gå til: to Projekter, where its dialog opens (views/projects.tsx), offered where the button there is.
   const [closeWanted, setCloseWanted] = useState(false);
-  const closeOffered =
-    loaded.data !== null && capabilities.editing && closing.ready && !closing.busy && canClose(editing, committing.unknown);
+  const closeOffered = loaded.data !== null && closing.may && closing.ready && !closing.busy && canClose(editing, committing.unknown);
 
   const guide: Guide = {
     invite: portalAdmin ? () => go("settings", "people") : null,
@@ -890,6 +913,7 @@ export function App() {
           {/* What of the person's own work can't be read or placed, on every place: the rare case, so its words load with it. */}
           {editing.problem ||
           committing.problem ||
+          closing.problem ||
           orphans.count > 0 ||
           renumbered.length > 0 ||
           closing.unreadable.length > 0 ||
@@ -900,6 +924,8 @@ export function App() {
                   t={t}
                   lang={lang}
                   edits={editing.problem !== null}
+                  shared={kept?.shared ? (committing.problem ?? phasing.problem ?? closing.problem) : null}
+                  again={loaded.reload}
                   commitments={committing.problem !== null}
                   orphans={orphans}
                   showOrphans={view.kind === "settings" ? null : () => go("settings", "budgetark")}
@@ -911,6 +937,13 @@ export function App() {
                   closes={closing.unreadable}
                   phases={phasing.problem !== null}
                 />
+              </Suspense>
+            </LoadBoundary>
+          ) : null}
+          {kept?.shared && !capabilities.demo && portalUnsure === null && view.kind === "projects" ? (
+            <LoadBoundary t={t} resetKey={JSON.stringify(view)} compact>
+              <Suspense fallback={null}>
+                <OwnKept t={t} lang={lang} kept={kept} brought={loaded.reload} />
               </Suspense>
             </LoadBoundary>
           ) : null}
@@ -997,6 +1030,7 @@ export function App() {
                     phasing={phasing}
                     committing={committing}
                     closing={closing}
+                    kept={kept}
                     budgets={{
                       orgId: capabilities.demo ? null : (portalSession?.orgId ?? null),
                       waiting: !capabilities.demo && !portalAsked,

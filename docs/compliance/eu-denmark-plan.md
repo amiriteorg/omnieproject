@@ -111,6 +111,9 @@ Only the portal's Worker reaches the stores (ADR-0010).
 - **The crew plan** (ADR-0010 amendment 4) says where people work in which weeks and when they are away, as holiday or
   absent. It has no field for why, so no health data is asked for. It is kept as it stands, not as versions, and days away
   are dropped a year after they ended. It belongs in the client's record of processing and privacy notice for employees.
+- **What is ordered, the phases and the monthly closes** (ADR-0010 amendment 7) say which colleague changed them last and
+  when, by portal user ID, with the name read when it is shown. An order's description is free text and may name a supplier's
+  contact. They are records as the budgets are: kept with their versions, exported and erased with the organization.
 - **Verify** whether a project hours tool can serve as the client's registration system, or only as a source for it.
 
 ### 4. The EU Data Act (switching, since 12 September 2025)

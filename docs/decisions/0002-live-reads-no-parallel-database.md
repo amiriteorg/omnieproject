@@ -193,6 +193,8 @@ Amendment of 2026-12-14: how the desktop's monthly close (#50, #55) meets decisi
   - The fingerprint's count says how many cost types had an amount.
   - These are within decision 6, which allows the count. They are recorded here so that e-conomic's answer to D-5
     can be read against them.
+- **On the portal, since 2026-12-26** (ADR-0010 amendment 7), the closes and the key are the organization's, in its own store
+  in the EU. What is kept of e-conomic's is the same fingerprint. The key is a record beside the closes there.
 
 Omnie Project's backups (§7.3) contain no accounting data unless e-conomic consents to closed figures.
 

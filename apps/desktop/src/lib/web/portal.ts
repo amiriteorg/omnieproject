@@ -111,10 +111,17 @@ function forOrganization(answer: { readonly org: string | null }, orgId: string)
   if (answer.org !== orgId) throw "organization-changed";
 }
 
+let unsure: string | null = null;
+/** Why the last `portalSession` doesn't say who is signed in though the page is the portal's: signed out since, or not to be
+ * reached. Null where it said, or where the page isn't the portal's. What the office shares is then not known, never empty. */
+export const sessionProblem = (): string | null => unsure;
+
 /** The signed-in person, or null where the page isn't served by the portal (or no one is signed in). */
 export async function portalSession(fetcher: Fetch = fetch): Promise<PortalSession | null> {
+  unsure = "shared-not-read";
   try {
     const response = await fetcher("/api/session", base);
+    unsure = response.status === 401 ? "signed-out" : response.status >= 500 ? "shared-not-read" : null;
     if (response.status !== 200 || !(response.headers.get("content-type") ?? "").includes("application/json")) return null;
     const body = (await response.json()) as {
       user?: { id?: unknown; displayName?: unknown };

@@ -19,7 +19,7 @@ import { Button } from "../components/ui/button.tsx";
 import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { amountForInput, editable, lineRef, parseTypedNumber, sheetFigure } from "../lib/adjust.ts";
-import { placed, recallPlacing } from "../lib/cost-types.ts";
+import { useCostTypes } from "../lib/cost-types.ts";
 import { kalkyleSource } from "../lib/export.ts";
 import { COST_LINES } from "../lib/folds.ts";
 import { costRowId } from "../lib/forecast.ts";
@@ -35,6 +35,7 @@ import {
   type Step,
   share,
 } from "../lib/kalkyle.ts";
+import type { Kept } from "../lib/kept.ts";
 import { recordsHere } from "../lib/records.ts";
 import { recall, remember } from "../lib/remember.ts";
 import { type FromRecords, soldFromRecords, soldOffer } from "../lib/sold.ts";
@@ -115,6 +116,7 @@ export function KalkylePanel({
   editing,
   economic,
   budgets,
+  kept,
   looked,
   main,
   toSources,
@@ -126,6 +128,8 @@ export function KalkylePanel({
   editing: BudgetEditing;
   economic: EconomicRead;
   budgets: Budgets | null;
+  /** Where the lines the cost types are on are kept. */
+  kept: Kept | null;
   /** The person has opened this part of the project: e-conomic is read for it, once. */
   looked: boolean;
   /** The page's one cost table: what leads to a cost line leads here. Not on Alt, where that is the sheet's own table. */
@@ -140,7 +144,10 @@ export function KalkylePanel({
   const shown = looked || (folds?.only === null && folds.open.has(id));
   const from = useFromRecords(row.number, shown, budgets);
   const [actual, setActual] = useState<ActualFrom>(() => recall(ACTUAL_KEY, ["economic", "sheet"], "economic"));
-  const [placing, setPlacing] = useState(recallPlacing);
+  const costTypes = useCostTypes(kept);
+  const { placing } = costTypes;
+  /** Why a cost type wasn't put on a line. */
+  const [notPlaced, setNotPlaced] = useState<string | null>(null);
   const { read, reading, error, gives, fetchNow } = economic;
   // Opened, its realised costs are read in e-conomic, line by line: the one read opening the page is (ADR-0002).
   const asked = useRef(false);
@@ -203,9 +210,9 @@ export function KalkylePanel({
     />
   );
   const place = (type: EconomicCostLine, line: KalkyleLine | null) => {
-    if (type.number) setPlacing((was) => placed(was, type.number ?? "", line?.source ?? null));
+    if (type.number) void costTypes.place(type.number, line?.source ?? null).then(setNotPlaced);
   };
-  const parts = { t, lang, k, most, row, groups, visible, idOf, cell, who, editing, place, lines } as const;
+  const parts = { t, lang, k, most, row, groups, visible, idOf, cell, who, editing, place: costTypes.may ? place : null, lines } as const;
   const both = k !== null && row.plan !== null && row.costToDate.state === "known" && row.costToDate.source === "economic";
 
   return (
@@ -242,9 +249,9 @@ export function KalkylePanel({
           </>
         }
       />
-      {error ? (
+      {error || notPlaced ? (
         <p className="banner critical mx-5 mt-3 mb-0" role="alert">
-          {errorText(t, error)}
+          {errorText(t, error ?? notPlaced ?? "")}
         </p>
       ) : null}
       <div className="mt-3 grid gap-2 empty:hidden">
@@ -577,7 +584,8 @@ interface Parts {
   readonly cell: (line: KalkyleLine, step: Typed, className?: string) => ReactNode;
   readonly who: ProjectId;
   readonly editing: BudgetEditing;
-  readonly place: (type: EconomicCostLine, line: KalkyleLine | null) => void;
+  /** Puts a cost type on a line, for who may. */
+  readonly place: ((type: EconomicCostLine, line: KalkyleLine | null) => void) | null;
 }
 
 const TD = "h-[38px] px-3 py-1.5 text-right align-middle tabular-nums whitespace-nowrap";
@@ -949,7 +957,7 @@ function PlaceSelect({ t, type, lines, place, back = false }: PlaceProps & { typ
       title={w.elsewhereHint}
       className={cn(SELECT, "h-[32px] w-[210px] max-w-full font-normal text-body pointer-coarse:h-[44px]")}
       value=""
-      onChange={(e) => place(type, to[Number(e.target.value)] ?? null)}
+      onChange={(e) => place?.(type, to[Number(e.target.value)] ?? null)}
     >
       <option value="" disabled>
         {w.choose}
@@ -979,7 +987,7 @@ function Place({ t, k, lines, place }: PlaceProps & { k: Kalkyle }) {
       {types.map((type) => (
         <span key={typeName(t, type)} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-2">
           <span className="min-w-[180px]">{typeName(t, type)}</span>
-          {type.number ? <PlaceSelect t={t} type={type} lines={lines} place={place} /> : null}
+          {type.number && place ? <PlaceSelect t={t} type={type} lines={lines} place={place} /> : null}
         </span>
       ))}
     </span>
@@ -992,10 +1000,12 @@ function Placed({ t, type, lines, place }: PlaceProps & { type: EconomicCostLine
   return (
     <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 font-normal text-note text-ink-3">
       <span>{typeName(t, type)}</span>
-      <button type="button" aria-expanded={moving} onClick={() => setMoving((m) => !m)} className={SMALL}>
-        {t.kalkyle.move}
-        <span className="sr-only"> {typeName(t, type)}</span>
-      </button>
+      {place ? (
+        <button type="button" aria-expanded={moving} onClick={() => setMoving((m) => !m)} className={SMALL}>
+          {t.kalkyle.move}
+          <span className="sr-only"> {typeName(t, type)}</span>
+        </button>
+      ) : null}
       {moving ? <PlaceSelect t={t} type={type} lines={lines} place={place} back /> : null}
     </span>
   );

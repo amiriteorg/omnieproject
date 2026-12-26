@@ -127,6 +127,11 @@ const EN = {
       "crew-not-read": "The crew plan couldn't be fetched just now. Try again in a moment.",
       "crew-unreadable-shared": "The crew plan was saved by a newer version of Omnie. Reload the page.",
       "crew-forbidden": "Your role has no access to Crew.",
+      "shared-forbidden": "Your role has no access to that.",
+      "shared-not-read": "It couldn't be fetched just now.",
+      "shared-not-saved": "It couldn't be saved just now. Try again in a moment.",
+      "shared-changed": "A colleague changed the same thing meanwhile, so your change isn't saved. This is the newest: try again.",
+      "shared-unreadable": "It was saved by a newer version of Omnie. Reload the page.",
       "commitments-unreadable":
         "The commitments' file can't be read, so nothing was saved and it is left as it is. Move commitments.json out of the app's settings folder to start over.",
       "commitment-invalid-amount": "That amount wasn't taken. Write it as 1,234.50: more than 0, at most two decimals.",
@@ -1250,6 +1255,22 @@ const EN = {
     jsonTab: "JSON",
     tomlTab: "TOML (Codex)",
   },
+  shared: {
+    changedOn: "Changed {date}",
+    changedBy: "Changed {date} by {name}",
+    own: {
+      offer: "This computer has from before: {what}. The office can't see it.",
+      order: "1 commitment",
+      orders: "{count} commitments",
+      phase: "1 project's phase",
+      phases: "{count} projects' phases",
+      close: "1 monthly close",
+      closes: "{count} monthly closes",
+      bring: "Share with the office",
+      leave: "No thanks",
+    },
+    unread: "Commitments, phases and monthly closes are missing here, and so are the forecasts.",
+  },
   crew: {
     summary: "{count} on the crew",
     summaryOne: "1 on the crew",
@@ -1904,6 +1925,9 @@ const EN = {
     keepsShortOne: "Forecast, budget, revenue and commitments for 1 project",
     economicShort: "From e-conomic only a fingerprint, never the amounts",
     local: "On this computer only, never sent anywhere",
+    shared: "Shared with the office, kept on Omnie's server in the EU",
+    economicShared:
+      "From e-conomic it keeps only a fingerprint of the figures up to the end of {month}: a code, made with a key only your office has, and how many figures it was made of, never the amounts. e-conomic is read now for the paired projects. Where e-conomic's booked cost sets the expected cost, the forecast isn't kept, as that would keep e-conomic's amount.",
     asOfToday: "Keeps the figures as they stand today, {today}, under {month}.",
     final: "Can't be changed or deleted in Omnie afterwards",
     finalWeb: "Clearing this browser's files when you sign out removes them too, though.",
@@ -1929,6 +1953,8 @@ const EN = {
     laterUnreadable: "The close of {unreadable} can't be read, so this is compared with {month}.",
     sectionTitle: "Since the last monthly close",
     closedOn: "The close of {month}, made on {date}.",
+    closedBy: "The close of {month}, made on {date} by {name}.",
+    restatedBy: "The new close of {month}, made on {date} by {name}, which replaces the earlier one.",
     restatedOn: "The new close of {month}, made on {date}, which replaces the earlier one.",
     notInClose: "The project wasn't part of the {month} close.",
     figure: "Figure",
@@ -1960,6 +1986,7 @@ const EN = {
     newerFigures:
       "The close was made with a newer version of Omnie, so its figures may be worked out in a way this version doesn't know. Update Omnie.",
     olderCalculation: "The close was made with an older version of the calculation, so part of the change may come from the calculation.",
+    noKeyShared: "The fingerprint can't be compared: it was made with another key.",
     noKey: "The fingerprint can't be compared: the key to the fingerprint isn't on this computer.",
   },
   web: {

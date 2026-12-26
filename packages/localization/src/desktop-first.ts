@@ -7,7 +7,6 @@ export type FirstArea =
   | "listSays"
   | "kpi"
   | "filter"
-  | "firstSteps"
   | "list"
   | "columns"
   | "bar"

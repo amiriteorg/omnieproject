@@ -236,6 +236,26 @@ export function webRecords(orgId: string, fetcher: Fetch = (url, init) => fetch(
         names: names(b),
       }));
     },
+    async whole(kind) {
+      const at = path(kind);
+      if (!at) return refused();
+      const records: { head: RecordHead; body: unknown }[] = [];
+      const known: Record<string, string> = {};
+      // A part at a time, each after the last ID of the one before.
+      for (let after = ""; ; after = records.at(-1)?.head.id ?? "") {
+        const part = await call(fetcher, orgId, `${at}?after=${after}`, {}, (b) => ({
+          records: (b.records ?? []) as { head: RecordHead; body: unknown }[],
+          names: names(b),
+          cut: b.cut === true,
+        }));
+        if (!part.ok) return part;
+        records.push(...part.value.records);
+        Object.assign(known, part.value.names);
+        if (!part.value.cut) return { ok: true, value: { records, names: known } };
+        // Said to be more, and none given: not taken for the whole.
+        if (part.value.records.length === 0) return { ok: false, failure: { code: "unexpected" } };
+      }
+    },
     get(kind, id, version) {
       const at = path(kind, id);
       if (!at) return Promise.resolve(refused());

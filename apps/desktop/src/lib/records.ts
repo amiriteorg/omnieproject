@@ -196,6 +196,10 @@ export interface Records {
     project?: string,
     subject?: string,
   ): Promise<Result<{ readonly records: readonly RecordHead[]; readonly names: Names }>>;
+  /** Every record of a kind as it stands, with its body: for what a list needs of all projects at once. */
+  whole(
+    kind: string,
+  ): Promise<Result<{ readonly records: readonly { readonly head: RecordHead; readonly body: unknown }[]; readonly names: Names }>>;
   get(kind: string, id: string, version?: number): Promise<Result<StoredRecord>>;
   history(kind: string, id: string): Promise<Result<readonly VersionInfo[]>>;
   create(kind: string, draft: Draft): Promise<Result<Written>>;
@@ -327,7 +331,19 @@ export const SETTINGS_ROLES = {
   approve: [],
 } as const satisfies Record<string, readonly string[]>;
 
+/** What the office shares (ADR-0010 amendment 7), never approved: what is ordered on a project, its phases, the monthly
+ * closes with the key of their fingerprints, the lines the cost types are on, and the projects done with their Budgetark. */
+const SHARED_ROLES = {
+  orders: { write: ["management", "finance", "project-manager"], approve: [] },
+  phases: { write: ["management", "finance", "project-manager", "sales"], approve: [] },
+  "month-close": { write: ["management", "finance"], approve: [] },
+  "close-key": { write: ["management", "finance"], approve: [] },
+  "cost-types": { write: ["management", "finance", "project-manager"], approve: [] },
+  "budget-source": { write: ["management", "finance"], approve: [] },
+} as const satisfies Record<string, Record<string, readonly string[]>>;
+
 const ROLES = {
+  ...SHARED_ROLES,
   calculation: CALCULATION_ROLES,
   quote: QUOTE_ROLES,
   budget: BUDGET_ROLES,

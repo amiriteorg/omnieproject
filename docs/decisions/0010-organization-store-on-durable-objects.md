@@ -69,7 +69,7 @@
     next of the year, once per calculation, and never changes or takes back one (OMN12).
   - Who writes calculations gives it, and who reads them reads it. It says nothing of who the customer is.
   - An offer made before it keeps the code it was sent with on the customer's copy; made again, it takes a number.
-- **Amendment 6, proposed 2026-12-26, waiting for the owner's yes:** who runs each project, who sold it and who has each
+- **Amendment 6, 2026-12-26, the owner's yes the same day:** who runs each project, who sold it and who has each
   quote are kept for the whole organization.
   - One record of its own kind, `responsible`, one for the organization, so Projekter and Tilbud read it once for every row.
     A change made on an older copy is refused (FIN-013), and the page puts it into the newest, so two people choosing at once
@@ -82,6 +82,27 @@
   - It says who is responsible, for finding and filtering. It opens or closes nothing: a project manager still sees every
     project. It is never used to rank people.
   - No store migration: it is one more kind. Code from before it answers the kind as not found, and loses nothing.
+- **Amendment 7, 2026-12-26, the owner's yes the same day:** what is ordered (Disponeret), the projects' phases and the
+  monthly closes are the whole organization's, with who changed them. Until now each computer kept its own, so two people
+  saw two forecasts and two lists of closed months.
+  - Six kinds. `orders` and `phases` are one record per project, so two people at work on two projects never meet.
+    `month-close` is one record per close and `close-key` one for the organization; neither is ever changed (403).
+    `cost-types`, one for the organization, says which of the budget's lines an e-conomic cost type is counted on, and
+    `budget-source` which projects are done with their Budgetark, for a budget approved in Omnie to count instead.
+  - **One at a time.** A kind with one record for a project or the organization refuses a second, and a close of a month that
+    is already closed must name the newest one it restates. Both are checked in the store's transaction, and the one that
+    came second is answered with what is there (FIN-013).
+  - **Who.** Orders and cost types: management, finance and project managers. Phases: sales too. A close, its key and
+    `budget-source`: management and finance. Every office role and an auditor read them all. A fitter reads none, and the MCP
+    server offers none.
+  - **From e-conomic there is still only the fingerprint** (ADR-0002 decision 6). The key it is made with is a record in the
+    same store, so that a colleague's computer can compare a close it didn't make: who can read the whole store has both.
+    On one computer in a browser that was so already.
+  - **What a computer had kept of its own** is never sent by itself. Projekter offers it once, and only what the office
+    doesn't have; the computer's own stays where it was.
+  - Read part by part with their bodies (`GET /api/records/<kind>?after=`), at most a bounded part each time. Someone not
+    signed in, and the desktop app, keep their own on the computer as before.
+  - No store migration.
 - **Keeps:**
   - ADR-0005 decision 6's rules, enforced by the database: OMN01, OMN03, OMN04, OMN05, OMN06 and OMN07. OMN02 arrives
     with change orders (module 4).

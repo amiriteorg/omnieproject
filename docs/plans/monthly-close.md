@@ -145,6 +145,10 @@ the closes:
     where one copy makes a close before the other's key lands, that close's fingerprints were made with a key that is no
     longer kept: comparing them says "kan ikke sammenlignes", never "ændret". That is accepted as residual risk.
 - **Web build:** its own file in OPFS, `closes.key`, beside the closes' files, by the same rules as the other records.
+- **On the portal** (ADR-0010 amendment 7, 2026-12-26): the closes and the key are the organization's records, so every
+  office computer compares under the same key. The first close makes the key; where two are made at once, the second is
+  refused and the first one is used. A close made by a computer on its own keeps its own key, and one offered to the office
+  is compared only where that key is.
 - **Comparing:** only a fingerprint with the scheme `hmac-sha256/1` under the key this computer has. With no key (a new
   computer, a cleared keychain) or another key, the page says "kan ikke sammenlignes: nøglen til fingeraftrykket findes ikke
   på denne computer", never "ændret". A fingerprint is always keyed: plain ones existed only inside the unreleased change that
