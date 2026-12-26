@@ -964,6 +964,9 @@ export const desktopDa: DesktopUi = {
     /** On its row while it is folded. */
     notRead: "Ikke hentet",
     title: "Tal fra e-conomic",
+    /** On the Betaling tab, before the way to Kalkyle, where the lines are. */
+    bookedAll: "Bogført i alt",
+    toCosts: "Se linjerne i Kalkyle",
     intro: "Det bogførte på projektet efter omkostningstype og hvad der er faktureret, læst fra e-conomic, når du beder om det, til i dag.",
     read: "Hent fra e-conomic",
     readAgain: "Hent igen",
@@ -2967,6 +2970,7 @@ export const desktopDa: DesktopUi = {
       title: "Rater",
       info: "Hver plans rater i den måned, de er dateret: udfyldt når faktureret, åben når den kommer, en rød rude hvor datoen er passeret uden faktura. Denne måned er fremhævet. Under planerne hver måneds rater lagt sammen.",
       invoiced: "Faktureret",
+      unpaid: "Forfalden, ikke betalt",
       coming: "Kommer",
       overdue: "Forfalden",
       answer: "{invoiced} af {count} faktureret",
@@ -3052,6 +3056,9 @@ export const desktopDa: DesktopUi = {
         "credit-note": "En kreditnota",
       },
       rowInvoice: "Faktura {invoice}",
+      late: "{count} dage over",
+      lateOne: "1 dag over",
+      inclVat: "inkl. moms",
       rowCreditNote: "Kreditnota {invoice}",
       hand: "Markeret betalt",
       handDay: "Betalt den, {name}",

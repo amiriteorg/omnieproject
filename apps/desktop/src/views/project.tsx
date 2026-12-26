@@ -238,8 +238,10 @@ export function ProjectView({
   const label = row.name ? `${row.number} ${row.name}` : row.number;
   // Keyed by the pairing, so figures read for one e-conomic project (or a read still under way) never show under another
   // the project has been paired with since.
-  const economicCosts = (
+  const economicCosts = (toCosts?: () => void) => (
     <EconomicCosts
+      toCosts={toCosts}
+      planned={toCosts !== undefined && (plan !== null || Boolean(row.plan?.paymentPlan))}
       key={`${row.economic?.connectionId ?? ""}/${row.economic?.sourceProjectId ?? ""}`}
       t={t}
       lang={lang}
@@ -640,7 +642,7 @@ export function ProjectView({
                     <ToSign t={t} lang={lang} plan={row.plan} />
                   </div>
 
-                  {whole ? economicCosts : null}
+                  {whole ? economicCosts() : null}
 
                   {/* The workbook's payment plan and hours (views/payment-plan.tsx, views/hours.tsx): the sheet's invoicing is set
             beside e-conomic's, the last read of its invoices or else its project card. */}
@@ -684,7 +686,7 @@ export function ProjectView({
                     <PaymentPlanPanel t={t} lang={lang} row={row} economic={invoicedInEconomic} quiet={!whole} />
                   )}
                   {/* On the Betaling tab, after the plan it is read beside: until it is asked for, it is only the asking. */}
-                  {whole ? null : economicCosts}
+                  {whole ? null : economicCosts(() => toPart("costs"))}
                   {/* Its stade (module 6): how far the work has got beside what is invoiced, by the same read of e-conomic. */}
                   {budgets && toStade ? (
                     <ProjectStadePanel

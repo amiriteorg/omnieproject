@@ -1,5 +1,6 @@
 import { type DesktopUi, fill, formatAgo, formatDate, formatMoney, formatPercent, type Lang } from "@omnie/localization";
 import { FoldSays, FoldTitle, useFold } from "../components/fold.tsx";
+import { LINK } from "../components/page.tsx";
 import { AboutButton, AboutText, Kept, Panel, QuietButton, useAbout } from "../components/panel.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
 import { Ring } from "../components/shell/mark.tsx";
@@ -77,6 +78,7 @@ function BesideTheCard({
   booked,
   currency,
   cardReadAt,
+  quiet = false,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -84,6 +86,8 @@ function BesideTheCard({
   booked: string;
   currency: string;
   cardReadAt: string | null;
+  /** Says only where they differ. */
+  quiet?: boolean;
 }) {
   const card = row.costToDate;
   if (card.state !== "known" || card.source !== "economic" || cardReadAt === null) return null;
@@ -92,6 +96,7 @@ function BesideTheCard({
   if (b === null || c === null) return null;
   const diff = toOre(c) - toOre(b);
   const ago = formatAgo(lang, cardReadAt, new Date());
+  if (diff === 0n && quiet) return null;
   if (diff === 0n) return <p className="economic-card m-0 mb-[4px] tabular-nums">{fill(t.economic.cardSame, { ago })}</p>;
   const money = (amount: string) => formatMoney(lang, amount, currency).replace(/^-/, "−");
   return (
@@ -279,11 +284,17 @@ export function EconomicCosts({
   row,
   data,
   economic,
+  toCosts,
+  planned = false,
 }: {
   t: DesktopUi;
   lang: Lang;
   row: ProjectRow;
   data: Portfolio;
+  /** On the Betaling tab: the way to Kalkyle, which has the same lines beside the budget, in place of them here. */
+  toCosts?: (() => void) | undefined;
+  /** A payment plan stands above it, saying what is invoiced and of how much. */
+  planned?: boolean;
   /** The page's one read of the project in e-conomic (economic-read.ts). */
   economic: EconomicRead;
 }) {
@@ -369,7 +380,17 @@ export function EconomicCosts({
       {read ? (
         <div>
           {/* A half not given has no place here: the intro says it isn't given. */}
-          {read.lines === null || read.total === null ? null : finances ? (
+          {read.lines === null || read.total === null ? null : toCosts && finances ? (
+            <p className="economic-booked m-0 mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              <span className="text-ink-3">{t.economic.bookedAll}</span>
+              <span className="font-semibold text-lead text-ink tabular-nums">
+                <Money lang={lang} amount={read.total} currency={read.currency} />
+              </span>
+              <button type="button" className={LINK} onClick={toCosts}>
+                {t.economic.toCosts}
+              </button>
+            </p>
+          ) : finances ? (
             <CompareCosts t={t} lang={lang} finances={finances} lines={read.lines} total={read.total} currency={read.currency} />
           ) : read.lines.length === 0 ? (
             <p className="economic-note m-0 mb-[10px]">{t.economic.noLines}</p>
@@ -422,9 +443,17 @@ export function EconomicCosts({
             </table>
           )}
           {read.total === null ? null : (
-            <BesideTheCard t={t} lang={lang} row={row} booked={read.total} currency={read.currency} cardReadAt={data.retrievedAt} />
+            <BesideTheCard
+              t={t}
+              lang={lang}
+              row={row}
+              booked={read.total}
+              currency={read.currency}
+              cardReadAt={data.retrievedAt}
+              quiet={toCosts !== undefined}
+            />
           )}
-          {read.netInvoiced === null ? null : (
+          {read.netInvoiced === null || planned ? null : (
             <p className="economic-invoiced m-0 mb-[4px]">
               {count === 0 ? (
                 t.economic.invoicedNone
@@ -437,7 +466,7 @@ export function EconomicCosts({
               )}
             </p>
           )}
-          {read.netInvoiced === null ? null : (
+          {read.netInvoiced === null || planned ? null : (
             <OfContract t={t} lang={lang} row={row} invoiced={read.netInvoiced} currency={read.currency} />
           )}
           {read.netInvoiced === null ? null : (
