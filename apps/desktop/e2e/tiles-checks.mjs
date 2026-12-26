@@ -1716,6 +1716,30 @@ for (const [name, options] of [
   await pg.context().close();
 }
 
+// On Tidslinje too, a project that spends ahead of its work is seen to: the work done is a mark on the bar of its budget.
+{
+  const pg = await open("tidslinje");
+  await pg.locator(".tl-done").first().waitFor();
+  const rows = await pg.locator(".tl-row").evaluateAll((l) =>
+    l.flatMap((row) => {
+      const mark = row.querySelector(".tl-done")?.getBoundingClientRect();
+      if (!mark) return [];
+      const bar = row.querySelector(".meter .track").getBoundingClientRect();
+      const [used, done] = [...row.getAttribute("aria-label").matchAll(/(\d+)\s*%/g)].map((m) => Number(m[1]));
+      return [{ used, done, at: ((mark.x + mark.width / 2 - bar.x) / bar.width) * 100 }];
+    }),
+  );
+  check(
+    "Tidslinje marks the work done on each bar, on the bar's own scale, and says it",
+    rows.length === 4 &&
+      rows.every((r) => Math.abs(r.at - (r.done / Math.max(100, r.used)) * 100) < 2.5) &&
+      rows.some((r) => r.used > r.done),
+    JSON.stringify(rows),
+  );
+  check("and the key says what the mark is", flat(await pg.locator(".tl-key").innerText()).includes("Udført"));
+  await pg.context().close();
+}
+
 check("no page error", errors.length === 0, errors.join(" | "));
 console.log(results.join("\n"));
 await browser.close();

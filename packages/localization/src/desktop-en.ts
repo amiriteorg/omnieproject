@@ -756,6 +756,7 @@ const EN = {
     project: "Project",
     sheetMonths: "The sheet's months",
     withFigures: "A month with figures",
+    workDone: "Work done",
     rowLabel: "{project}: {from} to {to}, figures in {recorded} of {months} months",
     rowLabelMonth: "{project}: {from}, figures in {recorded} of 1 month",
     moreMonths: "{count} more months in the sheet aren't shown",

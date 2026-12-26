@@ -328,6 +328,7 @@ export const desktopDa: DesktopUi = {
     project: "Projekt",
     sheetMonths: "Arkets måneder",
     withFigures: "Måned med tal",
+    workDone: "Udført",
     rowLabel: "{project}: {from} til {to}, tal i {recorded} af {months} måneder",
     rowLabelMonth: "{project}: {from}, tal i {recorded} af 1 måned",
     moreMonths: "{count} måneder mere i arket vises ikke",

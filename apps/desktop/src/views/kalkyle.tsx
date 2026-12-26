@@ -844,11 +844,12 @@ function SoFar({ t, step }: { t: DesktopUi; step: Step }) {
   return step === "actual" ? <span className="so-far font-normal text-note text-ink-3">{t.kalkyle.soFar}</span> : null;
 }
 
-/** What every track on the page goes to: the budget, or as far past it as the line furthest over (twice it at most), so 108 % is
- * drawn longer than 101 %. */
+/** What every track on the page goes to: the budget, or, where a line is over it, a quarter past it or as far as the line furthest
+ * over (twice it at most), so 108 % is seen to be longer than 101 %. */
 function mostUsed(k: Kalkyle): number {
   const all = [k.cost, ...k.groups.flatMap((g) => [g.cells, ...g.lines.map((l) => l.cells)])].map((c) => share(c) ?? 0);
-  return Math.min(200, Math.max(100, ...all));
+  const most = Math.max(...all);
+  return most > 100 ? Math.min(200, Math.max(125, most)) : 100;
 }
 
 /** How far through its revised budget a line is: a thin bar, and the percent; past it, in red. */
@@ -876,7 +877,7 @@ function Track({ used, most, gain = false, className }: { used: number; most: nu
       </span>
       {used > 100 ? (
         <span
-          className="used-over -inset-y-[2px] absolute min-w-[4px] rounded-r-full bg-bad forced-colors:bg-[Highlight]"
+          className="used-over -inset-y-[2px] absolute ml-px min-w-[2px] rounded-r-[1px] bg-bad forced-colors:bg-[Highlight]"
           style={{ left: at(100), width: `calc(${at(used)} - ${at(100)})` }}
         />
       ) : null}

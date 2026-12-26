@@ -6,6 +6,8 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **More from the audit.** Tidslinje marks the work done on each project's bar, as Projekter does, so spending ahead of the work is seen. On Kalkyle an
+  overrun of 1 % no longer looks like one of 8 %. Stade and Betalingsplaner have signs of their own in the menu: they were too like Budgetter's and I dag's.
 - **Projekter sorts by what has moved since the sale.** The sheet has two new columns: DG mod solgt, in points, and DB mod solgt, in kroner. With more
   than one e-conomic company it has a column for the company too, to filter by; only the company's id is kept on the computer, never its name. What is
   chosen in a sheet is added up only where that means something: percentages are counted, not averaged, and never put together with kroner.
