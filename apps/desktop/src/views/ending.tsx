@@ -10,6 +10,7 @@ import { Icon } from "../icons.tsx";
 import { contribution, contributionRatio, originalBudget } from "../lib/contribution.ts";
 import { type Bridge, type BridgeStep, bridge, costRowId, type Forecast, forecast, overruns, wholeKroner } from "../lib/forecast.ts";
 import type { ProjectRow } from "../lib/ipc.ts";
+import { soldLead } from "../lib/kalkyle.ts";
 import { FELL_POINTS } from "../lib/key-figures.ts";
 import { pace } from "../lib/pace.ts";
 import { decimal as decimalOf } from "../lib/portfolio-months.ts";
@@ -35,6 +36,9 @@ const moneyText = (lang: Lang, amount: string) => formatMoney(lang, amount, "DKK
  * the øre, and the figures under them have it. */
 const kroner = (lang: Lang, amount: string) =>
   moneyText(lang, parseDecimal(amount).toDecimalPlaces(0).toFixed()).replace(/[,.]00(?=\D*$)/, "");
+
+/** A step of the bridge: what raises the DB says so, as what lowers it does. */
+const step = (lang: Lang, amount: string) => `${amount.startsWith("-") ? "" : "+"}${kroner(lang, amount)}`;
 
 type TypeStep = Extract<BridgeStep, { kind: "type" }>;
 const typeSteps = (b: Bridge | null): TypeStep[] => (b?.steps ?? []).filter((s): s is TypeStep => s.kind === "type");
@@ -345,6 +349,24 @@ function BridgeRow({
   );
 }
 
+/** From the DB the project was sold on to its budget's, where the sheet has a Budget SALG that differs: the first steps of the
+ * bridge, in whole kroner that end where the bridge begins (`wholeKroner`). */
+function leadOf(row: ProjectRow, start: string) {
+  const lead = soldLead(row);
+  if (!lead) return null;
+  const whole = (v: ReturnType<typeof parseDecimal>) => v.toDecimalPlaces(0);
+  const sold = whole(parseDecimal(lead.start));
+  const agreed = whole(parseDecimal(lead.start).plus(parseDecimal(lead.changes)));
+  const steps = [
+    { kind: "changes", amount: agreed.minus(sold), from: Number(sold), to: Number(agreed) },
+    { kind: "planned", amount: parseDecimal(start).minus(agreed), from: Number(agreed), to: Number(start) },
+  ] as const;
+  return {
+    sold,
+    steps: steps.filter((s) => !s.amount.isZero()).map((s) => ({ ...s, less: s.amount.isNegative(), amount: s.amount.toFixed() })),
+  };
+}
+
 /** From the original budget's DB to the expected one, by the forecast's rule (lib/forecast.ts `bridge`): a bridge for
  * the eye, under the verdict (the audit of 2026-12-20, C11). Each step lowers it (solid, in the costs' slate) or raises
  * it (hollow), and says how much in words; nothing where nothing moves it, or where it wouldn't add up. */
@@ -379,7 +401,9 @@ function DbBridge({
     now += Number(s.amount);
     return { s, from, to: now };
   });
-  const all = [0, start, Number(b.end), ...steps.map((m) => m.to)];
+  // What it was sold on first, where the budget isn't that.
+  const lead = leadOf(row, b.start);
+  const all = [0, start, Number(b.end), ...steps.map((m) => m.to), ...(lead ? [Number(lead.sold), ...lead.steps.map((m) => m.to)] : [])];
   const lo = Math.min(...all);
   const span = Math.max(...all) - lo || 1;
   const at = (v: number) => ((v - lo) / span) * 100;
@@ -404,30 +428,38 @@ function DbBridge({
     >
       <div className="flex items-center gap-1">
         <h3 id="ending-bridge-title" className={H3}>
-          {x.title}
+          {lead ? x.titleSold : x.title}
         </h3>
         <AboutButton about={about} of="ending-bridge-title" />
         {twoSources(row) ? <FromExcel word={t.kalkyle.excel} className="ml-auto" /> : null}
       </div>
       <AboutText about={about} className="mt-[2px] mb-[8px] text-note">
         <p>{x.note}</p>
+        {lead ? <p>{x.noteSold}</p> : null}
       </AboutText>
       {/* One grid for every row (each a subgrid of it), so every track is as wide and the bars line up. */}
       <ol className="m-0 grid list-none grid-cols-[minmax(0,15rem)_minmax(0,1fr)_auto] gap-x-3 p-0 text-body tabular-nums @max-[520px]/work:grid-cols-[minmax(0,1fr)_auto] @max-[520px]/work:gap-y-1">
+        {lead ? (
+          <>
+            <BridgeRow label={x.sold} amount={kroner(lang, lead.sold.toFixed())} kind="total" from={0} to={Number(lead.sold)} at={at} />
+            {lead.steps.map((s) => (
+              <BridgeRow
+                key={s.kind}
+                label={s.kind === "changes" ? x.changes : s.less ? x.plannedMore : x.plannedLess}
+                amount={step(lang, s.amount)}
+                kind={s.kind}
+                from={s.from}
+                to={s.to}
+                at={at}
+              />
+            ))}
+          </>
+        ) : null}
         <BridgeRow label={x.start} amount={kroner(lang, b.start)} kind="total" from={0} to={start} at={at} />
         {steps.map(({ s, from, to }) => {
           if (s.kind !== "type") {
             return (
-              <BridgeRow
-                key={s.kind}
-                label={label(s)}
-                amount={kroner(lang, s.amount)}
-                kind={s.kind}
-                from={from}
-                to={to}
-                at={at}
-                bad={bad}
-              />
+              <BridgeRow key={s.kind} label={label(s)} amount={step(lang, s.amount)} kind={s.kind} from={from} to={to} at={at} bad={bad} />
             );
           }
           const held = open === s.group;
