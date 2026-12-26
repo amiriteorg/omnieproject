@@ -78,6 +78,39 @@ const LEFT_AS_TILES = {
   "omnie.quotes.view": "tiles",
 };
 
+/** A context or page as `launch` leaves it: the day pinned, and the app opened as it was left. For a context `launch` can't make, as
+ * WebKit's persistent one (web-checks.mjs). */
+export async function leftAs(target, { morning = false, folded = false, tiles = false, grid = false } = {}) {
+  await target.clock.setFixedTime(NOW);
+  // Opened earlier the same day, so Omnie opens where it was left (Projekter, where nowhere yet), not on I dag as it does
+  // the first time each day: today-checks.mjs checks that, with `morning`.
+  if (!morning)
+    await target.addInitScript(
+      (day) => {
+        try {
+          localStorage.setItem("omnie.day", day);
+        } catch {}
+      },
+      NOW.toISOString().slice(0, 10),
+    );
+  if (!folded)
+    await target.addInitScript((open) => {
+      try {
+        if (localStorage.getItem("omnie.project.open") === null) localStorage.setItem("omnie.project.open", open);
+      } catch {}
+    }, ALL_OPEN);
+  if (!grid)
+    await target.addInitScript(
+      (kept) => {
+        try {
+          for (const [key, value] of Object.entries(kept)) if (localStorage.getItem(key) === null) localStorage.setItem(key, value);
+        } catch {}
+      },
+      tiles ? LEFT_AS_TILES : LEFT_AS_LISTS,
+    );
+  return target;
+}
+
 /** The browser, its pages and contexts on [`NOW`], each telling the page it is on a Mac. `morning`: Omnie not opened yet
  * that day. `folded`: a project's page as it first is, its sections folded; the other checks read those sections, so they
  * are a person who has opened them all. `grid`: nothing chosen yet, so a computer opens on its grids (grid-checks.mjs).
@@ -92,36 +125,7 @@ export async function launch({ morning = false, folded = false, tiles = false, g
       : ENGINE === "firefox"
         ? await firefox.launch({ headless: true })
         : await launchChrome();
-  const pin = async (target) => {
-    await target.clock.setFixedTime(NOW);
-    // Opened earlier the same day, so Omnie opens where it was left (Projekter, where nowhere yet), not on I dag as it does
-    // the first time each day: today-checks.mjs checks that, with `morning`.
-    if (!morning)
-      await target.addInitScript(
-        (day) => {
-          try {
-            localStorage.setItem("omnie.day", day);
-          } catch {}
-        },
-        NOW.toISOString().slice(0, 10),
-      );
-    if (!folded)
-      await target.addInitScript((open) => {
-        try {
-          if (localStorage.getItem("omnie.project.open") === null) localStorage.setItem("omnie.project.open", open);
-        } catch {}
-      }, ALL_OPEN);
-    if (!grid)
-      await target.addInitScript(
-        (kept) => {
-          try {
-            for (const [key, value] of Object.entries(kept)) if (localStorage.getItem(key) === null) localStorage.setItem(key, value);
-          } catch {}
-        },
-        tiles ? LEFT_AS_TILES : LEFT_AS_LISTS,
-      );
-    return target;
-  };
+  const pin = (target) => leftAs(target, { morning, folded, tiles, grid });
   const newPage = browser.newPage.bind(browser);
   const newContext = browser.newContext.bind(browser);
   browser.newPage = async (options) => pin(await newPage({ userAgent: agent, ...options }));
