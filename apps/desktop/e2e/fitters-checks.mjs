@@ -204,7 +204,7 @@ check(
   (await figures(pg)).includes("Budget, timeløn 588.240,00 kr. 16 % brugt efter timesats") &&
     (await panel(pg).locator("dl .track").count()) === 2,
 );
-check("the budgeted hours and how many are registered", (await figures(pg)).includes("Timer i budget 1240 t 19 % skrevet i Omnie"));
+check("the budgeted hours and how many are registered", (await figures(pg)).includes("Timer i budget 1.240 t 19 % skrevet i Omnie"));
 
 // ── Who is on it ─────────────────────────────────────────────────────────────────────────────────────────────────────
 check(

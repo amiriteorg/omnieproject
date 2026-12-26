@@ -1,5 +1,6 @@
 import { readTimesheet } from "@omnie/finance";
 import { describe, expect, it } from "vitest";
+import { saidHours } from "./hours-says.ts";
 import {
   addMonths,
   byProject,
@@ -40,6 +41,12 @@ const sheet = (days: Sheet["days"]): Sheet => ({ ...emptySheet("u1", "Ida Testes
 describe("Mine timer", () => {
   it("counts in quarters of an hour, kept as the portal's decimal", () => {
     expect([quarters("7.5"), quarters("7.25"), quarters("0.25"), quarters("24")]).toEqual([30, 29, 1, 96]);
+    expect([saidHours("da", 30), saidHours("da", 4961), saidHours("en", 4960), saidHours("da", 0)]).toEqual([
+      "7,5",
+      "1.240,25",
+      "1,240",
+      "0",
+    ]);
     expect([hoursOf(30), hoursOf(29), hoursOf(31), hoursOf(32), hoursOf(1)]).toEqual(["7.5", "7.25", "7.75", "8", "0.25"]);
   });
 

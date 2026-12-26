@@ -31,9 +31,9 @@ import { Button } from "../components/ui/button.tsx";
 import { ExportButton } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { useCompact } from "../lib/compact.ts";
-import { type DaySpan, hoursSays, spanHours } from "../lib/hours-says.ts";
+import { type DaySpan, hoursSays, saidHours, spanHours } from "../lib/hours-says.ts";
 import { useLook } from "../lib/look.ts";
-import { copenhagenDay, hoursOf, weekday } from "../lib/my-hours.ts";
+import { copenhagenDay, weekday } from "../lib/my-hours.ts";
 import { periodSpan, hoursOf as settingsHours, useOrgSettings } from "../lib/org-settings.ts";
 import { mayApprove, mayWrite, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
 import { type Finger, sideways } from "../lib/sideways.ts";
@@ -101,8 +101,7 @@ const dayMonth = (lang: Lang, date: string) =>
 const weekdayLetter = (lang: Lang, date: string) =>
   new Intl.DateTimeFormat(LOCALES[lang], { weekday: "narrow", timeZone: "UTC" }).format(at(date));
 const capital = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
-const number = (lang: Lang, q: number) => (lang === "da" ? hoursOf(q).replace(".", ",") : hoursOf(q));
-const hoursText = (t: DesktopUi, lang: Lang, q: number) => fill(t.hours.unit, { hours: number(lang, q) });
+const hoursText = (t: DesktopUi, lang: Lang, q: number) => fill(t.hours.unit, { hours: saidHours(lang, q) });
 
 /** The period shown when the place opens: the one before until its deadline, so the first days of a period open on what
  * is to be approved; then this one. */
@@ -924,13 +923,13 @@ function Grid({
                         data-gap={gap || undefined}
                         title={gap ? w.legend.gap : undefined}
                       >
-                        {q > 0 ? number(lang, q) : ""}
+                        {q > 0 ? saidHours(lang, q) : ""}
                       </td>
                     );
                   })}
                   <td className="pr-1 text-right font-semibold text-body tabular-nums">
                     {(sums ? (sums.byPerson.get(p.person) ?? 0) : p.total) > 0
-                      ? number(lang, sums ? (sums.byPerson.get(p.person) ?? 0) : p.total)
+                      ? saidHours(lang, sums ? (sums.byPerson.get(p.person) ?? 0) : p.total)
                       : "–"}
                   </td>
                   <td className="pl-3">
@@ -973,10 +972,10 @@ function Grid({
                     inSpan(d) && "font-medium text-ink",
                   )}
                 >
-                  {dayTotal(d) > 0 ? number(lang, dayTotal(d)) : ""}
+                  {dayTotal(d) > 0 ? saidHours(lang, dayTotal(d)) : ""}
                 </td>
               ))}
-              <td className="pt-1.5 pr-1 text-right font-semibold text-body tabular-nums">{number(lang, sums ? sums.total : total)}</td>
+              <td className="pt-1.5 pr-1 text-right font-semibold text-body tabular-nums">{saidHours(lang, sums ? sums.total : total)}</td>
               <td />
             </tr>
           </tfoot>

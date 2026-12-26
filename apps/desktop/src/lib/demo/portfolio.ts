@@ -968,11 +968,11 @@ export function crew(now: Date): CrewPlan {
   const person = (n: number, name: string, role: string) => ({ id: `00000000-0000-4000-8000-00000000000${n}`, name, role });
   const people = [
     person(1, "Mads Kjær", "Montør"),
-    person(2, "Sara Holt", "Montør"),
+    person(2, "Sara Lind", "Montør"),
     person(3, "Jonas Dahl", "Smed"),
     person(4, "Emil Brandt", "Montør"),
     person(5, "Ida Holm", "Tømrer"),
-    person(6, "Bo Lind", "Byggeleder"),
+    person(6, "Bo Krogh", "Byggeleder"),
   ];
   let n = 0;
   const on = (who: number, project: string, projectName: string, from: number, weeks: number) => {

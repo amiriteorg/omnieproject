@@ -10,6 +10,8 @@ repository on GitHub starts its own numbering.
   and green short of it, with the percentage and the kroner, the most over first. Each project is a dot in its colour, filled once it is closed in
   e-conomic. A press lists the projects with their amounts. The figures are worked out on the closed projects, and while none is closed on all of them as
   expected now, which it says. In the export it is a sheet of its own. By project type, phase and crew isn't there yet. The demo has one closed project.
+- **Small things from the audit.** Rater on a phone names the months to come, not only those behind. On Kalkyle what is over its budget stands out on the
+  bar. Hours are written one way: "1.240 t", with the thousands' mark, on Hold, Timer and in the budget. The demo's Bemanding and Timer have the same people.
 - **Tidslinje, Bemanding and Nøgletal, read faster.** On a phone Tidslinje gives each project's months the whole width, its name over them. Bemanding says
   who is on two projects, or put on while away, right under the people and on one line, not last on the page after the money. Nøgletal opens on two
   pictures over four figures: what to invoice and approve is on I dag, and with every figure in Nøgletal's list.
