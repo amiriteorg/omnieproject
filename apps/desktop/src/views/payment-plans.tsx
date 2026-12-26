@@ -20,6 +20,7 @@ import {
   nextParts,
   nextText,
   offContract,
+  onSheetAlone,
   overdueOn,
   PAYMENT_PLAN_KIND,
   type PlanProject,
@@ -320,6 +321,10 @@ export function PaymentPlansView({
   const numbers = projects.map((x) => x.number);
   const nameOf = (project: string | null) => projects.find((x) => x.number === project)?.name || project || p.editor.headingNew;
   const waitingRows = ready ? waitingForPlan(ready.sold, ready.kept) : [];
+  // And the projects running on their Budgetark alone, with something left to invoice: a plan of theirs begins with the sheet's
+  // approved revenue. Unsaid, they looked as if they had none to make.
+  const planned = new Set([...rows.map((r) => r.project), ...waitingRows.map((s) => s.head.project)]);
+  const sheetRows = ready ? onSheetAlone(projects, planned) : [];
   // The totals in the organization's currency (the most plans'); plans in another are said, not added.
   const currencies = new Map<string, number>();
   for (const r of rows) currencies.set(r.currency, (currencies.get(r.currency) ?? 0) + 1);
@@ -462,12 +467,20 @@ export function PaymentPlansView({
                   }))}
                   without={
                     writes
-                      ? waitingRows.map((s) => ({
-                          key: s.head.id,
-                          name: nameOf(s.head.project),
-                          title: s.head.title,
-                          make: () => make(s, s.head.project),
-                        }))
+                      ? [
+                          ...waitingRows.map((s) => ({
+                            key: s.head.id,
+                            name: nameOf(s.head.project),
+                            title: s.head.title,
+                            make: () => make(s, s.head.project),
+                          })),
+                          ...sheetRows.map((x) => ({
+                            key: x.number,
+                            name: nameOf(x.number),
+                            title: nameOf(x.number),
+                            make: () => make(null, x.number),
+                          })),
+                        ]
                       : []
                   }
                   numbers={numbers}

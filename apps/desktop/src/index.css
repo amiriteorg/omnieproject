@@ -1485,6 +1485,10 @@ html:has(.save-bar) {
   .page-bar.of-record > .view-actions {
     order: 1;
   }
+  /* How far its Budgetark is behind stands on the buttons' line, where there is room, so the name isn't moved down. */
+  .page-bar.of-record > .view-title > .sheet-apart {
+    order: 1;
+  }
   .page-bar.of-record:has(> .view-actions) > .view-title > h1 {
     flex: 1 0 100%;
     order: 2;

@@ -31,6 +31,7 @@ import {
   nextParts,
   nextText,
   offContract,
+  onSheetAlone,
   PAYMENT_PLAN_KIND,
   type PlanFlaw,
   payments,
@@ -631,5 +632,23 @@ describe("a payment plan's invoices paid, open or overdue (module 5d)", () => {
     const due = setMilestone(plan, b.id, { due: "2026-12-01", invoice: null });
     expect(kinds(planFlaws({ plan: due, project: "048" }, null, [], [s], [], TODAY))).toContain("overdue");
     expect(kinds(planFlaws({ plan: marked(due, b.id), project: "048" }, null, [], [s], [], TODAY))).not.toContain("overdue");
+  });
+});
+
+describe("the projects running on their Budgetark alone", () => {
+  const known = (amount: string) => ({ state: "known", amount, source: "budgetark" }) as never;
+  const alone = (x: object, planned: string[] = []) => onSheetAlone([{ number: "1", name: "Et", ...x } as never], new Set(planned)).length;
+  it("are those with an approved revenue, something left to invoice, and no plan", () => {
+    expect(alone({ revenue: known("100"), invoiced: known("40") })).toBe(1);
+    expect(alone({ revenue: known("100"), invoiced: { state: "missing", reason: "not-read" } })).toBe(1);
+    expect(alone({ revenue: known("100"), invoiced: known("40") }, ["1"])).toBe(0);
+  });
+  it("are not those closed, invoiced in full, or with no revenue known", () => {
+    expect(alone({ revenue: known("100"), status: "closed" })).toBe(0);
+    expect(alone({ revenue: known("100"), invoiced: known("100") })).toBe(0);
+    expect(alone({ revenue: { state: "missing", reason: "no-budgetark" } })).toBe(0);
+    // e-conomic's own agreed sum is no Budgetark's.
+    expect(alone({ revenue: { state: "known", amount: "100", source: "economic" } })).toBe(0);
+    expect(alone({})).toBe(0);
   });
 });

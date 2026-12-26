@@ -128,7 +128,10 @@ export function PaymentPlansTiles({
           {/* What the ring beside it is of, in words: "73 %" on its own beside what is left read as what is left. */}
           {done === null ? null : (
             <span className="mt-1.5 block font-medium text-body text-ink-2 tracking-normal">
-              {fill(p.tiles.share, { percent: formatPercent(lang, String(done), 0) })}
+              <span className="@max-[560px]/work:sr-only">{fill(p.tiles.share, { percent: formatPercent(lang, String(done), 0) })}</span>
+              <span aria-hidden="true" className="@min-[560px]/work:hidden">
+                {formatPercent(lang, String(done), 0)} {p.tiles.of}
+              </span>
             </span>
           )}
         </CountTile>
@@ -160,7 +163,7 @@ export function PaymentPlansTiles({
                   ) : null}
                   {r.toInvoice.isZero() ? (
                     <StateChip wrap tone="good" icon="check">
-                      {p.nextNone}
+                      <span className="@max-[560px]/work:sr-only">{p.nextNone}</span>
                     </StateChip>
                   ) : (
                     <span className={cn(behind && "font-semibold text-bad")}>

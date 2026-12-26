@@ -379,6 +379,10 @@ export const desktopDa: DesktopUi = {
     title: "Kalkyle",
     /** Over the realised column's DG on the tile: so far, not where it ends. */
     soFar: "hidtil",
+    /** By a project's name: how far its Budgetark's costs are from e-conomic's. */
+    behind: "Excel {amount} bagud",
+    ahead: "Excel {amount} foran",
+    toKalkyle: "Se kalkylen",
     info: "Projektet som i Budgetarket. Projektkalkyle + korrektion = revideret. Tryk på et tal under Korrektion eller Revideret for at rette det. Dit Excel-ark ændres ikke.",
     columns: {
       sold: "Salgskalkyle",
@@ -3481,6 +3485,8 @@ export const desktopDa: DesktopUi = {
     missing: "{names}: ingen timesats, timerne er ikke med i kosten.",
     missingOne: "{name}: ingen timesats, timerne er ikke med i kosten.",
     missingGo: "Sæt timesats for {name}",
+    showAll: "Vis alle {count}",
+    showFew: "Vis færre",
     set: "Sæt timesats",
     setLabel: "Sæt timesats for {name}",
     change: "Ændr",

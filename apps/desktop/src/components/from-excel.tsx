@@ -1,5 +1,8 @@
+import { type DesktopUi, fill, formatMoney, type Lang } from "@omnie/localization";
 import { Icon } from "../icons.tsx";
+import { headlineAmount, headlineMoney } from "../lib/finances.ts";
 import type { ProjectRow } from "../lib/ipc.ts";
+import { sheetApart } from "../lib/sheet-apart.ts";
 import { cn } from "../lib/utils.ts";
 
 /** Whether a project's costs are booked in e-conomic and in its Budgetark both: the two need not agree on the day, so a figure
@@ -14,5 +17,34 @@ export function FromExcel({ word, className }: { word: string; className?: strin
       <Icon name="sheet" size={13} />
       <span className="@max-[560px]/work:sr-only">{word}</span>
     </span>
+  );
+}
+
+/** By the project's name, on every tab: how far its Budgetark's costs are behind e-conomic's, or ahead of them, so a line that
+ * isn't the same on two tabs is explained before it is met. Nothing where they agree. It leads to Kalkyle, which shows either. */
+export function SheetApartNote({ t, lang, row, go }: { t: DesktopUi; lang: Lang; row: ProjectRow; go: () => void }) {
+  const apart = sheetApart(row);
+  if (apart === null) return null;
+  const said = fill(apart.behind ? t.kalkyle.behind : t.kalkyle.ahead, { amount: headlineMoney(lang, apart.by) });
+  const both = fill(t.finances.sheetVsEconomic, {
+    sheet: formatMoney(lang, apart.sheet, "DKK"),
+    economic: formatMoney(lang, apart.economic, "DKK"),
+  });
+  return (
+    <button
+      type="button"
+      onClick={go}
+      title={both}
+      aria-label={`${said}. ${both} ${t.kalkyle.toKalkyle}`}
+      className="sheet-apart inline-flex min-h-[28px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-card px-2.5 font-medium text-ink-2 text-note tabular-nums hover:text-ink pointer-coarse:min-h-[44px]"
+    >
+      <Icon name="sheet" size={14} />
+      <span className="max-[600px]:hidden">{said}</span>
+      {/* On a phone the sheet and what it is short of, or has more. */}
+      <span className="min-[601px]:hidden">
+        {apart.behind ? "−" : "+"}
+        {headlineAmount(lang, apart.by, apart.by).replace(/\s?kr\.$/, "")}
+      </span>
+    </button>
   );
 }

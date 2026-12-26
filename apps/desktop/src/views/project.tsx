@@ -2,7 +2,7 @@ import { type DesktopUi, fill, formatMoney, formatPercent, type Lang } from "@om
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Folding, SaysOf, useFolds } from "../components/fold.tsx";
 import { FreshButton } from "../components/fresh.tsx";
-import { twoSources } from "../components/from-excel.tsx";
+import { SheetApartNote, twoSources } from "../components/from-excel.tsx";
 import { LookButton } from "../components/look-button.tsx";
 import { OneScale } from "../components/one-scale.tsx";
 import { LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
@@ -332,7 +332,9 @@ export function ProjectView({
                     />
                     {capabilities.editing ? <PhaseChip t={t} lang={lang} row={row} phasing={phasing} /> : null}
                   </>
-                ) : undefined
+                ) : (
+                  <SheetApartNote t={t} lang={lang} row={row} go={() => toPart("costs")} />
+                )
               }
               summary={
                 !whole ? undefined : (

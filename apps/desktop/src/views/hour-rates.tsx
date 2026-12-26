@@ -38,7 +38,20 @@ async function readAll(records: Records): Promise<Read> {
   return { state: "ready", head, rates, fitters: fitters.ok ? fitters.value : [] };
 }
 
-export function HourRatesPanel({ t, lang, records, today }: { t: DesktopUi; lang: Lang; records: Records; today: string }) {
+export function HourRatesPanel({
+  t,
+  lang,
+  records,
+  today,
+  quiet = false,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  records: Records;
+  today: string;
+  /** Under the tiles: only who has no rate is said, and the rest are a press away. A rate is set once a year. */
+  quiet?: boolean;
+}) {
   const r = t.hourRates;
   const id = useId();
   const [read, setRead] = useState<Read>({ state: "loading" });
@@ -46,6 +59,7 @@ export function HourRatesPanel({ t, lang, records, today }: { t: DesktopUi; lang
   const [said, setSaid] = useState<{ readonly text: string; readonly bad?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  const [all, setAll] = useState(!quiet);
 
   const reread = useCallback(async () => setRead(await readAll(records)), [records]);
   useEffect(() => {
@@ -54,6 +68,7 @@ export function HourRatesPanel({ t, lang, records, today }: { t: DesktopUi; lang
 
   const ready = read.state === "ready" ? read : null;
   const rows = ready ? rateRows(ready.rates, ready.fitters, today) : [];
+  const listed = all ? rows : rows.filter((row) => row.user === editing);
   const missing = ready ? withoutRates(rows, ready.fitters) : [];
   const currency = ready?.rates?.currency ?? "DKK";
   const money = (amount: string) => formatMoney(lang, amount, currency);
@@ -78,7 +93,18 @@ export function HourRatesPanel({ t, lang, records, today }: { t: DesktopUi; lang
 
   return (
     <Panel aria-labelledby={id} className="hour-rates">
-      <PanelHead id={id} title={r.title} info={r.intro} />
+      <PanelHead
+        id={id}
+        title={r.title}
+        info={r.intro}
+        actions={
+          quiet && rows.length > 0 ? (
+            <QuietButton className="rates-all" aria-expanded={all} onClick={() => setAll((a) => !a)}>
+              {all ? r.showFew : fill(r.showAll, { count: rows.length })}
+            </QuietButton>
+          ) : null
+        }
+      />
       {read.state === "loading" ? (
         <Reading className="px-5 pt-3 pb-4">{r.reading}</Reading>
       ) : read.state === "failed" ? (
@@ -104,8 +130,8 @@ export function HourRatesPanel({ t, lang, records, today }: { t: DesktopUi; lang
               ) : null}
             </p>
           ) : null}
-          <ul className="m-0 mt-3 grid list-none gap-0 p-0" aria-label={r.caption}>
-            {rows.map((row) => (
+          <ul className="m-0 mt-3 grid list-none gap-0 p-0 empty:hidden" aria-label={r.caption}>
+            {listed.map((row) => (
               <RateLine
                 key={row.user}
                 t={t}

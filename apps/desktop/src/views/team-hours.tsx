@@ -516,7 +516,7 @@ export function TeamHoursView({
               <ByProject t={t} lang={lang} people={people} period={period} names={projectNames} />
             </>
           )}
-          {records && mayWrite(role, "rates") ? <HourRatesPanel t={t} lang={lang} records={records} today={today} /> : null}
+          {records && mayWrite(role, "rates") ? <HourRatesPanel t={t} lang={lang} records={records} today={today} quiet={tiles} /> : null}
         </div>
       ) : null}
       {records ? (

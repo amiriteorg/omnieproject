@@ -300,6 +300,9 @@ row, and a small sheet for each way to begin (`components/sheet-pictures.tsx`). 
     past the hours produced on one scale (`lib/hours-scale.ts`), with the budget's end through both. A part of what is known is never held against the whole budget:
     hours written in Omnie are no share of the sheet's wage budget, which e-conomic's bookings fill too.
 22. **A ring says what it is a share of, or it isn't a ring:** Underentreprenører draws each firm's work done and invoicing as bars on its contract, with a key.
+23. **Two sources that disagree say so once, by the record's name:** a project's tabs all say how far its Budgetark is behind e-conomic or ahead of it, and nothing where
+    they agree to the krone. A press leads to Kalkyle, which shows either. **A coloured mark that stands alone has its project's name beside it,** on a phone too.
+    What is set once a year (the hourly rates) is folded, and only what is missing from it is said.
 On the tiles, Stade says "Ikke faktureret" and "Faktureret forud"; its list and records keep the glossary's Underfaktureret and Overfaktureret.
 
 What a picture draws is worked out by the same rules as the part it leads to (`lib/pictures.ts`), and a drawing is never alone: a

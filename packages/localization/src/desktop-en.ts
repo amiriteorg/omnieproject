@@ -806,6 +806,9 @@ const EN = {
   kalkyle: {
     title: "Costing",
     soFar: "so far",
+    behind: "Excel {amount} behind",
+    ahead: "Excel {amount} ahead",
+    toKalkyle: "See the costing",
     info: "The project as in its budget sheet. Project costing + correction = revised. Press a figure under Correction or Revised to change it. Your Excel sheet isn't changed.",
     columns: {
       sold: "Sales costing",
@@ -3993,6 +3996,8 @@ const EN = {
     missing: "{names}: no rate, their hours are left out of the cost.",
     missingOne: "{name}: no rate, the hours are left out of the cost.",
     missingGo: "Set a rate for {name}",
+    showAll: "Show all {count}",
+    showFew: "Show fewer",
     set: "Set rate",
     setLabel: "Set rate for {name}",
     change: "Change",
