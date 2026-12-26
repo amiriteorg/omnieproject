@@ -1652,7 +1652,7 @@ for (const [name, options] of [
   }
   check(
     `on ${name}, every tab says how far the Budgetark is behind e-conomic`,
-    said.every((s) => s === (name === "a phone" ? "−24 t" : "Excel 24 t kr. bagud")),
+    said.every((s) => s === (name === "a phone" ? "−24.320" : "Excel 24 t kr. bagud")),
     said.join(" | "),
   );
   const label = flat((await note.getAttribute("aria-label")) ?? "");
