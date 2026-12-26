@@ -370,6 +370,7 @@ const EN = {
     leftToInvoiceIs: "Sold − invoiced",
     contribution: "Contribution margin (DB), original budget",
     contributionLoss: "Loss, original budget",
+    changePhase: "Change phase",
     contributionIs: "Revenue − costs in Budget PROJEKT",
     contributionIsOwn: "Sold − costs in the budget in Omnie",
     contributionRatio: "Contribution ratio (DG) {ratio}",
@@ -1571,6 +1572,7 @@ const EN = {
     produced: "Produced",
     consumed: "Used",
     deviation: "Deviation",
+    scale: { budget: "budget {hours}", more: "{hours} more than produced", fewer: "{hours} fewer than produced" },
     completion: "Completion",
     completionIs: "Budget {budget} · actual {actual}",
     notFilled: "Not filled in yet",
@@ -4263,7 +4265,7 @@ const EN = {
       retainedNote: "Until handover",
     },
     /** On a firm's tile: how much of its contract is approved, and what is left of it. */
-    tiles: { approved: "{percent} approved", left: "{amount} left", beyond: "{amount} over" },
+    tiles: { left: "{amount} left", beyond: "{amount} over", before: "Invoiced before", here: "This invoice" },
     decisions: {
       title: "To decide",
       note: "Invoices waiting, the overdue first. Approve what the work justifies in one press, or hold them with a reason.",
@@ -4512,6 +4514,7 @@ const EN = {
       waitingNote: "{count} invoices",
       waitingNoteOne: "1 invoice",
       waitingNone: "Nothing waiting",
+      says: "{amount} to decide",
       look: "{count} invoices have something to look at",
       lookOne: "1 invoice has something to look at",
     },
@@ -4871,6 +4874,12 @@ const EN = {
       open: "Open in Progress",
       look: "{count} to look at in Progress",
       lookOne: "1 to look at in Progress",
+      says: {
+        under: "{done} done, {amount} not invoiced",
+        over: "{done} done, {amount} invoiced ahead",
+        even: "{done} done and invoiced",
+        unknown: "{done} done",
+      },
     },
     chart: {
       earned: "Earned",

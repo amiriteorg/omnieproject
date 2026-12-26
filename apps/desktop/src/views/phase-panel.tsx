@@ -1,8 +1,9 @@
 import { type DesktopUi, fill, formatDate, formatDateTime, type Lang } from "@omnie/localization";
 import { type FormEvent, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { reveal } from "../components/fold.tsx";
 import { FIELD, FIELD_LABEL, LINK } from "../components/page.tsx";
-import { Panel, PanelHead } from "../components/panel.tsx";
+import { Panel, PanelHead, QuietButton } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.tsx";
 import { errorText } from "../components.tsx";
@@ -50,7 +51,20 @@ export function PhaseChip({ t, lang, row, phasing }: { t: DesktopUi; lang: Lang;
 
 /** On a project's page: its phase and since when, a form to set the next one from a date, the last change with
  * Fortryd, and the history behind a disclosure. */
-export function PhasePanel({ t, lang, row, phasing }: { t: DesktopUi; lang: Lang; row: ProjectRow; phasing: Phasing }) {
+export function PhasePanel({
+  t,
+  lang,
+  row,
+  phasing,
+  quiet = false,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  row: ProjectRow;
+  phasing: Phasing;
+  /** On the project's Hold tab: the phase, and the form behind its button. */
+  quiet?: boolean;
+}) {
   const id = useId();
   const project = row.number;
   const history = historyOf(phasing.changes, project);
@@ -73,6 +87,7 @@ export function PhasePanel({ t, lang, row, phasing }: { t: DesktopUi; lang: Lang
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [changing, setChanging] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const dateField = useRef<HTMLInputElement>(null);
   const last = phasing.last?.project === project ? phasing.last : null;
@@ -129,6 +144,20 @@ export function PhasePanel({ t, lang, row, phasing }: { t: DesktopUi; lang: Lang
         info={t.phases.intro}
         kept={t.app.keptHere}
         says={current ? phaseName(lang, current.phase) : undefined}
+        actions={
+          quiet && !unreadable && phasing.ready ? (
+            <QuietButton
+              className="phase-changing"
+              aria-expanded={changing}
+              onClick={() => {
+                flushSync(() => setChanging((v) => !v));
+                trigger.current?.focus();
+              }}
+            >
+              {t.project.changePhase}
+            </QuietButton>
+          ) : undefined
+        }
       />
       <div className="grid gap-3 px-5 pt-3">
         {unreadable ? (
@@ -147,7 +176,12 @@ export function PhasePanel({ t, lang, row, phasing }: { t: DesktopUi; lang: Lang
                 <span className="font-medium text-title text-ink-2">{t.phases.none}</span>
               )}
             </p>
-            <form className="phase-form flex flex-wrap items-start gap-x-4 gap-y-3" noValidate onSubmit={(e) => void save(e)}>
+            <form
+              hidden={quiet && !changing}
+              className="phase-form flex [&[hidden]]:hidden flex-wrap items-start gap-x-4 gap-y-3"
+              noValidate
+              onSubmit={(e) => void save(e)}
+            >
               <div className="grid gap-1.5">
                 <label htmlFor={`${id}-phase`} className={FIELD_LABEL}>
                   {t.phases.next}

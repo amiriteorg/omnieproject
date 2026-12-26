@@ -1,5 +1,6 @@
 import { type DesktopUi, fill, formatAmount, formatPercent, type Lang } from "@omnie/localization";
 import { SaysOf } from "../components/fold.tsx";
+import { BAR, BudgetLine, SCALE, ScaleRow } from "../components/one-scale.tsx";
 import { PANEL_FOOT, Panel, PanelHead, SourceFile } from "../components/panel.tsx";
 import { TAG } from "../components.tsx";
 import { Icon } from "../icons.tsx";
@@ -13,6 +14,7 @@ import {
   thisWeek,
   toTenths,
 } from "../lib/hours.ts";
+import { type HoursScale, hoursScale } from "../lib/hours-scale.ts";
 import type { ProjectRow, SheetValue } from "../lib/ipc.ts";
 import { cn } from "../lib/utils.ts";
 
@@ -47,7 +49,54 @@ function Hours({ t, lang, value }: { t: DesktopUi; lang: Lang; value: SheetValue
 
 const FIGURE_VALUE = "m-0 mt-[6px] whitespace-nowrap font-semibold text-lead leading-[1.2] tracking-[-0.015em] tabular-nums";
 
-export function HoursPanel({ t, lang, row }: { t: DesktopUi; lang: Lang; row: ProjectRow }) {
+/** The hours used beside the hours the work done was worth, on one scale with the budget's end down through both: past what
+ * was produced, the used ones are red. */
+function HoursBars({ t, lang, s }: { t: DesktopUi; lang: Lang; s: HoursScale }) {
+  const h = t.hours;
+  const over = s.used > s.produced;
+  // A tenth only where there is one: "1.153 t", "42,5 t".
+  const text = (hours: string) => fill(h.unit, { hours: formatAmount(lang, hours, hours.includes(".") ? 1 : 0) });
+  return (
+    <ul className={cn(SCALE, "hours-bars px-5 pt-4 pb-5")}>
+      <ScaleRow of="produced" name={h.produced} amount={text(s.text.produced)} says={fill(h.scale.budget, { hours: text(s.text.budget) })}>
+        <span className={cn(BAR, "left-0 bg-series-earned forced-colors:bg-[CanvasText]")} style={{ width: `${s.produced}%` }} />
+        <BudgetLine at={s.budget} />
+      </ScaleRow>
+      <ScaleRow
+        of="used"
+        name={h.consumed}
+        amount={text(s.text.used)}
+        says={s.text.apart === "0" ? "" : fill(over ? h.scale.more : h.scale.fewer, { hours: text(s.text.apart) })}
+        bad={over}
+      >
+        <span
+          className={cn(BAR, "left-0 bg-series-cost forced-colors:bg-[CanvasText]", over && "rounded-r-none")}
+          style={{ width: `${Math.min(s.used, s.produced)}%` }}
+        />
+        {over ? (
+          <span
+            className={cn(BAR, "scale-over rounded-l-none bg-bad forced-colors:bg-[Highlight]")}
+            style={{ left: `${s.produced}%`, width: `${s.used - s.produced}%` }}
+          />
+        ) : null}
+        <BudgetLine at={s.budget} />
+      </ScaleRow>
+    </ul>
+  );
+}
+
+export function HoursPanel({
+  t,
+  lang,
+  row,
+  quiet = false,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  row: ProjectRow;
+  /** On the project's Hold tab: the bars, with the other figures behind them. */
+  quiet?: boolean;
+}) {
   const hours = row.plan?.hours;
   if (!row.plan || !hours) return null;
   const head = (
@@ -105,10 +154,44 @@ export function HoursPanel({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
       : null;
   const percent = (v: SheetValue | null) =>
     v?.state === "amount" ? formatPercent(lang, v.amount, 0).replace(/^-/, "−") : v?.state === "error" ? "?" : t.hours.notFilledInline;
+  const scale = quiet ? hoursScale(hours) : null;
+  const lines = (
+    <>
+      {completion ? (
+        <p className="m-0">
+          <span className="font-medium text-ink-2">{t.hours.completion}:</span>{" "}
+          {fill(t.hours.completionIs, { budget: percent(completion.budget), actual: percent(completion.actual) })}
+        </p>
+      ) : null}
+      {economy.length > 0 ? (
+        <p className="hours-economy m-0">
+          {economy.map(({ which, value }, i) => (
+            <span key={which}>
+              {i > 0 ? " · " : null}
+              <span className="text-ink-2">{t.hours[which]}</span> <Hours t={t} lang={lang} value={value} />
+            </span>
+          ))}
+        </p>
+      ) : null}
+      {week ? (
+        <p className="m-0">
+          {fill(t.hours.week, {
+            produced: week.produced.state === "amount" ? hoursText(t, lang, week.produced.amount) : t.hours.notFilledInline,
+            consumed: week.consumed.state === "amount" ? hoursText(t, lang, week.consumed.amount) : t.hours.notFilledInline,
+          })}
+          {hours.fitters?.state === "amount" ? ` ${fill(t.hours.fitters, { count: formatAmount(lang, hours.fitters.amount, 0) })}` : null}
+        </p>
+      ) : null}
+    </>
+  );
   return (
     <Panel className="hours-panel mt-4" aria-labelledby="hours-title">
       {head}
-      <dl className="hours-figures m-0 mt-[14px] grid grid-cols-4 gap-x-6 gap-y-4 px-5 @max-[700px]/work:grid-cols-2">
+      {scale ? <HoursBars t={t} lang={lang} s={scale} /> : null}
+      <dl
+        hidden={scale !== null}
+        className="hours-figures m-0 mt-[14px] grid grid-cols-4 gap-x-6 gap-y-4 px-5 [&[hidden]]:hidden @max-[700px]/work:grid-cols-2"
+      >
         {shown.map(([label, value]) => (
           <div key={label} className="min-w-0">
             <dt className="text-body text-ink-3">{label}</dt>
@@ -119,31 +202,7 @@ export function HoursPanel({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
         ))}
       </dl>
       <div className="hours-lines mt-[14px] grid gap-[4px] px-5 pb-[14px] text-body tabular-nums">
-        {completion ? (
-          <p className="m-0">
-            <span className="font-medium text-ink-2">{t.hours.completion}:</span>{" "}
-            {fill(t.hours.completionIs, { budget: percent(completion.budget), actual: percent(completion.actual) })}
-          </p>
-        ) : null}
-        {economy.length > 0 ? (
-          <p className="hours-economy m-0">
-            {economy.map(({ which, value }, i) => (
-              <span key={which}>
-                {i > 0 ? " · " : null}
-                <span className="text-ink-2">{t.hours[which]}</span> <Hours t={t} lang={lang} value={value} />
-              </span>
-            ))}
-          </p>
-        ) : null}
-        {week ? (
-          <p className="m-0">
-            {fill(t.hours.week, {
-              produced: week.produced.state === "amount" ? hoursText(t, lang, week.produced.amount) : t.hours.notFilledInline,
-              consumed: week.consumed.state === "amount" ? hoursText(t, lang, week.consumed.amount) : t.hours.notFilledInline,
-            })}
-            {hours.fitters?.state === "amount" ? ` ${fill(t.hours.fitters, { count: formatAmount(lang, hours.fitters.amount, 0) })}` : null}
-          </p>
-        ) : null}
+        {scale ? null : lines}
         {differs !== null ? (
           <p className="hours-offer m-0 flex items-center gap-2 text-warn">
             <Icon name="attention" size={15} />
@@ -162,6 +221,12 @@ export function HoursPanel({ t, lang, row }: { t: DesktopUi; lang: Lang; row: Pr
       </div>
       <div className={cn(PANEL_FOOT, "hours-foot")}>
         {hours.leftOut ? <p className="m-0 text-ink-3">{t.hours.leftOut}</p> : null}
+        {scale && (completion || economy.length > 0 || week) ? (
+          <details className="hours-behind w-full text-ink-3">
+            <summary>{t.project.endBehind}</summary>
+            <div className="mt-2 grid gap-[4px] text-body text-ink tabular-nums">{lines}</div>
+          </details>
+        ) : null}
         {sections.length > 0 ? (
           <details className="hours-sections w-full text-ink-3">
             <summary>{t.hours.bySection}</summary>

@@ -5,9 +5,9 @@ import { EmptyForRole, EmptyPlace } from "../components/empty-place.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
 import { LookPicker } from "../components/look-button.tsx";
 import { Answer, FIELD, FIELD_LABEL, H3, LINK, PAGE_BODY, PageHead, SELECT, TD, TH } from "../components/page.tsx";
-import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { ChartKey, KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { ProjectField } from "../components/project-field.tsx";
-import { AddChips, CountTile, LEAD, RingTile, ringsOf, useSectionFromTile } from "../components/record-tiles.tsx";
+import { AddChips, CountTile, LEAD, useSectionFromTile } from "../components/record-tiles.tsx";
 import { bringTo } from "../components/section-bar.tsx";
 import { StateChip } from "../components/state-chip.tsx";
 import { tint } from "../components/tile.tsx";
@@ -704,9 +704,21 @@ export function SubcontractsView({
                         )}
                   </p>
                 ) : (
-                  <ul className={cn("ue-waiting m-0 grid list-none gap-0 p-0", tiles ? "[&>li:first-child]:border-t-0" : "mt-3")}>
-                    {withMade(waitingNow, made).map(line)}
-                  </ul>
+                  <>
+                    {tiles && waitingNow.some((d) => d.figures.justified !== null) ? (
+                      <ChartKey
+                        className="ue-key px-5 pt-4 pb-3"
+                        keys={[
+                          ["h-[8px] w-[14px] rounded-[2px] bg-series-earned forced-colors:bg-[CanvasText]", u.chart.earned],
+                          [cn("h-[8px] w-[14px] rounded-[2px] [--part:var(--series-cost)]", OPEN_PART), u.tiles.before],
+                          ["h-[8px] w-[14px] rounded-[2px] bg-series-cost forced-colors:bg-[Highlight]", u.tiles.here],
+                        ]}
+                      />
+                    ) : null}
+                    <ul className={cn("ue-waiting m-0 grid list-none gap-0 p-0", tiles ? "[&>li:first-child]:border-t-0" : "mt-3")}>
+                      {withMade(waitingNow, made).map(line)}
+                    </ul>
+                  </>
                 )}
                 {heldNow.length > 0 ? (
                   <>
@@ -722,37 +734,10 @@ export function SubcontractsView({
                       <SubcontractsGrid t={t} lang={lang} rows={rows} names={names} colours={colours} open={toFirm} />
                     </Suspense>
                   ) : (
-                    <ul className={cn("tiles ue-rings", ringsOf(rows.length))}>
-                      {rows.map((r) => {
-                        const { contract, approved, left } = r.figures;
-                        const part = contract.gt(0) ? Number(approved.div(contract).times(100).toFixed(1)) : null;
-                        const percent = part === null ? null : formatPercent(lang, String(part), 0);
-                        return (
-                          <RingTile
-                            key={r.firm.head.id}
-                            name={r.firm.body.name}
-                            colour={colours.get(r.firm.head.project ?? "")}
-                            percent={part}
-                            over
-                            tone={left.isNegative() ? "bad" : "plain"}
-                            centre={percent ?? "–"}
-                            said={[projectText(r.firm.head.project), percent === null ? null : fill(u.tiles.approved, { percent })]
-                              .filter(Boolean)
-                              .join(", ")}
-                            line={
-                              left.isNegative() ? (
-                                <StateChip wrap tone="bad" icon="attention">
-                                  {fill(u.tiles.beyond, { amount: headlineAmount(lang, left.abs(), left) })}
-                                </StateChip>
-                              ) : (
-                                fill(u.tiles.left, { amount: headlineAmount(lang, left, left) })
-                              )
-                            }
-                            go={() => toFirm(r.firm.head.id)}
-                          />
-                        );
-                      })}
-                    </ul>
+                    <Panel aria-labelledby="ue-bars" className="ue-bars px-5 pb-3">
+                      <PanelHead id="ue-bars" className="px-0" title={u.chart.title} info={u.chart.note} />
+                      <FirmBars t={t} lang={lang} rows={rows} colours={colours} open={toFirm} className="mt-3" />
+                    </Panel>
                   )}
                   <AddChips
                     chips={

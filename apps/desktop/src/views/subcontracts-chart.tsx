@@ -1,7 +1,9 @@
 import { type Dec, parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, type Lang } from "@omnie/localization";
 import { ChartKey } from "../components/panel.tsx";
+import { tint } from "../components/tile.tsx";
 import { Icon } from "../icons.tsx";
+import { headlineAmount } from "../lib/finances.ts";
 import type { FirmRow } from "../lib/subcontracts.ts";
 import { kroner } from "../lib/subcontracts-says.ts";
 import { cn } from "../lib/utils.ts";
@@ -41,6 +43,8 @@ export function FirmBars({
   className,
   chosen = null,
   choose,
+  open,
+  colours,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -50,6 +54,10 @@ export function FirmBars({
   chosen?: string | null;
   /** Shows a firm (null: every firm), from the button pressed. */
   choose?: (firm: string | null, from: HTMLElement) => void;
+  /** On the page's tiles: a press opens the firm. Its bars are taller, and beside them is only what is left of its contract. */
+  open?: (firm: string) => void;
+  /** Each project's colour, for the mark before its firm. */
+  colours?: ReadonlyMap<string, number>;
 }) {
   const u = t.subcontracts;
   const holds = rows.some((r) => r.figures.earned !== null && !parseDecimal(r.firm.body.retention || "0").isZero());
@@ -67,7 +75,7 @@ export function FirmBars({
         <span className="firm-bars-scale text-note text-ink-3">{u.chart.scale}</span>
       </div>
       {/* Pressable, each firm's button carries its own breath (py-1.5), so the firms keep their spacing. */}
-      <ul className={cn("m-0 mt-3 grid list-none p-0", choose ? "gap-0.5" : "gap-3.5")}>
+      <ul className={cn("m-0 mt-3 grid list-none p-0", choose || open ? "gap-0.5" : "gap-3.5")}>
         {rows.map((r) => {
           const earned = r.figures.earned;
           const payable = earned ? payableOf(earned, r.firm.body.retention) : null;
@@ -87,14 +95,25 @@ export function FirmBars({
           const on = chosen === id;
           const grid =
             "grid grid-cols-[minmax(0,13rem)_minmax(0,1fr)_minmax(0,11rem)] items-center gap-x-4 text-body @max-[700px]/work:grid-cols-[minmax(0,1fr)_minmax(0,9rem)]";
+          const { left } = r.figures;
+          const bar = open ? "h-[12px]" : "h-[8px]";
           const marks = (
             <>
               <span className="sr-only">{label}</span>
               {/* In a button the label above names it; the name is drawn only. */}
               <span
-                aria-hidden={choose ? true : undefined}
-                className="min-w-0 truncate font-medium text-ink @max-[700px]/work:col-start-1 @max-[700px]/work:row-start-1"
+                aria-hidden={choose || open ? true : undefined}
+                className={cn(
+                  "min-w-0 font-medium text-ink @max-[700px]/work:col-start-1 @max-[700px]/work:row-start-1",
+                  open ? "flex items-baseline whole-name hyphens-none break-words" : "truncate",
+                )}
               >
+                {colours ? (
+                  <span
+                    className="mr-2 inline-block size-[10px] shrink-0 rounded-full bg-[var(--tint,var(--ink-3))] forced-colors:border"
+                    style={tint(colours.get(r.firm.head.project ?? ""))}
+                  />
+                ) : null}
                 {r.firm.body.name}
               </span>
               <span
@@ -104,7 +123,7 @@ export function FirmBars({
                 )}
                 aria-hidden="true"
               >
-                <span className="flex h-[8px] gap-[2px] rounded-[2px] bg-[var(--track)]">
+                <span className={cn("flex gap-[2px] rounded-[2px] bg-[var(--track)]", bar)}>
                   <span
                     data-part="payable"
                     className={cn("block h-full bg-series-earned forced-colors:bg-[CanvasText]", held > 0 ? "" : "rounded-r-[4px]")}
@@ -118,30 +137,41 @@ export function FirmBars({
                     />
                   ) : null}
                 </span>
-                <span className="block h-[8px] rounded-[2px] bg-[var(--track)]">
+                <span className={cn("block rounded-[2px] bg-[var(--track)]", bar)}>
                   <span
                     className="block h-full rounded-r-[4px] bg-series-cost forced-colors:bg-[Highlight]"
                     style={{ width: `${share(r.figures.invoiced, r.figures.contract)}%` }}
                   />
                 </span>
               </span>
-              <span className="firm-amounts grid text-right text-note text-ink-2 tabular-nums @max-[700px]/work:col-start-2 @max-[700px]/work:row-start-1">
-                <span aria-hidden="true" className="inline-flex items-center justify-end gap-1.5">
-                  <span className={cn(SWATCH, "bg-series-earned forced-colors:bg-[CanvasText]")} />
-                  {/* The filled part's own amount: it said the whole of the work beside a bar drawn at less (the audit of 2026-12-22). */}
-                  {payable ? kroner(lang, payable) : u.chart.notMeasured}
+              {open ? (
+                <span
+                  className={cn(
+                    "firm-left text-right font-semibold text-body tabular-nums @max-[700px]/work:col-start-2 @max-[700px]/work:row-start-1",
+                    left.isNegative() ? "text-bad" : "text-ink",
+                  )}
+                >
+                  {fill(left.isNegative() ? u.tiles.beyond : u.tiles.left, { amount: headlineAmount(lang, left.abs(), left) })}
                 </span>
-                {heldBack ? (
-                  <span aria-hidden="true" className="firm-held inline-flex items-center justify-end gap-1.5">
-                    <span className={cn(SWATCH, "rounded-[2px] [--part:var(--series-earned)]", OPEN_PART)} />
-                    {kroner(lang, heldBack)}
+              ) : (
+                <span className="firm-amounts grid text-right text-note text-ink-2 tabular-nums @max-[700px]/work:col-start-2 @max-[700px]/work:row-start-1">
+                  <span aria-hidden="true" className="inline-flex items-center justify-end gap-1.5">
+                    <span className={cn(SWATCH, "bg-series-earned forced-colors:bg-[CanvasText]")} />
+                    {/* The filled part's own amount: it said the whole of the work beside a bar drawn at less (the audit of 2026-12-22). */}
+                    {payable ? kroner(lang, payable) : u.chart.notMeasured}
                   </span>
-                ) : null}
-                <span aria-hidden="true" className="inline-flex items-center justify-end gap-1.5">
-                  <span className={cn(SWATCH, "bg-series-cost forced-colors:bg-[Highlight]")} />
-                  {kroner(lang, r.figures.invoiced)}
+                  {heldBack ? (
+                    <span aria-hidden="true" className="firm-held inline-flex items-center justify-end gap-1.5">
+                      <span className={cn(SWATCH, "rounded-[2px] [--part:var(--series-earned)]", OPEN_PART)} />
+                      {kroner(lang, heldBack)}
+                    </span>
+                  ) : null}
+                  <span aria-hidden="true" className="inline-flex items-center justify-end gap-1.5">
+                    <span className={cn(SWATCH, "bg-series-cost forced-colors:bg-[Highlight]")} />
+                    {kroner(lang, r.figures.invoiced)}
+                  </span>
                 </span>
-              </span>
+              )}
               {/* Its invoices reach past the work, but that was decided: the rest was turned down, and waits for the firm's credit. */}
               {turnedDown.gt(0) ? (
                 <span className="firm-turned-down col-span-2 col-start-2 text-note text-ink-2 @max-[700px]/work:col-span-2 @max-[700px]/work:col-start-1">
@@ -156,7 +186,20 @@ export function FirmBars({
               ) : null}
             </>
           );
-          return choose ? (
+          return open ? (
+            <li key={id} title={label}>
+              <button
+                type="button"
+                className={cn(
+                  grid,
+                  "firm-press -mx-2 w-[calc(100%+1rem)] cursor-pointer rounded-[10px] border-0 bg-transparent px-2 py-3 text-left hover:bg-hover",
+                )}
+                onClick={() => open(id)}
+              >
+                {marks}
+              </button>
+            </li>
+          ) : choose ? (
             <li key={id} title={label}>
               <button
                 type="button"

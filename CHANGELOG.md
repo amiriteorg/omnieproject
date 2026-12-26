@@ -6,6 +6,10 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Hold, Stade and Underentreprenører say one thing each.** A project's Hold opens on the hours used beside the hours produced, red where more is used,
+  with the budget as a line; the forms for a phase and a fitter wait behind their buttons, and the hours written in Omnie are no longer drawn as a share
+  of the whole wage budget. A project's Stade says how far it is and what isn't invoiced, over its chart. Underentreprenører has a bar on its contract for
+  each firm in place of rings that didn't say what they measured, and a key to the bars on each invoice. Alt still has every figure.
 - **Resultat, Tilbud and Kalkyle on a phone, read at a glance.** Hvor projektet står is three bars on one scale: what the project is sold for, what is spent
   and what is invoiced, with one line down through them where the budget ends, in place of three boxes. On Tilbud each offer is seen: a part of its
   stage's bar as large as its price, and a piece of the hit rate's ring. On a phone Kalkyle shows each block with its sum, and under it only the lines
