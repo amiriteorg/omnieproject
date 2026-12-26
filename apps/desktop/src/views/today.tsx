@@ -12,7 +12,7 @@ import { tint } from "../components/tile.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
-import { addressOf } from "../lib/address.ts";
+import type { addressOf } from "../lib/address.ts";
 import { usePhone } from "../lib/compact.ts";
 import { currentMonth, headlineMoney } from "../lib/finances.ts";
 import { glide } from "../lib/glide.ts";
@@ -59,6 +59,8 @@ export interface TodayWays {
   readonly toSubcontracts: (project: string) => void;
   readonly toHours: (() => void) | null;
   readonly toQuotes: () => void;
+  /** A project's address, from the app: imported here it would be a file more on the first screen. */
+  readonly addressOf: typeof addressOf;
 }
 
 /** The three lists, by their headings' ids, in the page's order. */
@@ -663,6 +665,7 @@ export function TodayView({
                       o={o}
                       project={nameOf(o.project.number)}
                       colour={colours.get(o.project.number)}
+                      href={ways.addressOf("projects", o.project.number, "costs")}
                       settled={settled.get(o.order.id) ?? null}
                       settle={(byKeys) => {
                         settle(o);
@@ -841,6 +844,7 @@ function OrderRow({
   o,
   project,
   colour,
+  href,
   settled,
   settle,
   undo,
@@ -850,6 +854,8 @@ function OrderRow({
   o: OrderDue;
   project: string;
   colour: number | undefined;
+  /** Where the project's orders are. */
+  href: string;
   settled: { readonly kept: boolean } | null;
   settle: (byKeys: boolean) => void;
   undo: () => void;
@@ -866,10 +872,7 @@ function OrderRow({
         colour={colour}
         title={
           // Its address, so Back comes here again.
-          <a
-            className="row-link text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
-            href={addressOf("projects", o.project.number, "costs")}
-          >
+          <a className="row-link text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline" href={href}>
             {project}
           </a>
         }
