@@ -581,7 +581,7 @@ const EN = {
     asCsv: "CSV file (.csv)",
     asPdf: "Report (.pdf)",
     saved: "Saved as {name}.",
-    downloaded: "Downloaded as {name}. Your browser saves it where it keeps downloads.",
+    downloaded: "Downloaded as {name}.",
     source: "source",
     economicRead: "e-conomic read",
     readUnknown: "Time not known",

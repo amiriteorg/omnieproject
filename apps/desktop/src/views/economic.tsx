@@ -142,7 +142,7 @@ function CompareCosts({
         {c.matched === 0 && lines.length > 0 ? t.economic.noneMatch : t.economic.compareNote}
       </p>
       {/* Relative: the cells' screen-reader text is placed absolutely, and so stays inside the scroll, not past the page. */}
-      <ScrollX className="relative max-w-[860px]">
+      <ScrollX className="relative">
         <table className="economic-compare mb-[10px] w-full border-collapse tabular-nums @max-md/work:text-body">
           <caption className="caption-top pb-[6px] text-left font-medium text-body text-ink-2">{t.economic.compare}</caption>
           <thead>
@@ -214,7 +214,7 @@ function CompareCosts({
         </table>
       </ScrollX>
       {c.economicOnly.length > 0 ? (
-        <table className="economic-only mb-[10px] w-full max-w-[860px] border-collapse tabular-nums">
+        <table className="economic-only mb-[10px] w-full border-collapse tabular-nums">
           <caption className="caption-top pb-[6px] text-left text-body text-ink-2">
             <span className="font-medium">{t.economic.onlyEconomic}.</span>{" "}
             <span className="text-ink-3">{t.economic.onlyEconomicNote}</span>
@@ -366,7 +366,7 @@ export function EconomicCosts({
       </p>
       {reading && !read ? (
         // The first read under way: the table's place, still, beside the button saying "Henter…".
-        <div className="economic-loading grid max-w-[860px] gap-3 pt-2 pb-1" aria-hidden="true">
+        <div className="economic-loading grid gap-3 pt-2 pb-1" aria-hidden="true">
           <Skeleton className="h-3.5 w-56" />
           {[0, 1, 2].map((i) => (
             <div key={i} className="flex items-center justify-between gap-6 border-border border-b pb-2.5">
@@ -395,7 +395,7 @@ export function EconomicCosts({
           ) : read.lines.length === 0 ? (
             <p className="economic-note m-0 mb-[10px]">{t.economic.noLines}</p>
           ) : (
-            <table className="mt-[6px] mb-[10px] w-full max-w-[860px] border-collapse tabular-nums">
+            <table className="mt-[6px] mb-[10px] w-full border-collapse tabular-nums">
               <caption className="caption-top pb-[6px] text-left font-medium text-body text-ink-2">{t.economic.costs}</caption>
               <thead>
                 <tr>

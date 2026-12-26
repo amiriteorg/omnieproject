@@ -717,7 +717,7 @@ export function ProjectView({
                   ) : null}
                   {/* The offer the project was sold on, and its calculation (views/offer.tsx): too long to pair, so above the hours,
             which pair with what is ordered. */}
-                  <OfferPanel t={t} lang={lang} row={row} />
+                  {whole ? <OfferPanel t={t} lang={lang} row={row} /> : null}
 
                   <div className={pair("hours-title", "commitments-title")}>
                     <HoursPanel t={t} lang={lang} row={row} quiet={!whole} />
@@ -805,6 +805,8 @@ export function ProjectView({
                       </div>
                     </Panel>
                   </div>
+                  {/* On Filer the files are first, and the offer read from them after. */}
+                  {whole ? null : <OfferPanel t={t} lang={lang} row={row} />}
                 </div>
               </div>
             </div>

@@ -1054,7 +1054,7 @@ async function child(url, fixtures) {
       `${download.suggestedFilename()} ${csv.length} bytes`,
     );
     const saidCsv = await page
-      .getByText(/^Hentet som .+\.csv\. Browseren gemmer filen der, hvor den gemmer overførsler\.$/)
+      .getByText(/^Hentet som .+\.csv\.$/)
       .waitFor({ timeout: 15_000 })
       .then(
         () => true,

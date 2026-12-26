@@ -883,7 +883,10 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
       color: var(--ink);
     }
     .page-bar {
-      position: static;
+      /* It scrolls with the page, and still places what hangs under its buttons (where a file went). */
+      position: relative;
+      top: auto;
+      z-index: auto;
       min-height: 0;
       margin-bottom: 8px;
       padding-block: 14px 6px;

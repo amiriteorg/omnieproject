@@ -714,7 +714,7 @@ export function CrewView({
                 <MoreMenu label={t.app.more} actions={asides} className="hidden @max-[900px]/work:inline-flex" />
                 {/* Every plan, and the weeks shown (as many as fit); it leaves the computer only as the person saves it. */}
                 {plan.people.length > 0 ? (
-                  <ExportButton t={t} lang={lang} words={() => [t.export.crew]} report={() => crewReport(t, plan, start, count)} />
+                  <ExportButton below t={t} lang={lang} words={() => [t.export.crew]} report={() => crewReport(t, plan, start, count)} />
                 ) : null}
                 {writes ? (
                   <Button
@@ -1653,7 +1653,7 @@ function PersonDialog({
       >
         <h2 className={DIALOG_TITLE}>{title}</h2>
         <label className={LABEL}>
-          <span className={cn("crew-label @max-[600px]/work:sr-only", FIELD_LABEL)}>{t.crew.name}</span>
+          <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.name}</span>
           <input
             className={FIELD}
             value={name}
@@ -1672,7 +1672,7 @@ function PersonDialog({
           </p>
         )}
         <label className={LABEL}>
-          <span className={cn("crew-label @max-[600px]/work:sr-only", FIELD_LABEL)}>{t.crew.role}</span>
+          <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.role}</span>
           <input
             className={FIELD}
             value={role}
@@ -1808,7 +1808,7 @@ function AssignDialog({
           ) : null}
         </div>
         <label className={LABEL}>
-          <span className={cn("crew-label @max-[600px]/work:sr-only", FIELD_LABEL)}>{t.crew.person}</span>
+          <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.person}</span>
           <select className={SELECT} ref={personField} value={person} disabled={saving} onChange={(e) => setPerson(e.target.value)}>
             {people.map((p) => (
               <option key={p.id} value={p.id}>
@@ -1818,7 +1818,7 @@ function AssignDialog({
           </select>
         </label>
         <label className={LABEL}>
-          <span className={cn("crew-label @max-[600px]/work:sr-only", FIELD_LABEL)}>{t.crew.project}</span>
+          <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.project}</span>
           <select className={SELECT} value={project} disabled={saving} onChange={(e) => setProject(e.target.value)}>
             <option value="" disabled>
               {t.crew.chooseProject}
@@ -1838,9 +1838,9 @@ function AssignDialog({
           </select>
         </label>
         {projects.length === 0 && !missing ? <p className="m-0 text-ink-3">{t.crew.noProjects}</p> : null}
-        <div className="grid grid-cols-[minmax(0,1fr)_7.5em] gap-[12px]">
+        <div className="grid grid-cols-[minmax(0,1fr)_7.5em] gap-[12px] max-[480px]:grid-cols-1">
           <label className={LABEL}>
-            <span className={cn("crew-label @max-[600px]/work:sr-only", FIELD_LABEL)}>{t.crew.fromWeek}</span>
+            <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.fromWeek}</span>
             <select className={SELECT} value={from} disabled={saving} onChange={(e) => setFrom(e.target.value)}>
               {choices.map((w) => (
                 <option key={w} value={w}>
@@ -1850,7 +1850,7 @@ function AssignDialog({
             </select>
           </label>
           <label className={LABEL}>
-            <span className={cn("crew-label @max-[600px]/work:sr-only", FIELD_LABEL)}>{t.crew.weekCount}</span>
+            <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.weekCount}</span>
             <input
               className={FIELD}
               type="number"
@@ -2003,7 +2003,7 @@ function AwayDialog({
           </Segmented>
         </div>
         <label className={LABEL}>
-          <span className={cn("crew-label @max-[600px]/work:sr-only", FIELD_LABEL)}>{t.crew.person}</span>
+          <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.person}</span>
           <select className={SELECT} ref={personField} value={person} disabled={saving} onChange={(e) => setPerson(e.target.value)}>
             {people.map((p) => (
               <option key={p.id} value={p.id}>
@@ -2014,7 +2014,7 @@ function AwayDialog({
         </label>
         <div className="grid grid-cols-2 gap-[12px]">
           <label className={LABEL}>
-            <span className={cn("crew-label @max-[600px]/work:sr-only", FIELD_LABEL)}>{w.from}</span>
+            <span className={cn("crew-label", FIELD_LABEL)}>{w.from}</span>
             <input
               className={FIELD}
               type="date"
@@ -2030,7 +2030,7 @@ function AwayDialog({
             />
           </label>
           <label className={LABEL}>
-            <span className={cn("crew-label @max-[600px]/work:sr-only", FIELD_LABEL)}>{w.to}</span>
+            <span className={cn("crew-label", FIELD_LABEL)}>{w.to}</span>
             <input
               className={FIELD}
               type="date"
