@@ -269,7 +269,11 @@ export function Track({
             style={{ width: `${drawn.fill * 100}%` }}
           />
           {drawn.overrun > 0 ? (
-            <div className={cn(part, "bg-bad forced-colors:bg-[Highlight]")} style={{ left: `${drawn.fill * 100}%`, right: 0 }} />
+            // From the bar's end, and never so narrow that 3 % over is lost under the mark of the work done.
+            <div
+              className={cn(part, "right-0 left-auto min-w-[5px] bg-bad forced-colors:bg-[Highlight]")}
+              style={{ width: `${drawn.overrun * 100}%` }}
+            />
           ) : null}
         </>
       ) : null}

@@ -521,6 +521,7 @@ export function TodayView({
                   beside={
                     one ? (
                       <PlanBeside
+                        of={one.milestone.id}
                         says={formatDate(lang, one.milestone.due).replace(/\s?\d{4}$/, "")}
                         parts={one.plan.plan.milestones.map((m) => ({ key: m.id, amount: m.amount, state: rateState(m, today) }))}
                       />

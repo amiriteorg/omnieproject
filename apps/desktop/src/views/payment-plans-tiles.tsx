@@ -100,6 +100,7 @@ export function PaymentPlansTiles({
             beside={
               late.length === 1 && soon.next?.due ? (
                 <PlanBeside
+                  of={soon.next.id}
                   says={formatDate(lang, soon.next.due).replace(/\s?\d{4}$/, "")}
                   parts={soon.milestones.map((m) => ({ key: m.id, amount: m.amount, state: rateState(m, today) }))}
                 />
@@ -132,6 +133,12 @@ export function PaymentPlansTiles({
               <span aria-hidden="true" className="@min-[560px]/work:hidden">
                 {formatPercent(lang, String(done), 0)} {p.tiles.of}
               </span>
+            </span>
+          )}
+          {/* Of how many: the projects without a plan have more to invoice than this. */}
+          {without.length === 0 ? null : (
+            <span className="plans-counted mt-0.5 block font-normal text-note text-ink-3 tracking-normal">
+              {counted.length === 1 ? p.countOne : fill(p.count, { count: counted.length })}
             </span>
           )}
         </CountTile>

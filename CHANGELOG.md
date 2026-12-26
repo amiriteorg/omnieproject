@@ -6,6 +6,12 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Figures that say what they are of.** Also from the audit of 26 December. An instalment marked as invoiced in Omnie is now named on Stade, on the
+  project's page and in Nøgletal until it is booked ("592 t kr. sendt, ikke bogført"), and Stade no longer advises planning it once more. A job budgeted only
+  in Omnie counts in the DG, as it already did in what is sold. An invoice number that is on another project's plan, and a change order number the Budgetark
+  has, are said before they are used twice. Projekter's chart names the project it is without, Betalingsplaner says how many plans its sum is of, and the
+  computer lists the same projects without a plan as the phone. In the exports a subcontractor's own stade is a percentage like the one beside it, and the
+  column that includes held invoices says so. On a tablet Tidslinje shows every month.
 - **Nothing typed goes missing, and Gem is always in reach.** From an audit of the whole app on 26 December. In Regneark a sheet now goes on past its last
   row and column, as in Excel: what was typed there went over the cell before it. A new sheet fills the window, and F6 takes the keyboard out of it. On a phone
   a new sheet can be written in, and Gem has the foot of the screen to itself, where the menu lay over it. Rows copied in Excel become lines in a calculation,

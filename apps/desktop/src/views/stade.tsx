@@ -15,6 +15,7 @@ import { Icon } from "../icons.tsx";
 import { newId, plain } from "../lib/calculation.ts";
 import { api, type EconomicInvoice, errorCode } from "../lib/ipc.ts";
 import { useLook } from "../lib/look.ts";
+import { notBooked, readMarked } from "../lib/marked.ts";
 import { localToday } from "../lib/phases.ts";
 import { MAC } from "../lib/platform.ts";
 import { useRecordHistory } from "../lib/record-history.ts";
@@ -143,6 +144,7 @@ export function StadeView({
   const [look, setLook] = useLook("stade", true);
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
   const [list, setList] = useState<List>({ state: "loading" });
+  const [marked, setMarked] = useState<ReadonlyMap<string, Dec>>(new Map());
   // One project's stade taken from the portfolio's (place 5), by its stade's id; every project's while none is.
   const [chosen, setChosen] = useState<string | null>(null);
   const showId = useId();
@@ -167,7 +169,8 @@ export function StadeView({
     async (quiet = false) => {
       if (!records) return;
       if (!quiet) setList({ state: "loading" });
-      const got = await readStades(records);
+      const [got, sent] = await Promise.all([readStades(records), readMarked(records)]);
+      setMarked(sent);
       if (got.state !== "failed" || !quiet) setList(got);
     },
     [records],
@@ -233,6 +236,7 @@ export function StadeView({
           connections={connections}
           opened={opened.at}
           kept={ready?.kept ?? []}
+          marked={marked}
           openOther={(id) => open({ kind: "stored", id })}
           toPaymentPlans={toPaymentPlans}
           close={close}
@@ -301,6 +305,7 @@ export function StadeView({
     last: r.last,
     look: r.flaws.length,
     unsaved: drafts.has(r.kept.head.id),
+    unbooked: notBooked(marked.get(r.kept.head.project ?? ""), r.last),
     open: () => open({ kind: "stored", id: r.kept.head.id }),
   }));
 
@@ -596,6 +601,7 @@ function StadeEditor({
   connections,
   opened,
   kept,
+  marked,
   openOther,
   toPaymentPlans,
   close,
@@ -609,6 +615,8 @@ function StadeEditor({
   connections: readonly { readonly id: string; readonly canReadInvoices?: boolean }[];
   opened: Opened;
   kept: readonly KeptStade[];
+  /** What each project's payment plan has marked invoiced. */
+  marked: ReadonlyMap<string, Dec>;
   openOther: (id: string) => void;
   toPaymentPlans?: ((target: PlansTarget) => void) | undefined;
   close: () => void;
@@ -957,15 +965,21 @@ function StadeEditor({
           }),
           fix: null,
         };
-      case "under-invoiced":
+      case "under-invoiced": {
+        const sent = notBooked(marked.get(project ?? ""), rows.at(-1));
         return {
           stop: false,
-          text: fill(e.flaw["under-invoiced"], { amount: amount(lang, f.amount), month: formatMonth(lang, f.month) }),
+          text: [
+            fill(e.flaw["under-invoiced"], { amount: amount(lang, f.amount), month: formatMonth(lang, f.month) }),
+            ...(sent ? [fill(e.flaw.sent, { amount: amount(lang, sent) })] : []),
+          ].join(" "),
           fix:
-            toPaymentPlans && project !== null
+            // All of it sent already: nothing more to plan.
+            toPaymentPlans && project !== null && !sent?.gte(f.amount)
               ? { label: e.fix["under-invoiced"], run: () => toPaymentPlans({ kind: "make", project }) }
               : null,
         };
+      }
       case "over-invoiced": {
         const month = formatMonth(lang, f.month);
         const first = stade.parts[0];

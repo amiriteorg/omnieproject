@@ -414,7 +414,16 @@ export function ChangeOrderEditor({
   const order = working.order;
   const status = head && signed ? statusOf({ head, order }) : order.state;
   const mayStillSign = head !== null && !signed && viewing === null && mayApprove(role, CHANGE_ORDER_KIND);
-  const flaws = !signed && viewing === null ? changeOrderFlaws(working, id, others, inForce?.lines.map((l) => l.number) ?? null) : [];
+  const flaws =
+    !signed && viewing === null
+      ? changeOrderFlaws(
+          working,
+          id,
+          others,
+          inForce?.lines.map((l) => l.number) ?? null,
+          project === null ? [] : (sheet.get(project) ?? []),
+        )
+      : [];
   // Rejected or withdrawn is a choice, not a fault: it is said only to whoever might sign it.
   const shownFlaws = flaws.filter((f) => f.kind !== "closed" || mayStillSign);
   // At a loss (as its flaw says: a price that doesn't pay its cost; a deduction lowers DB by its nature), DB and DG are in
@@ -448,10 +457,11 @@ export function ChangeOrderEditor({
           fix: editable && next !== "" ? { label: fill(e.fix["no-number"], { next }), run: () => change((x) => setNumber(x, next)) } : null,
         };
       }
+      case "number-in-sheet":
       case "number-taken":
         return {
-          stop: true,
-          text: fill(e.flaw["number-taken"], { number: order.number.trim() }),
+          stop: f.kind === "number-taken",
+          text: fill(e.flaw[f.kind], { number: order.number.trim() }),
           fix:
             editable && f.next !== ""
               ? {

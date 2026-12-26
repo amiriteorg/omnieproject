@@ -34,6 +34,8 @@ export interface KeyFiguresTilesProps {
   readonly flow: MoneyFlow;
   readonly hits: Accuracy;
   readonly finances: Finances;
+  /** The projects with costs its months leave out, by number. */
+  readonly without: readonly string[];
   readonly today: string;
   /** Every project's number, for its colour. */
   readonly numbers: readonly string[];
@@ -42,6 +44,8 @@ export interface KeyFiguresTilesProps {
   /** From the organization's records; null where it has none here. */
   readonly records: {
     readonly under: Dec | null;
+    /** Of it, marked invoiced in a plan and not booked yet; null where none is. */
+    readonly sent: Dec | null;
     readonly soon: Dec | null;
     /** How many things there are to look at, and the projects they are on. */
     readonly look: { readonly count: number; readonly projects: readonly string[] } | null;
@@ -64,6 +68,7 @@ export function KeyFiguresTiles({
   flow,
   hits,
   finances,
+  without,
   today,
   numbers,
   names,
@@ -192,6 +197,11 @@ export function KeyFiguresTiles({
             className="kf-under"
           >
             {large(lang, records.under)}
+            {records.sent === null ? null : (
+              <span className="stade-unbooked mt-1 block font-normal text-body text-ink-2 tracking-normal">
+                {fill(t.stade.unbooked, { amount: headlineMoney(lang, records.sent) })}
+              </span>
+            )}
           </CountTile>
           <CountTile
             name={k.tiles.soon}
@@ -235,7 +245,7 @@ export function KeyFiguresTiles({
           said={fill(t.tiles.more, { name: k.sections.months })}
           className="tile-months every col-span-2 min-h-[260px] @min-[860px]/work:col-span-4 @min-[860px]/work:min-h-[340px]"
         >
-          <Months t={t} lang={lang} points={months} tall />
+          <Months t={t} lang={lang} points={months} tall without={without} />
         </Tile>
       ) : null}
     </div>

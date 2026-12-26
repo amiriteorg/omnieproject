@@ -22,7 +22,7 @@ import { SOON } from "../lib/today.ts";
 import { cn } from "../lib/utils.ts";
 import { fellFar } from "./ending.tsx";
 import { groupName } from "./finances.tsx";
-import { ColumnBar, Dg, DRAWN, Key, tallest } from "./kalkyle.tsx";
+import { type Budgets, ColumnBar, Dg, DRAWN, Key, tallest, useFromRecords } from "./kalkyle.tsx";
 import type { NextRate } from "./project-payment-plan.tsx";
 import type { StadeWord } from "./project-stade.tsx";
 import { RateBar } from "./rate-track.tsx";
@@ -61,6 +61,7 @@ export function ProjectTiles({
   today,
   go,
   toPlan,
+  budgets,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -80,11 +81,17 @@ export function ProjectTiles({
   go: (part: Part) => void;
   /** To the plan the next instalment is in. */
   toPlan: ((id: string) => void) | null;
+  /** Where the organization's records are; null where there are none. */
+  budgets: Budgets | null;
 }) {
   const w = t.tiles;
   const m = useMemo(() => margin(row), [row]);
   const worst = useMemo(() => worstLine(row), [row]);
-  const k = useMemo(() => kalkyle({ row, sold: soldOffer(row) }), [row]);
+  // The sheet's own sale where it has one; else what the project was sold on in Omnie, as Kalkyle has it (048 said "Salg –" here
+  // and 2,5 mio. there: the audit of 2026-12-26).
+  const sheet = useMemo(() => kalkyle({ row, sold: soldOffer(row) }), [row]);
+  const from = useFromRecords(row.number, row.plan !== null && sheet?.revenue.sold.state !== "amount", budgets);
+  const k = useMemo(() => (from?.sold ? kalkyle({ row, sold: from.sold }) : sheet), [row, from, sheet]);
   const months = useMemo(() => monthPoints(row.plan?.finances, currentMonth(new Date(`${today}T12:00:00Z`))), [row, today]);
   // The same bridge as Resultat draws, by the same rule.
   const moved = useMemo(() => {
@@ -362,6 +369,9 @@ export function ProjectTiles({
             <span className={cn("text-body", behind.state === "under" ? "text-warn" : "text-ink-3")}>
               {behind.state === "under" ? w.behind : w.ahead}
             </span>
+            {behind.unbooked ? (
+              <span className="stade-unbooked text-body text-ink-2">{fill(t.stade.unbooked, { amount: short(behind.unbooked) })}</span>
+            ) : null}
           </span>
         </Tile>
       ) : null}

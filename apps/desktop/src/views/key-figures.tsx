@@ -46,10 +46,11 @@ import {
   toInvoice,
 } from "../lib/key-figures.ts";
 import { useLook } from "../lib/look.ts";
+import { markedIn, notBooked } from "../lib/marked.ts";
 import { moneyFlow } from "../lib/money-flow.ts";
 import { hoursOf, periodSpan, readOrgSettings } from "../lib/org-settings.ts";
 import { localToday } from "../lib/phases.ts";
-import { portfolioMonths, untilNow, within } from "../lib/portfolio-months.ts";
+import { portfolioMonths, untilNow, within, withoutMonths } from "../lib/portfolio-months.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { type RecordsFailure, recordsHere } from "../lib/records.ts";
 import { type KeptStade, readStades, sheetInvoiced, stadeFlaws, stadeRows, whereTheMoneyIs } from "../lib/stade-record.ts";
@@ -238,6 +239,18 @@ export function KeyFiguresView({
   const decide = useMemo(() => (ready ? totals(ready.firms, today) : null), [ready, today]);
   const inOut = useMemo(() => (ready ? inAndOut(ready.plans, ready.firms, today) : null), [ready, today]);
   const invoicing = useMemo(() => (ready ? toInvoice(ready.plans, today) : null), [ready, today]);
+  // What the plans have marked invoiced and no month of a stade has yet, by project (lib/marked.ts).
+  const sent = useMemo(() => {
+    const marked = markedIn(ready?.plans ?? []);
+    return new Map(
+      stadeMonths.flatMap((s) => {
+        const number = s.kept.head.project;
+        const missing = number === null || s.rows.at(-1)?.billing?.state !== "under" ? null : notBooked(marked.get(number), s.rows.at(-1));
+        return number === null || missing === null ? [] : [[number, missing] as const];
+      }),
+    );
+  }, [ready, stadeMonths]);
+  const allSent = [...sent.values()].reduce<Dec | null>((sum, d) => (sum === null ? d : sum.plus(d)), null);
   // Whose each amount on the tiles is: the same sums, a project at a time.
   const partsOf = useMemo(() => {
     return {
@@ -378,7 +391,12 @@ export function KeyFiguresView({
             label: k.under,
             value: ready && stade.counted > 0 ? stade.under : null,
             unit: "kr" as const,
-            note: recordsNote ?? stadeNote(k, stade.counted, stade.unknown),
+            note:
+              recordsNote ??
+              also(
+                stadeNote(k, stade.counted, stade.unknown),
+                allSent === null ? null : fill(t.stade.unbooked, { amount: wholeKr(lang, allSent) }),
+              ),
             shown: ready && stade.counted > 0 ? money(lang, stade.under) : null,
           },
           {
@@ -426,7 +444,7 @@ export function KeyFiguresView({
   ];
 
   const monthsLead = portfolio.projects === 1 ? k.months.noteOne : fill(k.months.note, { count: portfolio.projects });
-  const things = toLook ? lookLines(t, lang, toLook, ready?.late ?? null, wholeKr) : null;
+  const things = toLook ? lookLines(t, lang, toLook, ready?.late ?? null, wholeKr, sent) : null;
   /** How many projects have a payment plan. */
   const plansFor = new Set((ready?.plans ?? []).map((p) => p.project ?? p.id)).size;
   const says =
@@ -532,7 +550,7 @@ export function KeyFiguresView({
                     lookAt:
                       // The file keeps the amounts exact: its lines are said again, with kroner and øre.
                       fromRecords && toLook
-                        ? lookLines(t, lang, toLook, ready?.late ?? null, kr).flatMap((g) =>
+                        ? lookLines(t, lang, toLook, ready?.late ?? null, kr, sent).flatMap((g) =>
                             g.lines.map((l) => ({ number: g.number, name: g.name, what: l.text })),
                           )
                         : null,
@@ -597,6 +615,7 @@ export function KeyFiguresView({
             flow={flow}
             hits={hits}
             finances={sums}
+            without={withoutMonths(portfolio)}
             today={today}
             numbers={projects.map((p) => p.number)}
             names={new Map(projects.map((p) => [p.number, p.name || p.number]))}
@@ -604,6 +623,7 @@ export function KeyFiguresView({
               fromRecords && read.state !== "failed"
                 ? {
                     under: ready && stade.counted > 0 ? stade.under : null,
+                    sent: allSent,
                     soon: invoicing && !soonUnknown ? invoicing.soon : null,
                     look: things
                       ? {
@@ -762,9 +782,11 @@ function lookLines(
   late: readonly LateHours[] | null,
   /** How an amount is written: whole kroner on screen, exact in the export. */
   money: (lang: Lang, d: Dec) => string,
+  /** What each project has marked invoiced and not booked yet. */
+  sent: ReadonlyMap<string, Dec>,
 ): LookGroup[] {
   const c = t.keyFigures.lookAt;
-  const said = (l: LookAt): LookLine => {
+  const said = (l: LookAt, number: string): LookLine => {
     switch (l.kind) {
       case "fell":
         return { text: fill(c.fell, { points: formatPoints(lang, l.moved.abs().toFixed(1)).replace(/^\+/, "") }), tone: "bad", way: null };
@@ -786,7 +808,10 @@ function lookLines(
             l.flaw.kind === "month-missing"
               ? fill(c.stadeMissing, { month: formatMonth(lang, l.flaw.month) })
               : l.flaw.kind === "under-invoiced"
-                ? fill(c.underInvoiced, { amount: money(lang, l.flaw.amount.abs()), month: formatMonth(lang, l.flaw.month) })
+                ? also(
+                    fill(c.underInvoiced, { amount: money(lang, l.flaw.amount.abs()), month: formatMonth(lang, l.flaw.month) }),
+                    sent.has(number) ? fill(t.stade.unbooked, { amount: money(lang, sent.get(number) as Dec) }) : null,
+                  )
                 : fill(c.costAhead, { month: formatMonth(lang, l.flaw.month) }),
           tone: "warn",
           way: { to: "stade" },
@@ -813,7 +838,12 @@ function lookLines(
         };
     }
   };
-  const groups: LookGroup[] = look.map((p) => ({ number: p.number, name: p.name, key: p.key, lines: p.items.map(said) }));
+  const groups: LookGroup[] = look.map((p) => ({
+    number: p.number,
+    name: p.name,
+    key: p.key,
+    lines: p.items.map((l) => said(l, p.number)),
+  }));
   if (late && late.length > 0)
     groups.push({
       number: "",

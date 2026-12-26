@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Finances, PlanMonth, ProjectRow, SheetValue } from "./ipc.ts";
-import { decimal, onSpan, plus, portfolioMonths, untilNow, within } from "./portfolio-months.ts";
+import { decimal, onSpan, plus, portfolioMonths, untilNow, within, withoutMonths } from "./portfolio-months.ts";
 
 const a = (x: string): SheetValue => ({ state: "amount", amount: x });
 const blank: SheetValue = { state: "blank" };
@@ -50,6 +50,21 @@ function project(number: string, months: PlanMonth[] | null, extra: Partial<Fina
     status: "not-in-economic",
   } as ProjectRow;
 }
+
+describe("what the summed months are without", () => {
+  it("names the projects with a cost and no month for it, and not those with nothing spent", () => {
+    const spent = (p: ProjectRow, amount: string): ProjectRow => ({ ...p, costToDate: { state: "known", amount, source: "economic" } });
+    const all = portfolioMonths([
+      project("036", [month("2026-01", a("10"))]),
+      spent(project("052", null), "423300"),
+      spent(project("053", null), "0"),
+      project("054", null),
+      spent(project("055", [month(null)]), "5"),
+    ]);
+    expect(all.leftOut.map((p) => p.number)).toEqual(["052", "053", "054", "055"]);
+    expect(withoutMonths(all)).toEqual(["052", "055"]);
+  });
+});
 
 describe("exact sums", () => {
   it("adds to the øre, as Rust writes amounts", () => {

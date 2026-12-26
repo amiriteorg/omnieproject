@@ -81,7 +81,7 @@ function useWide() {
 }
 
 /** What the project was sold on, and its budget in Omnie, from the organization's records, once Kalkyle is looked at. */
-function useFromRecords(project: string, look: boolean, budgets: Budgets | null): FromRecords | null {
+export function useFromRecords(project: string, look: boolean, budgets: Budgets | null): FromRecords | null {
   const [got, setGot] = useState<{ readonly project: string; readonly from: FromRecords | null } | null>(null);
   const orgId = budgets?.orgId ?? null;
   const ask = look && budgets !== null && !budgets.waiting;
@@ -101,7 +101,7 @@ function useFromRecords(project: string, look: boolean, budgets: Budgets | null)
   return got?.project === project ? got.from : null;
 }
 
-interface Budgets {
+export interface Budgets {
   readonly orgId: string | null;
   readonly waiting: boolean;
   readonly role: string | null;

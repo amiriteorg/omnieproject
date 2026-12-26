@@ -10,7 +10,7 @@ import { currentMonth } from "../lib/finances.ts";
 import type { ProjectRow } from "../lib/ipc.ts";
 import { localToday } from "../lib/phases.ts";
 import { monthPoints, percentOf } from "../lib/pictures.ts";
-import { portfolioMonths } from "../lib/portfolio-months.ts";
+import { portfolioMonths, withoutMonths } from "../lib/portfolio-months.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import type { Filter } from "../lib/projects-says.ts";
 import { cn } from "../lib/utils.ts";
@@ -69,7 +69,10 @@ export function ProjectsTiles({
     };
   }, [orgId, projects]);
   const colours = useMemo(() => projectColours(projects.map((p) => p.number)), [projects]);
-  const months = useMemo(() => monthPoints(portfolioMonths(projects).finances, currentMonth(new Date())), [projects]);
+  const [months, without] = useMemo(() => {
+    const all = portfolioMonths(projects);
+    return [monthPoints(all.finances, currentMonth(new Date())), withoutMonths(all)];
+  }, [projects]);
   return (
     <div className="tiles projects-tiles">
       <fieldset
@@ -158,7 +161,7 @@ export function ProjectsTiles({
           name={t.tiles.everyProject}
           className="tile-months every mt-2.5 min-h-[260px] @min-[860px]/work:mt-4 @min-[860px]/work:min-h-[340px]"
         >
-          <Months t={t} lang={lang} points={months} tall />
+          <Months t={t} lang={lang} points={months} tall without={without} />
         </Tile>
       ) : null}
     </div>
