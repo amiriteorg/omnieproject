@@ -6,6 +6,11 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **A project's documents, built and switched off** (ADR-0013, proposed). A project's Filer opens on its contract, drawings and photos: files dropped or
+  picked, or a link, their kind guessed and shown before anything is kept. A press on a document shows it to the crew, who find it under their hours. A
+  picture opens in the page, any other file is saved, and one is erased only with a reason. The demo has it, in the page's memory. The portal keeps none
+  until `DOCUMENTS` is on, and nothing looks for malware in a file. Once deployed, a portal with this can't be rolled back to one without it.
+- **A sheet or a picture covers a phone.** The bar of places lay over the foot of an open Budgetark.
 - **Hvor godt ramte vi?** Nøgletal shows each kind of cost as the projects calculated it and what it ended at: a bar from the line in the middle, red past it
   and green short of it, with the percentage and the kroner, the most over first. Each project is a dot in its colour, filled once it is closed in
   e-conomic. A press lists the projects with their amounts. The figures are worked out on the closed projects, and while none is closed on all of them as

@@ -152,6 +152,7 @@ refused:
 | OMN10 | The crew plan is the organization's one, kept only as it stands; its trail says who and when, never what (amendment 4). |
 | OMN11 | A shared workbook is erased whole or not at all, with a reason, and nothing is put in it again; its trail never says what it held (ADR-0012). |
 | OMN12 | An offer's number is the organization's next of its year, given to a calculation once: never changed, never given again (amendment 5). |
+| OMN13 | A document's file, name and link are never changed. It is erased whole, with a reason, and nothing is put in it again (ADR-0013, proposed). |
 
 - **The audit trail is written by triggers**, in the same transaction, from what the change itself records: who, when,
   which version, and for an approval the role and the rationale. No write path can leave it out.

@@ -34,6 +34,7 @@ import type { Closing } from "./closes.tsx";
 import type { Committing } from "./commitments.tsx";
 import { CommitmentsPanel } from "./commitments-panel.tsx";
 import { ProjectCrew } from "./crew.tsx";
+import { ProjectDocumentsPanel } from "./documents.tsx";
 import { differsToOre, EconomicCosts } from "./economic.tsx";
 import { useEconomicRead } from "./economic-read.ts";
 import { farOf, SectionBar, WhereWeEnd } from "./ending.tsx";
@@ -200,6 +201,8 @@ export function ProjectView({
     readonly orgId: string | null;
     readonly waiting: boolean;
     readonly role: string | null;
+    /** Whether the portal keeps documents (ADR-0013); the demo has its own. */
+    readonly documents?: boolean;
     readonly toBudgets: ToBudgets;
   } | null;
   /** The way to Betalingsplaner, for the project's payment plan kept in Omnie (module 5); where `budgets` is. */
@@ -715,6 +718,20 @@ export function ProjectView({
                       role={budgets.role}
                       toSubcontracts={toSubcontracts}
                       quiet={!whole}
+                    />
+                  ) : null}
+                  {/* Its contract, drawings and photos, where the organization's records are and documents are switched on. */}
+                  {budgets ? (
+                    <ProjectDocumentsPanel
+                      t={t}
+                      lang={lang}
+                      project={row.number}
+                      colour={colour}
+                      orgId={budgets.orgId}
+                      on={budgets.documents === true}
+                      waiting={budgets.waiting}
+                      role={budgets.role}
+                      looked={part === "sources" || (whole && folds.open.has("documents-title"))}
                     />
                   ) : null}
                   {/* The offer the project was sold on, and its calculation (views/offer.tsx): too long to pair, so above the hours,

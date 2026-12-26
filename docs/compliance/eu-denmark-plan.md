@@ -43,6 +43,7 @@
 | Subcontractors' contacts and invoices (module 8) | Subcontractors | The organization's store | As bookkeeping material |
 | Budgetarks and files the person opens | Anyone named in them | The person's own browser or disk (ADR-0009), until they share a workbook (below) | The person decides |
 | Workbooks a person shares with the office (ADR-0012), whole: customers' names, addresses and phone numbers, prices, wages, whatever is in them | Anyone named in them | The organization's store. Management, finance, project manager and sales read and change, an auditor reads, a fitter is never told of one | Until an administrator erases it, with a reason (OMN11); Cloudflare's point-in-time copies up to 30 days more. **Not before ADR-0012 step 4:** a DPA that covers workbooks, a restore tried, and an erasure tried on Cloudflare |
+| A project's documents (ADR-0013, proposed and off): contracts, drawings, photos, links | Anyone named or pictured in them | The organization's store. Management, finance, project manager and sales read and add, an auditor reads, a fitter reads those shown to their crews | Until who added it, or an administrator, erases it, with a reason (OMN13); Cloudflare's point-in-time copies up to 30 days more. **Not before the owner's yes and ADR-0013's list:** a DPA that covers them, a restore and an erasure tried, and a decision on scanning |
 | Figures read from e-conomic | — | Memory only (ADR-0002) | Never stored |
 
 Cloudflare's jurisdiction setting decides where a Durable Object runs and keeps its data, not who can reach it.

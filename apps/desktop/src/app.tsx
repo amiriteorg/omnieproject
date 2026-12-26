@@ -711,6 +711,7 @@ export function App() {
               organization={capabilities.demo ? (loaded.data?.organizationName ?? "") : (portalSession?.orgName ?? "")}
               orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
               waiting={!capabilities.demo && !portalAsked}
+              documents={portalSession?.documents === true}
               person={capabilities.demo ? DEMO_FITTER : { id: portalSession?.userId ?? "", name: portalSession?.userName ?? "" }}
               demo={capabilities.demo ? { toOffice: () => seeDemoAs("office") } : null}
             />
@@ -927,6 +928,7 @@ export function App() {
                       orgId: capabilities.demo ? null : (portalSession?.orgId ?? null),
                       waiting: !capabilities.demo && !portalAsked,
                       role: recordsRole,
+                      documents: portalSession?.documents === true,
                       toBudgets,
                     }}
                     toPaymentPlans={toPaymentPlans}

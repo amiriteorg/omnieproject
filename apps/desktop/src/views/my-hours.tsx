@@ -57,6 +57,7 @@ import type { KeptApproval } from "../lib/team-hours.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { SAME, SheetMessage, type SheetSaid, useRecordSheet } from "./as-sheet.tsx";
+import { CrewDocuments } from "./documents.tsx";
 
 // Mine timer (module 7): a fitter's page, and all of Omnie they are shown, laid out for a phone first. Today is open on
 // arrival; each project they are on that day has its hours, a quarter of an hour at a press or typed as 7,5 or 7:30; the
@@ -239,6 +240,7 @@ export function MyHoursView({
   waiting,
   person,
   office,
+  documents = false,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -258,6 +260,8 @@ export function MyHoursView({
         readonly leaving: (date: string) => void;
       })
     | undefined;
+  /** Whether the portal keeps documents (ADR-0013): a fitter then finds what is shown to their crews under their hours. */
+  documents?: boolean;
 }) {
   const m = t.myHours;
   const w = t.teamHours;
@@ -504,6 +508,10 @@ export function MyHoursView({
     return i >= 0 && i < SWATCH.length ? (SWATCH[i] as string) : OTHER;
   };
   const nameOf = (project: string) => work.find((w) => w.project === project)?.projectName ?? "";
+  // The projects they are on now or are to be, each once.
+  const jobs = [...new Map(work.filter((x) => x.to === null || x.to >= today).map((x) => [x.project, x.projectName]))].map(
+    ([project, name]) => ({ project, name: name || project, swatch: colour(project) }),
+  );
   const found = ready ? flaws(sheet, work, today) : [];
 
   return (
@@ -596,6 +604,7 @@ export function MyHoursView({
             pick={pick}
             toMonth={toMonth}
           />
+          {office ? null : <CrewDocuments t={t} lang={lang} orgId={orgId} on={documents} projects={jobs} />}
           <p className="m-0 hidden text-center text-note text-ink-3 md:block">{fill(m.keys, { save: MAC ? "⌘S" : "Ctrl+S" })}</p>
           <SaveBar
             t={t}
@@ -1412,6 +1421,7 @@ export function FitterApp({
   organization,
   orgId,
   waiting,
+  documents,
   person,
   demo,
 }: {
@@ -1423,6 +1433,8 @@ export function FitterApp({
   organization: string;
   orgId: string | null;
   waiting: boolean;
+  /** Whether the portal keeps documents. */
+  documents: boolean;
   person: { readonly id: string; readonly name: string };
   /** The demo: going back to the office's view. */
   demo: { readonly toOffice: () => void } | null;
@@ -1489,7 +1501,7 @@ export function FitterApp({
             {t.portal.signOutFailed}
           </p>
         ) : null}
-        <MyHoursView t={t} lang={lang} orgId={orgId} waiting={waiting} person={person} />
+        <MyHoursView t={t} lang={lang} orgId={orgId} waiting={waiting} person={person} documents={documents} />
       </main>
     </div>
   );

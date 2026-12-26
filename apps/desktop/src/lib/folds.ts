@@ -18,6 +18,7 @@ export const FOLDS: readonly string[] = [
   "payments-title",
   "project-stade",
   "project-subcontracts",
+  "documents-title",
   "offer-title",
   "hours-title",
   "commitments-title",
