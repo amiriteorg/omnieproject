@@ -1503,12 +1503,12 @@ for (const theme of ["light", "dark"]) {
     const words = flat(await pg.locator(".tile-kalkyle").innerText());
     check(`on ${name}, what is realised is said to be so far`, /hidtil 7,6 %/.test(words), words);
     const over = flat(await pg.locator(".tile-worst").innerText());
-    check(`on ${name}, an overrun names its two bars`, /Budget 588 t kr\. Brugt 640 t kr\. \+52 t kr\./.test(over), over);
-    // Kalkyle has 630.626 for that line, from e-conomic: each figure that is the sheet's own says so.
+    check(`on ${name}, an overrun names its two bars`, /Budget 588 t kr\. Brugt 631 t kr\. \+42 t kr\./.test(over), over);
+    // Kalkyle has 630.626 for that line, from e-conomic, and so has this: only the months are the sheet's own, and say so.
     const marked = await pg
       .locator(".tile-worst, .tile-why, .tile-months")
       .evaluateAll((l) => l.map((e) => e.querySelector(".from-excel")?.textContent ?? "none"));
-    check(`on ${name}, what is the sheet's own says Excel`, marked.length === 3 && marked.every((m) => m === "Excel"), marked.join(", "));
+    check(`on ${name}, what is the sheet's own says Excel`, marked.join() === "none,none,Excel", marked.join(", "));
     const green = await pg.evaluate(() => {
       const probe = document.body.appendChild(document.createElement("i"));
       probe.style.color = "var(--gain)";
@@ -1637,7 +1637,7 @@ for (const [name, options, lang] of [
     (await hash(pg)) === "#/projekter/036/resultat" && Math.round(Number(ends.replace(/\D/g, "")) / 1000) === last.says,
     `${ends} | ${last.says}`,
   );
-  await go(pg, "projekter/038");
+  await go(pg, "projekter/044");
   check(
     `on ${name}, a DB nothing has moved has no such picture`,
     (await pg.locator(".tile-dg").isVisible()) && (await pg.locator(".tile-why").count()) === 0,

@@ -97,19 +97,20 @@ const browser = await launch();
   await pg.keyboard.press("Enter");
   const jobs = row.locator(".hit-jobs button");
   check("Enter lists its projects", (await press.getAttribute("aria-expanded")) === "true" && (await jobs.count()) === 2);
-  const said = flat(await jobs.first().innerText());
+  // The one it hit hardest first; the one the figures are worked out on is the second.
+  const said = flat(await jobs.nth(1).innerText());
   check(
     "each with what was calculated and what it ended at",
-    /^Frederiksberg Allé 3, bagbygning.*468 t kr\..*520 t kr\. \+11 %$/.test(said),
+    /^Frederiksberg Allé 3, bagbygning.*468 t kr\..*506 t kr\. \+8,1 %$/.test(said),
     said,
   );
-  check("the ones going are said to be", flat(await jobs.nth(1).innerText()).includes("i gang"));
+  check("the ones going are said to be", flat(await jobs.first().innerText()).includes("i gang"));
   await kind(pg, "Altaner").locator("button").first().click();
   check("one kind is open at a time", (await pg.locator(".hit-jobs").count()) === 1);
   const found = await audit(pg);
   check("axe finds nothing, in the light", found.length === 0, found.join("; "));
   await press.click();
-  await jobs.first().click();
+  await jobs.nth(1).click();
   await pg.waitForFunction(() => !location.hash.startsWith("#/noegletal"));
   check(
     "a project pressed opens it",
