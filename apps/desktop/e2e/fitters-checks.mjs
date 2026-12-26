@@ -150,9 +150,10 @@ await open(pg, "Strandvejen 12");
     pairs.every((p) => p?.side === true && Math.abs(p.widths[0] - p.widths[1]) <= 1),
     JSON.stringify(pairs),
   );
-  // Without Kalkyle, which has stood between them since 2026-12-25, and the documents since 2026-12-26: neither has a pair.
+  // Without Kalkyle, which has stood between them since 2026-12-25, and the documents since 2026-12-26: neither has a pair. Nor the
+  // cost table's row of what e-conomic has booked on no line, there since the same day.
   const tall = await wide.evaluate(() =>
-    [".kalkyle", '[aria-labelledby="documents-title"]'].reduce(
+    [".kalkyle", '[aria-labelledby="documents-title"]', ".cost-elsewhere"].reduce(
       (left, own) => left - (document.querySelector(own)?.getBoundingClientRect().height ?? 0),
       document.querySelector("section.view")?.scrollHeight ?? 0,
     ),

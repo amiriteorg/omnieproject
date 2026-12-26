@@ -466,7 +466,7 @@ function CostsPanel({
             );
           })}
           {beside ? (
-            <tbody>
+            <tbody className="cost-elsewhere">
               <CostRow
                 t={t}
                 lang={lang}
