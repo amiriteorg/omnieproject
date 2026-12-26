@@ -512,11 +512,11 @@ const audit = async (pg) => {
   await pg.keyboard.press("Enter");
   await pg.getByRole("button", { name: "Gem i Omnie" }).click();
   await title("Eksempelvej 7, tilbud");
-  await pg.getByText("Indlæst fra", { exact: false }).waitFor({ timeout: 10_000 });
+  await pg.getByText("Ændret efter regnearket, og gemt.").waitFor({ timeout: 10_000 });
   const after = await price();
   check(
-    "given back, it is in the calculation, not saved yet",
-    after !== before && (await pg.locator(".calc-state").innerText()).includes("Ikke gemt"),
+    "given back, it is in the calculation, and saved with the one press",
+    after !== before && (await pg.locator(".save-bar").count()) === 0,
     `${before} → ${after}`,
   );
   await pg.getByRole("button", { name: "Fortryd" }).first().click();
