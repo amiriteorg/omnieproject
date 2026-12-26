@@ -26,7 +26,7 @@ import { type OwnBudget, withOwnProjects } from "./lib/own-projects.ts";
 import type { PaletteRecord } from "./lib/palette.ts";
 import { localToday } from "./lib/phases.ts";
 import { MAC } from "./lib/platform.ts";
-import type { Part } from "./lib/project-parts.ts";
+import { type Shown, WHOLE } from "./lib/project-parts.ts";
 import { actInDemo, CREW_PLAN_ROLES, DEMO_FITTER, mayWrite, recordsHere, TIMESHEET_READERS } from "./lib/records.ts";
 import { recall, remember } from "./lib/remember.ts";
 import { startPlace } from "./lib/start-place.ts";
@@ -80,7 +80,7 @@ type ListPlace = "projects" | "timeline" | "keyFigures" | "toFix" | "crew" | "ch
 type View =
   | { readonly kind: Exclude<Place, "settings"> }
   | { readonly kind: "settings"; readonly section?: Section | undefined }
-  | { readonly kind: "project"; readonly key: string; readonly from: ListPlace; readonly part?: Part };
+  | { readonly kind: "project"; readonly key: string; readonly from: ListPlace; readonly part?: Shown };
 
 const PLACE_KEY = "omnie.place";
 /** The day Omnie was last opened, for the first opening of each to be on I dag (lib/start-place.ts). */
@@ -954,7 +954,15 @@ export function App() {
                     toPart={(part) =>
                       setView({ kind: "project", key: project.key, from: view.from, ...(part ? { part } : {}) }, false, true)
                     }
-                    toProject={(key) => setView({ kind: "project", key, from: view.from, ...(view.part ? { part: view.part } : {}) })}
+                    // The same part of the other project; Alt is asked for of one project, not of them all.
+                    toProject={(key) =>
+                      setView({
+                        kind: "project",
+                        key,
+                        from: view.from,
+                        ...(view.part && view.part !== WHOLE ? { part: view.part } : {}),
+                      })
+                    }
                     toCrew={() => setView({ kind: "crew" })}
                     editing={editing}
                     phasing={phasing}

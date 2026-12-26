@@ -14,7 +14,7 @@ import type { ProjectRow } from "../lib/ipc.ts";
 import { type Kalkyle, kalkyle } from "../lib/kalkyle.ts";
 import { margin, monthPoints, percentOf } from "../lib/pictures.ts";
 import { projectColours } from "../lib/project-colours.ts";
-import { PARTS, type Part } from "../lib/project-parts.ts";
+import { PARTS, type Part, type Shown, WHOLE } from "../lib/project-parts.ts";
 import { type RateSize, share } from "../lib/rate-track.ts";
 import { soldOffer } from "../lib/sold.ts";
 import { initials, lastSpan, type Moves, moves, worstLine } from "../lib/tile-sums.ts";
@@ -571,14 +571,14 @@ const WHY_BAR =
   "absolute inset-y-0 left-[calc(var(--from)*100%)] w-[calc((var(--to)-var(--from))*100%)] min-w-[2px] rounded-[5px] @min-[560px]/tiles:inset-x-0 @min-[560px]/tiles:top-auto @min-[560px]/tiles:bottom-[calc(var(--from)*var(--tall))] @min-[560px]/tiles:h-[calc((var(--to)-var(--from))*var(--tall))] @min-[560px]/tiles:min-h-[2px] @min-[560px]/tiles:w-auto";
 
 /** The project's tabs, in one quiet row under its name: its tiles, its parts, and all of them on one page ("Alt"). */
-export function PartsBar({ t, part, go, all }: { t: DesktopUi; part: Part | null; go: (part: Part | null) => void; all: () => void }) {
+export function PartsBar({ t, part, go }: { t: DesktopUi; part: Shown | null; go: (part: Shown | null) => void }) {
   const tab = (key: string, name: string, here: boolean, press: () => void): ReactNode => (
     <button
       key={key}
       type="button"
       aria-current={here ? "page" : undefined}
       onClick={press}
-      className="relative h-[44px] shrink-0 cursor-pointer border-0 bg-transparent px-0 font-medium text-[15px] text-ink-3 hover:text-ink aria-[current=page]:text-ink aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-0 aria-[current=page]:after:bottom-0 aria-[current=page]:after:h-[2px] aria-[current=page]:after:rounded-full aria-[current=page]:after:bg-[var(--fill)] forced-colors:aria-[current=page]:after:bg-[CanvasText]"
+      className="relative h-[44px] min-w-[28px] shrink-0 cursor-pointer border-0 bg-transparent px-0 font-medium text-[15px] text-ink-3 hover:text-ink aria-[current=page]:text-ink aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-0 aria-[current=page]:after:bottom-0 aria-[current=page]:after:h-[2px] aria-[current=page]:after:rounded-full aria-[current=page]:after:bg-[var(--fill)] forced-colors:aria-[current=page]:after:bg-[CanvasText]"
     >
       {name}
     </button>
@@ -595,7 +595,7 @@ export function PartsBar({ t, part, go, all }: { t: DesktopUi; part: Part | null
     >
       {tab("overview", t.tiles.overview, part === null, () => go(null))}
       {PARTS.map((p) => tab(p, t.tiles.parts[p], p === part, () => go(p)))}
-      {tab("all", t.tiles.everything, false, all)}
+      {tab(WHOLE, t.tiles.everything, part === WHOLE, () => go(WHOLE))}
     </nav>
   );
 }

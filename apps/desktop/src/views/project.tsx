@@ -3,7 +3,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Folding, SaysOf, useFolds } from "../components/fold.tsx";
 import { FreshButton } from "../components/fresh.tsx";
 import { SheetApartNote, twoSources } from "../components/from-excel.tsx";
-import { LookButton } from "../components/look-button.tsx";
 import { OneScale } from "../components/one-scale.tsx";
 import { LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, QuietButton } from "../components/panel.tsx";
@@ -22,7 +21,7 @@ import { openAtTop } from "../lib/open-at-top.ts";
 import { economicInvoiced } from "../lib/payment-plan.ts";
 import { localToday } from "../lib/phases.ts";
 import { projectColours } from "../lib/project-colours.ts";
-import { type Part, partOf, SECTIONS_OF } from "../lib/project-parts.ts";
+import { partOf, SECTIONS_OF, type Shown, WHOLE } from "../lib/project-parts.ts";
 import type { RateSize } from "../lib/rate-track.ts";
 import { fixesOf, moreText } from "../lib/to-fix.ts";
 import { unsignedNote } from "../lib/unsigned.ts";
@@ -157,7 +156,7 @@ export function ProjectView({
   reload,
   parent,
   back,
-  part = null,
+  part: asked = null,
   toPart,
   toProject,
   toCrew,
@@ -181,8 +180,8 @@ export function ProjectView({
   parent: string;
   back: () => void;
   /** The part of the project its address names (lib/project-parts.ts), or null for its tiles, or all of it. */
-  part?: Part | null;
-  toPart: (part: Part | null) => void;
+  part?: Shown | null;
+  toPart: (part: Shown | null) => void;
   /** Goes to another project, from the list beside this one. */
   toProject: (key: string) => void;
   /** Goes to Bemanding, from the panel saying who is on the project. */
@@ -268,23 +267,23 @@ export function ProjectView({
   // Budgeted in Omnie, and e-conomic doesn't have it yet: nothing spent or invoiced to hold against it.
   const unspent = row.budget !== undefined && row.economic === null;
   // Its tiles, one part of it, or all of it on one page, as the person left it (lib/look.ts).
+  // Alt has its own address and is asked for of one project at a time; who chose it for every project before that was so has it
+  // until they press Overblik.
   const [look, setLook] = useLook("project");
-  const whole = part === null && look === "list";
+  const whole = asked === WHOLE || (asked === null && look === "list");
+  const part = asked === WHOLE ? null : asked;
   // Resultat has them as three bars on one scale; Alt, and a project they can't be drawn for, as the boxes.
   const scale = whole ? null : oneScale(row.revenue, row.costBudget, row.costToDate, row.invoiced);
   // Where nothing moves the DB, Hvor ender vi? has drawn the same bars already.
   const told = scale !== null && !odd && farOf(row) !== null;
-  const tiles = part === null && look === "tiles";
+  const tiles = asked === null && look === "tiles";
   // Kalkyle is as wide as its sheet: the other projects step aside for it.
   const beside = !whole && part !== "costs";
   const only = useMemo(() => (whole ? null : new Set<string>(part === null ? [] : SECTIONS_OF[part])), [whole, part]);
   const folds = useFolds(body, t.project.foldLook, only, (section) => {
     const to = section === null ? null : partOf(section);
     if (to) toPart(to);
-    else {
-      setLook("list");
-      toPart(null);
-    }
+    else toPart(WHOLE);
   });
   const shows = (section: string) => only === null || only.has(section);
   const [crew, setCrew] = useState<readonly string[] | null>(null);
@@ -302,7 +301,7 @@ export function ProjectView({
       : "grid grid-cols-[minmax(0,1fr)] gap-4 empty:hidden [&:not(:has(>:not([hidden])))]:hidden [&>*]:my-0!";
   // Opened from a scrolled list or another project, a project's page always starts at its top.
   // biome-ignore lint/correctness/useExhaustiveDependencies: again as another part of it is shown.
-  useLayoutEffect(() => openAtTop(), [part]);
+  useLayoutEffect(() => openAtTop(), [asked]);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
   }, []);
@@ -355,22 +354,23 @@ export function ProjectView({
                       {t.ai.ask}
                     </QuietButton>
                   ) : null}
-                  {whole ? <LookButton to="tiles" label={t.tiles.asTiles} press={() => setLook("tiles")} /> : null}
+                  {whole ? (
+                    <QuietButton className="folds-all" onClick={() => folds.set(allOpen(folds.open) ? new Set() : new Set(OPENABLE))}>
+                      {allOpen(folds.open) ? t.project.foldAll : t.project.openAll}
+                    </QuietButton>
+                  ) : null}
                 </>
               }
             />
 
-            {whole ? null : (
-              <PartsBar
-                t={t}
-                part={part}
-                go={toPart}
-                all={() => {
-                  setLook("list");
-                  toPart(null);
-                }}
-              />
-            )}
+            <PartsBar
+              t={t}
+              part={whole ? WHOLE : part}
+              go={(to) => {
+                if (to === null) setLook("tiles");
+                toPart(to);
+              }}
+            />
             <div className={whole ? undefined : cn("grid gap-6", beside && "min-[1280px]:grid-cols-[250px_minmax(0,1fr)]")}>
               {!beside ? null : (
                 <div className="beside-at sticky top-[calc(var(--bar)+8px)] max-h-[calc(100dvh-var(--bar)-24px)] self-start overflow-y-auto [scrollbar-width:none] max-[1280px]:hidden">
@@ -397,7 +397,7 @@ export function ProjectView({
                   />
                 ) : null}
                 {/* Every section stays on the page, unseen where it isn't asked for: it reads what it reads, and tells the tiles. */}
-                <div hidden={tiles} className={cn("sections", part !== null && "of-part")}>
+                <div hidden={tiles} className={cn("sections", part !== null && "of-part", whole && "of-all")}>
                   {shows("to-fix") && row.plan && fixes.length + row.plan.moreProblems > 0 ? (
                     <FixPanel
                       heading={
@@ -462,11 +462,6 @@ export function ProjectView({
 
                   {/* The rest, each under its heading with its one figure, in the order the section bar names them: the money, then who
             is on the job, then where it all comes from. */}
-                  <div hidden={!whole} className="folds-all mb-1 flex justify-end">
-                    <QuietButton onClick={() => folds.set(allOpen(folds.open) ? new Set() : new Set(OPENABLE))}>
-                      {allOpen(folds.open) ? t.project.foldAll : t.project.openAll}
-                    </QuietButton>
-                  </div>
                   <ProjectMonths t={t} lang={lang} row={row} />
 
                   {/* Since the last monthly close: its forecast then and now, and what the change came from. */}
