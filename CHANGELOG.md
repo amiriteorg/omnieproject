@@ -9,6 +9,11 @@ repository on GitHub starts its own numbering.
 - **A project manager and a salesperson.** Projekter has a column for each, and Tilbud one for who has the quote: chosen in the cell, filtered and grouped by,
   with Fortryd. On a project they stand by its name, on a phone on Hold. The whole office sees the same. A project without a salesperson shows the one on the
   quote it was sold by. It decides nothing about who sees what.
+- **Indstillinger says where things are kept.** Signed in, Om Omnie still said the crew plan stays on this computer, though the office has shared one since
+  it moved to Omnie's server in the EU. It now says which is which. On a phone, every subcontractor's invoice has its amount at the right.
+- **I dag asks about orders that should be invoiced by now.** An order (Disponeret) counts in what a project is expected to cost until it is taken out, so
+  once its invoice is booked in e-conomic it counts twice. I dag's Følg op now shows each one whose month has passed. "Er bogført" takes it out where it stands,
+  with Fortryd, and the project's name leads to its orders. An order without a month isn't asked about.
 - **Amounts on an iPhone.** Safari there left a wide gap between an amount and "kr." where it has no øre. The gap is gone, and an amount is never broken
   over two lines.
 - **Resultat starts at the sale.** The picture of what moved a project's DB begins at the DB it was sold with, then the change orders and what the budget

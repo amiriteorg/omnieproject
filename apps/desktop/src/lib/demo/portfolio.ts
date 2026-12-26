@@ -1024,7 +1024,8 @@ export function commitments(now: Date) {
           description: "Stillads, 5 uger, Eksempel Stillads ApS",
           amount: "22000",
           line: { number: "4", name: "Stillads og platform" },
-          month: month(0),
+          // Expected last month: I dag asks whether its invoice is booked.
+          month: month(-1),
         },
         {
           id: "00000000-0000-4000-8000-000000000203",

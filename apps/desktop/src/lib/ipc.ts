@@ -674,7 +674,7 @@ export interface ClosedProject {
   readonly revenue: ClosedFigure;
   /** What is ordered and not yet invoiced (Disponeret), in all and by line. */
   readonly ordered: ClosedFigure;
-  /** Each cost line by its hash (lib/closes.ts `lineHash`) and its budget, exactly; none where a budget couldn't be read. */
+  /** Each cost line by its hash (lib/close-make.ts `lineHash`) and its budget, exactly; none where a budget couldn't be read. */
   readonly lines: readonly (readonly [string, string])[];
   /** What is ordered, by its line's hash (none: on no line). */
   readonly onOrder: readonly { readonly line: string | null; readonly amount: string }[];

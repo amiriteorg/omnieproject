@@ -344,6 +344,14 @@ const nextAfter = async (pg, number) => {
   // On a phone the buttons take two lines and what was done one: still nothing moves.
   await pg.setViewportSize({ width: 390, height: 900 });
   await pg.waitForTimeout(300);
+  // Each waiting invoice's amount at the right of its first line, also the one of which less can be approved.
+  const amounts = await pg.locator(".decision").evaluateAll((rows) =>
+    rows.map((row) => {
+      const [r, a] = [row.getBoundingClientRect(), row.querySelector(".text-lead").getBoundingClientRect()];
+      return [Math.round(a.top - r.top), Math.round(r.right - a.right)].join("/");
+    }),
+  );
+  check("on a phone every invoice's amount is in the same place", amounts.length > 3 && new Set(amounts).size === 1, amounts.join(" "));
   await line(pg, "S-5602")
     .getByRole("button", { name: /^Godkend 24\.000/ })
     .scrollIntoViewIfNeeded();

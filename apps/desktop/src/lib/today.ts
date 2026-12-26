@@ -1,6 +1,8 @@
 import { type Dec, type PaymentMilestone, parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatDate, type Lang } from "@omnie/localization";
+import { invoicePassed } from "./commitments.ts";
 import { headlineMoney } from "./finances.ts";
+import type { Commitment, ProjectRow } from "./ipc.ts";
 import type { KeptPlan } from "./payment-plan-record.ts";
 import { type Decision, decisions, type FirmRow } from "./subcontracts.ts";
 
@@ -49,6 +51,24 @@ export function toInvoiceNow(kept: readonly KeptPlan[], today: string, done: Rea
 
 /** The subcontractors' invoices waiting for a decision, those due first on top; not those held. */
 export const toDecideNow = (rows: readonly FirmRow[]): Decision[] => decisions(rows).filter((d) => d.figures.state !== "held");
+
+/** An order whose invoice was expected in a month that has passed: booked by now, it is counted twice until it is taken out. */
+export interface OrderDue {
+  readonly project: Pick<ProjectRow, "key" | "number" | "name">;
+  readonly order: Commitment & { readonly month: string };
+}
+
+/** The orders to ask about, the longest overdue first; a project's own commitments unread, it has none here. */
+export function ordersDue(projects: readonly ProjectRow[], now: Date): OrderDue[] {
+  return projects
+    .flatMap((project) => {
+      const orders = project.commitments && !("unknown" in project.commitments) ? project.commitments : [];
+      return orders.flatMap((c) => (c.month !== null && invoicePassed(c.month, now) ? [{ project, order: { ...c, month: c.month } }] : []));
+    })
+    .sort(byMonth);
+}
+export const byMonth = (a: OrderDue, b: OrderDue): number =>
+  a.order.month.localeCompare(b.order.month) || a.order.id.localeCompare(b.order.id);
 
 export interface TodaySums {
   /** What can be invoiced now, in kroner, and how many instalments that is, any currency. */

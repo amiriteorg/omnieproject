@@ -10,10 +10,13 @@ import { bringTo } from "../components/section-bar.tsx";
 import { StateChip } from "../components/state-chip.tsx";
 import { tint } from "../components/tile.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
+import type { addressOf } from "../lib/address.ts";
 import { usePhone } from "../lib/compact.ts";
 import { currentMonth, headlineMoney } from "../lib/finances.ts";
 import { glide } from "../lib/glide.ts";
+import type { Commitment } from "../lib/ipc.ts";
 import { hoursOf, periodSpan, readOrgSettings } from "../lib/org-settings.ts";
 import {
   invoiceKey,
@@ -34,10 +37,11 @@ import { type KeptStade, readStades, sheetInvoiced, stadeFlaws, stadeRows } from
 import { type Decision, type FirmRow, readSubcontracts, withMade } from "../lib/subcontracts.ts";
 import { lateMonths, latePeriods, monthPeriod, readTeam } from "../lib/team-hours.ts";
 import { perProject } from "../lib/tile-sums.ts";
-import { type ToInvoice, toDecideNow, todaySays, toInvoiceNow } from "../lib/today.ts";
+import { byMonth, type OrderDue, ordersDue, type ToInvoice, toDecideNow, todaySays, toInvoiceNow } from "../lib/today.ts";
 import { cn } from "../lib/utils.ts";
 import { type Going, kr, onceAPress, TAKE_BACK, TakeBack, useApprovals } from "./approving.tsx";
 import { amount, failureText } from "./calculation-editor.tsx";
+import type { Committing } from "./commitments.tsx";
 import type { PlansTarget } from "./payment-plans.tsx";
 import { PlanBeside } from "./rate-track.tsx";
 import { dueText, flawText } from "./subcontracts.tsx";
@@ -55,6 +59,8 @@ export interface TodayWays {
   readonly toSubcontracts: (project: string) => void;
   readonly toHours: (() => void) | null;
   readonly toQuotes: () => void;
+  /** A project's address, from the app: imported here it would be a file more on the first screen. */
+  readonly addressOf: typeof addressOf;
 }
 
 /** The three lists, by their headings' ids, in the page's order. */
@@ -90,6 +96,7 @@ export function TodayView({
   waiting = false,
   role,
   ways,
+  committing,
   counted,
 }: {
   t: DesktopUi;
@@ -101,6 +108,8 @@ export function TodayView({
   waiting?: boolean;
   role: string | null;
   ways: TodayWays;
+  /** What is ordered and not invoiced (Disponeret), kept on this computer. */
+  committing: Committing;
   /** How many things wait, for the menu; it stands there until the page is next read. */
   counted?: (waiting: number) => void;
 }) {
@@ -280,6 +289,53 @@ export function TodayView({
     return items;
   }, [ready, y, role, projects, today, lang, nameOf, ways, mayInvoice]);
 
+  // ── An order whose invoice is booked by now ──
+  const [settled, setSettled] = useState<ReadonlyMap<string, OrderDue & { readonly at: number; readonly kept: boolean }>>(new Map());
+  const orders = useMemo(() => {
+    const open = ordersDue(projects ?? [], new Date()).filter((o) => !settled.has(o.order.id));
+    return [...open, ...settled.values()].sort(byMonth);
+  }, [projects, settled]);
+  const openOrders = orders.filter((o) => !settled.has(o.order.id));
+  const commitments = useRef(committing);
+  commitments.current = committing;
+  // One at a time, each from the list as the one before left it.
+  const orderLine = useRef<Promise<unknown>>(Promise.resolve());
+  const keepOrders = (o: OrderDue, next: (list: readonly Commitment[]) => readonly Commitment[]) => {
+    orderLine.current = orderLine.current.then(async () => {
+      const store = commitments.current;
+      const wrong = await store.save(o.project.key, next(store.projects[o.project.key] ?? []));
+      if (wrong === null) return;
+      setFailed(errorText(t, wrong));
+      setSettled((all) => new Map([...all].filter(([id]) => id !== o.order.id)));
+    });
+  };
+  const orderWords = (o: OrderDue) => ({ description: o.order.description, project: nameOf(o.project.number) });
+  const settle = (o: OrderDue) => {
+    setFailed(null);
+    const { id } = o.order;
+    const at = (committing.projects[o.project.key] ?? []).findIndex((c) => c.id === id);
+    const timer = window.setTimeout(() => {
+      timers.current.delete(timer);
+      setSettled((all) => {
+        const was = all.get(id);
+        return was ? new Map(all).set(id, { ...was, kept: true }) : all;
+      });
+    }, TAKE_BACK);
+    timers.current.add(timer);
+    setSettled((all) => new Map(all).set(id, { ...o, at, kept: false }));
+    setHeard(fill(y.follow.orderHeard, orderWords(o)));
+    keepOrders(o, (list) => list.filter((c) => c.id !== id));
+  };
+  const unsettle = (o: OrderDue) => {
+    const was = settled.get(o.order.id);
+    if (!was) return;
+    keepOrders(o, (list) => (list.some((c) => c.id === o.order.id) ? list : [...list.slice(0, was.at), o.order, ...list.slice(was.at)]));
+    // In its place until it is there again.
+    orderLine.current = orderLine.current.then(() => setSettled((all) => new Map([...all].filter(([id]) => id !== o.order.id))));
+    setHeard(fill(y.follow.orderBack, orderWords(o)));
+    setLanding({ key: `order/${o.order.id}`, still: true });
+  };
+
   // ── Marking an instalment invoiced ──
   // One at a time, each from the plan as the one before left it: two instalments of one plan pressed in a row both keep.
   const line = useRef<Promise<unknown>>(Promise.resolve());
@@ -389,9 +445,9 @@ export function TodayView({
     dueCount: now.length,
     next: toInvoice.find((x) => x.days > 0 && !sent.has(x.key))?.milestone.due ?? null,
     decide: decideNow.length,
-    follow: follow.length,
+    follow: follow.length + openOrders.length,
   });
-  const waitingNow = ready === null ? null : now.length + decideNow.length + follow.length;
+  const waitingNow = ready === null ? null : now.length + decideNow.length + follow.length + openOrders.length;
   // biome-ignore lint/correctness/useExhaustiveDependencies: told when the count changes, whoever listens.
   useEffect(() => {
     if (waitingNow !== null) counted?.(waitingNow);
@@ -405,7 +461,7 @@ export function TodayView({
   const has: Readonly<Record<ListId, boolean>> = {
     "today-invoice": toInvoice.length > 0,
     "today-decide": toDecide.length > 0,
-    "today-follow": follow.length > 0,
+    "today-follow": follow.length + orders.length > 0,
   };
   const open = chosen !== null && has[chosen] ? chosen : (["today-invoice", "today-decide", "today-follow"] as const).find((id) => has[id]);
   const shows = (id: ListId) => has[id] && (!compact || open === id);
@@ -417,7 +473,7 @@ export function TodayView({
       : { dark: id === "today-invoice" && now.length > 0, go: () => bringTo(document.getElementById(id), "start") };
   // Its tile says its name on a phone; the heading is there for a screen reader.
   const head = compact ? "sr-only" : "";
-  const empty = ready !== null && toInvoice.length + toDecide.length + follow.length === 0;
+  const empty = ready !== null && toInvoice.length + toDecide.length + follow.length + orders.length === 0;
 
   const dayName = new Intl.DateTimeFormat(lang === "da" ? "da-DK" : "en-GB", { weekday: "long", timeZone: "UTC" }).format(
     new Date(`${today}T00:00:00Z`),
@@ -487,9 +543,9 @@ export function TodayView({
                   {String(decideNow.length)}
                 </CountTile>
               ) : null}
-              {follow.length > 0 ? (
+              {has["today-follow"] ? (
                 <CountTile className="today-tile" name={y.follow.title} icon="attention" tone="warn" {...tile("today-follow")}>
-                  {String(follow.length)}
+                  {String(follow.length + openOrders.length)}
                 </CountTile>
               ) : null}
             </div>
@@ -541,7 +597,7 @@ export function TodayView({
                 aria-labelledby="today-decide"
                 className={cn(
                   "today-decide @container/work overflow-clip",
-                  (toInvoice.length > 0 || follow.length > 0) &&
+                  (toInvoice.length > 0 || has["today-follow"]) &&
                     "@min-[1000px]/work:col-start-2 @min-[1000px]/work:row-span-2 @min-[1000px]/work:row-start-1",
                 )}
               >
@@ -600,6 +656,23 @@ export function TodayView({
                         </QuietButton>
                       </div>
                     </li>
+                  ))}
+                  {orders.map((o) => (
+                    <OrderRow
+                      key={o.order.id}
+                      t={t}
+                      lang={lang}
+                      o={o}
+                      project={nameOf(o.project.number)}
+                      colour={colours.get(o.project.number)}
+                      href={ways.addressOf("projects", o.project.number, "costs")}
+                      settled={settled.get(o.order.id) ?? null}
+                      settle={(byKeys) => {
+                        settle(o);
+                        land(`order/${o.order.id}`, byKeys);
+                      }}
+                      undo={() => unsettle(o)}
+                    />
                   ))}
                 </ul>
               </Panel>
@@ -756,6 +829,88 @@ function InvoiceRow({
             undo={t.subcontracts.said.undo}
             label={fill(i.undoLabel, { name, project })}
             done={sent.kept}
+            onUndo={undo}
+          />
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+/** An order whose invoice should be booked by now: taken out in one press, or looked at where the project's orders are. */
+function OrderRow({
+  t,
+  lang,
+  o,
+  project,
+  colour,
+  href,
+  settled,
+  settle,
+  undo,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  o: OrderDue;
+  project: string;
+  colour: number | undefined;
+  /** Where the project's orders are. */
+  href: string;
+  settled: { readonly kept: boolean } | null;
+  settle: (byKeys: boolean) => void;
+  undo: () => void;
+}) {
+  const f = t.today.follow;
+  const { description, month } = o.order;
+  return (
+    <li
+      data-task={`order/${o.order.id}`}
+      data-done={settled ? "" : undefined}
+      className={cn(ROW, "@min-[600px]/work:grid-cols-[minmax(0,1fr)_auto_fit-content(18rem)]", settled && "bg-good-soft")}
+    >
+      <Said
+        colour={colour}
+        title={
+          // Its address, so Back comes here again.
+          <a className="row-link text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline" href={href}>
+            {project}
+          </a>
+        }
+        sub={
+          <span className="flex min-w-0 flex-wrap gap-x-2.5">
+            <span title={description} className="line-clamp-2 max-w-full">
+              {description}
+            </span>{" "}
+            <StateChip tone="warn" icon="attention" className="mt-1">
+              {fill(f.order, { month: formatMonth(lang, month) })}
+            </StateChip>
+          </span>
+        }
+      />
+      <span className="whitespace-nowrap pt-0.5 text-right font-semibold text-lead tabular-nums">
+        {amount(lang, parseDecimal(o.order.amount))}
+      </span>
+      <div className={ACTIONS}>
+        <Button
+          type="button"
+          size="sm"
+          variant="row"
+          className={cn(settled && "invisible")}
+          title={f.orderTitle}
+          aria-label={fill(f.orderLabel, { description, project })}
+          onKeyDown={onceAPress}
+          onClick={(e) => settle(e.detail === 0)}
+        >
+          <Icon name="check" />
+          {f.orderDone}
+        </Button>
+        {settled ? (
+          <TakeBack
+            className="absolute top-0 right-0"
+            did={f.orderDid}
+            undo={t.subcontracts.said.undo}
+            label={fill(f.orderUndo, { description })}
+            done={settled.kept}
             onUndo={undo}
           />
         ) : null}
