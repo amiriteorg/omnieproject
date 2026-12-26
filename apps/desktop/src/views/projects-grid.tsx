@@ -9,13 +9,13 @@ import { Months } from "../components/tile-months.tsx";
 import { useDone } from "../components/use-done.ts";
 import { STATUS_ICON } from "../components.tsx";
 import { currentMonth } from "../lib/finances.ts";
-import { forecast } from "../lib/forecast.ts";
+import { forecastOf } from "../lib/forecast.ts";
 import { heldRole } from "../lib/held.ts";
 import { capabilities, type Figure, type ProjectRow, type Status } from "../lib/ipc.ts";
 import { margins } from "../lib/key-figures.ts";
 import { currentPhase, localToday, PHASES, type Phase, phaseName } from "../lib/phases.ts";
 import { monthPoints, percentOf } from "../lib/pictures.ts";
-import { portfolioMonths } from "../lib/portfolio-months.ts";
+import { portfolioMonths, withoutMonths } from "../lib/portfolio-months.ts";
 import { problemText } from "../lib/problems.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { useResponsible } from "../lib/responsible.ts";
@@ -64,7 +64,10 @@ export function ProjectsGrid({
 }) {
   const w = t.grid.projects;
   const colours = useMemo(() => projectColours(projects.map((p) => p.number)), [projects]);
-  const months = useMemo(() => monthPoints(portfolioMonths(projects).finances, currentMonth(new Date())), [projects]);
+  const [months, without] = useMemo(() => {
+    const all = portfolioMonths(projects);
+    return [monthPoints(all.finances, currentMonth(new Date())), withoutMonths(all)];
+  }, [projects]);
   const { hand, say } = useDone();
   const who = useResponsible(
     { orgId: session?.orgId ?? null, role: session ? heldRole(session) : capabilities.demo ? "management" : null },
@@ -83,7 +86,7 @@ export function ProjectsGrid({
     const companies = [...new Map(projects.flatMap((p) => (p.economic ? [[p.economic.connectionId, p.economic.connectionName]] : [])))]
       .map(([key, name]) => ({ key, name }))
       .sort((a, b) => a.name.localeCompare(b.name, "da"));
-    const ends = new Map(projects.map((p) => [p.key, forecast(p.plan, p.costToDate, p.commitments)]));
+    const ends = new Map(projects.map((p) => [p.key, forecastOf(p)]));
     const money = (
       key: string,
       name: string,
@@ -264,7 +267,7 @@ export function ProjectsGrid({
       {months.length > 1 ? (
         <div className="tiles mt-4">
           <Tile name={t.tiles.everyProject} className="tile-months every min-h-[260px]">
-            <Months t={t} lang={lang} points={months} tall />
+            <Months t={t} lang={lang} points={months} tall without={without} />
           </Tile>
         </div>
       ) : null}

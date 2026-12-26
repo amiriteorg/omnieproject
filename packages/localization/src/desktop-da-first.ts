@@ -17,6 +17,9 @@ export const desktopDaFirst: FirstUi = {
     notKept: "Gemmes ikke · aldrig til AI",
     loading: "Indlæser…",
     loadFailed: "Siden kunne ikke indlæses.",
+    /** Of an address there is nothing at. */
+    noAddress: "Der er ingen side på den adresse.",
+    noProject: "Projekt {number} findes ikke her.",
     reload: "Genindlæs",
     projects: "Projekter",
     timeline: "Tidslinje",
@@ -334,6 +337,9 @@ export const desktopDaFirst: FirstUi = {
     month: "Måned",
     monthSaid: "{month}: brugt {spent}, faktureret {invoiced}",
     monthSpent: "{month}: brugt {spent}",
+    /** What the months leave out: projects with costs and no month to put them in. */
+    without: "Uden projekt {projects}",
+    withoutMany: "Uden {count} projekter",
   },
   project: {
     budgetLeftIs: "Omkostningsbudget − omkostning til dato",
@@ -347,7 +353,7 @@ export const desktopDaFirst: FirstUi = {
     economic: "e-conomic",
   },
   export: {
-    costBesides: "Med projekt {projects}, som intet omkostningsbudget har; siden tæller det ikke med",
+    costBesides: "Med projekt {projects}, som intet omkostningsbudget har",
     action: "Eksportér",
     menu: "Eksportér som",
     asSheet: "Åbn som regneark",
@@ -355,7 +361,7 @@ export const desktopDaFirst: FirstUi = {
     asCsv: "CSV-fil (.csv)",
     asPdf: "Rapport (.pdf)",
     saved: "Gemt som {name}.",
-    downloaded: "Hentet som {name}. Browseren gemmer filen der, hvor den gemmer overførsler.",
+    downloaded: "Hentet som {name}.",
     source: "kilde",
     economicRead: "e-conomic læst",
     readUnknown: "Tidspunkt ukendt",
@@ -394,8 +400,9 @@ export const desktopDaFirst: FirstUi = {
     placeholder: "Projekt eller sted",
     placeholderAll: "Projekt, person, firma, faktura…",
     /** What a choice that isn't a place or a project is, quietly at its end. */
-    record: { calculation: "Kalkulation", firm: "Firma", person: "Bemanding", invoice: "Faktura" },
+    record: { calculation: "Kalkulation", customer: "Kunde", firm: "Firma", person: "Bemanding", invoice: "Faktura" },
     choices: "Valg",
+    newChangeOrder: "Ny aftaleseddel",
     none: "Intet passer.",
     // Words a place is also looked for by, comma-separated: Gå til finds it by any of them as well as by its name.
     also: {
@@ -410,14 +417,16 @@ export const desktopDaFirst: FirstUi = {
       quotes: "pipeline, salg, kunder, hitrate, opfølgning, sendt, vundet, tabt",
       calculations: "tilbud, ny kalkulation, salg, pris, beregning",
       budgets: "økonomi",
-      paymentPlans: "rater, aconto, fakturering, betaling",
+      paymentPlans: "ny betalingsplan, rater, aconto, fakturering, betaling",
       stade: "stadeopgørelse, fremdrift, færdiggrad",
       hours: "timeseddel, timesedler, tid",
-      subcontracts: "ue, leverandører, fakturaer",
+      subcontracts: "ny faktura, ue, leverandører, fakturaer",
       sources: "e-conomic, excel, import, forbindelser",
       settings: "sprog, tema, mørk, konto, agenter, mcp, ai",
       closeMonth: "månedsafslutning, luk måned",
       newCalculation: "nyt tilbud, opret, start",
+      newChangeOrder: "nyt tillæg, ekstraarbejde, opret",
+      refresh: "opdater, genindlæs, hent",
     },
     found: "{count} valg",
     foundOne: "1 valg",

@@ -38,6 +38,18 @@ describe("a workbook a person works in", () => {
     expect(desk.typed(at(OFFER, "B4"))).toBe("=LOPSLAG(A4;Timer!$A$4:$E$13;5;FALSK)");
   });
 
+  it("says when a formula reads its own cell, straight or by way of another", () => {
+    type(RATES, "D20", "=D20+1");
+    expect(desk.circular(at(RATES, "D20"))).toBe(true);
+    type(RATES, "D21", "=D22");
+    expect(desk.circular(at(RATES, "D21"))).toBe(false);
+    type(RATES, "D22", "=D21*2");
+    expect(desk.circular(at(RATES, "D22"))).toBe(true);
+    // One that only fails isn't.
+    type(RATES, "D23", "=1/0");
+    expect(desk.circular(at(RATES, "D23"))).toBe(false);
+  });
+
   it("names a number by the words beside it, and above it", () => {
     expect([desk.name(at(OFFER, "D12")), desk.heading(at(OFFER, "D12"))]).toEqual(["I alt ekskl. moms", "Salgspris"]);
   });
@@ -64,6 +76,10 @@ describe("a workbook a person works in", () => {
     expect(read("=hvis(b4>1,5;b4*2;0)")).toEqual({ content: { formula: "IF(B4>1.5,B4*2,0)" } });
     expect(read("-B4*2")).toEqual({ content: { formula: "-B4*2" } });
     expect(read("=SUM(")).toHaveProperty("problem");
+    // A bracket left open is closed, as in Excel; one in a text is a letter.
+    expect(read("=sum(b2:b3")).toEqual({ content: { formula: "SUM(B2:B3)" } });
+    expect(read('=hvis(b4>1;sum(b2:b3;"(")')).toEqual({ content: { formula: 'IF(B4>1,SUM(B2:B3,"("))' } });
+    expect(read("=B4)")).toHaveProperty("problem");
     expect(read("")).toEqual({ content: { value: null } });
     // A date or a share gets a look the file has for one.
     expect(read("24-12-2027")).toMatchObject({ content: { value: 46745 }, style: expect.any(Number) });

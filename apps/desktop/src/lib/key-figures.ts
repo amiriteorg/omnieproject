@@ -9,9 +9,9 @@ import {
 } from "@omnie/finance";
 import { type DesktopUi, fill } from "@omnie/localization";
 import type { Accuracy } from "./accuracy.ts";
-import { contribution, originalBudget } from "./contribution.ts";
+import { soldAs } from "./contribution.ts";
 import type { ExportCell, ExportRow, ExportTable, Report } from "./export.ts";
-import { forecast } from "./forecast.ts";
+import { forecastOf } from "./forecast.ts";
 import type { Figure, ProjectRow } from "./ipc.ts";
 import type { MoneyFlow } from "./money-flow.ts";
 import type { Records, RecordsFailure } from "./records.ts";
@@ -71,13 +71,14 @@ export function margins(projects: readonly ProjectRow[]): Margins {
   const leftOut: Margins["leftOut"][number][] = [];
   for (const p of projects) {
     const out = (why: MarginLeftOut) => leftOut.push({ key: p.key, number: p.number, name: p.name, why });
-    if (!p.plan) {
+    if (!p.plan && !p.budget) {
       out("no-budgetark");
       continue;
     }
-    const revenue = amountOf(originalBudget(p.plan).revenue);
-    const sold = amountOf(contribution(p.plan));
-    const expected = amountOf(forecast(p.plan, p.costToDate, p.commitments).result);
+    const original = soldAs(p);
+    const revenue = amountOf(original.revenue);
+    const sold = amountOf(original.db);
+    const expected = amountOf(forecastOf(p).result);
     if (revenue === null || sold === null || expected === null) {
       out("unknown");
       continue;

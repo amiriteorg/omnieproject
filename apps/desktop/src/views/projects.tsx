@@ -34,6 +34,7 @@ import { glide } from "../lib/glide.ts";
 import { capabilities, type Figure, type FileCode, type Portfolio, type ProjectRow, type Totals } from "../lib/ipc.ts";
 import { useLook } from "../lib/look.ts";
 import { openAtTop } from "../lib/open-at-top.ts";
+import { findProjects } from "../lib/palette.ts";
 import { currentPhase, inPhaseFilter, PHASE_FILTERS, type PhaseFilter, phaseCounts } from "../lib/phases.ts";
 import { decimal } from "../lib/portfolio-months.ts";
 import { problemText } from "../lib/problems.ts";
@@ -567,10 +568,8 @@ export function ProjectsView({
     return answer === null ? "" : projectsSaysText(t, lang, answer);
   }, [filter, phased, t, lang]);
   const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const matching = phased.filter(
-      (p) => inFilter(filter, p) && (!q || p.number.toLowerCase().includes(q) || p.name.toLowerCase().includes(q)),
-    );
+    // As Gå til finds them: "alle 3" is Frederiksberg Allé 3 (the audit of 2026-12-26).
+    const matching = findProjects(phased, query).filter((p) => inFilter(filter, p));
     return sortRows(matching, sort);
   }, [phased, query, filter, sort]);
   // A press on a tab, a column's sort or the phase moves the rows to their places (lib/glide.ts, the Same Marks Rule), in
@@ -714,13 +713,18 @@ export function ProjectsView({
                     report={async () => {
                       // The export's code and words load when it is asked for, not with the list.
                       const [{ onlySome, portfolioReport }, words] = await Promise.all([import("../lib/export.ts"), loadDesktopUi(lang)]);
-                      return portfolioReport(
+                      const { leftIn, saidLeft } = await import("../lib/grid-left.ts");
+                      return saidLeft(
                         words,
-                        shown,
-                        loaded.data?.retrievedAt ?? null,
-                        shownOnly(onlySome),
-                        lang,
-                        exportPhaseOf(t, lang, phasing),
+                        "projects",
+                        portfolioReport(
+                          words,
+                          leftIn("projects", shown, (p) => p.key),
+                          loaded.data?.retrievedAt ?? null,
+                          shownOnly(onlySome),
+                          lang,
+                          exportPhaseOf(t, lang, phasing),
+                        ),
                       );
                     }}
                   />

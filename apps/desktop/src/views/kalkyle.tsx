@@ -81,7 +81,7 @@ function useWide() {
 }
 
 /** What the project was sold on, and its budget in Omnie, from the organization's records, once Kalkyle is looked at. */
-function useFromRecords(project: string, look: boolean, budgets: Budgets | null): FromRecords | null {
+export function useFromRecords(project: string, look: boolean, budgets: Budgets | null): FromRecords | null {
   const [got, setGot] = useState<{ readonly project: string; readonly from: FromRecords | null } | null>(null);
   const orgId = budgets?.orgId ?? null;
   const ask = look && budgets !== null && !budgets.waiting;
@@ -101,7 +101,7 @@ function useFromRecords(project: string, look: boolean, budgets: Budgets | null)
   return got?.project === project ? got.from : null;
 }
 
-interface Budgets {
+export interface Budgets {
   readonly orgId: string | null;
   readonly waiting: boolean;
   readonly role: string | null;
@@ -766,7 +766,16 @@ function Sheet({
                     </td>
                   </tr>
                   {note === idOf(l) ? (
-                    <EditForm t={t} lang={lang} who={who} line={l.source} editing={editing} colSpan={8} close={() => setNote(null)} />
+                    <EditForm
+                      first="note"
+                      t={t}
+                      lang={lang}
+                      who={who}
+                      line={l.source}
+                      editing={editing}
+                      colSpan={8}
+                      close={() => setNote(null)}
+                    />
                   ) : null}
                 </Fragment>
               ))}
@@ -1095,7 +1104,16 @@ function Rows({ t, lang, k, most, row, visible, lines, idOf, cell, who, editing,
                 {note === idOf(l) ? (
                   <table className="mt-2 w-full">
                     <tbody>
-                      <EditForm t={t} lang={lang} who={who} line={l.source} editing={editing} colSpan={1} close={() => setNote(null)} />
+                      <EditForm
+                        first="note"
+                        t={t}
+                        lang={lang}
+                        who={who}
+                        line={l.source}
+                        editing={editing}
+                        colSpan={1}
+                        close={() => setNote(null)}
+                      />
                     </tbody>
                   </table>
                 ) : null}

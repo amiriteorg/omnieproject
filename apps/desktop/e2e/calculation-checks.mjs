@@ -343,6 +343,8 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   if (back) await pg.keyboard.press("Enter");
   else await pg.getByRole("button", { name: "Godkend" }).click();
   await dialog.waitFor();
+  check("a reason is written for them, to be written over", (await reason.inputValue()) === "Gennemgået og godkendt");
+  await reason.fill("");
   await dialog.getByRole("button", { name: "Godkend" }).click();
   check(
     "approving without a reason is refused, said in the dialog",
@@ -620,18 +622,18 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   await openDraft(pg);
 
   check(
-    "the panel: the offer's words start as the defaults, and the one thing to look at is who it is to",
+    "the panel: the offer's words start as the defaults, and what to look at is the type's name and who it is to",
     (await field(pg, "Gyldigt i dage").inputValue()) === "30" &&
       (await field(pg, "Moms %").inputValue()) === "25" &&
-      JSON.stringify(await flaws()) === '["no-recipient"]',
+      JSON.stringify(await flaws()) === '["default-name","no-recipient"]',
     JSON.stringify(await flaws()),
   );
   await offer.getByRole("button", { name: "Skriv modtager" }).click();
   const focused = await pg.evaluate(() => document.activeElement?.classList.contains("calc-offer-to") === true);
   await pg.keyboard.type("Andelsboligforeningen Eksempelgården\nEksempelvej 7\n8000 Aarhus C");
   check(
-    "Skriv modtager goes to the field; with a recipient there is nothing to look at",
-    focused && (await flaws()).length === 0 && (await offer.getByText("Intet at se på").count()) === 1,
+    "Skriv modtager goes to the field; with a recipient only the name Omnie gave the type is left to look at",
+    focused && (await flaws()).join() === "default-name",
   );
 
   // The audit of 2026-12-21: a DG of -50 showed its DB in plain ink, and one of 95 was said nowhere. At a loss DB and DG
@@ -676,7 +678,7 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
     `${high} | ${await db.locator("svg").count()} icons | ${JSON.stringify(await flaws())}`,
   );
   await typeDg(dgWas);
-  check("with the DG back, there is nothing to look at", (await flaws()).length === 0, JSON.stringify(await flaws()));
+  check("with the DG back, only the name is left to look at", (await flaws()).join() === "default-name", JSON.stringify(await flaws()));
 
   const cost = (await kpis(pg)).match(/Kostpris ([\d.,]+)/)?.[1] ?? "?";
   await offer.getByRole("button", { name: "Tilbud som PDF" }).click();
@@ -764,7 +766,7 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   // A type without a name: Gå til typen puts the person in its name.
   await pg.getByLabel("Typens navn", { exact: true }).first().fill("");
   const unnamed = await flaws();
-  await offer.getByRole("button", { name: "Gå til typen" }).click();
+  await offer.locator('[data-flaw="unnamed"]').getByRole("button", { name: "Gå til typen" }).click();
   const inName = await pg.evaluate(() => document.activeElement === document.querySelector(".calc-group input"));
   await pg.getByRole("button", { name: "Fortryd" }).first().click();
   check(

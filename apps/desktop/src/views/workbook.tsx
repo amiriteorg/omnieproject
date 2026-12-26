@@ -27,6 +27,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { type MoreAction, MoreMenu } from "../components/more-menu.tsx";
 import { FIELD, LINK } from "../components/page.tsx";
 import { ON, QuietButton } from "../components/panel.tsx";
@@ -48,6 +49,7 @@ import {
   HEAD_HEIGHT,
   HEAD_WIDTH,
   indexAt,
+  LAST,
   mergeAt,
 } from "../lib/workbooks/geometry.ts";
 import { type Line, linesOf } from "../lib/workbooks/lines.ts";
@@ -126,7 +128,8 @@ function measure(text: string, bold: boolean): number {
   ruler ??= document.createElement("canvas").getContext("2d");
   if (!ruler) return text.length * 7.2;
   ruler.font = `${bold ? "700 " : ""}13px Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif`;
-  const { width } = ruler.measureText(text);
+  // The cells' figures all have the width of a 0 (tabular-nums), and the canvas' own don't: a date lost its last digit.
+  const { width } = ruler.measureText(text.replace(/\d/g, "0"));
   if (widths.size > 20_000) widths.clear();
   widths.set(key, width);
   return width;
@@ -255,9 +258,11 @@ export function WorkbookPage({
     setSaid(answer);
   };
   const keep = shared?.save ?? null;
-  /** ⌘S: into Omnie where it is shared, else as an Excel file. */
+  const gives = from?.give && (desk.canUndo || from.changed) ? from.give : null;
+  /** ⌘S: into the record it is of, or into Omnie where it is shared, else as an Excel file. */
   const saveAsUsual = () => {
-    if (!keep) void saveNow();
+    if (from?.give) gives?.();
+    else if (!keep) void saveNow();
     else if (keep.unsaved && !keep.busy) keep.run();
   };
   const back = (step: () => Place | null) => {
@@ -322,7 +327,13 @@ export function WorkbookPage({
           />
         ) : null}
         {from?.give ? (
-          <Button size="sm" disabled={!desk.canUndo && !from.changed} onClick={from.give}>
+          <Button
+            size="sm"
+            disabled={gives === null}
+            aria-keyshortcuts={MAC ? "Meta+S" : "Control+S"}
+            title={`${w.give} (${MAC ? "⌘S" : "Ctrl S"})`}
+            onClick={from.give}
+          >
             <Icon name="check" />
             {w.give}
           </Button>
@@ -453,8 +464,16 @@ function SheetDesk({
   const grid = useRef<HTMLDivElement>(null);
   const height = useFill(frame);
   const version = desk.version;
+  const id = desk.ids[sheet] ?? sheet;
+  const [scroll, setScroll] = useState({ top: 0, side: 0, width: 900, height: 480 });
+  /** As far out as one has gone on each sheet: there is always room past it, as in Excel. */
+  const [gone, setGone] = useState<ReadonlyMap<number, Spot>>(new Map());
+  const far = gone.get(id);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a change may widen a column.
-  const g = useMemo(() => geometryOf(desk, sheet, coarse ? 38 : 24, measure), [desk, sheet, coarse, version]);
+  const g = useMemo(
+    () => geometryOf(desk, sheet, coarse ? 38 : 24, measure, { row: far?.row ?? 0, column: far?.column ?? 0, width: scroll.width }),
+    [desk, sheet, coarse, version, far, scroll.width],
+  );
   /** Where each sheet was left. */
   const left = useRef(new Map<number, { at: Spot; to: Spot; top: number; side: number }>());
   const start = useCallback(
@@ -484,7 +503,6 @@ function SheetDesk({
     now.current = next;
     drawTyping(next);
   }, []);
-  const [scroll, setScroll] = useState({ top: 0, side: 0, width: 900, height: 480 });
   const [trail, setTrail] = useState<readonly Place[]>([]);
   /** Om cellen, beside the sheet. Not there until a cell has something to tell: an empty column stood over the sheet's own
    * chart (the audit of 2026-12-22). From then on it stays, so the sheet doesn't jump, until it is closed. */
@@ -503,7 +521,6 @@ function SheetDesk({
   const over = useRef<HTMLInputElement>(null);
   const bar = useRef<HTMLInputElement>(null);
   const caret = useRef<number | null>(null);
-  const id = desk.ids[sheet] ?? sheet;
   const shown = useRef(id);
   /** Where to be once the sheet has its new shape. */
   const [going, setGoing] = useState<{ readonly at: Spot; readonly to: Spot } | null>(null);
@@ -609,8 +626,23 @@ function SheetDesk({
 
   const here = useRef({ at, to });
   here.current = { at, to };
+  /** Out past the sheet's last row or column: it goes on. Answers whether it had to. */
+  const goOut = useCallback(
+    (to: Spot, at: Spot = to): boolean => {
+      const out = { row: Math.min(LAST.row, to.row), column: Math.min(LAST.column, to.column) };
+      if (out.row < g.rows && out.column < g.columns) return false;
+      setGone((was) => {
+        const had = was.get(id);
+        return new Map(was).set(id, { row: Math.max(had?.row ?? 0, out.row), column: Math.max(had?.column ?? 0, out.column) });
+      });
+      setGoing({ at: at === to ? out : at, to: out });
+      return true;
+    },
+    [g, id],
+  );
   const choose = useCallback(
     (s: Spot, extend = false) => {
+      if (goOut(s, extend ? here.current.at : s)) return;
       const from = extend ? here.current.to : here.current.at;
       const row = shownAt(g.y, Math.max(0, Math.min(g.rows - 1, s.row)), s.row < from.row);
       const column = shownAt(g.x, Math.max(0, Math.min(g.columns - 1, s.column)), s.column < from.column);
@@ -620,11 +652,13 @@ function SheetDesk({
       setTo(place);
       reveal(g, place);
     },
-    [g, reveal],
+    [g, reveal, goOut],
   );
   const jump = (p: Place) => {
     setTrail((was) => [...was.slice(-40), { sheet, ...at }]);
-    if (p.sheet === sheet) {
+    if (p.sheet === sheet && goOut({ row: p.row, column: p.column })) {
+      // There once the sheet has grown.
+    } else if (p.sheet === sheet) {
       setAt(p);
       setTo(p);
       reveal(g, p, true);
@@ -675,6 +709,7 @@ function SheetDesk({
       }
       desk.change([{ ...place, ...read }]);
       after();
+      if (desk.circular(place)) say(fill(w.circular, { cell: cellName(place.row, place.column) }));
     }
     setTyping(null);
     const next = { row: Math.max(0, place.row + move.row), column: Math.max(0, place.column + move.column) };
@@ -876,6 +911,13 @@ function SheetDesk({
       }
     } else if (e.key === "Tab") choose({ row: at.row, column: at.column + (e.shiftKey ? -1 : 1) });
     else if (e.key === "Enter") choose({ row: at.row + (e.shiftKey ? -1 : 1), column: at.column });
+    // Tab goes from cell to cell, so there is another way out of the grid, Excel's own: on to the sheets' names, or back to the
+    // cell's address.
+    else if (e.key === "F6")
+      (e.shiftKey
+        ? frame.current?.querySelector<HTMLElement>("[data-address]")
+        : document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"][data-sheet]')
+      )?.focus();
     else if (e.key === "F2") begin(null);
     else if (e.key === "PageDown") choose({ row: at.row + page, column: at.column }, e.shiftKey);
     else if (e.key === "PageUp") choose({ row: at.row - page, column: at.column }, e.shiftKey);
@@ -1275,6 +1317,7 @@ function SheetDesk({
           id="workbook-sheet"
           role="grid"
           aria-label={desk.sheets[sheet]?.name}
+          aria-keyshortcuts="F6 Shift+F6"
           aria-rowcount={g.rows}
           aria-colcount={g.columns}
           aria-multiselectable="true"
@@ -1455,6 +1498,7 @@ function AddressField({ label, address, find }: { label: string; address: string
   const [text, setText] = useState(address);
   return (
     <input
+      data-address=""
       aria-label={label}
       title={label}
       className={cn(FIELD, "h-8 w-[104px] flex-none px-2 text-center text-body tabular-nums pointer-coarse:h-10")}
@@ -1548,6 +1592,11 @@ function Beside({
           </p>
         </>
       ) : null}
+      {desk.circular(place) ? (
+        <p className="m-0 mt-3 border-warn border-l-2 pl-2.5 text-note text-ink-2">
+          {fill(w.circular, { cell: cellName(at.row, at.column) })}
+        </p>
+      ) : null}
       {doubt ? (
         <p className="m-0 mt-3 border-warn border-l-2 pl-2.5 text-note text-ink-2">
           {doubt.kind === "differs"
@@ -1624,12 +1673,42 @@ function SheetList({
     setOpen(null);
     setFresh({ row: row + 1, fields });
   };
+  // At the foot of a list that has no sum there, and in an empty sheet: a phone had nowhere to begin (the audit of 2026-12-26).
+  const last = lines.at(-1);
+  const goesOn = last?.kind !== "line" || (!last.strong && last.cells.every((c) => !c.formula));
+  const atFoot = () => {
+    const row = Math.max(
+      fresh?.row ?? -1,
+      ...[...desk.file.book.cells(sheet)].filter((c) => c.value !== null && c.value !== "").map((c) => c.row),
+      -1,
+    );
+    const like = last ? [...desk.file.book.cells(sheet)].filter((c) => c.row === last.row && c.value !== null && c.value !== "") : [];
+    const fields = like
+      .filter((c) => desk.sheets[sheet]?.widths.get(c.column) !== 0)
+      .sort((a, b) => a.column - b.column)
+      .map((c) => ({
+        column: c.column,
+        name: nameOf(c.column, last?.row ?? 0) ?? (typeof c.value === "string" ? w.lines.name : w.lines.amount),
+      }));
+    const first = [
+      { column: 0, name: w.lines.name },
+      { column: 1, name: w.lines.amount },
+    ];
+    // Drawn at once, so the field is there to be typed in from this same press: a phone's keyboard comes up for no other.
+    flushSync(() => {
+      setOpen(null);
+      setFresh({ row: row + 1, fields: fields.length > 1 ? fields : first });
+    });
+    box.current?.querySelector<HTMLInputElement>("[data-new] input")?.focus();
+  };
   const remove = async (row: number) => {
     if (!(await reshape({ kind: "remove", sheet, axis: "row", at: row, count: 1 }))) return;
     setOpen(null);
     setFresh(null);
   };
   const [column, setColumn] = useState(first);
+  // The one shown is marked, and in sight: it could start off the edge, and the figures belonged to nothing.
+  const marked = useCallback((e: HTMLButtonElement | null) => e?.scrollIntoView({ block: "nearest", inline: "center" }), []);
   const [open, setOpen] = useState<number | null>(null);
   const bar = useRef<HTMLDivElement>(null);
   const [filtering, setFiltering] = useState<FilterOpen | null>(null);
@@ -1659,6 +1738,16 @@ function SheetList({
   const charts = desk.sheets[sheet]?.charts ?? [];
   const [picked, setPicked] = useState<number | null>(null);
   const [box, width] = useWidth();
+  /** The line the new one stands under; none, and it is the first. */
+  const above = fresh ? lines.findLast((l) => l.row < fresh.row) : undefined;
+  const freshLine = fresh ? (
+    <section key={fresh.row} data-new="" aria-label={w.lines.new} className="grid gap-2.5 border-line border-b bg-surface-2 px-4 pt-3 pb-4">
+      <h2 className="m-0 font-semibold text-title">{w.lines.new}</h2>
+      {fresh.fields.map((f) => (
+        <LineField key={f.column} t={t} desk={desk} at={{ sheet, row: fresh.row, column: f.column }} name={f.name} after={after} />
+      ))}
+    </section>
+  ) : null;
   /** The shown column as a chart, on top of the list. */
   const chart = async () => {
     const all = { fromRow: 0, toRow: desk.file.book.sheet(sheet).used.row, fromColumn: column ?? 0, toColumn: column ?? 0 };
@@ -1699,6 +1788,7 @@ function SheetList({
             {columns.map((c) => (
               <button
                 key={c.column}
+                ref={c.column === first ? marked : undefined}
                 type="button"
                 aria-pressed={c.column === column}
                 className={cn(
@@ -1731,8 +1821,8 @@ function SheetList({
           done={after}
         />
       ) : null}
-      {lines.length === 0 ? <p className="m-0 px-1 py-8 text-center text-ink-3">{w.emptySheet}</p> : null}
-      <div className="overflow-hidden rounded-xl border border-border bg-surface">
+      {lines.length === 0 && !fresh ? <p className="m-0 px-1 py-8 text-center text-ink-3">{w.emptySheet}</p> : null}
+      <div className={cn("overflow-hidden rounded-xl border border-border bg-surface", lines.length === 0 && !fresh && "hidden")}>
         {lines.map((l) => (
           <Fragment key={l.row}>
             {l.row === fresh?.row ? null : l.kind === "heading" ? (
@@ -1756,24 +1846,17 @@ function SheetList({
                 remove={() => void remove(l.row)}
               />
             )}
-            {fresh && l.row === fresh.row - 1 ? (
-              <section aria-label={w.lines.new} className="grid gap-2.5 border-line border-b bg-surface-2 px-4 pt-3 pb-4">
-                <h2 className="m-0 font-semibold text-title">{w.lines.new}</h2>
-                {fresh.fields.map((f) => (
-                  <LineField
-                    key={f.column}
-                    t={t}
-                    desk={desk}
-                    at={{ sheet, row: fresh.row, column: f.column }}
-                    name={f.name}
-                    after={after}
-                  />
-                ))}
-              </section>
-            ) : null}
+            {fresh && l.row === above?.row ? freshLine : null}
           </Fragment>
         ))}
+        {fresh && !above ? freshLine : null}
       </div>
+      {goesOn ? (
+        <Button type="button" variant="outline" className="mt-3 h-11 w-full text-title" onClick={atFoot}>
+          <Icon name="plus" />
+          {w.lines.new}
+        </Button>
+      ) : null}
     </div>
   );
 }

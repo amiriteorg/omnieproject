@@ -713,6 +713,8 @@ export type PlanFlaw =
   /** An invoice or credit note on the project in e-conomic that no row names. Fix: write it on the next row not
    * invoiced, or, for a credit note or where every row is, add a row for it. */
   | { readonly kind: "invoice-unplanned"; readonly invoice: EconomicInvoice; readonly next: PaymentMilestone | null }
+  /** A row's invoice number is on another project's plan already: one of the two is a slip. Fix: go to it. */
+  | { readonly kind: "invoice-elsewhere"; readonly id: string; readonly invoice: string; readonly project: string }
   /** A row marked paid by hand on `day` that e-conomic, whose word is first, says isn't paid. Fix: take the mark out. */
   | { readonly kind: "paid-disputed"; readonly id: string; readonly name: string; readonly day: string };
 
@@ -809,6 +811,19 @@ export function planFlaws(
   if (waiting.length > 0) flaws.push({ kind: "change-orders-waiting", orders: waiting });
   const foreign = notIn.filter((k) => k.order.currency !== plan.currency);
   if (foreign.length > 0) flaws.push({ kind: "change-orders-foreign", orders: foreign });
+  const elsewhere = new Map<string, string>();
+  for (const k of kept) {
+    if (k.head.id === id || k.head.project === null || k.head.project === project) continue;
+    for (const m of k.plan.milestones) {
+      const key = m.invoice === null ? null : invoiceKey(m.invoice);
+      if (key !== null) elsewhere.set(key, k.head.project);
+    }
+  }
+  for (const m of plan.milestones) {
+    const other = m.invoice === null ? undefined : elsewhere.get(invoiceKey(m.invoice) ?? "");
+    if (m.invoice !== null && other !== undefined)
+      flaws.push({ kind: "invoice-elsewhere", id: m.id, invoice: m.invoice.trim(), project: other });
+  }
   for (const m of plan.milestones) {
     // Marked paid by hand, it isn't late to be invoiced.
     if (m.invoice === null && m.paid === undefined && m.due !== null && m.due < today) {

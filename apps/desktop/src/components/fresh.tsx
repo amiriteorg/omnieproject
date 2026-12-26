@@ -4,6 +4,7 @@ import { Ring } from "@/components/shell/mark.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Icon } from "@/icons.tsx";
 import { cn } from "@/lib/utils.ts";
+import { oldBy } from "../lib/old-by.ts";
 
 // "Hent nyeste" (the owner's request of 2026-12-25): every page that shows figures has it at its top. A press reads the Excel
 // files and e-conomic again, and the button says what that brought: how many projects changed, or that none did. Pressed for,
@@ -43,6 +44,12 @@ export function FreshButton({
     const timer = setTimeout(() => setBrought(null), SAID);
     return () => clearTimeout(timer);
   }, [brought]);
+  // Its age is told as the window stays open, too.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
   if (!fresh) return null;
   const reading = busy || fresh.loading;
   const w = t.app;
@@ -53,6 +60,7 @@ export function FreshButton({
         ? w.changedNone
         : fill(brought.length === 1 ? w.changedOne : w.changed, { count: brought.length });
   const when = fresh.retrievedAt ? fill(w.readAt, { ago: formatAgo(lang, fresh.retrievedAt, new Date()) }) : undefined;
+  const old = fresh.retrievedAt ? oldBy(lang, fresh.retrievedAt, now) : null;
   const press = async () => {
     if (reading) return;
     setBusy(true);
@@ -74,7 +82,7 @@ export function FreshButton({
         className={cn(
           "fresh bg-card text-ink hover:bg-hover dark:hover:bg-hover",
           // On a phone it is its sign, until it has something to say.
-          said === null && "max-[600px]:min-w-[40px] max-[600px]:px-0",
+          said === null && (old ? "max-[600px]:px-2" : "max-[600px]:min-w-[40px] max-[600px]:px-0"),
           said === null && tight && "max-[1100px]:px-2 max-[1100px]:pointer-coarse:min-w-[44px]",
           className,
         )}
@@ -89,6 +97,7 @@ export function FreshButton({
         <span className={said === null ? (tight ? "max-[1100px]:sr-only" : "max-[600px]:sr-only") : undefined}>
           {reading ? w.reading : (said ?? w.refresh)}
         </span>
+        {old && !reading && !said ? <span className="fresh-old font-normal text-ink-3 text-note tabular-nums">{old}</span> : null}
       </Button>
       <span className="sr-only" role="status">
         {said}

@@ -385,9 +385,10 @@ export function sameTrade(a: string, b: string): boolean {
 }
 
 /** Someone else on the crew with this person's name and trade (case aside): likely the same person added twice. Said,
- * not refused, as two people can share a name (the QA run of 2026-12-18). */
+ * not refused, as two people can share a name (the QA run of 2026-12-18). With no trade written, the name is all there is to go
+ * by (the audit of 2026-12-26). */
 export function namesake(people: readonly CrewPerson[], person: CrewPerson): CrewPerson | undefined {
-  return people.find((p) => p.id !== person.id && sameTrade(p.name, person.name) && sameTrade(p.role, person.role));
+  return people.find((p) => p.id !== person.id && sameTrade(p.name, person.name) && (person.role === "" || sameTrade(p.role, person.role)));
 }
 
 /** The crew's trades, each once (whatever its case, as first written in the crew's order), as Danish sorts them;

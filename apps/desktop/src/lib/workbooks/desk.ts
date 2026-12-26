@@ -13,6 +13,7 @@ import {
   type Follow,
   fromDanish,
   isDateFormat,
+  isError,
   type Look,
   numberIn,
   type Put,
@@ -135,6 +136,12 @@ const SAME_KIND = new Set(["SUM", "AVERAGE", "MIN", "MAX", "ROUND", "ROUNDUP", "
 const isFormula = (text: string) => /^=./.test(text) || (/^[+-]/.test(text) && /[a-z(]/i.test(text) && numberIn(text) === null);
 const isDateText = (text: string) => /^\d{1,2}[./-]\d{1,2}[./-](\d{4}|\d{2})$|^\d{4}-\d\d-\d\d$/.test(text);
 /** A cell's text on the clipboard: one with a line break or a tab in quotes, as Excel writes it. */
+/** How many brackets a formula leaves open at its end, where something stands in the last; those in its texts and sheet names not counted. */
+const openBrackets = (formula: string): number => {
+  if (/[(,]\s*$/.test(formula)) return 0;
+  const bare = formula.replace(/"[^"]*"|'[^']*'/g, "");
+  return Math.max(0, bare.split("(").length - bare.split(")").length);
+};
 const quoted = (text: string): string => (/[\n\t]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text);
 
 /** What another program copied, by row and column: a cell in quotes holds its line breaks and tabs (the audit of
@@ -269,6 +276,11 @@ export class Desk {
     const stood = this.file.book.stoodFor(cell);
     return stood === undefined ? null : { kind: "differs", omnie: stood.omnie };
   }
+  /** Whether a formula reads its own cell, straight or by way of others: Excel says so as it is written. */
+  circular(at: Place): boolean {
+    const cell = this.cell(at);
+    return cell !== null && cell.formula !== null && isError(cell.value) && this.file.book.reached([cell]).has(cell);
+  }
   /** What the numbers on a row are called: the nearest words to their left, else those above. */
   name(at: Place): string {
     const words = (row: number, column: number) => {
@@ -297,13 +309,17 @@ export class Desk {
     const said = text.replaceAll(" ", " ").trim();
     if (said === "") return { content: { value: null } };
     if (isFormula(said)) {
-      const formula = fromDanish(said.replace(/^=/, ""), this.english);
-      try {
-        parse(formula);
-      } catch (e) {
-        return { problem: e instanceof Error ? e.message : "" };
-      }
-      return { content: { formula } };
+      const written = fromDanish(said.replace(/^=/, ""), this.english);
+      let problem = "";
+      // A bracket left open at the end is closed, as in Excel.
+      for (const formula of [written, written + ")".repeat(openBrackets(written))])
+        try {
+          parse(formula);
+          return { content: { formula } };
+        } catch (e) {
+          problem = e instanceof Error ? e.message : "";
+        }
+      return { problem };
     }
     if (/^(sand|true)$/i.test(said)) return { content: { value: true } };
     if (/^(falsk|false)$/i.test(said)) return { content: { value: false } };

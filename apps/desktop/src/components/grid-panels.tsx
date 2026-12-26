@@ -125,14 +125,7 @@ export function ColumnPanel<R>({
       )}
       <Rule />
       {isNumber(column) || column.kind === "date" ? (
-        <Between
-          key={JSON.stringify(view.filters[column.key] ?? null)}
-          t={t}
-          lang={lang}
-          column={column}
-          filter={view.filters[column.key]}
-          set={(f) => set(withFilter(view, column.key, f))}
-        />
+        <Between t={t} lang={lang} column={column} filter={view.filters[column.key]} set={(f) => set(withFilter(view, column.key, f))} />
       ) : (
         <Ticks
           t={t}
@@ -171,30 +164,45 @@ function Between<R>({
     const got = parseTypedNumber(text.replace(/\s*%$/, ""), lang, { whole: 15, decimals: 4, negative: true });
     return got.ok ? got.amount : null;
   };
-  const keep = (next: { from: string | null; to: string | null }) => {
+  // Both as they stand in the fields: keeping one drew the list again, and what was being typed in the other was lost (the
+  // audit of 2026-12-26).
+  const fields = useRef<HTMLDivElement>(null);
+  const keep = () => {
+    const said = (side: "from" | "to") => read(fields.current?.querySelector<HTMLInputElement>(`[name="${side}"]`)?.value ?? "");
+    const next = { from: said("from"), to: said("to") };
     if (next.from === now.from && next.to === now.to) return;
     set(next.from === null && next.to === null ? null : next);
   };
   return (
-    <div className="grid grid-cols-2 gap-2 p-1.5">
+    <div ref={fields} className="grid grid-cols-2 gap-2 p-1.5">
       {(["from", "to"] as const).map((side) => (
         <label key={side} className="grid gap-1 text-ink-3 text-note">
           {side === "from" ? w.from : w.to}
           <input
+            name={side}
             type={date ? "date" : "text"}
             inputMode={date ? undefined : "decimal"}
             autoComplete="off"
             defaultValue={now[side] === null ? "" : date ? (now[side] ?? "") : plainNumber(lang, now[side] ?? "")}
             className={cn(FIELD, "h-8 min-w-0 px-2 text-body tabular-nums pointer-coarse:h-11 pointer-coarse:text-title")}
-            onBlur={(e) => keep({ ...now, [side]: read(e.currentTarget.value) })}
+            onBlur={keep}
             onKeyDown={(e) => {
-              if (e.key === "Enter") keep({ ...now, [side]: read(e.currentTarget.value) });
+              if (e.key === "Enter") keep();
             }}
           />
         </label>
       ))}
       {filter ? (
-        <Button type="button" variant="ghost" size="sm" className="col-span-2 justify-start" onClick={() => set(null)}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="col-span-2 justify-start"
+          onClick={() => {
+            for (const field of fields.current?.querySelectorAll("input") ?? []) field.value = "";
+            set(null);
+          }}
+        >
           <Icon name="close" size={14} />
           {w.clear}
         </Button>

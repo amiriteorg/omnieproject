@@ -319,7 +319,8 @@ export function subcontractsReport(u: DesktopUi["subcontracts"], rows: readonly 
           day(b.body.date),
           b.body.due ? day(b.body.due) : null,
           amount(b.body.amount),
-          amount(b.body.claimed),
+          // As Stade (%) beside it: a percentage, not a plain number.
+          percent(b.body.claimed === null ? null : parseDecimal(b.body.claimed)),
           percent(f.progress?.percent ?? null),
           f.progress ? text(f.progress.from === "stade" ? x.fromStade : x.fromOffice) : null,
           amount(f.justified),

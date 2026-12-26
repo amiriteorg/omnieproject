@@ -71,7 +71,7 @@ import { mayWrite, type Names, type RecordHead, type Records, type RecordsFailur
 import { useUndoKey } from "../lib/undo-key.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
-import { SAME, SheetMessage, type SheetSaid, useRecordSheet } from "./as-sheet.tsx";
+import { SAME, SheetMessage, type SheetSaid, useKeepNext, useRecordSheet } from "./as-sheet.tsx";
 import { Look, projectLabel, type Said } from "./budget-editor.tsx";
 import { Answer, amount, Beside, FailureBanner, FIGURES, failureText, History, money, RowButton } from "./calculation-editor.tsx";
 import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
@@ -378,17 +378,18 @@ export function PaymentPlanEditor({
     }
   };
 
-  const save = async (on?: number) => {
-    if (!working || busy) return;
+  /** Whether it was saved: what kept it from it is said on the page. */
+  const save = async (on?: number): Promise<boolean> => {
+    if (!working || busy) return false;
     const wrong = fieldInError();
     if (wrong !== null) {
       setMessage({ text: fill(c.fixFirst, { field: wrong }), alert: true });
-      return;
+      return false;
     }
     if (working.project === null) {
       setMessage({ text: e.flaw["no-project"], alert: true });
       goTo("project");
-      return;
+      return false;
     }
     const body = tidyPlan(working.plan);
     const title = plain(fill(e.recordTitle, { project: projectLabel(projects, working.project) }), 200);
@@ -401,7 +402,7 @@ export function PaymentPlanEditor({
     setBusy(false);
     if (!done.ok) {
       setFailure(done.failure);
-      return;
+      return false;
     }
     const now: PlanWorking = { plan: body, project: working.project };
     setHead(done.value.record);
@@ -412,6 +413,7 @@ export function PaymentPlanEditor({
     setVersions(null);
     setMessage({ text: done.value.record.version === 1 ? c.created : fill(c.saved, { version: done.value.record.version }) });
     changed(done.value.record.id);
+    return true;
   };
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -456,7 +458,9 @@ export function PaymentPlanEditor({
     orders: new Map(changeOrders.map((k) => [k.head.id, k.order.number])),
     when,
   });
+  const keepNext = useKeepNext(editable && dirty, save, () => setMessage({ text: t.sheetBack.kept, undo: true }));
   const sheet = useRecordSheet({
+    keep: keepNext,
     t,
     lang,
     returns: planDraftKey(stored),
@@ -680,6 +684,12 @@ export function PaymentPlanEditor({
         };
       case "change-orders-foreign":
         return { stop, text: fill(e.flaw["change-orders-foreign"], { numbers: numbers(f.orders) }), fix: null };
+      case "invoice-elsewhere":
+        return {
+          stop,
+          text: fill(e.flaw["invoice-elsewhere"], { number: f.invoice, project: f.project }),
+          fix: editable ? { label: e.fix["invoice-elsewhere"], run: () => goTo(`invoice-${f.id}`) } : null,
+        };
       case "overdue":
         return {
           stop,
@@ -1061,7 +1071,7 @@ export function PaymentPlanEditor({
 
       {editable && dirty ? (
         <form
-          className="save-bar liquid sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3"
+          className="save-bar liquid sticky bottom-[max(12px,env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3"
           onSubmit={(ev: FormEvent) => {
             ev.preventDefault();
             void save();

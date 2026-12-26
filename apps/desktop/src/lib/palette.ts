@@ -67,25 +67,27 @@ function rank(row: Pick<ProjectRow, "number" | "name">, words: readonly string[]
 }
 
 /** What the organization has written that Gå til finds by name: a calculation by its title, a subcontractor, an invoice of
- * theirs by its number or its firm, a person in Bemanding. `number` is its project's, or empty. */
+ * theirs by its number or its firm, a person in Bemanding, a customer by a quote to them. `number` is its project's, or empty. */
 export interface PaletteRecord {
-  readonly kind: "calculation" | "firm" | "person" | "invoice";
+  readonly kind: "calculation" | "customer" | "firm" | "person" | "invoice";
   readonly id: string;
   readonly number: string;
   readonly name: string;
   /** A calculation's offer number ("2026-014"), once an offer of it is made. */
   readonly offer?: string | null;
+  /** What a customer's quote is called. */
+  readonly of?: string;
 }
 
 /** Those that fit what was typed, one kind after another, the best of each first. A number is found with its hyphen or
  * without ("KF-131", "kf131"). */
 export function findRecords(records: readonly PaletteRecord[], query: string): PaletteRecord[] {
-  return (["calculation", "firm", "person", "invoice"] as const).flatMap((kind) =>
+  return (["calculation", "customer", "firm", "person", "invoice"] as const).flatMap((kind) =>
     findProjects(
       records
         .filter((r) => r.kind === kind)
         .map((of) => {
-          const name = of.offer ? `${of.name} ${of.offer}` : of.name;
+          const name = of.offer && of.kind !== "customer" ? `${of.name} ${of.offer}` : of.name;
           return { of, number: of.number, name: name.includes("-") ? `${name} ${name.replaceAll("-", "")}` : name };
         }),
       query,

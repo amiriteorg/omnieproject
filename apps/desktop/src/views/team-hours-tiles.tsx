@@ -221,12 +221,12 @@ export function TeamHoursTiles({
               >
                 <span className="truncate">{names.get(r.project) || r.project}</span>
                 <span className="font-semibold tabular-nums">{hoursText(r.quarters)}</span>
-                <span aria-hidden="true" className="col-span-2 h-[10px] rounded-full bg-[var(--tint-soft)]">
-                  <span
-                    className="block h-full rounded-full bg-[var(--tint)] forced-colors:bg-[CanvasText]"
-                    style={{ width: `${(r.quarters / most) * 100}%` }}
-                  />
-                </span>
+                {/* As long as its hours beside the others', with no track: the longest isn't "full" of anything. */}
+                <span
+                  aria-hidden="true"
+                  className="col-span-2 h-[10px] rounded-full bg-[var(--tint)] forced-colors:bg-[CanvasText]"
+                  style={{ width: `${(r.quarters / most) * 100}%` }}
+                />
               </li>
             ))}
           </ul>

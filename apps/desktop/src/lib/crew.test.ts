@@ -386,6 +386,10 @@ describe("namesake", () => {
     expect(namesake(team, { id: "new", name: "bo lind", role: "BYGGELEDER" })).toEqual(bo);
   });
 
+  it("goes by the name alone while no trade is written", () => {
+    expect(namesake(team, { id: "new", name: "Bo Lind", role: "" })).toEqual(bo);
+  });
+
   it("is no one for a person with another trade, or for the person themselves", () => {
     expect(namesake(team, { id: "new", name: "Bo Lind", role: "Montør" })).toBeUndefined();
     expect(namesake(team, bo)).toBeUndefined();

@@ -39,7 +39,9 @@ type FirstOf = {
     | "budget"
     | "month"
     | "monthSaid"
-    | "monthSpent";
+    | "monthSpent"
+    | "without"
+    | "withoutMany";
   readonly portal: "consentsWaitingOne" | "consentsWaiting" | "consentsWaitingOpen";
   readonly project:
     | "economic"

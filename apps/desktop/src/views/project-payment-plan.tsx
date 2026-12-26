@@ -16,6 +16,7 @@ import {
   nextMilestone,
   nextText,
   PAYMENT_PLAN_KIND,
+  type Payments,
   type PlanInvoices,
   type PlansRead,
   paidSummary,
@@ -220,13 +221,14 @@ export function ProjectPaymentPlanPanel({
         />
         {quiet ? (
           <>
+            <Late t={t} lang={lang} plan={plan.plan} pay={pay} />
             <RateTrack
               t={t}
               lang={lang}
               left={<Money lang={lang} amount={plan.figures.toInvoice.toFixed()} currency={plan.plan.currency} />}
-              parts={sizes(plan.plan)}
+              parts={sizes(plan.plan).map((p) => (unpaid(pay, p.key) ? { ...p, state: "unpaid" } : p))}
             />
-            <Rates t={t} lang={lang} plan={plan.plan} />
+            <Rates t={t} lang={lang} plan={plan.plan} pay={pay} />
           </>
         ) : (
           <KpiStrip label={p.project.title} className="mx-5 mt-3 mb-5">
@@ -265,7 +267,8 @@ export function ProjectPaymentPlanPanel({
             {marked === 1 ? p.paid.markedCountOne : fill(p.paid.markedCount, { count: marked })}
           </p>
         ) : null}
-        {said === null || invoices === null ? null : (
+        {/* On the tab each instalment says its own, and what is late stands first. */}
+        {quiet || said === null || invoices === null ? null : (
           <p
             className={cn(
               "project-payment-plan-paid m-0 px-5 pb-4 text-body",
@@ -285,8 +288,57 @@ export function ProjectPaymentPlanPanel({
   );
 }
 
-/** The plan's instalments, in its order: what each is, its amount, and where it stands, by its icon, word and colour. */
-function Rates({ t, lang, plan }: { t: DesktopUi; lang: Lang; plan: ProjectPaymentPlan }) {
+/** Its invoice, where e-conomic says it is past its due date and something of it isn't paid; null otherwise. */
+function unpaid(pay: Payments, id: string) {
+  const row = pay.rows.get(id);
+  return row?.from === "economic" && row.row.state === "overdue" ? row.row : null;
+}
+
+/** The invoices past their due date, first on the tab: what isn't paid, on which invoice, since when. */
+function Late({ t, lang, plan, pay }: { t: DesktopUi; lang: Lang; plan: ProjectPaymentPlan; pay: Payments }) {
+  const p = t.paymentPlans.paid;
+  // An invoice of several instalments is late once.
+  const late = new Map(
+    plan.milestones.flatMap((m) => {
+      const row = unpaid(pay, m.id);
+      return row ? [[row.found.number, { row, name: m.name }] as const] : [];
+    }),
+  );
+  if (late.size === 0) return null;
+  const days = (due: string) => Math.round((Date.parse(localToday()) - Date.parse(due)) / 86_400_000);
+  return (
+    <ul className="plan-late m-0 mx-5 mt-3 grid list-none gap-2 p-0">
+      {[...late.values()].map(({ row, name }) => (
+        <li
+          key={row.found.number}
+          className="flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-[14px] bg-bad-soft px-4 py-3 text-body text-ink forced-colors:border"
+        >
+          <span className="flex items-center gap-2 whitespace-nowrap font-semibold text-bad text-lead tabular-nums">
+            <Icon name="attention" size={17} className="shrink-0" />
+            <Money lang={lang} amount={row.remainder.toFixed()} currency={plan.currency} />
+          </span>
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{name}</span>
+          <span className="tabular-nums text-ink-2">
+            {[
+              fill(p.rowInvoice, { invoice: row.found.number }),
+              ...(row.found.dueDate === null
+                ? []
+                : [
+                    fill(p.state.overdue, { date: formatDateShort(lang, row.found.dueDate) }),
+                    days(row.found.dueDate) === 1 ? p.lateOne : fill(p.late, { count: days(row.found.dueDate) }),
+                  ]),
+              p.inclVat,
+            ].join(" · ")}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The plan's instalments, in its order: what each is, its amount, and where it stands, by its icon, word and colour; paid
+ * or not once e-conomic is read. */
+function Rates({ t, lang, plan, pay }: { t: DesktopUi; lang: Lang; plan: ProjectPaymentPlan; pay: Payments }) {
   const today = localToday();
   const r = t.paymentPlans.rates;
   return (
@@ -296,6 +348,36 @@ function Rates({ t, lang, plan }: { t: DesktopUi; lang: Lang; plan: ProjectPayme
         {plan.milestones.map((m) => {
           const state = rateState(m, today);
           const due = m.due === null ? null : formatDateShort(lang, m.due);
+          const row = pay.rows.get(m.id);
+          const paid = row?.from === "hand" || (row?.from === "economic" && row.row.state === "paid");
+          const open = row?.from === "economic" && row.row.state === "open" ? row.row : null;
+          const late = unpaid(pay, m.id);
+          const number = fill(t.payments.invoiceNumber, { number: m.invoice ?? "" });
+          const day = (d: string | null) => (d === null ? "" : formatDateShort(lang, d));
+          const said = late
+            ? {
+                tone: "bad" as const,
+                icon: "attention" as const,
+                text: [fill(t.paymentPlans.paid.state.overdue, { date: day(late.found.dueDate) }), number],
+              }
+            : paid
+              ? {
+                  tone: "good" as const,
+                  icon: "check" as const,
+                  text: [t.paymentPlans.paid.state.paid, ...(m.invoice === null ? [] : [number])],
+                }
+              : open
+                ? {
+                    tone: "out" as const,
+                    icon: "pending" as const,
+                    text: [
+                      open.found.dueDate === null
+                        ? t.paymentPlans.paid.state.openUndated
+                        : fill(t.paymentPlans.paid.state.open, { date: day(open.found.dueDate) }),
+                      number,
+                    ],
+                  }
+                : null;
           return (
             <li
               key={m.id}
@@ -309,12 +391,14 @@ function Rates({ t, lang, plan }: { t: DesktopUi; lang: Lang; plan: ProjectPayme
               <span className="tabular-nums @max-[620px]/work:col-span-full @max-[620px]/work:mt-1">
                 <StateChip
                   wrap
-                  tone={state === "invoiced" ? "good" : state === "overdue" ? "bad" : "plain"}
-                  icon={state === "invoiced" ? "check" : state === "overdue" ? "attention" : "pending"}
+                  tone={said ? said.tone : state === "invoiced" ? "good" : state === "overdue" ? "bad" : "plain"}
+                  icon={said ? said.icon : state === "invoiced" ? "check" : state === "overdue" ? "attention" : "pending"}
                 >
-                  {state === "invoiced"
-                    ? [r.invoiced, fill(t.payments.invoiceNumber, { number: m.invoice ?? "" })].join(" · ")
-                    : [state === "overdue" ? r.overdue : r.coming, ...(due === null ? [] : [due])].join(" ")}
+                  {said
+                    ? said.text.join(" · ")
+                    : state === "invoiced"
+                      ? [r.invoiced, fill(t.payments.invoiceNumber, { number: m.invoice ?? "" })].join(" · ")
+                      : [state === "overdue" ? r.overdue : r.coming, ...(due === null ? [] : [due])].join(" ")}
                 </StateChip>
               </span>
             </li>

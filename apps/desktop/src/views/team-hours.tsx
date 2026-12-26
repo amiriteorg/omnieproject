@@ -113,6 +113,10 @@ function startPeriod(setting: HoursPeriod, dueDays: number, today: string): Peri
 
 /** Where Timer was, kept while the app is open: coming back opens the same period. */
 let lastPeriod: Period | null = null;
+/** Opens Timer at the period the day is in, from another place. */
+export function showInHours(day: string): void {
+  lastPeriod = { from: day, to: day };
+}
 /** The person whose month went to Regneark: open again on the way back, once. */
 let inSheet: Opened | null = null;
 
@@ -249,6 +253,7 @@ export function TeamHoursView({
           away: ready.away.filter((a) => a.person === opened.person),
           date: opened.date,
           locked: !writes,
+          projects: projects.map((p) => p.number),
           back: () => {
             setOpened(null);
             void reread(true);

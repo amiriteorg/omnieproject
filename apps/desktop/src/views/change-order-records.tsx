@@ -64,6 +64,11 @@ const NOT_ON_A_PHONE = "@max-[520px]/work:hidden";
 /** The change order open when the person went to another place: open again when they come back, as they left it. */
 let lastOpened: OpenedChangeOrder | null = null;
 
+/** Gå til asked for a new one: opened as the page is, or at once where it is the page already. */
+export function beginChangeOrder(): void {
+  lastOpened = { kind: "new", key: newId(), working: { order: newChangeOrder(""), project: null } };
+}
+
 type List = { readonly state: "loading" } | ChangeOrdersRead;
 
 /** A row of the list: a kept change order, or a new one not saved yet. */
@@ -82,6 +87,12 @@ interface Row {
   readonly unsaved: boolean;
 }
 
+/** A budget line, as a change order is put on it. */
+export interface NamedLine {
+  readonly number: string;
+  readonly name: string;
+}
+
 /** What Budgetarkene say on the same page, below the change orders: the page's summary of them, how they are read
  * (behind the ⓘ), its export, and the list. */
 export interface SheetPart {
@@ -93,6 +104,8 @@ export interface SheetPart {
   readonly none: boolean;
   /** The numbers each project's Budgetark has given its own change orders, by project. */
   readonly numbers: ReadonlyMap<string, readonly string[]>;
+  /** The lines each project's Budgetark has, by project. */
+  readonly lines: ReadonlyMap<string, readonly NamedLine[]>;
 }
 
 export function ChangeOrderRecordsPage({
@@ -245,6 +258,7 @@ export function ChangeOrderRecordsPage({
           opened={opened.at}
           kept={ready?.kept ?? []}
           sheet={sheets.numbers}
+          sheetLines={sheets.lines}
           sender={sender}
           inForce={inForce}
           toBudgets={toBudgets}

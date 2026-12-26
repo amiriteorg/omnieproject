@@ -20,6 +20,7 @@ export function ProjectField({
   none,
   disabled,
   onChange,
+  onNew,
   field,
   className,
 }: {
@@ -32,6 +33,8 @@ export function ProjectField({
   none: string;
   disabled?: boolean;
   onChange: (project: string | null) => void;
+  /** A new number was asked for (true), or given or given up (false): asked for and never written, it isn't chosen. */
+  onNew?: (asked: boolean) => void;
   field?: Ref<HTMLSelectElement>;
   /** The look it takes where it stands (page.tsx's QUIET_FIELD). */
   className?: string;
@@ -56,6 +59,7 @@ export function ProjectField({
   const take = (keys: boolean) => {
     const number = text.trim();
     if (number !== "" && number !== value) onChange(number);
+    if (number !== "") onNew?.(false);
     back(keys);
   };
   if (typing) {
@@ -80,6 +84,7 @@ export function ProjectField({
             // Only out of the field, not out of the dialog or form it is in.
             e.preventDefault();
             e.stopPropagation();
+            onNew?.(false);
             back(true);
           } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
             // Taken before the page's own ⌘S is reached: in Firefox the page saved without it.
@@ -103,7 +108,11 @@ export function ProjectField({
           if (e.target.value === OTHER) {
             follow.current = true;
             setTyping(true);
-          } else onChange(e.target.value === "" ? null : e.target.value);
+            onNew?.(true);
+          } else {
+            onNew?.(false);
+            onChange(e.target.value === "" ? null : e.target.value);
+          }
         }}
       >
         <option value="">{none}</option>

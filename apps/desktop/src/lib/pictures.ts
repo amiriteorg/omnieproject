@@ -1,5 +1,5 @@
 import { contributionRatio, soldAs } from "./contribution.ts";
-import { forecast } from "./forecast.ts";
+import { forecastOf } from "./forecast.ts";
 import type { Figure, Finances, ProjectRow, SheetValue } from "./ipc.ts";
 import { scaled } from "./sort.ts";
 
@@ -36,7 +36,7 @@ const tenths = (ratio: string) => Math.round(Number(ratio) * 10);
 export function margin(row: ProjectRow): Margin {
   const original = soldAs(row);
   const sold = contributionRatio(original.db, original.revenue);
-  const now = row.plan ? forecast(row.plan, row.costToDate, row.commitments).ratio : null;
+  const now = forecastOf(row).ratio;
   const moved = now === null || sold === null ? 0 : tenths(now) - tenths(sold);
   return { now, sold, moved: moved === 0 ? null : (moved / 10).toFixed(1) };
 }

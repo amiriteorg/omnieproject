@@ -398,16 +398,35 @@ export function knownItems(calculations: readonly Calculation[]): Map<string, Kn
   return known;
 }
 
+const wordsOf = (text: string): string[] => itemKey(text).match(/\p{L}{4,}/gu) ?? [];
+/** The budget line whose own name a description says ("Stål HEB 200" is on 2 Stål), the longest word they share deciding;
+ * null where none does, or two do as well as each other. */
+export function budgetLineFor(lines: readonly BudgetLine[], text: string): string | null {
+  const said = wordsOf(text);
+  const shared = lines.map((b) => ({
+    number: b.number,
+    letters: Math.max(0, ...wordsOf(b.name).map((w) => (said.some((s) => s.startsWith(w) || w.startsWith(s)) ? w.length : 0))),
+  }));
+  const most = Math.max(0, ...shared.map((s) => s.letters));
+  const best = shared.filter((s) => s.letters === most);
+  return most > 0 && best.length === 1 ? (best[0]?.number ?? null) : null;
+}
+
 /** A line's description changed: the change, and where it is a description typed before and the line has no cost yet,
- * its unit, unit cost and budget line too (one the calculation has). A line already priced keeps its own. */
+ * its unit, unit cost and budget line too (one the calculation has). One not typed before goes on the budget line it names,
+ * rather than on the one above it (the audit of 2026-12-26: steel stood as wages). A line already priced keeps its own. */
 export function describeLine(
   c: Calculation,
   line: CalculationLine,
   text: string,
   known: ReadonlyMap<string, KnownItem>,
 ): Partial<{ text: string; unit: string; unitCost: string; budgetLine: string | null }> {
-  const found = line.kind === "item" && line.unitCost === "0" ? known.get(itemKey(text)) : undefined;
-  if (!found) return { text };
+  if (line.kind !== "item" || line.unitCost !== "0") return { text };
+  const found = known.get(itemKey(text));
+  if (!found) {
+    const named = budgetLineFor(c.budgetLines, text);
+    return named === null ? { text } : { text, budgetLine: named };
+  }
   const onLine = found.budgetLine !== null && c.budgetLines.some((b) => b.number === found.budgetLine);
   return { text, unit: found.unit, unitCost: found.unitCost, ...(onLine ? { budgetLine: found.budgetLine } : {}) };
 }
@@ -418,4 +437,81 @@ export function nextItem(c: Calculation, groupId: string): ItemLine {
   const above = c.groups.find((g) => g.id === groupId)?.lines.at(-1);
   if (!above) return line;
   return { ...line, unit: above.kind === "item" ? above.unit : line.unit, budgetLine: above.budgetLine };
+}
+
+/** The fields of an item line, in the order the page and a sheet have them. */
+export const ITEM_COLUMNS = ["text", "quantity", "unit", "unitCost"] as const;
+export type ItemColumn = (typeof ITEM_COLUMNS)[number];
+
+/** Cells copied from a spreadsheet, as rows of their text; null for plain text, which belongs in the one field. */
+export function copiedCells(text: string): string[][] | null {
+  const clean = text.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+  if (!/[\t\n]/.test(clean)) return null;
+  return clean.split("\n").map((row) => row.split("\t").map((cell) => cell.trim()));
+}
+
+/**
+ * Rows copied from a spreadsheet put in a type's lines, from the line and field they were pasted in and down: over the lines
+ * that are there, and as new ones past the last. The cells fall in the page's own order (description, quantity, unit, unit
+ * cost); with three from the description on and a number as the third, the unit is the one left out. Empty rows, and a first
+ * row of heads over the numbers, aren't lines. Answers how many rows it took, and how many of their numbers it couldn't read
+ * (those fields keep what they had).
+ */
+export function pasteLines(
+  c: Calculation,
+  groupId: string,
+  lineId: string,
+  from: ItemColumn,
+  cells: readonly (readonly string[])[],
+  lang: Lang,
+  known: ReadonlyMap<string, KnownItem>,
+): { readonly calculation: Calculation; readonly rows: number; readonly unread: number } {
+  const group = c.groups.find((g) => g.id === groupId);
+  const start = group?.lines.findIndex((l) => l.id === lineId) ?? -1;
+  if (!group || start < 0) return { calculation: c, rows: 0, unread: 0 };
+  const read = (field: "quantity" | "unitCost", text: string) =>
+    parseFieldExpression(field, text.replace(/\s*(kr\.?|dkk)\s*/giu, "").replace(/(?<=\d)[ \u00a0](?=\d)/gu, ""), lang);
+  const first = ITEM_COLUMNS.indexOf(from);
+  const filled = cells.filter((row) => row.some((cell) => cell !== ""));
+  const lacksUnit =
+    from === "text" &&
+    filled.every((row) => (row[3] ?? "") === "") &&
+    filled.some((row) => /\d/.test(row[2] ?? "") && read("unitCost", row[2] ?? "").ok);
+  const columns: readonly ItemColumn[] = lacksUnit ? ["text", "quantity", "unitCost"] : ITEM_COLUMNS.slice(first);
+  const at = columns.indexOf("quantity");
+  const isHead = (row: readonly string[] | undefined) =>
+    row !== undefined &&
+    filled.length > 1 &&
+    at >= 0 &&
+    (row[at] ?? "") !== "" &&
+    !/\d/.test(row[at] ?? "") &&
+    /\d/.test(filled[1]?.[at] ?? "");
+  const rows = isHead(filled[0]) ? filled.slice(1) : filled;
+  let next = c;
+  let unread = 0;
+  let row = start;
+  for (const cells of rows) {
+    const lines = () => next.groups.find((g) => g.id === groupId)?.lines ?? [];
+    // A percent line keeps its place: a row of quantity and price is nothing to it.
+    while (lines()[row]?.kind === "percent") row += 1;
+    if (!lines()[row]) next = addLine(next, groupId, nextItem(next, groupId));
+    const line = lines()[row];
+    if (!line) break;
+    const patch: { -readonly [K in keyof ItemLine]?: ItemLine[K] } = {};
+    for (const [i, column] of columns.entries()) {
+      const cell = cells[i] ?? "";
+      if (cell === "") continue;
+      if (column === "text") Object.assign(patch, describeLine(next, line, plain(cell, CALCULATION_TEXT), known));
+      else if (column === "unit") patch.unit = plain(cell, CALCULATION_UNIT);
+      else {
+        const got = read(column, cell);
+        if (got.ok) patch[column] = got.amount;
+        else unread += 1;
+      }
+    }
+    const { id: _id, kind: _kind, ...own } = patch;
+    next = updateLine(next, groupId, line.id, own);
+    row += 1;
+  }
+  return { calculation: next, rows: rows.length, unread };
 }

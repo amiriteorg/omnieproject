@@ -269,7 +269,11 @@ export function Track({
             style={{ width: `${drawn.fill * 100}%` }}
           />
           {drawn.overrun > 0 ? (
-            <div className={cn(part, "bg-bad forced-colors:bg-[Highlight]")} style={{ left: `${drawn.fill * 100}%`, right: 0 }} />
+            // From the bar's end, and never so narrow that 3 % over is lost under the mark of the work done.
+            <div
+              className={cn(part, "right-0 left-auto min-w-[5px] bg-bad forced-colors:bg-[Highlight]")}
+              style={{ width: `${drawn.overrun * 100}%` }}
+            />
           ) : null}
         </>
       ) : null}
@@ -717,7 +721,7 @@ function ExportMenu({
       </span>
       {/* Where the file went, in Ink 3, its full text as its title: the file's name always whole, the folder before it
           cut short where there isn't room (the QA run of 2026-12-09 found the name itself cut); why it didn't, in red,
-          in full. Under the button (`below`), in the gap under a page's head, so showing it moves nothing; an error
+          in full. Under the button (`below`), in the gap under a page's head and within its margin, so showing it moves nothing; an error
           takes its place beside the button instead, so it never covers what is below. */}
       <span
         role="status"
@@ -725,7 +729,9 @@ function ExportMenu({
           "export-said min-w-0 max-w-[min(420px,50vw)] text-note",
           said && !said.ok ? "neg whitespace-normal text-bad" : "flex justify-end text-ink-3",
           below &&
-            (said && !said.ok ? "static w-auto text-left" : "absolute top-[calc(100%+3px)] right-0 w-max max-w-full text-right leading-4"),
+            (said && !said.ok
+              ? "static w-auto text-left"
+              : "absolute top-[calc(100%-13px)] right-[var(--gutter)] w-max max-w-full text-right leading-4 max-[600px]:top-[calc(100%-5px)]"),
         )}
         title={said?.text}
       >

@@ -318,14 +318,17 @@ async function signedChangeOrder(pg) {
   await pg.locator(".save-bar").waitFor({ state: "detached" });
   await toList(pg);
   const row = await pg.locator("table.payment-plans-table tbody tr").first().innerText();
+  // What waits now is only the projects on their Budgetark alone, each said to be: no calculation sold waits for its plan.
+  const waits = (await pg.locator(".payment-plans-waiting li").allInnerTexts()).map((x) => x.replace(/\s+/g, " "));
   check(
-    "the list: the plan with its contract, what is left and the next instalment; nothing waits",
+    "the list: the plan with its contract, what is left and the next instalment; no calculation sold waits",
     (await pg.locator("table.payment-plans-table tbody tr").count()) === 1 &&
       row.includes("048") &&
       row.includes("Opstart") &&
-      (await pg.locator(".payment-plans-waiting").count()) === 0 &&
+      waits.length > 0 &&
+      waits.every((x) => x.includes("Budgetark ·") && !x.includes("048")) &&
       (await pg.getByRole("heading", { level: 1 }).locator("..").innerText()).includes("1 betalingsplan"),
-    row.replace(/\s+/g, " "),
+    `${row.replace(/\s+/g, " ")} | ${waits.join(" | ")}`,
   );
 
   // A signed change order: said in the plan, taken in as an instalment of its own in a press.

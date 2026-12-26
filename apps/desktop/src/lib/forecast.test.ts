@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { type Bridge, bridge, costRowId, expectedLoss, forecast, overruns, wholeKroner } from "./forecast.ts";
-import type { Commitment, CostFigures, CostGroup, CostLine, Figure, Finances, PaymentItem, Plan, SheetValue } from "./ipc.ts";
+import { type Bridge, bridge, costRowId, expectedLoss, forecast, forecastOf, overruns, wholeKroner } from "./forecast.ts";
+import type { Commitment, CostFigures, CostGroup, CostLine, Figure, Finances, PaymentItem, Plan, ProjectRow, SheetValue } from "./ipc.ts";
 
 // Invented lines only.
 
@@ -514,5 +514,28 @@ describe("bridge", () => {
     expect(b?.end).toBe("360");
     expect(forecast(job, economic("600"), [ordered]).result).toEqual({ state: "known", amount: "360", source: "calculated" });
     expect(b && sum(b)).toBe(360);
+  });
+});
+
+describe("a job budgeted in Omnie alone", () => {
+  const known = (amount: string): Figure => ({ state: "known", amount, source: "calculated" });
+  const job = (spent: Figure, orders: readonly string[] = [], budget: string | null = "780"): ProjectRow =>
+    ({
+      plan: null,
+      budget: budget === null ? null : { revenue: known("1000"), cost: known(budget) },
+      costToDate: spent,
+      commitments: orders.map((amount, i) => ({ id: String(i), amount, month: null })),
+    }) as unknown as ProjectRow;
+  const missing: Figure = { state: "missing", reason: "incomplete" };
+
+  it("ends at its budget, or at what is spent and on order where that is more", () => {
+    expect(forecastOf(job(missing))).toMatchObject({ cost: { amount: "780" }, result: { amount: "220" }, setBy: "lines" });
+    expect(Number(forecastOf(job(known("100"))).ratio)).toBe(22);
+    expect(forecastOf(job(known("900")))).toMatchObject({ cost: { amount: "900" }, raisedTo: "900", setBy: "economic" });
+    expect(forecastOf(job(known("700"), ["200"]))).toMatchObject({ cost: { amount: "900" }, committed: "120", setBy: "floor" });
+  });
+
+  it("isn't known with no budget at all", () => {
+    expect(forecastOf(job(known("100"), [], null)).cost.state).toBe("missing");
   });
 });

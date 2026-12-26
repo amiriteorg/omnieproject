@@ -9,6 +9,7 @@ import { Icon } from "../icons.tsx";
 import { amountForInput, lineRef, noteText, orphanEdits, parseAmountInput, sheetFigure } from "../lib/adjust.ts";
 import { unplacedLine } from "../lib/export.ts";
 import type { BudgetEdit, CostLine, LineRef, Portfolio, ProjectId, SheetValue, UnplacedEdit } from "../lib/ipc.ts";
+import { useUndoKey } from "../lib/undo-key.ts";
 import { cn } from "../lib/utils.ts";
 
 import type { BudgetEditing } from "./budget-edit.tsx";
@@ -93,6 +94,7 @@ export function EditForm({
   editing,
   colSpan,
   close,
+  first = "amount",
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -102,6 +104,8 @@ export function EditForm({
   editing: BudgetEditing;
   colSpan: number;
   close: () => void;
+  /** The field the cursor is put in: what was pressed for. */
+  first?: "amount" | "note";
 }) {
   const project = who.project;
   const own = sheetFigure(line) ?? null;
@@ -113,12 +117,14 @@ export function EditForm({
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const words = useRef<HTMLInputElement>(null);
   const id = useId();
   const label = lineLabel(line);
   useEffect(() => {
-    input.current?.focus();
-    input.current?.select();
-  }, []);
+    const at = first === "note" ? words.current : input.current;
+    at?.focus();
+    at?.select();
+  }, [first]);
   const run = async (action: () => Promise<string | null>) => {
     setBusy(true);
     const failed = await action();
@@ -197,6 +203,7 @@ export function EditForm({
             <label className="grid min-w-[220px] max-w-[420px] flex-1 gap-1.5">
               <span className={FIELD_LABEL}>{t.adjust.note}</span>
               <input
+                ref={words}
                 className={cn(FIELD, "edit-note")}
                 maxLength={NOTE_CHARS}
                 autoComplete="off"
@@ -262,22 +269,20 @@ export function EditStatus({
 }) {
   const [problem, setProblem] = useState<string | null>(null);
   const last = editing.last?.project === project ? editing.last : null;
+  const back = () =>
+    void editing.undo().then((failed) => {
+      setProblem(failed);
+      if (!failed && last) undone(last.line);
+    });
+  // By ⌘Z too, as in a sheet: the line that says it may be far above the cell written in (the audit of 2026-12-26).
+  useUndoKey(back, last !== null && last.said !== "undone");
   return (
     <div role="status" className="edit-status px-5 empty:hidden">
       {last ? (
         <p className="m-0 flex flex-wrap items-baseline gap-x-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-body text-ink-2">
           <span>{fill(t.adjust[last.said], { line: last.label })}</span>
           {last.said === "undone" ? null : (
-            <button
-              type="button"
-              className={LINK}
-              onClick={() =>
-                void editing.undo().then((failed) => {
-                  setProblem(failed);
-                  if (!failed) undone(last.line);
-                })
-              }
-            >
+            <button type="button" className={LINK} onClick={back}>
               {t.adjust.undo}
             </button>
           )}

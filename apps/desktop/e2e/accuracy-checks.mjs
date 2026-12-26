@@ -1,7 +1,7 @@
 // Hvor godt ramte vi? (Nøgletal) in the demo build, on the fixed clock: what each kind of cost was calculated at and what it
 // ended at. That the closed project is what the figures are worked out on and the ones going are rings; that a bar goes the
-// way its figure says, from the line at what was calculated, in the middle; that a kind too small to set the scale is drawn
-// broken; that a press lists the projects and one of them opens it; the keyboard, a phone and a tablet, English, and
+// way its figure says, from the line at what was calculated, in the middle, as long as its kroner; that how far off in all is
+// said first; that a press lists the projects and one of them opens it; the keyboard, a phone and a tablet, English, and
 // axe-core's WCAG 2.2 A and AA rules, light and dark. Invented data only.
 //
 //   bunx vite --mode demo --port 4810 --strictPort     (in apps/desktop)
@@ -60,7 +60,7 @@ const browser = await launch();
         said: e.querySelector(".hit-off").textContent,
         middle: Math.abs(zero - (plot.left + plot.width / 2)) < 1.5,
         way: Math.abs(bar.left - zero) < 1.5 ? 1 : Math.abs(bar.right - zero) < 1.5 ? -1 : 0,
-        broken: e.querySelector(".hit-beyond") !== null,
+        long: bar.width / plot.width,
         inside: [...e.querySelectorAll(".hit-dot")].every((d) => mid(d) >= plot.left - 1 && mid(d) <= plot.right + 1),
         closed: e.querySelectorAll(".hit-dot[data-closed]").length,
       };
@@ -76,13 +76,17 @@ const browser = await launch();
     "each kind has the closed project's own mark, filled, and every mark is within the drawing",
     rows.every((r) => r.closed === 1 && r.inside),
   );
-  const last = flat(await hits(pg).last().innerText());
+  // The audit of 2026-12-26: drawn in percent, 13 t kr. was as long as 52 t kr.
+  const size = (r) => Number(r.said.replace(/[^\d]/g, "")) * (r.said.includes(" t") || r.said.includes("\u00a0t") ? 1000 : 1);
+  const [most, next] = [...rows].sort((a, b) => size(b) - size(a));
   check(
-    "a small kind far off is drawn broken, and the others aren't pressed together by it",
-    last.includes("-100 %") && rows.filter((r) => r.broken).length === 1 && rows.at(-1).broken,
-    last,
+    "the bars are as long as their kroner",
+    Math.abs(next.long / most.long - size(next) / size(most)) < 0.05,
+    JSON.stringify(rows.map((r) => [r.said, r.long])),
   );
-  const key = flat(await pg.locator(".accuracy > p").first().innerText());
+  const first = flat(await pg.locator(".accuracy > p").first().innerText());
+  check("how far off in all stands first", /^(I alt )?\+4,2 % \+50 t kr\.$/.test(first), first);
+  const key = flat(await pg.locator(".accuracy > p").nth(1).innerText());
   check("it says how many closed projects the figures are worked out on", key === "1 lukket projekt I gang Som kalkuleret", key);
 
   // What it says is Kalkyle's: the closed project's labour, budgeted for the project and realised.
