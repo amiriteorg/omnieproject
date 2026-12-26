@@ -1753,6 +1753,34 @@ for (const [name, options] of [
   await pg.context().close();
 }
 
+// Øre that are nothing aren't drawn, and take no room: Safari on an iPhone gives text of no size its width. An amount is one line.
+{
+  const pg = await open("projekter/036/kilder", PHONE);
+  await pg.locator(".money:visible").first().waitFor();
+  const amounts = await pg.locator(".money").evaluateAll((l) =>
+    l
+      .filter((m) => m.checkVisibility())
+      .map((m) => {
+        const drawn = [...m.children].filter((c) => !c.className.includes("size-0"));
+        const nothing = [...m.children].filter((c) => c.className.includes("size-0"));
+        const kr = drawn.at(-1).getBoundingClientRect();
+        const first = drawn[0].getBoundingClientRect();
+        return {
+          text: m.textContent.replace(/\s/g, " "),
+          room: nothing.reduce((n, c) => n + c.getBoundingClientRect().width, 0),
+          nothing: nothing.length,
+          broken: kr.top >= first.bottom,
+        };
+      }),
+  );
+  check(
+    "an amount with no øre leaves them no room, still has them to copy, and is never broken over two lines",
+    amounts.length > 5 && amounts.every((a) => a.room === 0 && !a.broken) && amounts.some((a) => a.nothing > 0 && /,00/.test(a.text)),
+    JSON.stringify(amounts.slice(0, 8)),
+  );
+  await pg.context().close();
+}
+
 check("no page error", errors.length === 0, errors.join(" | "));
 console.log(results.join("\n"));
 await browser.close();
