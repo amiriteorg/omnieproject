@@ -5,6 +5,7 @@ import {
   readOfficeClose,
   readOfficeCloseKey,
   readOfficeCostTypes,
+  readOfficeEdits,
   readOfficeOrders,
   readOfficePhases,
 } from "./office.ts";
@@ -40,6 +41,41 @@ describe("what is ordered", () => {
     expect(wrong(readOfficeOrders({ format: 1, orders: [ORDER, ORDER] }))).toEqual(["orders[1].id:duplicate"]);
     expect(wrong(readOfficeOrders({ format: 2, orders: [] }))).toEqual(["format:unknown"]);
     expect(wrong(readOfficeOrders([]))).toEqual([":unknown"]);
+  });
+});
+
+describe("a project's budgets revised in Omnie", () => {
+  const EDIT = {
+    projectName: "Strandvejen 12",
+    file: "036 - Strandvejen 12.xlsx",
+    line: { number: "14", name: "Glas" },
+    amount: "250000.5",
+    note: "Ekstra glas, aftalt",
+    sheet: "201628",
+    at: "2026-12-26T08:00:00Z",
+  };
+  it("reads back what it keeps, a line's name to the letter", () => {
+    const body = {
+      format: 1,
+      edits: [
+        EDIT,
+        { ...EDIT, line: { number: null, name: "Montage altaner (Timeløn) " }, amount: "0", note: "", sheet: null },
+        { ...EDIT, line: { number: "15", name: "Glas" }, sheet: "-1500.25" },
+      ],
+    };
+    expect(kept(readOfficeEdits(body))).toEqual(body);
+    const order = { ...ORDER, line: { number: "14 ", name: "Glas " } };
+    expect(kept(readOfficeOrders({ format: 1, orders: [order] }))).toEqual({ format: 1, orders: [order] });
+  });
+  it("refuses a budget below nothing or finer than an øre, a line twice, a day that is no stamp, and what it doesn't know", () => {
+    const one = (o: object) => wrong(readOfficeEdits({ format: 1, edits: [{ ...EDIT, ...o }] }));
+    for (const amount of ["-1", "1.234", "1234567890123", "1.234,50", 5]) expect(one({ amount })).toEqual(["edits[0].amount:not-a-number"]);
+    expect(one({ sheet: "x" })).toEqual(["edits[0].sheet:not-a-number"]);
+    expect(one({ at: "26-12-2026" })).toEqual(["edits[0].at:not-text"]);
+    expect(one({ note: "x".repeat(201) })).toEqual(["edits[0].note:too-long"]);
+    expect(one({ line: null })).toEqual(["edits[0].line:unknown"]);
+    expect(one({ by: "Line" })).toEqual(["edits[0].by:unknown"]);
+    expect(wrong(readOfficeEdits({ format: 1, edits: [EDIT, EDIT] }))).toEqual(["edits[1].line:duplicate"]);
   });
 });
 

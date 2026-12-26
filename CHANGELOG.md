@@ -6,6 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **A budget revised in Omnie counts for the whole office.** What is changed with Justér on a cost line was kept on the computer it was made on, so its
+  forecast was that computer's alone. Signed in, everyone now has it, with who changed the project's budgets last and when. Two people on the same line at once
+  are told, and nothing is written over. What a computer has from before is offered to the office once, on Projekter. The Budgetark is never changed.
 - **Orders, phases and closed months are the whole office's.** What is written under Disponeret, a project's phase and Afslut måned were kept on the computer
   they were made on, so two people saw two forecasts. Signed in, everyone now sees the same, and who changed it and when. Two people on the same project at
   once are told, and nothing is written over. What a computer has from before is offered to the office once, on Projekter. The cost types put on a budget line

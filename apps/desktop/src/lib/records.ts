@@ -332,13 +332,15 @@ export const SETTINGS_ROLES = {
 } as const satisfies Record<string, readonly string[]>;
 
 /** What the office shares (ADR-0010 amendment 7), never approved: what is ordered on a project, its phases, the monthly
- * closes with the key of their fingerprints, the lines the cost types are on, and the projects done with their Budgetark. */
+ * closes with the key of their fingerprints, the lines the cost types are on, the budgets revised in Omnie, and the projects
+ * done with their Budgetark. */
 const SHARED_ROLES = {
   orders: { write: ["management", "finance", "project-manager"], approve: [] },
   phases: { write: ["management", "finance", "project-manager", "sales"], approve: [] },
   "month-close": { write: ["management", "finance"], approve: [] },
   "close-key": { write: ["management", "finance"], approve: [] },
   "cost-types": { write: ["management", "finance", "project-manager"], approve: [] },
+  "budget-edits": { write: ["management", "finance", "project-manager"], approve: [] },
   "budget-source": { write: ["management", "finance"], approve: [] },
 } as const satisfies Record<string, Record<string, readonly string[]>>;
 

@@ -1847,6 +1847,7 @@ async function child(url, fixtures) {
   const own = {
     "commitments.json": currentOf(await keptFile("commitments.json"), "commitments.json"),
     "phases.json": currentOf(await keptFile("phases.json"), "phases.json"),
+    "budget-edits.json": currentOf(await keptFile("budget-edits.json"), "budget-edits.json"),
   };
   const crewBefore = await keptFile("crew.json");
   const phasesTorn = await refusals(
@@ -3491,8 +3492,8 @@ async function child(url, fixtures) {
     await settle();
   }
 
-  // 8i. What the office shares (ADR-0010 amendment 7), with the portal's store stood in for: this browser's own orders, phases and
-  // closes are sent nowhere until they are offered and it is asked for; then they are the office's beside a colleague's, who is
+  // 8i. What the office shares (ADR-0010 amendments 7 and 8), with the portal's store stood in for: this browser's own orders, phases,
+  // revised budgets and closes are sent nowhere until they are offered and it is asked for; then they are the office's beside a colleague's, who is
   // named. A colleague's save in between is kept beside the person's. A role that only reads is offered nothing to change, and a
   // store that can't be reached is said, with no figure counted without it.
   {
@@ -3548,7 +3549,7 @@ async function child(url, fixtures) {
           },
         });
       }
-      const shared = area === "records" && ["orders", "phases", "month-close", "close-key", "cost-types"].includes(kind);
+      const shared = area === "records" && ["orders", "phases", "month-close", "close-key", "cost-types", "budget-edits"].includes(kind);
       if (shared && down) return route.fulfill({ status: 503, json: { error: "unavailable" } });
       if (shared && request.method() === "GET") {
         if (!id) {
@@ -3596,6 +3597,7 @@ async function child(url, fixtures) {
     };
     // What this person's browser kept in the organization before the office shared it (theirs is /<organization>/<user>/, W3b).
     const mine = Object.values(JSON.parse(own["commitments.json"]).projects).flat();
+    const revised = JSON.parse(own["budget-edits.json"]).edits;
     await plainPage(`
       const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("${org}")).getDirectoryHandle("u1");
       for (const [name, text] of Object.entries(${JSON.stringify(own)})) {
@@ -3626,6 +3628,8 @@ async function child(url, fixtures) {
       "what this browser kept of its own is offered to the office, and nothing of it is sent before that is asked for",
       mine.length > 0 &&
         offered.includes(`${mine.length} disponering`) &&
+        revised.length > 0 &&
+        offered.includes(revised.length === 1 ? "1 justeret budget" : `${revised.length} justerede budgetter`) &&
         offered.includes("Kontoret kan ikke se det.") &&
         writes.length === 0,
       `${offered} | ${JSON.stringify(writes)}`,
@@ -3642,7 +3646,38 @@ async function child(url, fixtures) {
       allOrders().join(", "),
     );
     check("and this browser's own files stand as they were", (await keptOwn()) === own["commitments.json"]);
+    const edits = () => [...store.values()].filter((r) => r.head.kind === "budget-edits");
+    const lines = (list) => JSON.stringify(list.map((e) => [e.line.number, e.line.name, e.amount, e.note, e.sheet, e.at]).sort());
+    check(
+      "the budgets revised here are the office's too, each line to the letter, with the time it was made",
+      lines(edits().flatMap((r) => r.body.edits)) === lines(revised),
+      lines(edits().flatMap((r) => r.body.edits)),
+    );
     await toProject(page);
+    // Line revises the same line while its editor is open here, and the page has read it again: said, and theirs stands.
+    {
+      const of = edits()[0];
+      const at = of.head.id;
+      const label = [of.body.edits[0].line.number, of.body.edits[0].line.name].filter(Boolean).join(" ");
+      const adjust = page.getByRole("button", { name: `Justér budgettet for ${label}`, exact: true }).first();
+      await adjust.click();
+      const form = page.locator("form", { has: page.getByLabel("Revideret budget (kr.)") });
+      await form.getByLabel("Revideret budget (kr.)").fill("123");
+      const [first, ...rest] = of.body.edits;
+      store.set(at, {
+        head: { ...of.head, version: of.head.version + 1, updatedBy: "u2" },
+        body: { ...of.body, edits: [{ ...first, amount: "777", at: "2026-12-20T09:30:00Z" }, ...rest] },
+      });
+      await form.getByRole("button", { name: "Gem", exact: true }).click();
+      await page.getByText("En kollega har ændret det samme imens").first().waitFor({ timeout: 15_000 });
+      check("a budget a colleague revised in between isn't written over, and is said", store.get(at).body.edits[0].amount === "777");
+      await settle();
+      await form.getByRole("button", { name: "Annullér", exact: true }).click();
+      check(
+        "and theirs is what the page then has, with who changed it",
+        (await text(page)).includes("777") && /Sidst justeret .+ af Line Brandt/.test(await flat(page.locator(".edits-by").first())),
+      );
+    }
     const shown = await flat(commitmentsPanel(page));
     check(
       "Disponeret has the colleague's order too, says it is shared, and who changed it",
@@ -3650,10 +3685,10 @@ async function child(url, fixtures) {
       shown,
     );
     // Line adds one while the page is open; the person's goes beside it.
-    const lines = store.get(uuid(1));
+    const kept = store.get(uuid(1));
     store.set(uuid(1), {
-      head: { ...lines.head, version: lines.head.version + 1, updatedBy: "u2" },
-      body: { ...lines.body, orders: [...lines.body.orders, order(9, "Kran, bestilt af Line imens")] },
+      head: { ...kept.head, version: kept.head.version + 1, updatedBy: "u2" },
+      body: { ...kept.body, orders: [...kept.body.orders, order(9, "Kran, bestilt af Line imens")] },
     });
     await addCommitment(page, "Glas, bestilt af mig", "2.000");
     await commitmentsPanel(page).locator(".commitment-form").waitFor({ state: "detached", timeout: 15_000 });
@@ -3675,6 +3710,10 @@ async function child(url, fixtures) {
           .getByRole("button", { name: /Tilføj disponering|Redigér|Fjern/ })
           .count()) === 0,
     );
+    check(
+      "and the budgets revised, with no Justér",
+      (await text(page)).includes("777") && (await page.getByRole("button", { name: /^Justér budgettet for / }).count()) === 0,
+    );
     // Everything the project's page asks for, before it is left: a reload would cut it short.
     await settle();
     role = "finance";
@@ -3683,7 +3722,7 @@ async function child(url, fixtures) {
     const banners = (await page.locator(".banner").allInnerTexts()).join(" | ");
     check(
       "where the office's can't be reached, the list says what is missing, and this browser's own isn't shown for it",
-      banners.includes("Disponeringer, faser og månedsafslutninger mangler her"),
+      banners.includes("Disponeringer, justerede budgetter, faser og månedsafslutninger mangler her"),
       banners,
     );
     check("and the page asked the portal nothing these checks don't stand in for", unanswered.length === 0, unanswered.join(", "));

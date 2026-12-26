@@ -765,10 +765,11 @@ export interface LineRef {
   readonly number: string | null;
   readonly name: string;
 }
-/** A line's revised budget set in Omnie (budget_edits.rs), kept on this computer only: the project's number, with its
+/** A line's revised budget set in Omnie, the organization's where someone is signed in (lib/shared-kept.ts), else on this computer
+ * only (budget_edits.rs): the project's number, with its
  * name and Budgetark file as they were then, the amount (an exact decimal, zero or more, to the øre), an optional
  * note, the Budgetark's own figure when it was set (null for a blank cell), and when (UTC). Never written to the
- * Budgetark, never sent anywhere. */
+ * Budgetark, never sent to e-conomic or an AI. */
 export interface BudgetEdit {
   readonly project: string;
   readonly projectName: string;

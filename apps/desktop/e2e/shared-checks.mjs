@@ -1,5 +1,5 @@
-// What the office shares of each project (ADR-0010 amendment 7) in the demo build: Disponeret and Fase say they are shared and
-// who changed them last, a change is counted at once and carries the person's name, a month closed says who closed it, nothing
+// What the office shares of each project (ADR-0010 amendments 7 and 8) in the demo build: Disponeret, Fase and a budget revised
+// say they are shared and who changed them last, a change is counted at once and carries the person's name, a month closed says who closed it, nothing
 // is offered from the computer's own, a phone, and axe-core's WCAG 2.2 A and AA rules in both themes. Invented projects. Two
 // people at once, a role that only reads and a store that can't be reached are in web-checks.mjs (8i). Not part of run.mjs:
 //
@@ -72,6 +72,22 @@ const audit = async (pg) => {
     now,
   );
   check("and the forecast counts it at once", (await flat(forecast)) !== before);
+  // A budget revised: the office's as well.
+  const adjust = pg.getByRole("button", { name: /^Justér budgettet for / }).first();
+  const line = (await adjust.getAttribute("aria-label")).replace("Justér budgettet for ", "");
+  await adjust.click();
+  const form = pg.locator("form", { has: pg.getByLabel("Revideret budget (kr.)") });
+  const about = await flat(form);
+  check(
+    "a budget is revised for the whole office, and the Budgetark isn't changed",
+    about.includes("Gælder for hele kontoret") && !about.includes("denne computer"),
+    about,
+  );
+  await form.getByLabel("Revideret budget (kr.)").fill("654.321");
+  await form.getByRole("button", { name: "Gem", exact: true }).click();
+  await form.waitFor({ state: "detached" });
+  const status = await flat(pg.locator(".edit-status").first());
+  check("it says so, with Fortryd", status.includes(line) && status.includes("Fortryd"), status);
   // Another page in the same visit has it: it is the office's, not the panel's.
   await pg.evaluate(() => {
     location.hash = "#/projekter";
@@ -95,6 +111,7 @@ const audit = async (pg) => {
     closed.match(/.{60}lavet.{80}/)?.[0] ?? "",
   );
   check("the order is still there", (await flat(orders(pg))).includes("Kran, Eksempel Kran A/S"));
+  check("and the budget revised", (await flat(pg.locator("section.view"))).includes("654.321"));
 }
 
 {
