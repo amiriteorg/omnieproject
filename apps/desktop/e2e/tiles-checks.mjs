@@ -1738,6 +1738,18 @@ for (const [name, options] of [
     JSON.stringify(rows),
   );
   check("and the key says what the mark is", flat(await pg.locator(".tl-key").innerText()).includes("Udført"));
+  // An iPad held upright has the percent without its bar, so the key has no mark to explain (seen in Safari).
+  await pg.setViewportSize({ width: 820, height: 1180 });
+  await pg.waitForTimeout(300);
+  const upright = [
+    await pg.locator(".tl-done").evaluateAll((l) => l.filter((e) => e.checkVisibility()).length),
+    flat(await pg.locator(".tl-key").innerText()),
+  ];
+  check(
+    "and on an iPad held upright, with no bar to mark, says nothing of it",
+    upright[0] === 0 && !upright[1].includes("Udført"),
+    upright.join("; "),
+  );
   await pg.context().close();
 }
 

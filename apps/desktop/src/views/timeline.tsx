@@ -522,8 +522,10 @@ export function TimelineView({
                     "h-[8px] w-[14px] bg-ink-2 forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]",
                     t.timeline.withFigures,
                   ],
-                  // A phone has the percent without its bar, so nothing to mark.
-                  ...(!phone && rows.some((r) => done?.has(r.row.number)) ? [[DONE_MARK, t.timeline.workDone] as const] : []),
+                  // Where it is narrow the percent stands without its bar, so there is nothing to mark.
+                  ...(rows.some((r) => done?.has(r.row.number))
+                    ? [[DONE_MARK, t.timeline.workDone, "@max-[820px]/work:hidden"] as const]
+                    : []),
                 ]}
               />
               {rows.length === 0 ? (
