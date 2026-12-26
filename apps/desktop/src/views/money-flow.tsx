@@ -9,18 +9,22 @@ import { tint } from "../components/tile.tsx";
 import { Icon } from "../icons.tsx";
 import { headlineMoney } from "../lib/finances.ts";
 import { type FlowKind, type FlowProject, gathered, type MoneyFlow, perHundred } from "../lib/money-flow.ts";
+import { recall, remember } from "../lib/remember.ts";
 import { cn } from "../lib/utils.ts";
 import { CELL, HEAD, NUM, TABLE } from "./finances.tsx";
 import { ChartOrTable, Rounded, useWidth, whole } from "./stade-chart.tsx";
 
 // Fra salg til DB (Nøgletal): what the projects are sold for, as bands in their own colours, to the kinds of cost they pay
-// for and to the DB that is left. The wider the band, the more kroner. Pressing a project gives it the whole picture, its
-// neighbours a press away; pressing a kind of cost says what it takes of every 100 kroner in each project. The sentence
-// over the chart follows. Drawn with components/charts/sankey (adapted from Bklit UI's).
+// for and to the DB that is left. The wider the band, the more kroner. It opens as one flow, every project's together, each
+// project a press away in the row over it; "Vis hvert projekt" lays them side by side where there is width for it, and the
+// choice is remembered. Pressing a kind of cost says what it takes of every 100 kroner. The sentence over the chart follows. Drawn with components/charts/sankey (adapted from Bklit UI's).
 
 /** At most this many projects and kinds of cost, so each has room for its name: the smallest are taken together. */
 const PROJECTS = 8;
 const KINDS = 6;
+/** One flow, or each project's beside the others: how it is looked at, remembered on this computer. */
+const SHOWN = ["one", "each"] as const;
+const SHOWN_KEY = "omnie.flow.shown";
 /** What is left, among the kinds' keys. */
 const DB = "db";
 const zero = parseDecimal("0");
@@ -77,17 +81,20 @@ export function MoneyFlowChart({
   const one = everyone.projects.find((p) => p.key === chosen.project) ?? null;
   const kind = chosen.kind === DB || everyone.kinds.some((k) => k.key === chosen.kind) ? chosen.kind : null;
 
+  const [shownAs, setShownAs] = useState(() => recall(SHOWN_KEY, SHOWN, "one"));
   const narrow = width < 560;
-  // On a phone one flow at a time: forty bands crossing in a hand's width are a tangle nobody reads. All of them together, or
-  // the project pressed in the row over it.
+  // One flow at a time: forty bands crossing are a tangle until one knows what to look for. All of them together, or the
+  // project pressed in the row over it. On a phone there is no other way; with more width each can be laid beside the others.
+  const single = narrow || shownAs === "one";
   const flow = useMemo(
-    () => (narrow ? { ...everyone, projects: one ? [one] : gathered(all, 1, KINDS).projects } : everyone),
-    [narrow, everyone, one, all],
+    () => (single ? { ...everyone, projects: one ? [one] : gathered(all, 1, KINDS).projects } : everyone),
+    [single, everyone, one, all],
   );
+  const nameOf = (p: FlowProject) => (single && !one ? t.tiles.everyProject : projectName(t, p));
   // A name's room: enough for a finger, on a phone and a tablet alike.
   const pitch = width < 340 ? 64 : narrow ? 58 : 46;
   const rows = Math.max(flow.projects.length, flow.kinds.length + 1);
-  const height = 24 + pitch * (rows - 1) + (narrow ? 130 : 300);
+  const height = 24 + pitch * (rows - 1) + (narrow ? 130 : single ? 170 : 300);
   const side = narrow ? Math.min(118, Math.max(104, Math.round(width * 0.33))) : Math.min(220, Math.round(width * 0.27));
 
   const data = useMemo(() => {
@@ -154,20 +161,35 @@ export function MoneyFlowChart({
         back();
       }}
     >
-      <p
-        aria-live="polite"
-        className="flow-says m-0 mt-2 text-balance font-semibold text-lead text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
-      >
-        {/* On a phone what is chosen is marked beside its node, and only read aloud here: the sentence stays one line, and the
+      <div className="mt-2 flex items-center justify-between gap-3">
+        <p
+          aria-live="polite"
+          className="flow-says m-0 min-w-0 text-balance font-semibold text-lead text-ink leading-[1.3] tracking-[-0.018em] tabular-nums"
+        >
+          {/* On a phone what is chosen is marked beside its node, and only read aloud here: the sentence stays one line, and the
             chart under the finger where it is. */}
-        {about ? <span className={cn(narrow && "sr-only")}>{`${about}: `}</span> : null}
-        {sentence}
-      </p>
+          {about ? <span className={cn(narrow && "sr-only")}>{`${about}: `}</span> : null}
+          {sentence}
+        </p>
+        {narrow || everyone.projects.length < 2 ? null : (
+          <QuietButton
+            className="flow-shown shrink-0 pointer-coarse:-my-1.5"
+            onClick={() => {
+              const next = single ? "each" : "one";
+              setShownAs(next);
+              remember(SHOWN_KEY, next);
+              setOver(null);
+            }}
+          >
+            {single ? c.showEach : c.showOne}
+          </QuietButton>
+        )}
+      </div>
       {/* One line, always there, so nothing moves as it changes. */}
       <div className="mt-1 flex min-h-[32px] items-center pointer-coarse:min-h-[44px] justify-between gap-3 text-body text-ink-3 tabular-nums">
         <p className="flow-line m-0 min-w-0 truncate" aria-hidden={over ? "true" : undefined}>
           {over && overProject
-            ? `${projectName(t, overProject)} → ${kindOf(over.kind)}: ${kroner(lang, partOf(overProject, over.kind))}`
+            ? `${nameOf(overProject)} → ${kindOf(over.kind)}: ${kroner(lang, partOf(overProject, over.kind))}`
             : fill(c.line, { sold: headlineMoney(lang, sold), db: headlineMoney(lang, db) })}
         </p>
         {one || kind ? (
@@ -189,10 +211,13 @@ export function MoneyFlowChart({
           </span>
         ) : null}
       </div>
-      {narrow && everyone.projects.length > 1 ? (
+      {single && everyone.projects.length > 1 ? (
         <fieldset
           aria-label={c.projects}
-          className="flow-picks -mx-4 mt-1 flex min-w-0 gap-2 overflow-x-auto border-0 px-4 py-1 [scrollbar-width:none]"
+          className={cn(
+            "flow-picks mt-1 mb-0 flex min-w-0 gap-2 border-0 py-1",
+            narrow ? "-mx-4 overflow-x-auto px-4 [scrollbar-width:none]" : "mx-0 flex-wrap px-0",
+          )}
         >
           {everyone.projects.map((p) => (
             <button
@@ -202,7 +227,8 @@ export function MoneyFlowChart({
               onClick={() => pressProject(p.key)}
               style={colourOf.get(p.key) ?? COST}
               className={cn(
-                "flow-pick flex h-[44px] shrink-0 cursor-pointer items-center gap-2 rounded-full border-0 bg-surface-2 px-4 font-medium text-body text-ink",
+                "flow-pick flex shrink-0 cursor-pointer items-center gap-2 rounded-full border-0 bg-surface-2 font-medium text-body text-ink hover:bg-hover",
+                narrow ? "h-[44px] px-4" : "h-[32px] px-3 pointer-coarse:h-[44px] pointer-coarse:px-4",
                 one?.key === p.key && "outline-2 outline-ink -outline-offset-2 outline-solid",
               )}
             >
@@ -214,8 +240,9 @@ export function MoneyFlowChart({
       ) : null}
       <div ref={box} className="mt-3">
         <SankeyChart
-          // Another picture altogether, not the one there with most of its bands leaving.
-          key={narrow ? "one" : "each"}
+          // Another picture altogether, not the one there with most of its bands leaving; and a phone's is another size, so
+          // its names don't glide over each other as the width is first known.
+          key={narrow ? "phone" : single ? "one" : "each"}
           data={data}
           width={width}
           height={height}
@@ -228,7 +255,7 @@ export function MoneyFlowChart({
               lang={lang}
               flow={flow}
               one={one}
-              whole={narrow}
+              whole={single}
               kind={kind}
               over={over}
               side={side}
@@ -262,7 +289,9 @@ export function MoneyFlowChart({
             onPress={(l) => {
               setOver(null);
               setChosen((was) =>
-                was.project === l.source ? { ...was, kind: was.kind === l.target ? null : l.target } : { ...was, project: l.source },
+                single || was.project === l.source
+                  ? { ...was, kind: was.kind === l.target ? null : l.target }
+                  : { ...was, project: l.source },
               );
             }}
           />

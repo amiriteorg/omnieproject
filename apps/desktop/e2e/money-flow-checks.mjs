@@ -1,5 +1,6 @@
 // Fra salg til DB (Nøgletal) in the demo build, on the fixed clock: the flow from what each project is sold for to the kinds
-// of cost and the DB; that its figures are the page's own; a project given the whole picture and its neighbours one press
+// of cost // of cost and the DB; that it opens as one flow, with each project a press away and every one beside the others a press
+// away too, remembered; that its figures are the page's own; a project given a project given the whole picture and its neighbours one press
 // away; a kind of cost brought forward, with what it takes in each project; the keyboard's way through it; a finger's, on a
 // phone and a tablet, with no name cut and nothing moving under it; the same figures as a table; reduced motion; English;
 // and axe-core's WCAG 2.2 A and AA rules, light and dark. Invented data only.
@@ -17,7 +18,10 @@ const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  
 const errors = [];
 const flat = (s) => s.replace(/\s+/g, " ").replace(/−/g, "-").trim();
 
-async function open(browser, { width = 1280, height = 900, dark = false, touch = false, reduced = false, english = false } = {}) {
+async function open(
+  browser,
+  { width = 1280, height = 900, dark = false, touch = false, reduced = false, english = false, each = true } = {},
+) {
   const ctx = await browser.newContext({
     viewport: { width, height },
     hasTouch: touch,
@@ -34,6 +38,13 @@ async function open(browser, { width = 1280, height = 900, dark = false, touch =
   pg.on("pageerror", (e) => errors.push(String(e)));
   await pg.goto(`${url}#/noegletal`);
   await pg.locator(".money-flow").first().waitFor({ timeout: 30_000 });
+  // Each project beside the others is a press away, where there is width for it.
+  if (each && width >= 700) {
+    await pg.locator(".flow-shown").click();
+    // Off the button again: its own ground fading is not the chart's.
+    await pg.mouse.move(2, 2);
+    await settled(pg);
+  }
   return pg;
 }
 const flow = (pg) => pg.locator(".money-flow");
@@ -58,7 +69,83 @@ const audit = async (pg, root) => {
 
 const browser = await launch();
 
-// ── The whole picture, and the page's own figures ──────────────────────────────────────────────────────────────────
+// ── How it opens: one flow ──────────────────────────────────────────────────────────────────────────────────────────
+{
+  const pg = await open(browser, { each: false });
+  await settled(pg);
+  const picks = flow(pg).locator(".flow-pick");
+  const whole = async () => flat(await flow(pg).locator(".flow-whole").innerText());
+  check(
+    "it opens as one flow: every project's together, six bands, and the seven projects in a row over it",
+    (await bands(pg)) === 6 && (await picks.count()) === 7 && (await whole()).startsWith("Alle projekter 14,2 mio. kr."),
+    `${await bands(pg)} bands, ${await picks.count()} projects, ${await whole()}`,
+  );
+  const lines = new Set(await picks.evaluateAll((l) => l.map((e) => e.offsetTop))).size;
+  check("the row is at most two lines on a small computer", lines <= 2, String(lines));
+  await flow(pg).locator("svg.sankey-reveal").scrollIntoViewIfNeeded();
+  const spot = await flow(pg)
+    .locator("[data-link]")
+    .nth(1)
+    .evaluate((e) => {
+      const l = e.getTotalLength();
+      const [a, b] = [e.getPointAtLength(l * 0.05), e.getPointAtLength(l * 0.93)];
+      const m = e.getScreenCTM();
+      return { x: m.e + (a.x + b.x) / 2, y: m.f + (a.y + b.y) / 2 };
+    });
+  await pg.mouse.move(spot.x, spot.y);
+  const line = flat(await flow(pg).locator(".flow-line").innerText());
+  check("a band pointed at is said to be every project's", /^Alle projekter → .+: [\d.]+ kr\.$/.test(line), line);
+  await pg.mouse.click(spot.x, spot.y);
+  await pg.mouse.move(2, 2);
+  await settled(pg);
+  check(
+    "a band pressed brings its kind forward at once",
+    (await bands(pg, "lit")) === 1 && (await bands(pg, "faded")) === 5,
+    await says(pg),
+  );
+  await flow(pg).getByRole("button", { name: "Læg tilbage" }).click();
+  await picks.filter({ hasText: "Strandvejen 12" }).click();
+  await settled(pg);
+  check(
+    "a project in the row has the whole picture, and the row stays",
+    (await says(pg)) === "Strandvejen 12: Af hver 100 kr. bliver 13 kr. til DB" &&
+      (await bands(pg)) === 6 &&
+      (await picks.count()) === 7 &&
+      (await flow(pg).getByRole("button", { name: "Åbn projektet" }).isVisible()),
+    await says(pg),
+  );
+  // From the page's top: further down its fixed bar lies over the panel's title.
+  await pg.evaluate(() => scrollTo(0, 0));
+  const wrong = await audit(pg, ".kf-flow");
+  check("nothing wrong in it for a screen reader", wrong.length === 0, wrong.join(" | "));
+  await picks.filter({ hasText: "Strandvejen 12" }).click();
+  await settled(pg);
+  check("pressed again, every project's together", (await whole()).startsWith("Alle projekter"));
+
+  // Each beside the others, and that choice kept.
+  const shown = flow(pg).locator(".flow-shown");
+  const at = await shown.boundingBox();
+  await shown.click();
+  await settled(pg);
+  check(
+    "each project beside the others is one press away, and the way back where the finger is",
+    (await bands(pg)) === 42 &&
+      (await picks.count()) === 0 &&
+      flat(await shown.innerText()) === "Vis samlet" &&
+      Math.abs((await shown.boundingBox()).y - at.y) < 1,
+    `${await bands(pg)} bands`,
+  );
+  await pg.reload();
+  await flow(pg).first().waitFor();
+  await settled(pg);
+  check("and is how it opens the next time", (await bands(pg)) === 42, `${await bands(pg)} bands`);
+  await shown.click();
+  await settled(pg);
+  check("put together again", (await bands(pg)) === 6 && (await picks.count()) === 7);
+  await pg.context().close();
+}
+
+// ── Each beside the others, and the page's own figures ──────────────────────────────────────────────────────────────────
 {
   const pg = await open(browser);
   const expected = flat(await pg.locator(".key-figures > .kpi").nth(1).innerText());
@@ -274,7 +361,8 @@ await browser.close();
           });
         });
         return {
-          least: Math.min(...box.map((b) => b.r.height)),
+          // As laid out: a moved box is measured a hair off (43.99994).
+          least: Math.min(...box.map((b) => b.e.offsetHeight)),
           inside: box.every((b) => b.r.left >= svg.left - 1 && b.r.right <= svg.left + svg.width + 1),
           under,
           over,
@@ -327,6 +415,19 @@ await browser.close();
     check(`${at} the page is no wider than the screen`, wide <= 0, `${wide}px`);
     await pg.context().close();
   }
+  // A tablet as it opens: one flow, the projects over it with a finger's room.
+  const tablet = await open(tiles, { width: 834, height: 1194, touch: true, each: false });
+  const high = await flow(tablet)
+    .locator(".flow-pick, .flow-shown")
+    .evaluateAll((l) => l.map((e) => e.getBoundingClientRect().height));
+  check(
+    "at 834px it opens as one flow, each project and the way to all of them with a finger's room",
+    (await bands(tablet)) === 6 && high.length === 8 && Math.min(...high) >= 44,
+    `${await bands(tablet)} bands, ${high.join()}`,
+  );
+  const past = await tablet.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  check("and the page is no wider than the screen", past <= 0, `${past}px`);
+  await tablet.context().close();
   const pg = await open(tiles, { width: 390, height: 844, touch: ENGINE !== "webkit" });
   await pg.locator(".kf-flow-tile .tile-more").click();
   await pg.locator("#kf-flow").waitFor();

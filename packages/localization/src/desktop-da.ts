@@ -4126,6 +4126,8 @@ export const desktopDa: DesktopUi = {
       hundred: "{amount} %",
       projects: "Projekter",
       kinds: "DB og omkostninger",
+      showEach: "Vis hvert projekt",
+      showOne: "Vis samlet",
       /** For a screen reader, after the figure. */
       soldSaid: "solgt",
       ofSaid: "{kind} af salget",
