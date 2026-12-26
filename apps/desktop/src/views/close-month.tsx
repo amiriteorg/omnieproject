@@ -13,7 +13,8 @@ import {
 } from "../components/ui/alert-dialog.tsx";
 import { errorText } from "../components.tsx";
 import { Icon, type IconName } from "../icons.tsx";
-import { canFingerprint, closablePeriods, defaultPeriod, makeClose, newestOf, readCode } from "../lib/closes.ts";
+import { canFingerprint, closablePeriods, defaultPeriod, makeClose, readCode } from "../lib/close-make.ts";
+import { newestOf } from "../lib/closes.ts";
 import { api, capabilities, errorCode, type Portfolio } from "../lib/ipc.ts";
 import { cn } from "../lib/utils.ts";
 import type { Closing } from "./closes.tsx";
