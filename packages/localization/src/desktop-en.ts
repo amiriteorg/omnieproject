@@ -4830,7 +4830,8 @@ const EN = {
       ahead: "{amount} ahead",
       even: "In balance",
       done: "{percent} done",
-      of: "done",
+      title: "Done against invoiced",
+      note: "Each bar is what the project is sold for. The project's colour is done and invoiced; the black is done and not invoiced; the blue is invoiced before the work.",
     },
     columns: {
       project: "Project",

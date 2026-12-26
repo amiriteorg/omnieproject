@@ -282,8 +282,9 @@ row, and a small sheet for each way to begin (`components/sheet-pictures.tsx`). 
     bars, eight at most until the rest are asked for or the stage is chosen. A row never repeats what its column says, only what is out of step with it.
 13. **Jobs beside each other are columns, as in a Kalkyle:** as tall as they are sold for, DB on top, the dearest first (Budgetter). Along the page
     on a phone.
-14. **Two shares of one whole are two rings, one inside the other,** from the same point: on Stade the work done in the project's colour and what is
-    invoiced inside it, thinner and blue, with a key over them. The figure in the middle is the outer one's.
+14. **Where two shares of one whole matter by what is between them, that is what is drawn:** on Stade each project is a bar on its contract
+    (`lib/stade-gap.ts`), in its colour as far as it is both done and invoiced, and after it the work not invoiced in ink, or what is invoiced ahead in blue:
+    the colours of the money under it. What is owed comes first, the largest over the rest. Two rings, one in the other, left the eye to compare arcs of two sizes.
 15. **A figure says where it is from where it could be from two places** (`components/from-excel.tsx`): with costs in e-conomic and in the Budgetark
     both, the sheet's carry its mark, the icon alone on a phone. Kalkyle names each column's source.
 16. **What is past its budget is drawn past it:** a line at the budget and the rest in red beyond it, on one scale for the page, never a full bar that
