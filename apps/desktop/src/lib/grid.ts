@@ -7,7 +7,8 @@ import { scaled } from "./sort.ts";
 // and in what order, what the chosen cells come to, and how a view of it is kept. No page here (components/grid.tsx draws it).
 // Amounts are the exact decimal strings they are everywhere else, compared and added as whole numbers, never as floats.
 
-export type Kind = "text" | "amount" | "percent" | "date" | "month" | "choice";
+/** `points`: how far one percentage is from another. */
+export type Kind = "text" | "amount" | "percent" | "points" | "date" | "month" | "choice";
 
 export interface Option {
   readonly key: string;
@@ -50,7 +51,7 @@ export const NARROWEST = 56;
 export const WIDEST = 640;
 
 const collator = new Intl.Collator("da", { numeric: true, sensitivity: "base" });
-const isNumber = (kind: Kind) => kind === "amount" || kind === "percent";
+export const isNumber = (kind: Kind): boolean => kind === "amount" || kind === "percent" || kind === "points";
 export const addsUp = (field: Pick<Field<never>, "kind" | "adds">) => field.kind === "amount" && field.adds !== false;
 
 /** Two values of one column, both there. */
@@ -156,6 +157,18 @@ export function statsOf(cells: readonly { readonly value: string | null; readonl
     least: decimal(inOrder[0] ?? 0n),
     most: decimal(inOrder.at(-1) ?? 0n),
   };
+}
+
+/** What the cells chosen across some columns come to, and as what: only what means something. Kroner and percentages are never
+ * put together, so with both there is the count alone; a percentage has no sum, nor an average, which would let a small project
+ * weigh as much as a large one (FIN-010); and amounts that don't add up in their own column don't here. */
+export function chosenStats<R>(fields: readonly Field<R>[], rows: readonly R[]): Stats & { readonly kind: Kind | null } {
+  const numbers = fields.filter((f) => isNumber(f.kind));
+  const kind = numbers[0]?.kind ?? null;
+  const one = numbers.every((f) => f.kind === kind);
+  const stats = statsOf(rows.flatMap((row) => fields.map((f) => ({ value: f.value(row), number: one && isNumber(f.kind) }))));
+  if (kind === "amount" && numbers.every(addsUp)) return { ...stats, kind };
+  return { ...stats, kind, sum: null, average: kind === "amount" ? stats.average : null };
 }
 
 /** What a column comes to over some rows, and how many of them have a figure in it: a sum of fewer than all is never shown as

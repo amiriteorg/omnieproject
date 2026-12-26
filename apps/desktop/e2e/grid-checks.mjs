@@ -137,6 +137,16 @@ const audit = async (pg) => {
   );
   await pg.keyboard.press("Escape");
   check("and Escape lets go of them", !(await foot(pg)).includes("Sum"), await foot(pg));
+
+  // A percentage has no sum, and an average of them would weigh a small project as much as a large one: the count alone.
+  await cell(pg, shown[0], "marginMoved").click();
+  await cell(pg, shown[2], "marginMoved").click({ modifiers: ["Shift"] });
+  const points = await foot(pg);
+  check("cells of points are counted, never added up or averaged", /Antal \d/.test(points) && !/Gns\.|Sum/.test(points), points);
+  // Nor is a percentage put together with the kroner beside it.
+  await cell(pg, shown[2], "resultMoved").click({ modifiers: ["Shift"] });
+  const mixed = await foot(pg);
+  check("nor put together with the kroner beside them", /Antal \d/.test(mixed) && !/Gns\.|Sum/.test(mixed), mixed);
   await pg.context().close();
 }
 
@@ -154,6 +164,25 @@ const audit = async (pg) => {
     sorted.join(", "),
   );
   check("and says so to a screen reader", (await pg.locator('.grid-head[data-key="name"]').getAttribute("aria-sort")) === "ascending");
+
+  // By how far each is from its budget: the worst first, and a project without a figure last.
+  await head(pg, "marginMoved").click();
+  await pg.getByRole("button", { name: "Mindste først" }).click();
+  await pg.waitForTimeout(200);
+  const moves = (await Promise.all((await names(pg)).map((r) => said(pg, r, "marginMoved")))).map((x) =>
+    /\d/.test(x) ? Number(x.replace("−", "-").replace("+", "").replace(",", ".")) : null,
+  );
+  const known = moves.filter((x) => x !== null);
+  check(
+    "the projects go in order of how far their margin is from their budget",
+    known.length > 3 &&
+      known[0] < 0 &&
+      known.every((x, i) => i === 0 || known[i - 1] <= x) &&
+      moves.slice(known.length).every((x) => x === null),
+    moves.join(", "),
+  );
+  await pg.locator('.grid-head[data-key="marginMoved"]').scrollIntoViewIfNeeded();
+  if (process.env.SHOT) await pg.screenshot({ path: `${process.env.SHOT}/moved.png` });
 
   await head(pg, "status").click();
   const over = pg.getByRole("button", { name: "Kun Over budget" });

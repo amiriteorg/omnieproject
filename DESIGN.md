@@ -290,7 +290,8 @@ row, and a small sheet for each way to begin (`components/sheet-pictures.tsx`). 
 16. **What is past its budget is drawn past it:** a line at the budget and the rest in red beyond it, on one scale for the page, never a full bar that
     looks the same at 101 % and 180 %.
 17. **What a share is held against is a mark across its ring** (`views/projects-tiles.tsx`): on Projekter the work done, in ink with the ground's own edge
-    so it is seen on every project's colour. It comes after the ring and moves nothing.
+    so it is seen on every project's colour. It comes after the ring and moves nothing. On Tidslinje the same mark is on the bar of the budget spent, with
+    a key.
 18. **Amounts that are held against each other share a scale** (`components/one-scale.tsx`): on Resultat sold, spent and invoiced are three bars, the budget's
     end one line through them, and beside each only what is over or left. The boxes with the øre and the workings are on Alt. Where Hvor ender vi? has
     drawn the same bars (nothing moves the DB), they aren't drawn twice.

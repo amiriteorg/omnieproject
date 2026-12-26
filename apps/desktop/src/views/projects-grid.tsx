@@ -11,6 +11,7 @@ import { STATUS_ICON } from "../components.tsx";
 import { currentMonth } from "../lib/finances.ts";
 import { forecast } from "../lib/forecast.ts";
 import type { Figure, ProjectRow, Status } from "../lib/ipc.ts";
+import { margins } from "../lib/key-figures.ts";
 import { currentPhase, localToday, PHASES, type Phase, phaseName } from "../lib/phases.ts";
 import { monthPoints, percentOf } from "../lib/pictures.ts";
 import { portfolioMonths } from "../lib/portfolio-months.ts";
@@ -65,6 +66,10 @@ export function ProjectsGrid({
 
   const phasesKnown = phasing.ready && phasing.problem === null;
   const columns = useMemo((): GridColumn<ProjectRow>[] => {
+    const moved = new Map(margins(projects).rows.map((m) => [m.key, m]));
+    const companies = [...new Map(projects.flatMap((p) => (p.economic ? [[p.economic.connectionId, p.economic.connectionName]] : [])))]
+      .map(([key, name]) => ({ key, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, "da"));
     const ends = new Map(projects.map((p) => [p.key, forecast(p.plan, p.costToDate, p.commitments)]));
     const money = (
       key: string,
@@ -156,6 +161,44 @@ export function ProjectsGrid({
         value: (p) => ends.get(p.key)?.ratio ?? null,
         tone: (p) => (ends.get(p.key)?.ratio?.startsWith("-") ? "bad" : null),
       },
+      // How far what is expected is from the project's own budget (Budget PROJEKT), in points of DG and in kroner: the plan's own
+      // way to put the projects in order.
+      {
+        key: "marginMoved",
+        name: w.marginMoved,
+        kind: "points",
+        width: 136,
+        value: (p) => moved.get(p.key)?.moved.toFixed(1) ?? null,
+        tone: (p) => (moved.get(p.key)?.moved.lt(0) ? "bad" : null),
+      },
+      {
+        key: "resultMoved",
+        name: w.resultMoved,
+        kind: "amount",
+        width: 136,
+        value: (p) => {
+          const m = moved.get(p.key);
+          return m ? m.expected.minus(m.sold).toFixed() : null;
+        },
+        tone: (p) => {
+          const m = moved.get(p.key);
+          return m?.expected.lt(m.sold) ? "bad" : null;
+        },
+      },
+      // Whose books it is in, where there is more than one company. By its id, so that a view kept on the computer never holds
+      // the company's name.
+      ...(companies.length > 1
+        ? [
+            {
+              key: "company",
+              name: w.company,
+              kind: "choice",
+              width: 160,
+              options: companies,
+              value: (p) => p.economic?.connectionId ?? null,
+            } satisfies GridColumn<ProjectRow>,
+          ]
+        : []),
     ];
   }, [t, lang, w, projects, colours, phasing.changes, phasesKnown, say]);
 

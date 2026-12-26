@@ -63,13 +63,13 @@ const PATHS = {
     "M6.5 3.5h11a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1Zm2 3.5h7v3h-7Zm0 6.5h.01m3.5 0h.01m3.5 0h.01M8.5 17h.01m3.5 0h.01m3.5 0h.01",
   // Stacked bars on a base line: a budget, a part for each line of the job.
   budget: "M3.5 20.5h17M5.5 20.5v-6h3v6m2 0V9h3v11.5m2 0V4.5h3v16",
-  // A calendar with instalments on it: a payment plan (module 5).
-  paymentPlan:
-    "M5 5.5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1Zm-1 4.5h16M8.5 3.5v4m7-4v4M7.5 14h3m3 0h3m-9 3.5h3",
+  // A banknote: what is to be paid (module 5). It was a calendar, too like I dag's.
+  paymentPlan: "M3 6.5h18v11H3Zm9 8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM6.5 12h.01m11 0h.01",
   plus: "M12 5v14M5 12h14",
   // One stroke: a quarter of an hour less (Mine timer, module 7).
   minus: "M5 12h14",
-  stade: "M4 20h16M6.5 20v-4m4.5 4v-8m4.5 8V8M20 20V4",
+  // Three quarters of the way round: how far the work is. It was bars, too like Budgetter's.
+  stade: "M12 3.500a8.500 8.500 0 1 0 8.500 8.500H12ZM15.500 4.200a8.500 8.500 0 0 1 4.300 4.300",
   // A day's page, with what is to be done ticked off.
   today: "M5 5.5h14v14H5Zm0 4h14M8.5 3.5v3m7-3v3M9 14.2l2 2 4-4",
   keyFigures: "M4 17a8 8 0 0 1 16 0M12 17l4.5-5M3.5 20.5h17",

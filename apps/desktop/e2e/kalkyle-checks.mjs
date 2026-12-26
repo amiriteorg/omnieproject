@@ -171,7 +171,7 @@ for (const [name, options] of [
           };
         }),
     );
-    const [glas, montage] = [108, 107].map((n) => tracks.find((x) => x.used === n)?.past ?? 0);
+    const [glas, montage, altaner] = [108, 107, 101].map((n) => tracks.find((x) => x.used === n)?.past ?? 0);
     check(
       `an overrun on ${name} runs past the budget, the larger further`,
       tracks.length > 10 &&
@@ -179,8 +179,9 @@ for (const [name, options] of [
         Math.max(...tracks.map((x) => x.at)) - Math.min(...tracks.map((x) => x.at)) <= 6 &&
         glas > montage &&
         montage > 0 &&
+        glas - altaner >= 2 &&
         tracks.every((x) => x.past > 0 === x.used > 100),
-      JSON.stringify([tracks.length, glas, montage, [...new Set(tracks.map((x) => x.at))]]),
+      JSON.stringify([tracks.length, glas, montage, altaner, [...new Set(tracks.map((x) => x.at))]]),
     );
   }
   const cut = await pg

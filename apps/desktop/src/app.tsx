@@ -1099,6 +1099,7 @@ export function App() {
                     lang={lang}
                     loaded={loaded}
                     open={(key) => setView({ kind: "project", key, from: "timeline" })}
+                    orgId={recordsOf}
                     phasing={phasing}
                   />
                 ) : (

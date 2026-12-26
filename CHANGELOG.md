@@ -6,6 +6,12 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **More from the audit.** Tidslinje marks the work done on each project's bar, as Projekter does, so spending ahead of the work is seen. On Kalkyle an
+  overrun of 1 % no longer looks like one of 8 %. Stade and Betalingsplaner have signs of their own in the menu: they were too like Budgetter's and I dag's.
+- **Projekter sorts by how far a project is from its budget.** The sheet has two new columns: DG mod budget, in points, and DB mod budget, in kroner, both
+  from the project's own budget (Projektkalkyle) to what is expected now. With more
+  than one e-conomic company it has a column for the company too, to filter by; only the company's id is kept on the computer, never its name. What is
+  chosen in a sheet is added up only where that means something: percentages are counted, not averaged, and never put together with kroner.
 - **Hvor godt ramte vi?** Nøgletal shows each kind of cost as the projects calculated it and what it ended at: a bar from the line in the middle, red past it
   and green short of it, with the percentage and the kroner, the most over first. Each project is a dot in its colour, filled once it is closed in
   e-conomic. A press lists the projects with their amounts. The figures are worked out on the closed projects, and while none is closed on all of them as

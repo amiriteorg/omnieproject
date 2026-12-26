@@ -1,5 +1,5 @@
 import { type DesktopUi, fill, formatMonth, formatPercent, type Lang, LOCALES } from "@omnie/localization";
-import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Loaded } from "../app.tsx";
 import { AddFiles, EmptyPlace } from "../components/empty-place.tsx";
 import { FreshButton } from "../components/fresh.tsx";
@@ -11,7 +11,7 @@ import { usePhone } from "../lib/compact.ts";
 import { timelineReport } from "../lib/export.ts";
 import { currentMonth, recorded } from "../lib/finances.ts";
 import type { ProjectRow } from "../lib/ipc.ts";
-import { currentPhase, type Phase, phaseName } from "../lib/phases.ts";
+import { currentPhase, localToday, type Phase, phaseName } from "../lib/phases.ts";
 import { onSpan, type PortfolioMonths, portfolioMonths, untilNow } from "../lib/portfolio-months.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { recall, remember } from "../lib/remember.ts";
@@ -27,15 +27,19 @@ import {
   underWay,
 } from "../lib/timeline.ts";
 import { cn } from "../lib/utils.ts";
+import type { WorkDone } from "../lib/work-done.ts";
 import { MonthsPanel } from "./finances.tsx";
 import { exportPhaseOf, type Phasing } from "./phase.tsx";
 
 // Tidslinje: every project over the months its Budgetark has columns for, earliest start first, the months
 // that record figures filled in, and a line at this month. A row opens its project. Read from the sheets only.
 
+/** The work done, on the bar of the budget spent, and in the key. */
+const DONE_MARK = "h-[12px] w-[2px] rounded-full bg-ink forced-colors:bg-[CanvasText]";
+
 const UNDER_WAY_KEY = "omnie.underWayOnly";
 
-function rowLabel(t: DesktopUi, lang: Lang, row: TimelineRow, phase: Phase | null): string {
+function rowLabel(t: DesktopUi, lang: Lang, row: TimelineRow, phase: Phase | null, done: WorkDone | undefined): string {
   const p = row.row;
   const named = p.name ? `${p.number} ${p.name}` : p.number;
   // The phase straight after the project, as it is seen (under the name), so the words seen begin the row's name
@@ -45,6 +49,7 @@ function rowLabel(t: DesktopUi, lang: Lang, row: TimelineRow, phase: Phase | nul
     named,
     phase ? phaseName(lang, phase) : null,
     used === null ? null : fill(t.kpi.used, { percent: formatPercent(lang, String(used), 0) }),
+    used === null || !done ? null : `${formatPercent(lang, done.percent, 0)} ${t.tiles.ofDone}`,
   ]
     .filter((part) => part !== null)
     .join(" ");
@@ -79,6 +84,7 @@ function Row({
   count,
   phase,
   colour,
+  done,
   open,
 }: {
   t: DesktopUi;
@@ -90,10 +96,12 @@ function Row({
   phase: Phase | null;
   /** Its colour (1 to 8), the same as on Bemanding. */
   colour: number | undefined;
+  /** How far the work is, as its Stade says, where there is one. */
+  done: WorkDone | undefined;
   open: (key: string) => void;
 }) {
   const p = row.row;
-  const label = rowLabel(t, lang, row, phase);
+  const label = rowLabel(t, lang, row, phase, done);
   // How far along it is, beside when it runs: the share of the cost budget spent, over it in red.
   const used = usedPercent(p.costToDate, p.costBudget);
   return (
@@ -144,8 +152,18 @@ function Row({
                 <span className="flex min-w-0 items-center gap-2 leading-[1.25]">
                   {phase ? <span className="tl-phase min-w-0 flex-1 truncate text-note text-ink-3">{phaseName(lang, phase)}</span> : null}{" "}
                   {used === null ? null : (
-                    <span className="tl-used ml-auto w-[104px] flex-none @max-[820px]/work:w-auto">
+                    <span className="tl-used relative ml-auto w-[104px] flex-none text-note @max-[820px]/work:w-auto">
                       <Meter lang={lang} part={p.costToDate} whole={p.costBudget} tone="cost" />
+                      {/* The work done, as on Projekter's rings: the bar past it is spending ahead of the work. */}
+                      {done ? (
+                        <span className="pointer-events-none absolute inset-y-0 right-[calc(3.6em+10px)] left-0 @max-[820px]/work:hidden">
+                          <span
+                            className={cn(DONE_MARK, "tl-done -translate-x-1/2 absolute top-1/2 -mt-[6px]")}
+                            // A bar past its budget goes to what is spent, so the mark is put on the same scale.
+                            style={{ left: `${(Math.min(100, Math.max(0, Number(done.percent))) / Math.max(100, used)) * 100}%` }}
+                          />
+                        </span>
+                      ) : null}
                     </span>
                   )}
                 </span>
@@ -273,12 +291,15 @@ export function TimelineView({
   lang,
   loaded,
   open,
+  orgId,
   phasing,
 }: {
   t: DesktopUi;
   lang: Lang;
   loaded: Loaded;
   open: (key: string) => void;
+  /** Whose records the work done is read from. */
+  orgId: string | null;
   /** The projects' phases (views/phase.tsx), shown on each row when read. */
   phasing: Phasing;
 }) {
@@ -294,6 +315,18 @@ export function TimelineView({
   const projects = loaded.data?.projects;
   const timeline = useMemo(() => timelineOf(projects ?? [], now), [projects, now]);
   const colours = useMemo(() => projectColours((projects ?? []).map((p) => p.number)), [projects]);
+  const [done, setDone] = useState<ReadonlyMap<string, WorkDone>>();
+  useEffect(() => {
+    if (!projects) return;
+    let live = true;
+    import("../lib/work-done.ts")
+      .then((m) => m.workDone(orgId, projects, localToday()))
+      .then((read) => live && setDone(read))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [orgId, projects]);
   const busy = useMemo(() => timeline.rows.filter((r) => underWay(r, now)), [timeline, now]);
   const rows = onlyUnderWay ? busy : timeline.rows;
   // The shown projects' months added up, exactly (lib/portfolio-months.ts).
@@ -489,6 +522,8 @@ export function TimelineView({
                     "h-[8px] w-[14px] bg-ink-2 forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]",
                     t.timeline.withFigures,
                   ],
+                  // A phone has the percent without its bar, so nothing to mark.
+                  ...(!phone && rows.some((r) => done?.has(r.row.number)) ? [[DONE_MARK, t.timeline.workDone] as const] : []),
                 ]}
               />
               {rows.length === 0 ? (
@@ -527,6 +562,7 @@ export function TimelineView({
                           count={count}
                           phase={phasing.ready && !phasing.problem ? (currentPhase(phasing.changes, row.row.number)?.phase ?? null) : null}
                           colour={colours.get(row.row.number)}
+                          done={done?.get(row.row.number)}
                           open={open}
                         />
                       ))}
