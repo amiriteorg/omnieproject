@@ -84,6 +84,7 @@
 @source "./views/accuracy.tsx";
 @source "./views/payment-plans.tsx";
 @source "./views/plan-rates.tsx";
+@source "./views/owed.tsx";
 @source "./views/project-stade.tsx";
 @source "./views/project-fitters.tsx";
 @source "./views/hour-rates.tsx";

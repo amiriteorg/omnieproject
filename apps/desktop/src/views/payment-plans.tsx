@@ -38,6 +38,7 @@ import { useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 import { amount, failureText, Key, money } from "./calculation-editor.tsx";
+import { Owed } from "./owed.tsx";
 import { keptPlanDrafts, type OpenedPlan, PaymentPlanEditor, planDraftKey } from "./payment-plan-editor.tsx";
 import { PaymentPlansTiles } from "./payment-plans-tiles.tsx";
 import { PlanRates } from "./plan-rates.tsx";
@@ -127,6 +128,8 @@ export function PaymentPlansView({
   role,
   projects,
   connections = [],
+  readAt = null,
+  toPayment,
   waiting = false,
 }: {
   t: DesktopUi;
@@ -138,6 +141,10 @@ export function PaymentPlansView({
   projects: readonly PlanProject[];
   /** The e-conomic connections, and whether each gives a project's invoices one by one. */
   connections?: readonly { readonly id: string; readonly canReadInvoices?: boolean }[];
+  /** When the list of projects was read. */
+  readAt?: string | null;
+  /** Opens a project, by its number, on its payments. */
+  toPayment: (project: string) => void;
   /** Who is signed in isn't known yet: the records are asked for once it is. */
   waiting?: boolean;
 }) {
@@ -368,6 +375,8 @@ export function PaymentPlansView({
       </>
     );
 
+  const owed = <Owed t={t} lang={lang} projects={projects} connections={connections} readAt={readAt} today={today} toPayment={toPayment} />;
+
   // When each instalment falls, invoiced, to come or overdue, and each month's added up (the second design review of
   // 2026-12-21: the page had no picture of them).
   const rates = (
@@ -459,13 +468,16 @@ export function PaymentPlansView({
             </p>
           ) : null}
           {rows.length === 0 ? (
-            <Panel>
-              {writes ? (
-                <EmptyPlace icon="paymentPlan" says={p.noneWrite} />
-              ) : (
-                <EmptyForRole t={t} icon="paymentPlan" says={p.none} who="run" />
-              )}
-            </Panel>
+            <>
+              <Panel>
+                {writes ? (
+                  <EmptyPlace icon="paymentPlan" says={p.noneWrite} />
+                ) : (
+                  <EmptyForRole t={t} icon="paymentPlan" says={p.none} who="run" />
+                )}
+              </Panel>
+              {owed}
+            </>
           ) : (
             <>
               {/* The answer first (DESIGN.md): what is left to invoice, and how much of it is overdue. */}
@@ -502,6 +514,7 @@ export function PaymentPlansView({
                   currency={main}
                   today={today}
                 >
+                  {owed}
                   {rates}
                 </PaymentPlansTiles>
               ) : grid ? (
@@ -535,10 +548,14 @@ export function PaymentPlansView({
                     today={today}
                     move={moveDue}
                   />
+                  {owed}
                   {rates}
                 </Suspense>
               ) : (
-                rates
+                <>
+                  {owed}
+                  {rates}
+                </>
               )}
               {tiles || grid ? null : (
                 <>

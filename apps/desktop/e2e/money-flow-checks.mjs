@@ -163,7 +163,7 @@ const browser = await launch();
   const kinds = (await flow(pg).locator('.flow-name[data-side="to"] > span:first-child').allInnerTexts()).map(flat);
   check(
     "the DB first, then the kinds of cost by size, what is left over last",
-    kinds.join(" | ") === "DB | Egen montage | Altaner | Ekstern håndværker | Øvrige eksterne omkostninger | Øvrige | Uden linje",
+    kinds.join(" | ") === "DB | Egen montage | Altaner | Ekstern håndværker | Øvrige eksterne omkostninger | Øvrige | Ikke på en linje",
     kinds.join(" | "),
   );
   check(

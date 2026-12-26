@@ -258,7 +258,7 @@ export function placeAway(
 }
 
 /** Whether the person can be planned in the week: on no project in it, nor away all of it. */
-const freeIn = (plan: CrewPlan, person: string, week: string): boolean =>
+export const freeIn = (plan: CrewPlan, person: string, week: string): boolean =>
   !plan.assignments.some((a) => a.person === person && holds(a, week)) && !awayAllWeek(plan, person, week);
 
 /** How many on the crew are on no project, nor away, each week from `start` for `count` weeks: who is free to be planned. */

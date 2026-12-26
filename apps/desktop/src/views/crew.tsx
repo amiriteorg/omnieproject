@@ -48,6 +48,7 @@ import {
   daysText,
   doubleBookings,
   freeAcross,
+  freeIn,
   freePerWeek,
   holds,
   isoWeek,
@@ -225,6 +226,9 @@ const CASH_TONE = {
 /** A row under the crew on the weeks' grid (who is free, money in and out): 12.5px Ink 2, tabular, its name pinned. */
 const LEDGER = "m-0 list-none items-center px-0 text-note text-ink-2 tabular-nums";
 const LEDGER_NAME = "crew-free-name sticky left-0 z-[1] bg-card font-medium";
+
+/** The mark of a week someone is free in, on their row and by the name of the row that counts them. */
+const FREE = "crew-open block h-[4px] w-[20px] rounded-full bg-[color-mix(in_srgb,var(--ink)_14%,transparent)] forced-colors:bg-[GrayText]";
 
 /** A project as the plan names it: its number, and its name where it has one. */
 function projectLabel(number: string, name: string): string {
@@ -1006,6 +1010,7 @@ export function CrewView({
                   aria-label={chosen ? `${t.crew.free}, ${chosen}` : t.crew.free}
                 >
                   <li className={LEDGER_NAME} aria-hidden="true">
+                    <span className={cn(FREE, "mr-1.5 inline-block w-[14px] align-middle")} />
                     {t.crew.free}
                   </li>
                   {free.map((n, i) => {
@@ -1432,7 +1437,7 @@ function Row({
             aria-hidden="true"
             // This week a 4% ink column, a week on two projects Warning Soft; the pointer's tint on the rest.
             className={cn(
-              "crew-cell border-border border-l",
+              "crew-cell grid place-items-center border-border border-l",
               writes && "cursor-pointer",
               w === thisWeek && "current",
               double.has(w) && "double",
@@ -1450,7 +1455,10 @@ function Row({
             title={writes ? fill(t.crew.cellAdd, { name: person.name, week: weekNumber(w) }) : undefined}
             onPointerDown={(e) => draw(e, person.id, i)}
             onClick={writes ? () => onWeek(w) : undefined}
-          />
+          >
+            {/* A week with room, in the grey of Ledige's count below: a free person's row is not just an empty one. */}
+            {freeIn(plan, person.id, w) ? <span className={FREE} /> : null}
+          </span>
         ))}
         {was ? (
           <span

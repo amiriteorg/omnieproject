@@ -212,6 +212,17 @@ const focused = (pg) => pg.evaluate(() => `${document.activeElement?.tagName}:${
   );
   // Who is free: Bo all twelve weeks, Ida none of 51–53.
   const free = await pg.locator(".crew-free .crew-free-week .sr-only").allInnerTexts();
+  // A week someone is free in is marked on their row: as many in each week as Ledige counts.
+  const marked = await pg.evaluate(() => {
+    const rows = [...document.querySelectorAll(".crew-rows > li")].map((li) => [...li.querySelectorAll(".crew-cell")]);
+    const counted = [...document.querySelectorAll(".crew-free .crew-free-week [aria-hidden]")].map((e) => Number(e.textContent));
+    return { counted, seen: counted.map((_, i) => rows.filter((cells) => cells[i]?.querySelector(".crew-open")).length) };
+  });
+  check(
+    "a free week is marked on its person's row, as many as Ledige counts",
+    marked.counted.some((n) => n > 0) && marked.counted.join() === marked.seen.join(),
+    JSON.stringify(marked),
+  );
   check(
     "under the crew, who is free each week, said in full",
     free.length === 12 && free[0] === "1 ledig i uge 51" && free[3] === "2 ledige i uge 1",
