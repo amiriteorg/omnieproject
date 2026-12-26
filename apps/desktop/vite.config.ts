@@ -34,6 +34,33 @@ function demoHeaders(): Plugin {
 // The app's version, as the bundle the release builds says it (tauri.conf.json), for Indstillinger → Om Omnie.
 const tauri = JSON.parse(readFileSync(new URL("./src-tauri/tauri.conf.json", import.meta.url), "utf8")) as { version: string };
 
+/** What the first screen is made of goes in one file, which packs smaller and is asked for once: it was near fifty, most of
+ * them a few hundred bytes. It is the entry and what it imports, however deep; a view loaded with import() stays its own. Of
+ * what isn't the app's own, only the words, React and the class names: the other packages' indexes name every module they
+ * have, of which the first screen uses a few. */
+function oneFirstFile() {
+  const src = fileURLToPath(new URL("./src/", import.meta.url));
+  const first = new Set<string>();
+  const plugin: Plugin = {
+    name: "omnie-one-first-file",
+    buildEnd() {
+      const visit = (id: string) => {
+        if (first.has(id)) return;
+        first.add(id);
+        for (const next of this.getModuleInfo(id)?.importedIds ?? []) visit(next);
+      };
+      first.clear();
+      for (const id of this.getModuleIds()) if (this.getModuleInfo(id)?.isEntry) visit(id);
+    },
+  };
+  // The words but the whole catalogues, which the index beside them names too.
+  const words = /\/packages\/localization\/src\/(?!desktop(-da|-en)?\.ts)/;
+  const shared =
+    /\/node_modules\/(react|react-dom|scheduler|tailwind-merge|clsx|class-variance-authority|@radix-ui\/react-(slot|compose-refs))\//;
+  const group = { name: "first", test: (id: string) => first.has(id) && (id.startsWith(src) || words.test(id) || shared.test(id)) };
+  return { plugin, output: { codeSplitting: { includeDependenciesRecursively: false, groups: [group] } } };
+}
+
 // The webview's files, served by Tauri from the app itself (ADR-0008); nothing loads from the network.
 // `bun run tauri dev` starts this dev server on a fixed local port. Tailwind CSS builds the styles of the shadcn/ui
 // components (src/components/ui) at build time; nothing of it loads at run time.
@@ -44,8 +71,9 @@ export default defineConfig(({ mode }) => {
   const demo = mode === "demo";
   const web = mode === "web" || demo;
   const transport = demo ? "./src/lib/transport/demo.ts" : web ? "./src/lib/transport/web.ts" : "./src/lib/transport/tauri.ts";
+  const first = oneFirstFile();
   return {
-    plugins: [react(), tailwindcss(), ...(demo ? [demoHeaders()] : [])],
+    plugins: [react(), tailwindcss(), first.plugin, ...(demo ? [demoHeaders()] : [])],
     resolve: {
       alias: {
         "@": fileURLToPath(new URL("./src", import.meta.url)),
@@ -75,7 +103,10 @@ export default defineConfig(({ mode }) => {
       target: "es2023",
       // The engine's modules do nothing by being imported, so a chunk carries only those it uses: the first screen was
       // given calculations, hours and budgets it never asks for (16 kB gzipped).
-      rollupOptions: { treeshake: { moduleSideEffects: [{ test: /packages\/finance\/src\//, sideEffects: false }] } },
+      rollupOptions: {
+        treeshake: { moduleSideEffects: [{ test: /packages\/finance\/src\//, sideEffects: false }] },
+        output: first.output,
+      },
       // A script or a module is a file, never a data: URI, which the web CSP would refuse.
       ...(web ? { assetsInlineLimit: 0 } : {}),
     },
