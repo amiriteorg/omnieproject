@@ -165,7 +165,7 @@ const audit = async (pg) => {
   );
   check("and says so to a screen reader", (await pg.locator('.grid-head[data-key="name"]').getAttribute("aria-sort")) === "ascending");
 
-  // By how far each has moved since it was sold: the worst first, and a project without a figure last.
+  // By how far each is from its budget: the worst first, and a project without a figure last.
   await head(pg, "marginMoved").click();
   await pg.getByRole("button", { name: "Mindste først" }).click();
   await pg.waitForTimeout(200);
@@ -174,7 +174,7 @@ const audit = async (pg) => {
   );
   const known = moves.filter((x) => x !== null);
   check(
-    "the projects go in order of how far their margin has moved since they were sold",
+    "the projects go in order of how far their margin is from their budget",
     known.length > 3 &&
       known[0] < 0 &&
       known.every((x, i) => i === 0 || known[i - 1] <= x) &&

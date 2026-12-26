@@ -161,7 +161,8 @@ export function ProjectsGrid({
         value: (p) => ends.get(p.key)?.ratio ?? null,
         tone: (p) => (ends.get(p.key)?.ratio?.startsWith("-") ? "bad" : null),
       },
-      // How far it has moved since it was sold, in points of DG and in kroner: the plan's own way to put the projects in order.
+      // How far what is expected is from the project's own budget (Budget PROJEKT), in points of DG and in kroner: the plan's own
+      // way to put the projects in order.
       {
         key: "marginMoved",
         name: w.marginMoved,
