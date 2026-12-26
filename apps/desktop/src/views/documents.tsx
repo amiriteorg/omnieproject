@@ -259,7 +259,6 @@ export function ProjectDocumentsPanel({
   project,
   colour,
   orgId,
-  on,
   waiting,
   role,
   looked,
@@ -270,8 +269,6 @@ export function ProjectDocumentsPanel({
   project: string;
   colour: number | undefined;
   orgId: string | null;
-  /** Whether the portal keeps documents at all. */
-  on: boolean;
   /** Who is signed in isn't known yet. */
   waiting: boolean;
   role: string | null;
@@ -297,13 +294,13 @@ export function ProjectDocumentsPanel({
   useEffect(() => {
     if (waiting) return;
     let alive = true;
-    void documentsHere(orgId, on).then((got) => {
+    void documentsHere(orgId).then((got) => {
       if (alive) setDocuments(got);
     });
     return () => {
       alive = false;
     };
-  }, [orgId, on, waiting]);
+  }, [orgId, waiting]);
   const read = useCallback(async () => {
     if (!documents || !(reads || erases)) return;
     const got = await documents.list(project);
@@ -691,13 +688,11 @@ export function CrewDocuments({
   t,
   lang,
   orgId,
-  on,
   projects,
 }: {
   t: DesktopUi;
   lang: Lang;
   orgId: string | null;
-  on: boolean;
   /** The projects they are on now or are to be, each with its name and its colour on the page. */
   projects: readonly { readonly project: string; readonly name: string; readonly swatch: string }[];
 }) {
@@ -709,7 +704,7 @@ export function CrewDocuments({
   useEffect(() => {
     let alive = true;
     void (async () => {
-      const got = await documentsHere(orgId, on);
+      const got = await documentsHere(orgId);
       const listed = await got?.list();
       if (!alive) return;
       setDocuments(got);
@@ -719,7 +714,7 @@ export function CrewDocuments({
     return () => {
       alive = false;
     };
-  }, [orgId, on, t]);
+  }, [orgId, t]);
   // The portal answers with no others; the demo, which is the office's too, is held to the same.
   const seen = projects
     .map((p) => ({ ...p, documents: list.filter((x) => x.crew && x.project === p.project) }))

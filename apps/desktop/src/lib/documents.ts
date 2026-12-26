@@ -63,14 +63,16 @@ export const DOCUMENT_ROLES = {
 export const mayDocuments = (role: string | null, what: keyof typeof DOCUMENT_ROLES): boolean => holds(role, DOCUMENT_ROLES[what]);
 
 let demo: Promise<Documents> | null = null;
-/** The documents this build has for this person, or none. `on`: whether the portal has them switched on. */
-export async function documentsHere(orgId: string | null, on: boolean): Promise<Documents | null> {
+/** The documents this build has for this person, or none: asked once who is signed in is known. */
+export async function documentsHere(orgId: string | null): Promise<Documents | null> {
   if (capabilities.demo) {
     demo ??= import("./demo/documents.ts").then((m) => m.demoDocuments(() => new Date()));
     return demo;
   }
-  if (capabilities.browserStorage && on && orgId !== null) return (await import("./web/documents.ts")).webDocuments(orgId);
-  return null;
+  if (!capabilities.browserStorage || orgId === null) return null;
+  // Not asked for where the portal hasn't them switched on.
+  const { documentsOn } = await import("./web/portal.ts");
+  return documentsOn() ? (await import("./web/documents.ts")).webDocuments(orgId) : null;
 }
 
 // ── What a file is likely to be, and what it is called ──────────────────────────────────────────────────────────────

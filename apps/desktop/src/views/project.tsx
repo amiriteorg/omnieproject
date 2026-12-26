@@ -201,8 +201,6 @@ export function ProjectView({
     readonly orgId: string | null;
     readonly waiting: boolean;
     readonly role: string | null;
-    /** Whether the portal keeps documents (ADR-0013); the demo has its own. */
-    readonly documents?: boolean;
     readonly toBudgets: ToBudgets;
   } | null;
   /** The way to Betalingsplaner, for the project's payment plan kept in Omnie (module 5); where `budgets` is. */
@@ -728,7 +726,6 @@ export function ProjectView({
                       project={row.number}
                       colour={colour}
                       orgId={budgets.orgId}
-                      on={budgets.documents === true}
                       waiting={budgets.waiting}
                       role={budgets.role}
                       looked={part === "sources" || (whole && folds.open.has("documents-title"))}

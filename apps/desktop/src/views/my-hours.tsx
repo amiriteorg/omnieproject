@@ -240,7 +240,6 @@ export function MyHoursView({
   waiting,
   person,
   office,
-  documents = false,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -260,8 +259,6 @@ export function MyHoursView({
         readonly leaving: (date: string) => void;
       })
     | undefined;
-  /** Whether the portal keeps documents (ADR-0013): a fitter then finds what is shown to their crews under their hours. */
-  documents?: boolean;
 }) {
   const m = t.myHours;
   const w = t.teamHours;
@@ -604,7 +601,7 @@ export function MyHoursView({
             pick={pick}
             toMonth={toMonth}
           />
-          {office ? null : <CrewDocuments t={t} lang={lang} orgId={orgId} on={documents} projects={jobs} />}
+          {office ? null : <CrewDocuments t={t} lang={lang} orgId={orgId} projects={jobs} />}
           <p className="m-0 hidden text-center text-note text-ink-3 md:block">{fill(m.keys, { save: MAC ? "⌘S" : "Ctrl+S" })}</p>
           <SaveBar
             t={t}
@@ -1421,7 +1418,6 @@ export function FitterApp({
   organization,
   orgId,
   waiting,
-  documents,
   person,
   demo,
 }: {
@@ -1433,8 +1429,6 @@ export function FitterApp({
   organization: string;
   orgId: string | null;
   waiting: boolean;
-  /** Whether the portal keeps documents. */
-  documents: boolean;
   person: { readonly id: string; readonly name: string };
   /** The demo: going back to the office's view. */
   demo: { readonly toOffice: () => void } | null;
@@ -1501,7 +1495,7 @@ export function FitterApp({
             {t.portal.signOutFailed}
           </p>
         ) : null}
-        <MyHoursView t={t} lang={lang} orgId={orgId} waiting={waiting} person={person} documents={documents} />
+        <MyHoursView t={t} lang={lang} orgId={orgId} waiting={waiting} person={person} />
       </main>
     </div>
   );

@@ -6,6 +6,7 @@ import {
   clientOrganizations,
   connectingStatus,
   decideRecovery,
+  documentsOn,
   follower,
   invite,
   inviteClientAdministrator,
@@ -75,8 +76,20 @@ describe("portalSession", () => {
         organizations: [{ id: ORG, name: "Alfa" }],
         operator: false,
         agents: false,
-        documents: false,
       });
+    }
+  });
+
+  it("remembers whether the portal keeps documents, and takes only a plain yes for one", async () => {
+    const who = { user: { id: "u1", displayName: "Ida" }, organization: { id: ORG, name: "Alfa" }, role: "finance" };
+    for (const [documents, on] of [
+      [undefined, false],
+      ["on", false],
+      [true, true],
+      [false, false],
+    ] as const) {
+      await portalSession(portal(() => json({ ...who, documents })).fetch);
+      expect(documentsOn()).toBe(on);
     }
   });
 
@@ -622,7 +635,6 @@ describe("organizations: switching, and the operator's Kunder", () => {
         organizations: [{ id: ORG, name: "Alfa" }, { id: OTHER, name: "Beta" }, { id: "not-a-uuid", name: "X" }, "junk"],
         operator: true,
         agents: false,
-        documents: false,
       }),
     );
     const s = await portalSession(p.fetch);

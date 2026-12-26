@@ -42,7 +42,8 @@ const rows = (pg) => pg.locator(".documents .document");
 const row = (pg, name) => rows(pg).filter({ hasText: name }).first();
 const waits = (pg) => pg.locator(".documents-waits");
 const audit = async (pg, where) => {
-  await pg.addScriptTag({ content: axe });
+  // Evaluated, not put in the page: the built version's policy lets no script in, and these run there too.
+  await pg.evaluate(axe);
   return pg.evaluate(async (at) => {
     const r = await window.axe.run(document.querySelector(at), {
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },

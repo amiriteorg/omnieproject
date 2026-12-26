@@ -25,9 +25,12 @@ export interface PortalSession {
   readonly operator: boolean;
   /** Whether this portal lets AI agents in at all (module 10a): without it, Indstillinger has no Agenter. */
   readonly agents: boolean;
-  /** Whether this portal keeps projects' documents (ADR-0013): without it, no page asks for them. */
-  readonly documents: boolean;
 }
+
+/** Whether this portal keeps projects' documents (ADR-0013), as it said with the session: until then, and without it, no page
+ * asks for them. The portal's own, the same for every organization. */
+let keepsDocuments = false;
+export const documentsOn = (): boolean => keepsDocuments;
 
 /** The token's state for the organization: whether one is stored, and since when. */
 export interface TokenState {
@@ -123,6 +126,7 @@ export async function portalSession(fetcher: Fetch = fetch): Promise<PortalSessi
       agents?: unknown;
       documents?: unknown;
     };
+    keepsDocuments = body.documents === true;
     const user = body.user?.id;
     const id = body.organization?.id;
     const name = body.organization?.name;
@@ -145,7 +149,6 @@ export async function portalSession(fetcher: Fetch = fetch): Promise<PortalSessi
       organizations: organizations.some((o) => o.id === id) ? organizations : [{ id, name }, ...organizations],
       operator: body.operator === true,
       agents: body.agents === true,
-      documents: body.documents === true,
     };
   } catch {
     return null;
