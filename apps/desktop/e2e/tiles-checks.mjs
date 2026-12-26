@@ -239,7 +239,7 @@ for (const [name, options] of [
   await pg.locator("#ending-title").waitFor();
   check(
     "Alt is all of it on one page",
-    (await pg.locator("#months-title").isVisible()) && (await hash(pg)) === "#/projekter/036",
+    (await pg.locator("#months-title").isVisible()) && (await hash(pg)) === "#/projekter/036/alt",
     await hash(pg),
   );
   await pg.context().close();
@@ -1540,7 +1540,15 @@ for (const theme of ["light", "dark"]) {
         stage: e.getAttribute("aria-label"),
         under: Math.abs(box.left - over.left) < 1 && Math.abs(box.width - over.width) < 1 && box.top >= over.bottom,
         prices: [...e.querySelectorAll("li button > span:nth-child(2)")].map((x) => Number(x.textContent.replace(/\D/g, ""))),
-        filled: [...e.querySelectorAll(".card-size")].some((x) => getComputedStyle(x).backgroundColor !== "rgba(0, 0, 0, 0)"),
+        // Drawn in outline: an edge all the way round, and the paler colour of a track in it.
+        outlined: [...e.querySelectorAll(".card-size")].every((x) => {
+          const probe = document.createElement("i");
+          probe.style.backgroundColor = "var(--track)";
+          x.append(probe);
+          const track = getComputedStyle(probe).backgroundColor;
+          probe.remove();
+          return getComputedStyle(x).borderTopWidth === "1px" && getComputedStyle(x).backgroundColor === track;
+        }),
         said: e.innerText.replace(/\s+/g, " "),
       };
     }),
@@ -1548,7 +1556,7 @@ for (const theme of ["light", "dark"]) {
   check(
     "calculations stand under their stage's tile, the dearest first, and a lost one's bar is only its outline",
     road.map((r) => r.stage).join() === "Under arbejde,Sendt,Vundet,Tabt" &&
-      road.every((r) => r.under && r.prices.every((v, i) => i === 0 || v <= r.prices[i - 1]) && r.filled === (r.stage !== "Tabt")),
+      road.every((r) => r.under && r.prices.every((v, i) => i === 0 || v <= r.prices[i - 1]) && r.outlined === (r.stage === "Tabt")),
     JSON.stringify(road),
   );
   check(
