@@ -142,7 +142,8 @@ await part("weeks drawn over", async () => {
     const all = [...r.querySelectorAll(".crew-cell")];
     const empty = (c) => {
       const b = c.getBoundingClientRect();
-      return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) === c;
+      // The cell, or the mark in it for a week someone is free.
+      return c.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
     };
     return all.findIndex((c, i) => i + 2 < all.length && [i, i + 1, i + 2].every((n) => empty(all[n])));
   });

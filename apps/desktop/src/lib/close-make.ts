@@ -1,7 +1,7 @@
 import { bySheet } from "./by-sheet.ts";
-import { addMonths, CALCULATION, commitmentsOf, type FingerprintSigner, newestOf, units } from "./closes.ts";
+import { addMonths, CALCULATION, commitmentsOf, type FingerprintSigner, movedSince, newestOf, units } from "./closes.ts";
 import { currentMonth } from "./finances.ts";
-import { type Forecast, forecast, forecastOf, lineKey } from "./forecast.ts";
+import { type Forecast, forecast, forecastOf, isClosed, lineKey } from "./forecast.ts";
 import type {
   Close,
   ClosedFigure,
@@ -168,7 +168,11 @@ export function snapshot(shown: ProjectRow, read: { readonly edits?: string | nu
   });
   // Hvor ender vi?, and again without e-conomic's booked cost: where they differ, that figure set the forecast, which would then
   // keep e-conomic's amount. Not kept until e-conomic consents (ADR-0002 decision 6, D-5).
-  const expected = expectedKept(row, forecast(plan, row.costToDate, given), forecast(plan, undefined, given));
+  // A project closed there ends at what it cost: the sheet's own cost to date is then what it is set against.
+  const closed = isClosed(row);
+  const sheets: Figure | undefined =
+    closed && plan.costToDate !== null ? { state: "known", amount: plan.costToDate, source: "budgetark" } : undefined;
+  const expected = expectedKept(row, forecast(plan, row.costToDate, given, closed), forecast(plan, sheets, given, closed));
   // The budget edits not read (`read.edits`, why): the budget, the edits and the forecast they go into are missing, never kept
   // as the sheet's alone with the edits as 0 (FIN-011; the review of #50).
   if (read.edits) {
@@ -220,7 +224,7 @@ export function fingerprintValues(read: EconomicProject, period: string): { read
 /** The values rule of each calculation version a close may have been made with. Version 1 is the rule as it is now: nothing was
  * released before it (the zero rule came within it). A change to the rule is a new version, added here beside the old, so a close
  * is always rechecked by the rule it was made with (the second review of #50). */
-const VALUES_BY_VERSION: Readonly<Record<number, typeof fingerprintValues>> = { 1: fingerprintValues };
+const VALUES_BY_VERSION: Readonly<Record<number, typeof fingerprintValues>> = { 1: fingerprintValues, 2: fingerprintValues };
 
 /** Whether this app knows a calculation version's rule: a close from a newer version isn't rechecked here. */
 export const knowsCalculation = (version: number): boolean => Object.hasOwn(VALUES_BY_VERSION, version);
@@ -375,7 +379,7 @@ export interface Comparison {
   readonly rest: string | null;
   /** The approved revenue now less then, where both are known and it moved. */
   readonly revenue: string | null;
-  /** The close was made with an older version of the calculation than the app's: part of the change may be the calculation's. */
+  /** The calculation has changed for this project since the version the close was made with (`movedSince`): part of the change may be the calculation's. */
   readonly olderCalculation: boolean;
   /** The close was made with a newer version than this app knows: its figures were worked out by a rule this one doesn't have. */
   readonly newerCalculation: boolean;
@@ -401,10 +405,13 @@ export function compare(closed: ClosedProject, shown: ProjectRow, calculation = 
         };
   const atClose = { cost: closed.expectedCost, result: closed.expectedResult, ratio: closed.ratio };
   const eNow = costOf(now);
+  const ended = isClosed(row);
   const asThen = row.plan && closed.lines.length > 0 ? withBudgetsOf(row.plan, closed.lines) : null;
-  const eBudget = asThen ? costOf(forecast(asThen, row.costToDate, given)) : null;
+  const eBudget = asThen ? costOf(forecast(asThen, row.costToDate, given, ended)) : null;
   const eOrdered =
-    asThen && "known" in closed.ordered ? costOf(forecast(asThen, row.costToDate, orderedAsCommitments(asThen, closed.onOrder))) : null;
+    asThen && "known" in closed.ordered
+      ? costOf(forecast(asThen, row.costToDate, orderedAsCommitments(asThen, closed.onOrder), ended))
+      : null;
   const sold = row.budget?.revenue.state === "known" ? row.budget.revenue.amount : (row.plan?.revenue ?? null);
   const revenueNow = sold === null ? null : scaled(sold);
   const revenueThen = units(closed.revenue);
@@ -419,7 +426,7 @@ export function compare(closed: ClosedProject, shown: ProjectRow, calculation = 
     ordered: diff(eBudget, eOrdered),
     rest: diff(eOrdered, units(atClose.cost)),
     revenue,
-    olderCalculation: calculation < CALCULATION,
+    olderCalculation: movedSince(calculation, row),
     newerCalculation: calculation > CALCULATION,
   };
 }

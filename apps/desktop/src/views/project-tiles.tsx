@@ -9,7 +9,7 @@ import { Months } from "../components/tile-months.tsx";
 import { dgTone } from "../components/tone.tsx";
 import { Icon } from "../icons.tsx";
 import { currentMonth, headlineAmount } from "../lib/finances.ts";
-import { bridge, forecast } from "../lib/forecast.ts";
+import { bridge, forecast, isClosed } from "../lib/forecast.ts";
 import type { ProjectRow } from "../lib/ipc.ts";
 import { type Kalkyle, kalkyle } from "../lib/kalkyle.ts";
 import { margin, monthPoints, percentOf } from "../lib/pictures.ts";
@@ -99,7 +99,7 @@ export function ProjectTiles({
   const months = useMemo(() => monthPoints(row.plan?.finances, currentMonth(new Date(`${today}T12:00:00Z`))), [row, today]);
   // The same bridge as Resultat draws, by the same rule.
   const moved = useMemo(() => {
-    const b = bridge(row.plan, row.costToDate, row.commitments);
+    const b = bridge(row.plan, row.costToDate, row.commitments, undefined, isClosed(row));
     return b && moves(b);
   }, [row]);
   const used = percentOf(row.costToDate, row.costBudget);
@@ -230,7 +230,7 @@ export function ProjectTiles({
 
       {moved ? (
         <Tile
-          name={t.project.bridge.title}
+          name={isClosed(row) ? t.project.bridge.titleClosed : t.project.bridge.title}
           icon="chartBar"
           go={() => go("ending")}
           className={cn(
@@ -476,7 +476,7 @@ function Why({ t, lang, row, m, from }: { t: DesktopUi; lang: Lang; row: Project
   // One unit for all of it, said once, with what it comes to.
   const said = (v: number) => headlineAmount(lang, parseDecimal(String(v)), parseDecimal(m.unit === 1 ? "1" : "10000"));
   const digits = (v: number) => said(v).replace(/DKK\s/, "").split(/\s/)[0];
-  const bad = fellFar(row, forecast(row.plan, row.costToDate, row.commitments).result);
+  const bad = fellFar(row, forecast(row.plan, row.costToDate, row.commitments, isClosed(row)).result);
   const by = m.end - m.start;
   const nameOf = (step: Moves["steps"][number]["step"]) => {
     if (step === null) return w.rest;
@@ -493,7 +493,7 @@ function Why({ t, lang, row, m, from }: { t: DesktopUi; lang: Lang; row: Project
       to: s.to,
       amount: s.by,
     })),
-    { key: "end", name: w.end, from: 0, to: m.end, amount: m.end },
+    { key: "end", name: isClosed(row) ? w.endClosed : w.end, from: 0, to: m.end, amount: m.end },
   ];
   return (
     <span className="flex flex-1 flex-col">

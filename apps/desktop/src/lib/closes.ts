@@ -1,6 +1,6 @@
 import { bySheet } from "./by-sheet.ts";
 import { currentMonth } from "./finances.ts";
-import { forecast } from "./forecast.ts";
+import { forecast, isClosed } from "./forecast.ts";
 import type { Close, ClosedFigure, ClosedProject, Closes, Commitment, CommitmentsUnknown, FingerprintKey, ProjectRow } from "./ipc.ts";
 import { decimal } from "./portfolio-months.ts";
 import { scaled } from "./sort.ts";
@@ -11,8 +11,12 @@ import { scaled } from "./sort.ts";
 // chunk that needs any of it, so the two are apart.
 
 /** The version of the calculation a close was made with: Hvor ender vi?'s rule (lib/forecast.ts), the figures kept and the
- * fingerprint's serialization. A change to any of them is a new version, so an old close is never read by a new rule unawares. */
-export const CALCULATION = 1;
+ * fingerprint's serialization. A change to any of them is a new version, so an old close is never read by a new rule unawares.
+ * 2 (2026-12-27): a project closed in e-conomic ends at what it cost. The figures of any other are as they were (`movedSince`). */
+export const CALCULATION = 2;
+
+/** Whether the calculation has changed for this project since the version a close of it was made with. */
+export const movedSince = (version: number, row: ProjectRow): boolean => version < 2 && isClosed(row);
 
 /** "2026-11" and how many months later: "2027-01" for 2. */
 export function addMonths(period: string, months: number): string {
@@ -107,7 +111,7 @@ export function worsened(closed: ClosedProject, shown: ProjectRow): string | nul
   const row = bySheet(shown);
   if (!row.plan) return null;
   const then = units(closed.expectedResult);
-  const result = forecast(row.plan, row.costToDate, commitmentsOf(row)).result;
+  const result = forecast(row.plan, row.costToDate, commitmentsOf(row), isClosed(row)).result;
   const now = result.state === "known" ? scaled(result.amount) : null;
   if (then === null || now === null || then - now < HALF_ORE) return null;
   return decimal(then - now);
