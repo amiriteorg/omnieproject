@@ -656,6 +656,9 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       // Fra salg til DB: what 036 is sold for, each kind of cost, and what is left.
       csv.includes('"Projekt";"Projektnavn";"Omsætning";"Egen montage";"Altaner"') &&
       /"036";"Strandvejen 12";1884000;640063,94;/.test(csv) &&
+      // Hvor godt ramte vi?: the closed project's labour, as calculated and as it ended.
+      csv.includes('"Slags omkostning";"Projekt";"Projektnavn";"Lukket i e-conomic";"Projektkalkyle"') &&
+      csv.includes('"Egen montage";"041";"Frederiksberg Allé 3, bagbygning";"Ja";') &&
       // The file keeps At se på's amounts exact, as the screen did before it rounded them (the owner, 2026-12-21).
       csv.includes("Over budget med 50.826,66 kr.") &&
       csv.includes("intet Budgetark") &&
@@ -667,9 +670,9 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   check(
     "exported as a workbook, a sheet each",
     book.subarray(0, 4).join(",") === "80,75,3,4" &&
-      // The seventh is Fra salg til DB (2026-12-24).
-      book.includes("xl/worksheets/sheet7.xml") &&
-      !book.includes("xl/worksheets/sheet8.xml") &&
+      // The seventh is Fra salg til DB (2026-12-24), the eighth Kalkyle og endt (2026-12-26).
+      book.includes("xl/worksheets/sheet8.xml") &&
+      !book.includes("xl/worksheets/sheet9.xml") &&
       /^nøgletal.*\.xlsx$/.test(saved[1]?.name ?? ""),
     `${saved[1]?.name} ${book.length} bytes`,
   );

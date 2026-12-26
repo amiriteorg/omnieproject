@@ -20,6 +20,7 @@ import { useSectionFromTile } from "../components/record-tiles.tsx";
 import { SectionsBar } from "../components/section-bar.tsx";
 import { ExportButton } from "../components.tsx";
 import { Icon } from "../icons.tsx";
+import { accuracy } from "../lib/accuracy.ts";
 import { portfolioMonthsTable } from "../lib/export.ts";
 import { currentMonth } from "../lib/finances.ts";
 import {
@@ -56,6 +57,7 @@ import { type FirmRow, readSubcontracts, totals } from "../lib/subcontracts.ts";
 import { lateMonths, latePeriods, monthPeriod, readTeam } from "../lib/team-hours.ts";
 import { perProject } from "../lib/tile-sums.ts";
 import { cn } from "../lib/utils.ts";
+import { AccuracyPanel } from "./accuracy.tsx";
 import { failureText, Key, money } from "./calculation-editor.tsx";
 import { MonthsPanel } from "./finances.tsx";
 import { InOutPanel } from "./key-figures-chart.tsx";
@@ -154,6 +156,7 @@ export function KeyFiguresView({
   const m = useMemo(() => margins(projects ?? []), [projects]);
   const now = useMemo(() => portfolioNow(projects ?? [], m), [projects, m]);
   const flow = useMemo(() => moneyFlow(projects ?? [], m), [projects, m]);
+  const hits = useMemo(() => accuracy(projects ?? []), [projects]);
   const colours = useMemo(() => projectColours((projects ?? []).map((p) => p.number)), [projects]);
   const portfolio = useMemo(() => portfolioMonths(projects ?? []), [projects]);
   const today = localToday();
@@ -502,6 +505,7 @@ export function KeyFiguresView({
                     figures: figures.map(({ label: l, value, unit, note }) => ({ label: l, value, unit, note })),
                     margins: m,
                     flow: { of: flow, kinds: flow.kinds.map((x) => kindName(t, x)) },
+                    accuracy: { of: hits, kinds: hits.kinds.map((x) => kindName(t, x)) },
                     // Every month in the file, not only those the chart shows.
                     inOut: whole?.months ?? null,
                     undated:
@@ -555,7 +559,8 @@ export function KeyFiguresView({
             page={body}
             sections={[
               { ids: ["kf-margins"], name: k.margins.title },
-              { ids: ["kf-flow"], name: k.flow.title },
+              // How each cost was hit stands right under where the sale goes: one step in the bar, which stays at seven.
+              flow.projects.length > 0 ? { ids: ["kf-flow"], name: k.flow.title } : { ids: ["kf-accuracy"], name: k.accuracy.title },
               { ids: ["kf-order-book"], name: k.orderBook.title },
               { ids: ["kf-look"], name: k.lookAt.title },
               { ids: ["kf-in-out"], name: k.sections.inOut },
@@ -590,6 +595,7 @@ export function KeyFiguresView({
             invoicedShare={now.invoicedShare}
             margins={m.rows}
             flow={flow}
+            hits={hits}
             finances={sums}
             today={today}
             numbers={projects.map((p) => p.number)}
@@ -615,6 +621,7 @@ export function KeyFiguresView({
         ) : (
           <div className="grid gap-4">
             {flow.projects.length > 0 ? <MoneyFlowPanel t={t} lang={lang} flow={flow} colours={colours} open={ways.open} /> : null}
+            {hits.kinds.length > 0 ? <AccuracyPanel t={t} lang={lang} of={hits} colours={colours} open={ways.open} /> : null}
             {m.rows.length > 0 ? (
               <OrderBook
                 t={t}

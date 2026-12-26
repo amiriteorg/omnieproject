@@ -6,6 +6,10 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Hvor godt ramte vi?** Nøgletal shows each kind of cost as the projects calculated it and what it ended at: a bar from the line in the middle, red past it
+  and green short of it, with the percentage and the kroner, the most over first. Each project is a dot in its colour, filled once it is closed in
+  e-conomic. A press lists the projects with their amounts. The figures are worked out on the closed projects, and while none is closed on all of them as
+  expected now, which it says. In the export it is a sheet of its own. By project type, phase and crew isn't there yet. The demo has one closed project.
 - **Tidslinje, Bemanding and Nøgletal, read faster.** On a phone Tidslinje gives each project's months the whole width, its name over them. Bemanding says
   who is on two projects, or put on while away, right under the people and on one line, not last on the page after the money. Nøgletal opens on two
   pictures over four figures: what to invoice and approve is on I dag, and with every figure in Nøgletal's list.

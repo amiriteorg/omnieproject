@@ -169,6 +169,8 @@ interface ProjectSpec {
   readonly phaseDays: number;
   readonly problem?: { readonly code: string; readonly params: Readonly<Record<string, string>> };
   readonly hours?: boolean;
+  /** Closed in e-conomic: nothing more is booked on it. */
+  readonly closed?: boolean;
 }
 
 const PROJECTS: readonly ProjectSpec[] = [
@@ -248,6 +250,7 @@ const PROJECTS: readonly ProjectSpec[] = [
     changes: [{ label: "Tillægsaftale nr. 1 Ændret værn", amount: 26_000, signed: true, invoicedAt: 0.9 }],
     phase: "aflevering",
     phaseDays: 19,
+    closed: true,
   },
   {
     number: "044",
@@ -711,7 +714,16 @@ export function portfolio(c: DemoCompany, pairings: Pairings, retrievedAt: Date)
   const economic = [
     ...c.made.flatMap((m) =>
       m.economic
-        ? [{ number: m.economic.number, name: m.plan.name, cost: m.economic.cost, invoiced: m.economic.invoiced, agreed: null }]
+        ? [
+            {
+              number: m.economic.number,
+              name: m.plan.name,
+              cost: m.economic.cost,
+              invoiced: m.economic.invoiced,
+              agreed: null,
+              closed: PROJECTS.some((p) => p.closed && p.number === m.plan.number),
+            },
+          ]
         : [],
     ),
     ...ECONOMIC_ONLY.map((e) => ({
@@ -720,6 +732,7 @@ export function portfolio(c: DemoCompany, pairings: Pairings, retrievedAt: Date)
       cost: toOre(e.cost),
       invoiced: toOre(e.invoiced),
       agreed: toOre(e.agreed),
+      closed: false,
     })),
   ];
   const ref = (e: (typeof economic)[number], byNumber: boolean) => ({
@@ -728,7 +741,7 @@ export function portfolio(c: DemoCompany, pairings: Pairings, retrievedAt: Date)
     sourceProjectId: e.number,
     number: e.number,
     name: e.name,
-    closed: false,
+    closed: e.closed,
     byNumber,
   });
   const taken = new Set<string>();

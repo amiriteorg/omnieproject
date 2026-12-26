@@ -8,6 +8,7 @@ import {
   readPaymentPlan,
 } from "@omnie/finance";
 import { type DesktopUi, fill } from "@omnie/localization";
+import type { Accuracy } from "./accuracy.ts";
 import { contribution, originalBudget } from "./contribution.ts";
 import type { ExportCell, ExportRow, ExportTable, Report } from "./export.ts";
 import { forecast } from "./forecast.ts";
@@ -473,6 +474,32 @@ function flowTable(x: DesktopUi["keyFigures"]["export"], flow: MoneyFlow, kinds:
   };
 }
 
+/** Hvor godt ramte vi? as a sheet: a row per project under each kind of cost. */
+function accuracyTable(x: DesktopUi["keyFigures"]["export"], a: Accuracy, kinds: readonly string[]): ExportTable {
+  return {
+    sheet: x.sheetAccuracy,
+    title: null,
+    header: [x.kind, x.project, x.projectName, x.closed, x.calculated, x.ended, x.difference, x.differencePercent],
+    rows: a.kinds.flatMap((k, i) =>
+      k.jobs.map((j) =>
+        row([
+          text(kinds[i] ?? ""),
+          text(j.number),
+          text(j.name),
+          text(j.closed ? x.yes : x.no),
+          amountCell(j.planned),
+          amountCell(j.ended),
+          amountCell(j.ended.minus(j.planned)),
+          percentCell(j.ratio),
+        ]),
+      ),
+    ),
+    notes: [x.exclVat, x.accuracyNote],
+    freezeColumns: 3,
+    reads: { lead: [0, 2], quiet: [1, 3] },
+  };
+}
+
 /** Nøgletal as a workbook's sheets, or CSV: the figures, DG per project, and, where the organization's records were
  * read, money in and out month by month, where the money is, and what there is to look at. */
 export function keyFiguresReport(
@@ -487,6 +514,8 @@ export function keyFiguresReport(
     readonly margins: Margins;
     /** What is sold, to each kind of cost and the DB, project by project; the kinds with the names they are shown by. */
     readonly flow?: { readonly of: MoneyFlow; readonly kinds: readonly string[] } | null;
+    /** Each kind of cost as calculated and as it ended, with the kinds' names. */
+    readonly accuracy?: { readonly of: Accuracy; readonly kinds: readonly string[] } | null;
     readonly inOut: readonly InOutMonth[] | null;
     /** The instalments without a date, which are in no month: what of them is invoiced, and what is planned. */
     readonly undated?: { readonly invoiced: Dec; readonly planned: Dec } | null;
@@ -561,6 +590,7 @@ export function keyFiguresReport(
         reads: { lead: [1], quiet: [0], total: { label: x.total, columns: [2, 3, 5] } },
       },
       ...(r.flow && r.flow.of.projects.length > 0 ? [flowTable(x, r.flow.of, r.flow.kinds)] : []),
+      ...(r.accuracy?.of.kinds.some((k) => k.jobs.length > 0) ? [accuracyTable(x, r.accuracy.of, r.accuracy.kinds)] : []),
       ...(r.inOut === null
         ? []
         : [
