@@ -59,6 +59,14 @@ const asks = (pg) => pg.evaluate(() => window.__asks);
   await pg.getByRole("button", { name: "Valby Langgade 60" }).click();
   await pg.locator(".crumbs").waitFor();
   const panel = pg.locator("section.economic-costs");
+  // With the list, the booked cost of the projects whose Budgetark says otherwise is read (2026-12-26); this one has no Budgetark.
+  await pg.waitForFunction(() => window.__asks.length >= 3, null, { timeout: 15_000 });
+  const listed = (await pg.evaluate(() => window.__asks.splice(0))).map((a) => `${a.key} ${a.to}`);
+  check(
+    "read with the list: the projects the two don't agree on, up to today",
+    listed.join() === "plan:038 2026-12-15,plan:039 2026-12-15,plan:041 2026-12-15",
+    listed.join(", "),
+  );
   check("a paired project's page has Fra e-conomic, read only when asked", (await panel.count()) === 1 && (await asks(pg)).length === 0);
   check(
     "it says it isn't kept or sent to an AI, in sight beside its title",

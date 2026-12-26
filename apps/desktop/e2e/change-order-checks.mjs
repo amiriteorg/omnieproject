@@ -46,7 +46,18 @@ async function page(data, { width = 1280, lang = "da" } = {}) {
 }
 // The commands the page may send, each by its exact name: the reads the list and the shell make, and the two saves of an
 // export the person chose. Anything else, a write above all, fails the read-only check.
-const READS = new Set(["portfolio", "settings", "ai_settings", "phases", "closes", "commitments", "budget_edits", "crew", "update_check"]);
+const READS = new Set([
+  "portfolio",
+  "settings",
+  "ai_settings",
+  "phases",
+  "closes",
+  "commitments",
+  "budget_edits",
+  "crew",
+  "economic_project",
+  "update_check",
+]);
 const SAVES = new Set(["save_workbook", "save_export"]);
 const readOnly = (asked) => asked.every((c) => READS.has(c) || SAVES.has(c));
 const place = (pg, name = "Tillæg") => pg.locator(".places").getByRole("button", { name: new RegExp(`^${name}`) });
