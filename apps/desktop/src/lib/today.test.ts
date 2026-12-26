@@ -1,8 +1,9 @@
 import { parseDecimal } from "@omnie/finance";
 import { desktopDa, desktopEn } from "@omnie/localization";
 import { describe, expect, it } from "vitest";
+import type { ProjectRow } from "./ipc.ts";
 import { type KeptPlan, newMilestone } from "./payment-plan-record.ts";
-import { todaySays, toInvoiceNow } from "./today.ts";
+import { ordersDue, todaySays, toInvoiceNow } from "./today.ts";
 
 // Invented plans only.
 
@@ -34,6 +35,30 @@ describe("what to invoice today", () => {
 
   it("keeps one just marked invoiced in its place while it can be taken back", () => {
     expect(toInvoiceNow(plans, TODAY, new Set(["a/sent"])).map((x) => x.key)).toEqual(["a/sent", "b/large", "a/small", "b/soon"]);
+  });
+});
+
+describe("the orders whose invoice should be booked by now", () => {
+  const order = (id: string, month: string | null) => ({ id, description: id, amount: "100", line: null, month });
+  const row = (key: string, commitments?: ProjectRow["commitments"]) => ({ key, number: key, name: key, commitments }) as ProjectRow;
+  const now = new Date(2026, 11, 15);
+
+  it("are those expected before this month, the longest overdue first; never one without a month", () => {
+    const due = ordersDue(
+      [
+        row("a", [order("november", "2026-11"), order("december", "2026-12"), order("never", null)]),
+        row("b", [order("august", "2026-08")]),
+      ],
+      now,
+    );
+    expect(due.map((o) => [o.project.key, o.order.id])).toEqual([
+      ["b", "august"],
+      ["a", "november"],
+    ]);
+  });
+
+  it("are none where a project's orders aren't read", () => {
+    expect(ordersDue([row("a"), row("b", { unknown: "commitments-not-read" })], now)).toEqual([]);
   });
 });
 

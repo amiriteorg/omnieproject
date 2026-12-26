@@ -260,7 +260,7 @@ const FOCUSED_NEXT = "Godkend 60.000,00 kr. af faktura KF-131 fra Fugemester Nor
     (await five.count()) === 5 && (await pg.locator(".today-decide [data-done]").count()) === 0,
   );
   await tile("Følg op").click();
-  check("…and what to follow up", (await lists()) === "today-follow" && (await pg.locator(".today-follow [data-task]").count()) === 4);
+  check("…and what to follow up", (await lists()) === "today-follow" && (await pg.locator(".today-follow [data-task]").count()) === 5);
   await tile("Fakturér").click();
   const number = pg.locator(".today-invoice input").first();
   await number.fill("2052");
@@ -289,6 +289,44 @@ const FOCUSED_NEXT = "Godkend 60.000,00 kr. af faktura KF-131 fra Fugemester Nor
     / wait for you$/.test(await says(pg)) && !/[æøå]/i.test(await pg.locator("#today-decide").innerText({ timeout: 5_000 })),
     await says(pg),
   );
+  await pg.close();
+}
+
+// ── An order whose invoice should be booked by now ──
+{
+  const pg = await page();
+  await toToday(pg);
+  const order = task(pg, "Stillads, 5 uger");
+  const says = flat(await order.innerText());
+  check(
+    "an order expected last month is asked about, with its project and amount",
+    says.includes("038 Østerbrogade 88") && says.includes("Faktura ventet i november 2026") && says.includes("22.000"),
+    says,
+  );
+  const were = await tops(pg);
+  await order.getByRole("button", { name: /^Fakturaen er bogført/ }).click();
+  await order.getByText("Fjernet").waitFor();
+  check("booked, it is taken out in its place, and nothing moves", JSON.stringify(await tops(pg)) === JSON.stringify(were));
+  check("and that is heard", (await heard(pg)).includes("er fjernet fra det disponerede"), await heard(pg));
+  await order.getByRole("button", { name: /^Fortryd/ }).click();
+  await order.getByRole("button", { name: /^Fakturaen er bogført/ }).waitFor();
+  await pg.waitForTimeout(300);
+  await order.getByRole("link").click();
+  await pg.locator(".commitment-row").first().waitFor();
+  const rows = (await pg.locator(".commitment-row .commitment-description").allInnerTexts()).map(flat);
+  check(
+    "Fortryd puts it back where it was, and its name leads to the project's orders",
+    rows.length === 2 && rows[0].startsWith("Stillads, 5 uger"),
+    rows.join(" | "),
+  );
+  await pg.goBack();
+  await order.waitFor();
+  check("Back comes to I dag again", (await pg.evaluate(() => location.hash)) === "#/i-dag");
+  await order.getByRole("button", { name: /^Fakturaen er bogført/ }).click();
+  await order.getByText("Fjernet").waitFor();
+  await order.getByRole("link").click();
+  await pg.locator(".commitment-row").first().waitFor();
+  check("taken out, it is no longer among them", (await pg.locator(".commitment-row").count()) === 1);
   await pg.close();
 }
 

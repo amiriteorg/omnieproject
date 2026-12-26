@@ -1091,6 +1091,7 @@ export function App() {
                     waiting={!capabilities.demo && !portalAsked}
                     role={recordsRole}
                     ways={todayWays}
+                    committing={committing}
                     counted={setWaits}
                   />
                 ) : place === "timeline" ? (

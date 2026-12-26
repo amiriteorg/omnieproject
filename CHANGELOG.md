@@ -6,6 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **I dag asks about orders that should be invoiced by now.** An order (Disponeret) counts in what a project is expected to cost until it is taken out, so
+  once its invoice is booked in e-conomic it counts twice. I dag's Følg op now shows each one whose month has passed. "Er bogført" takes it out where it stands,
+  with Fortryd, and the project's name leads to its orders. An order without a month isn't asked about.
 - **Amounts on an iPhone.** Safari there left a wide gap between an amount and "kr." where it has no øre. The gap is gone, and an amount is never broken
   over two lines.
 - **Resultat starts at the sale.** The picture of what moved a project's DB begins at the DB it was sold with, then the change orders and what the budget
