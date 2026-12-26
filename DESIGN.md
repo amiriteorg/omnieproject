@@ -814,6 +814,13 @@ old rules gone from `styles.css`. The pieces they share are in `src/components/p
 - **Style:** a quiet path before the title, 13px (on a phone the back arrow alone): the parent ("Projekter") as an Ink 3 button, 500, that turns ink on hover, the 14px forward chevron in Ink 3, and the current page ("039 Amagerbrogade 140") in Ink 2, cut with an ellipsis.
 
 
+#### A project's documents
+
+First on Filer. A line each: its kind as a drawn mark on the project's colour, its name, which opens it, and under it the kind, the weight (not on a
+phone) and who added it when. "Holdet ser den" is the one mark, a filled chip, "Hold" on a phone. The rest is behind the three dots. Files given wait in a
+grey field over the list, each with its name, kind and a switch for the crew, and one press keeps them. Over six documents of more than one kind, the kinds
+are a row of filters. On a fitter's page they come under the hours, by project, with neither who added them nor anything to change.
+
 ### I dag
 
 The first place in the menu, where the organization's records can be had: what needs the person now, from every module,

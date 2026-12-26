@@ -4,6 +4,7 @@ import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNo
 import { FIELD } from "../components/page.tsx";
 import { PRESSED, QuietButton } from "../components/panel.tsx";
 import { Icon, type IconName } from "../icons.tsx";
+import "../icons-sheet.ts";
 import { cn } from "../lib/utils.ts";
 import { asKind, type Plot, plotOf, type Suggested, slicesOf } from "../lib/workbooks/chart.ts";
 import type { Desk } from "../lib/workbooks/desk.ts";

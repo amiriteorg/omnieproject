@@ -32,6 +32,7 @@ import { FIELD, LINK } from "../components/page.tsx";
 import { ON, QuietButton } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
+import "../icons-sheet.ts";
 import { useAboveKeyboard } from "../lib/above-keyboard.ts";
 import { MAC } from "../lib/platform.ts";
 import { recall, remember } from "../lib/remember.ts";

@@ -41,9 +41,13 @@ export interface Env {
    * applied, and then left on: with it off, a suspension or a recovery ends no grant. An organization shuts its own agents out by
    * withdrawing its consent. */
   AGENTS?: string;
+  /** "on" lets a project's documents be kept (ADR-0013): /api/documents and the page's part for them. Unset, neither is there and
+   * nothing is kept. Production leaves it out until the owner says yes to keeping customers' documents. */
+  DOCUMENTS?: string;
 }
 
 export const agentsOn = (env: Env): boolean => env.AGENTS === "on";
+export const documentsOn = (env: Env): boolean => env.DOCUMENTS === "on";
 
 /** What a test replaces: the clock, and the fetch the pass-through calls Connect with (a fake Connect). The Worker itself passes
  * `Date.now` and leaves `fetch` out, so the runtime's own is used. */

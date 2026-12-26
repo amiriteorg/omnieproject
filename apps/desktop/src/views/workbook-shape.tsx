@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu.tsx";
 import { Icon, type IconName } from "../icons.tsx";
+import "../icons-sheet.ts";
 import { MAC } from "../lib/platform.ts";
 import { cn } from "../lib/utils.ts";
 import { type Desk, nameOfCopy } from "../lib/workbooks/desk.ts";

@@ -1,6 +1,6 @@
 import { LIMITS, OFFICE_ROLES, type OfficeRole, ROLES, type Role } from "./constants.ts";
 import { badRequest, type Ctx, forbidden, notFound, readJson, tooMany, unauthorized } from "./ctx.ts";
-import { agentsOn } from "./env.ts";
+import { agentsOn, documentsOn } from "./env.ts";
 import { endMembershipGrants } from "./grants.ts";
 import { hit } from "./limits.ts";
 import { log } from "./log.ts";
@@ -38,6 +38,7 @@ export function sessionInfo(ctx: Ctx): Response {
     organizations: s.organizations,
     ...(isOperator(ctx.env, s.userId) ? { operator: true } : {}),
     ...(agentsOn(ctx.env) ? { agents: true } : {}),
+    ...(documentsOn(ctx.env) ? { documents: true } : {}),
   });
 }
 

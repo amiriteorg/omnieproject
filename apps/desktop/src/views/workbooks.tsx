@@ -2,6 +2,7 @@ import { type DesktopUi, fill, formatAmount, formatDateTime, type Lang } from "@
 import { FileError, makeWorkbook, platformCompression } from "@omnie/workbook";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { capabilities } from "#transport";
+import { Asked } from "../components/asked.tsx";
 import { Confirm } from "../components/confirm.tsx";
 import { DropHint, useFilesDrop } from "../components/file-pick.tsx";
 import { type FilterTab, FilterTabs } from "../components/filter-tabs.tsx";
@@ -38,7 +39,7 @@ import {
 import { browserShelf, passingShelf, type Shelf, type Shelved } from "../lib/workbooks/shelf.ts";
 import { addBudgetarks, BudgetRows, FileName, FileRow, sortOut, type Told, useBudgetSource, When } from "./excel-files.tsx";
 import { WorkbookPage } from "./workbook.tsx";
-import { Asked, Clashes, Versions } from "./workbook-shared.tsx";
+import { Clashes, Versions } from "./workbook-shared.tsx";
 
 // Regneark (ADR-0012): any Excel workbook, opened as it is, worked in, and saved back as Excel with everything else in it
 // untouched. The file and what is changed stay in the person's own browser, until they share it with the office. A shared one

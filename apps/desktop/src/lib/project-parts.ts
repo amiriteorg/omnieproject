@@ -13,7 +13,7 @@ export const SECTIONS_OF: Readonly<Record<Part, readonly string[]>> = {
   money: ["project-payment-plan", "payments-title", "economic-costs"],
   stade: ["project-stade", "project-subcontracts"],
   crew: ["crew-on", "fitters-title", "hours-title", "phase-title"],
-  sources: ["to-fix", "sources-title", "offer-title"],
+  sources: ["to-fix", "documents-title", "sources-title", "offer-title"],
 };
 
 /** Each part's word in the project's address (lib/address.ts), Danish whatever the language. */
