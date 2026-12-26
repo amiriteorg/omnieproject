@@ -64,7 +64,9 @@ export function linesOf(
     const said = (c: Cell | undefined) => (typeof c?.value === "string" ? c.value.trim() : "");
     const last = numbers.at(-1);
     if (last) {
-      const name = words.find((w) => said(w).length > 2 && w.column <= last.column) ?? words[0];
+      const before = words.filter((w) => said(w).length > 2 && w.column <= last.column);
+      // Its name before its number: "036" stood for Strandvejen 12.
+      const name = before.find((w) => /\p{L}{2}/u.test(said(w))) ?? before[0] ?? words[0];
       const [first] = cells;
       lines.push({
         kind: "line",
@@ -98,7 +100,10 @@ export function linesOf(
     .filter((c) => c.name !== "")
     .sort((a, b) => a.column - b.column);
   // The one it comes to: what is summed or sold for, else the last.
-  const first = columns.find((c) => /i alt|samlet|total|beløb|salgspris/i.test(c.name)) ?? columns.at(-1);
+  const first =
+    columns.find((c) => /^(solgt|sold)$/i.test(c.name)) ??
+    columns.find((c) => /i alt|samlet|total|beløb|salgspris/i.test(c.name)) ??
+    columns.at(-1);
   return {
     lines,
     columns,

@@ -991,8 +991,6 @@ export function WorkbooksView({
                         <FileName open={opens}>{it.name}</FileName>
                         <p className="m-0 mt-0.5 text-note text-ink-3">
                           {fill(it.sheets === 1 ? w.oneSheet : w.manySheets, { count: it.sheets })}
-                          {" · "}
-                          {fill(w.formulas, { count: formatAmount(lang, String(it.formulas), 0) })}
                           {head ? ` · ${head.updatedByName}` : own?.changedAt ? ` · ${f.edited}` : null}
                         </p>
                       </>
