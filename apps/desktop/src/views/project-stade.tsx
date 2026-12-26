@@ -4,6 +4,7 @@ import { LINK } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
+import { headlineMoney } from "../lib/finances.ts";
 import type { EconomicInvoice } from "../lib/ipc.ts";
 import { localToday } from "../lib/phases.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
@@ -55,6 +56,7 @@ export function ProjectStadePanel({
   toStade,
   invoices = null,
   onSays,
+  quiet = false,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -70,6 +72,8 @@ export function ProjectStadePanel({
   invoices?: { readonly invoices: readonly EconomicInvoice[]; readonly retrievedAt: string } | null;
   /** Told what Stade says of the newest month, as it is read. */
   onSays?: (says: StadeWord) => void;
+  /** On the project's Stade tab: the one thing it says, and the chart, whose line under it has the figures. */
+  quiet?: boolean;
 }) {
   const s = t.stade;
   const number = project.number;
@@ -197,30 +201,39 @@ export function ProjectStadePanel({
       />
       {newest === null ? null : (
         <>
-          <KpiStrip label={s.project.title} className="mx-5 mt-3 mb-4">
-            <Key
-              label={s.columns.stade}
-              value={newest.percent === null ? null : formatPercent(lang, newest.percent.toFixed())}
-              note={formatMonth(lang, newest.month)}
-            />
-            <Key label={s.earned} value={money(lang, newest.earned)} note={s.exclVat} />
-            <Key label={s.invoiced} value={newest.invoiced ? money(lang, newest.invoiced.amount) : null} note={s.exclVat} />
-            <Key
-              label={
-                billing === null ? s.columns.difference : billing.state === "under" ? s.under : billing.state === "over" ? s.over : s.even
-              }
-              value={billing === null ? null : money(lang, billing.difference.abs())}
-              note={
-                billing === null
-                  ? s.unknownInvoiced
-                  : billing.state === "under"
-                    ? s.underNote
-                    : billing.state === "over"
-                      ? s.overNote
-                      : null
-              }
-            />
-          </KpiStrip>
+          {quiet && newest.percent !== null ? (
+            <p className="stade-says m-0 px-5 pt-2 pb-3 text-balance font-semibold text-ink text-lead leading-[1.3] tracking-[-0.018em] tabular-nums">
+              {fill(s.project.says[billing?.state ?? "unknown"], {
+                done: formatPercent(lang, newest.percent.toFixed(), 0),
+                amount: billing ? headlineMoney(lang, billing.difference.abs()) : "",
+              })}
+            </p>
+          ) : (
+            <KpiStrip label={s.project.title} className="mx-5 mt-3 mb-4">
+              <Key
+                label={s.columns.stade}
+                value={newest.percent === null ? null : formatPercent(lang, newest.percent.toFixed())}
+                note={formatMonth(lang, newest.month)}
+              />
+              <Key label={s.earned} value={money(lang, newest.earned)} note={s.exclVat} />
+              <Key label={s.invoiced} value={newest.invoiced ? money(lang, newest.invoiced.amount) : null} note={s.exclVat} />
+              <Key
+                label={
+                  billing === null ? s.columns.difference : billing.state === "under" ? s.under : billing.state === "over" ? s.over : s.even
+                }
+                value={billing === null ? null : money(lang, billing.difference.abs())}
+                note={
+                  billing === null
+                    ? s.unknownInvoiced
+                    : billing.state === "under"
+                      ? s.underNote
+                      : billing.state === "over"
+                        ? s.overNote
+                        : null
+                }
+              />
+            </KpiStrip>
+          )}
           <div className="px-5 pb-4">
             <ProgressChart t={t} lang={lang} rows={rows} labelledBy="project-stade" />
           </div>

@@ -296,6 +296,10 @@ row, and a small sheet for each way to begin (`components/sheet-pictures.tsx`). 
 19. **What is few is seen one by one:** a hit rate of 8 of 13 is a ring of 13 pieces (`components/piece-ring.tsx`, up to 24), and a stage of offers a bar with a part for each.
 20. **On a phone, Kalkyle is its blocks:** each its sum and its bar, and under it only the lines over their budget (and one edited or open). A press on the block
     has the rest.
+21. **A project's tab says one thing and draws it;** its other figures are on Alt, and a form waits behind its button (Skift fase, Sæt på). Hold draws the hours used
+    past the hours produced on one scale (`lib/hours-scale.ts`), with the budget's end through both. A part of what is known is never held against the whole budget:
+    hours written in Omnie are no share of the sheet's wage budget, which e-conomic's bookings fill too.
+22. **A ring says what it is a share of, or it isn't a ring:** Underentreprenører draws each firm's work done and invoicing as bars on its contract, with a key.
 On the tiles, Stade says "Ikke faktureret" and "Faktureret forud"; its list and records keep the glossary's Underfaktureret and Overfaktureret.
 
 What a picture draws is worked out by the same rules as the part it leads to (`lib/pictures.ts`), and a drawing is never alone: a

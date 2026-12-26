@@ -34,6 +34,7 @@ export const desktopDa: DesktopUi = {
   project: {
     ...desktopDaFirst.project,
     figures: "Hvor projektet står",
+    changePhase: "Skift fase",
     budgetLeftIsEconomic: "Omkostningsbudget − omkostning til dato ifølge e-conomic",
     toFix: "Ret i Budgetarket",
     toSign: "Til underskrift",
@@ -1106,6 +1107,8 @@ export const desktopDa: DesktopUi = {
     produced: "Produceret",
     consumed: "Forbrugt",
     deviation: "Afvigelse",
+    /** Beside the bars on a project's Hold tab. */
+    scale: { budget: "budget {hours}", more: "{hours} over det producerede", fewer: "{hours} under det producerede" },
     completion: "Færdiggørelse",
     completionIs: "Budget {budget} · realiseret {actual}",
     notFilled: "Ikke udfyldt endnu",
@@ -3752,7 +3755,7 @@ export const desktopDa: DesktopUi = {
       retainedNote: "Til aflevering",
     },
     /** On a firm's tile: how much of its contract is approved, and what is left of it. */
-    tiles: { approved: "{percent} godkendt", left: "{amount} tilbage", beyond: "{amount} over" },
+    tiles: { left: "{amount} tilbage", beyond: "{amount} over", before: "Faktureret før", here: "Denne faktura" },
     decisions: {
       title: "Til beslutning",
       note: "Fakturaer, der venter, de forfaldne først. Godkend det, arbejdet berettiger, i ét tryk, eller hold dem med en grund.",
@@ -4003,6 +4006,7 @@ export const desktopDa: DesktopUi = {
       waitingNote: "{count} fakturaer",
       waitingNoteOne: "1 faktura",
       waitingNone: "Intet venter",
+      says: "{amount} til beslutning",
       look: "{count} fakturaer har noget at se på",
       lookOne: "1 faktura har noget at se på",
     },
@@ -4372,6 +4376,13 @@ export const desktopDa: DesktopUi = {
       open: "Åbn i Stade",
       look: "{count} at se på i Stade",
       lookOne: "1 at se på i Stade",
+      /** The one thing a project's Stade tab says over its chart. */
+      says: {
+        under: "{done} udført, {amount} ikke faktureret",
+        over: "{done} udført, {amount} faktureret forud",
+        even: "{done} udført og faktureret",
+        unknown: "{done} udført",
+      },
     },
     chart: {
       earned: "Udført",

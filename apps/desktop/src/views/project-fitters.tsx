@@ -77,6 +77,7 @@ export function ProjectFittersPanel({
   waiting,
   role,
   toHours,
+  quiet = false,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -86,6 +87,8 @@ export function ProjectFittersPanel({
   role: string | null;
   /** Opens Timer, where everyone's month is. */
   toHours?: (() => void) | undefined;
+  /** On the project's Hold tab: the people, one line of their hours, and the form behind its button. */
+  quiet?: boolean;
 }) {
   const f = t.fitters;
   const writes = mayWrite(role, "crew");
@@ -95,6 +98,7 @@ export function ProjectFittersPanel({
   const [before, setBefore] = useState<ProjectCrew | null>(null);
   const [said, setSaid] = useState<{ readonly text: string; readonly bad?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
   const today = copenhagenDay(new Date());
 
   useEffect(() => {
@@ -159,12 +163,20 @@ export function ProjectFittersPanel({
         info={f.intro}
         says={people.length > 0 ? people.map((p) => p.name).join(", ") : undefined}
         actions={
-          toHours ? (
-            <QuietButton onClick={toHours}>
-              <Icon name="hours" />
-              {f.toHours}
-            </QuietButton>
-          ) : null
+          <>
+            {quiet && writes && ready && ready.fitters.length > 0 ? (
+              <QuietButton className="fitter-adding" aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
+                <Icon name="plus" />
+                {f.add}
+              </QuietButton>
+            ) : null}
+            {toHours ? (
+              <QuietButton onClick={toHours}>
+                <Icon name="hours" />
+                {f.toHours}
+              </QuietButton>
+            ) : null}
+          </>
         }
       />
       {read.state === "loading" ? (
@@ -178,7 +190,18 @@ export function ProjectFittersPanel({
         </p>
       ) : (
         <>
-          {cost && Number(cost.hours) > 0 ? (
+          {/* The sheet's budget isn't held against them here: only what is written in Omnie is known, and 16 % of a budget
+              e-conomic says is spent reads as a job hardly begun. */}
+          {quiet && cost && Number(cost.hours) > 0 ? (
+            <p className="fitters-sum m-0 px-5 pt-3 text-body text-ink-2 tabular-nums">
+              <span className="font-semibold text-ink">{hoursText(t, lang, cost.hours)}</span>
+              {thisMonth
+                ? ` · ${fill(f.hoursMonth, { hours: hoursText(t, lang, thisMonth.hours), month: monthName(lang, thisMonth.month) })}`
+                : null}
+              {cost.currency ? <> · {money(lang, parseDecimal(cost.cost))}</> : null}
+            </p>
+          ) : null}
+          {!quiet && cost && Number(cost.hours) > 0 ? (
             <dl className="m-0 mt-3.5 grid grid-cols-4 gap-x-6 gap-y-4 px-5 @max-[760px]/work:grid-cols-2">
               <Figure
                 label={f.hours}
@@ -242,7 +265,7 @@ export function ProjectFittersPanel({
               ))}
             </ul>
           )}
-          {writes && ready ? (
+          {writes && ready && (!quiet || adding || ready.fitters.length === 0) ? (
             <AddFitter
               t={t}
               today={today}

@@ -699,6 +699,7 @@ export function ProjectView({
                       toStade={toStade}
                       invoices={read?.invoices ? { invoices: read.invoices, retrievedAt: read.retrievedAt } : null}
                       onSays={setStadeSays}
+                      quiet={!whole}
                     />
                   ) : null}
                   {/* Its subcontractors (module 8): their work done against what they have invoiced, and what waits. */}
@@ -711,6 +712,7 @@ export function ProjectView({
                       waiting={budgets.waiting}
                       role={budgets.role}
                       toSubcontracts={toSubcontracts}
+                      quiet={!whole}
                     />
                   ) : null}
                   {/* The offer the project was sold on, and its calculation (views/offer.tsx): too long to pair, so above the hours,
@@ -718,7 +720,7 @@ export function ProjectView({
                   <OfferPanel t={t} lang={lang} row={row} />
 
                   <div className={pair("hours-title", "commitments-title")}>
-                    <HoursPanel t={t} lang={lang} row={row} />
+                    <HoursPanel t={t} lang={lang} row={row} quiet={!whole} />
                     {/* What is ordered and not yet invoiced, recorded here and kept on this computer only: Hvor ender vi? counts it. */}
                     {/* Only for a project with a Budgetark: one known from e-conomic alone has no forecast, and its key changes once a
               Budgetark is found, which would leave what was recorded under it behind (the review of #47). */}
@@ -731,7 +733,7 @@ export function ProjectView({
             page opens on (the audit of 2026-12-20, Sales 10); the phase itself is beside the title, and leads here. Beside it,
             who is planned on the project, and when. */}
                   <div className={pair("phase-title", "crew-on")}>
-                    {capabilities.editing ? <PhasePanel t={t} lang={lang} row={row} phasing={phasing} /> : null}
+                    {capabilities.editing ? <PhasePanel t={t} lang={lang} row={row} phasing={phasing} quiet={!whole} /> : null}
                     <ProjectCrew
                       t={t}
                       lang={lang}
@@ -756,6 +758,7 @@ export function ProjectView({
                         waiting={budgets.waiting}
                         role={budgets.role}
                         toHours={toHours ?? undefined}
+                        quiet={!whole}
                       />
                     ) : null}
                     <Panel className="sources" aria-labelledby="sources-title">

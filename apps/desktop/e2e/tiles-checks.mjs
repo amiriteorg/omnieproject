@@ -350,6 +350,55 @@ for (const [name, options, most] of [
   check(`on ${name}, and opens to its own instalments`, await sheet.locator(".pp-row").first().isVisible());
   const badMoney = await audit(pg);
   check(`on ${name}, Betaling with it open has no axe violation`, badMoney.length === 0, badMoney.join(" | "));
+  // Hold and Stade say one thing and draw it; what is typed waits behind its button (the audit of 2026-12-26).
+  await go(pg, "projekter/036/hold");
+  await pg.locator(".hours-bars").waitFor();
+  await pg.locator(".project-fitters li").first().waitFor();
+  const hold = await pg.evaluate(() => {
+    const box = (q) => document.querySelector(q)?.getBoundingClientRect();
+    const [panel, produced, over] = [
+      box(".hours-panel"),
+      box('.hours-bars [data-of="produced"] .bg-series-earned'),
+      box(".hours-bars .scale-over"),
+    ];
+    const seen = (q) => document.querySelector(q)?.checkVisibility() ?? false;
+    return {
+      inside: produced.left - panel.left >= 12 && panel.right - over.right >= 12,
+      meets: Math.abs(produced.right - over.left),
+      share: over.width / produced.width,
+      forms: [seen(".phase-form"), seen(".add-fitter"), seen(".hours-figures")],
+      says: [...document.querySelectorAll(".hours-bars .scale-says")].map((e) => e.textContent),
+      sum: document.querySelector(".fitters-sum").textContent,
+    };
+  });
+  check(
+    `on ${name}, Hold draws the hours used past the hours produced, on one scale`,
+    hold.inside &&
+      hold.meets < 1 &&
+      Math.abs(hold.share - 196 / 1153) < 0.01 &&
+      hold.says.join("|") === "budget 1.240 t|196 t over det producerede",
+    JSON.stringify(hold),
+  );
+  check(`on ${name}, and no form or budget share is in the way`, hold.forms.every((x) => !x) && !hold.sum.includes("%"), hold.sum);
+  await pg.locator(".phase-changing").click();
+  check(
+    `on ${name}, Skift fase opens it with the choice in hand`,
+    (await pg.locator(".phase-form").isVisible()) && (await pg.evaluate(() => document.activeElement?.classList.contains("phase-choice"))),
+  );
+  await pg.locator(".fitter-adding").click();
+  check(`on ${name}, and Sæt på the one for the crew`, await pg.locator(".add-fitter").isVisible());
+  const badHold = await audit(pg);
+  check(`on ${name}, Hold with both open has no axe violation`, badHold.length === 0, badHold.join(" | "));
+  await go(pg, "projekter/036/stade");
+  await pg.locator(".stade-says").waitFor();
+  await pg.locator(".firms-says").waitFor();
+  const stadeTab = [flat(await pg.locator(".stade-says").innerText()), flat(await pg.locator(".firms-says").innerText())];
+  check(
+    `on ${name}, Stade says how far and what is not invoiced, then what waits for a decision`,
+    stadeTab.join("|") === "95 % udført, 90 t kr. ikke faktureret|219 t kr. til beslutning" &&
+      (await pg.locator("main .kpi:visible").count()) === 0,
+    stadeTab.join(" | "),
+  );
   await go(pg, "projekter/036/resultat");
   const [n, figures, drawn] = [await wordsOf(pg), await pg.locator(".ending-figures").isVisible(), await pg.locator(".bridge-row").count()];
   check(
@@ -644,7 +693,7 @@ const RECORDS = [
   ["betalingsplaner", ".plans-rings li", ".plans-rings", 60],
   ["stade", ".stade-rings li", ".stade-rings", 60],
   ["noegletal", ".kf-tiles .tile", ".kf-tiles", 50],
-  ["underentreprenoerer", ".ue-rings li", ".ue-rings", 90],
+  ["underentreprenoerer", ".ue-bars li", ".ue-bars", 90],
   ["tillaeg", ".change-stages li", ".change-stages", 90],
   ["kalkulationer", ".stages li", ".stages", 60],
   ["timer", ".hours-people li", ".hours-people", 50],
@@ -963,14 +1012,14 @@ for (const [name, options] of [
   const marked = flat(await pg.locator('nav[aria-label="Afsnit"] [aria-current]').innerText());
   check("the section led to is the one marked in the bar", marked === "At se på", marked);
 
-  // Underentreprenører: a ring opens its firm, and back leads to the rings.
+  // Underentreprenører: a firm's bar opens it, and back leads to the bars.
   await go(pg, "underentreprenoerer");
-  const firm = pg.locator(".ue-rings li").first();
+  const firm = pg.locator(".ue-bars li").first();
   await firm.getByRole("button").click();
-  await pg.locator(".ue-rings").waitFor({ state: "detached" });
+  await pg.locator(".ue-bars").waitFor({ state: "detached" });
   await pg.goBack();
-  await pg.locator(".ue-rings").waitFor();
-  check("a firm's ring opens it, and back leads to the rings", (await hash(pg)) === "#/underentreprenoerer", await hash(pg));
+  await pg.locator(".ue-bars").waitFor();
+  check("a firm's bar opens it, and back leads to the bars", (await hash(pg)) === "#/underentreprenoerer", await hash(pg));
 
   // Kalkulationer: a stage is a filter.
   await go(pg, "kalkulationer");

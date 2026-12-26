@@ -5,6 +5,7 @@ import { LINK } from "../components/page.tsx";
 import { KpiStrip, Panel, PanelHead, Reading } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
+import { headlineMoney } from "../lib/finances.ts";
 import { copenhagenDay } from "../lib/my-hours.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import { decisions, readSubcontracts, type SubcontractsRead, totals } from "../lib/subcontracts.ts";
@@ -33,6 +34,7 @@ export function ProjectSubcontractsPanel({
   waiting,
   role,
   toSubcontracts,
+  quiet = false,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -44,6 +46,8 @@ export function ProjectSubcontractsPanel({
   waiting: boolean;
   role: string | null;
   toSubcontracts: ToSubcontracts;
+  /** On the project's Stade tab: what waits for a decision, and the firms' bars. */
+  quiet?: boolean;
 }) {
   const u = t.subcontracts;
   const p = u.project;
@@ -128,31 +132,37 @@ export function ProjectSubcontractsPanel({
           </Button>
         }
       />
-      <KpiStrip label={p.title} className="mx-5 mt-3 mb-4">
-        <Key label={p.contract} value={money(lang, sum(rows.map((r) => r.figures.contract)))} note={p.contractNote} />
-        <Key
-          label={p.earned}
-          value={measured.length > 0 ? money(lang, earned) : null}
-          note={measured.length === rows.length ? p.earnedAll : fill(p.earnedNote, { count: measured.length, all: rows.length })}
-        />
-        <Key
-          label={p.invoiced}
-          value={money(lang, sum(rows.map((r) => r.figures.invoiced)))}
-          note={fill(p.invoicedNote, { amount: formatMoney(lang, sums.approved.toDecimalPlaces(2).toFixed(), "DKK") })}
-        />
-        <Key
-          label={p.waiting}
-          value={money(lang, sums.waiting)}
-          note={
-            sums.waitingCount === 0
-              ? p.waitingNone
-              : [
-                  sums.waitingCount === 1 ? p.waitingNoteOne : fill(p.waitingNote, { count: sums.waitingCount }),
-                  ...(sums.overdue > 0 ? [fill(u.kpi.overdueNote, { count: sums.overdue })] : []),
-                ].join(" · ")
-          }
-        />
-      </KpiStrip>
+      {quiet ? (
+        <p className="firms-says m-0 px-5 pt-2 pb-4 font-semibold text-ink text-lead leading-[1.3] tracking-[-0.018em] tabular-nums">
+          {sums.waitingCount === 0 ? p.waitingNone : fill(p.says, { amount: headlineMoney(lang, sums.waiting) })}
+        </p>
+      ) : (
+        <KpiStrip label={p.title} className="mx-5 mt-3 mb-4">
+          <Key label={p.contract} value={money(lang, sum(rows.map((r) => r.figures.contract)))} note={p.contractNote} />
+          <Key
+            label={p.earned}
+            value={measured.length > 0 ? money(lang, earned) : null}
+            note={measured.length === rows.length ? p.earnedAll : fill(p.earnedNote, { count: measured.length, all: rows.length })}
+          />
+          <Key
+            label={p.invoiced}
+            value={money(lang, sum(rows.map((r) => r.figures.invoiced)))}
+            note={fill(p.invoicedNote, { amount: formatMoney(lang, sums.approved.toDecimalPlaces(2).toFixed(), "DKK") })}
+          />
+          <Key
+            label={p.waiting}
+            value={money(lang, sums.waiting)}
+            note={
+              sums.waitingCount === 0
+                ? p.waitingNone
+                : [
+                    sums.waitingCount === 1 ? p.waitingNoteOne : fill(p.waitingNote, { count: sums.waitingCount }),
+                    ...(sums.overdue > 0 ? [fill(u.kpi.overdueNote, { count: sums.overdue })] : []),
+                  ].join(" · ")
+            }
+          />
+        </KpiStrip>
+      )}
       <FirmBars t={t} lang={lang} rows={rows} className="px-5 pb-4" />
       {/* What Omnie finds on the invoices waiting, with the way to them: the fixes are there. */}
       {look > 0 ? (
