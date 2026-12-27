@@ -78,6 +78,7 @@ import {
   readOfficeClose,
   readOfficeCloseKey,
   readOfficeCostTypes,
+  readOfficeEdits,
   readOfficeOrders,
   readOfficePhases,
   readPaymentPlan,
@@ -717,6 +718,15 @@ export const KINDS: Readonly<Record<string, Kind>> = {
     project: "none",
     once: true,
     fixed: true,
+  },
+  // The budgets of a project's lines revised in Omnie (amendment 8): kept beside its Budgetark, which is never written to.
+  "budget-edits": {
+    read: EVERYONE_BUT_INTEGRATION,
+    write: ["management", "finance", "project-manager"],
+    approve: [],
+    prepare: prepareOffice(readOfficeEdits),
+    project: "required",
+    once: true,
   },
   // Which of the budget's lines an e-conomic cost type is counted on, and the projects that are done with their Budgetark:
   // both change a forecast, so they are the organization's and not one computer's.

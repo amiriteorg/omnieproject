@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { demoRecords } from "./demo/records.ts";
-import type { Commitment, NewClose } from "./ipc.ts";
+import type { BudgetEdit, Commitment, NewClose } from "./ipc.ts";
 import { missingFrom, type Whole } from "./own-kept.ts";
 import type { Records } from "./records.ts";
 import { mergedOrders, numberOf, sharedCode, sharedKept } from "./shared-kept.ts";
@@ -84,6 +84,34 @@ describe("what the office shares", () => {
     expect(of(await theirs.phaseSet("036", "Strandvejen 12", "garanti", "2026-12-14"))).toEqual([1, 2, 4]);
   });
 
+  it("has one budget for a line, whoever revised it, and both people's where they revised two", async () => {
+    const [mine, theirs] = two();
+    const who = { project: "036", projectName: "Strandvejen 12", file: "036.xlsx" };
+    const [glass, steel] = [
+      { number: "14", name: "Glas " },
+      { number: "20", name: "Stål" },
+    ];
+    expect(await mine.edits()).toEqual({ edits: [], by: {} });
+    await theirs.edits();
+    const made = await mine.editSet(who, glass, "250000", "Aftalt", "201628", null);
+    expect(made.edits).toEqual([{ ...who, line: glass, amount: "250000", note: "Aftalt", sheet: "201628", at: "2026-12-14T10:00:00Z" }]);
+    expect(made.by).toEqual({ "036": { name: "Demo", at: NOW.toISOString() } });
+    // From a list read before that: beside it.
+    const both = await theirs.editSet(who, steel, "9", "", null, "2026-12-01T08:00:00Z");
+    expect(both.edits.map((e) => [e.line.name, e.amount, e.at])).toEqual([
+      ["Glas ", "250000", "2026-12-14T10:00:00Z"],
+      ["Stål", "9", "2026-12-01T08:00:00Z"],
+    ]);
+    // The same line, changed there since it was read here: nothing is kept, and theirs is there to go on from.
+    await expect(mine.editRemove("036", steel)).resolves.toMatchObject({ edits: [{ line: glass }] });
+    await theirs.editSet(who, glass, "1", "", "201628", null);
+    await expect(mine.editSet(who, glass, "2", "", "201628", null)).rejects.toBe("shared-changed");
+    await expect(mine.editRemove("036", glass)).resolves.toMatchObject({ edits: [{ line: steel }] });
+    expect((await theirs.edits()).edits.map((e) => e.line.name)).toEqual(["Stål"]);
+    // The last one taken away: no one is said to have changed what isn't there.
+    expect(await theirs.editRemove("036", steel)).toEqual({ edits: [], by: {} });
+  });
+
   it("closes a month once, whoever is first, and again only from the last", async () => {
     const [mine, theirs] = two();
     const close = (id: string, restates: string | null): NewClose => ({ id, period: "2026-11", calculation: 1, restates, projects: [] });
@@ -135,13 +163,15 @@ describe("what the office shares", () => {
 
   it("is changed by who may, as the portal has it", () => {
     const may = (role: string) =>
-      (["orders", "phases", "month-close", "cost-types", "budget-source"] as const).filter((kind) => sharedKept(records(), role).may(kind));
-    expect(may("management")).toEqual(["orders", "phases", "month-close", "cost-types", "budget-source"]);
-    expect(may("project-manager")).toEqual(["orders", "phases", "cost-types"]);
+      (["orders", "phases", "month-close", "cost-types", "budget-source", "budget-edits"] as const).filter((kind) =>
+        sharedKept(records(), role).may(kind),
+      );
+    expect(may("management")).toEqual(["orders", "phases", "month-close", "cost-types", "budget-source", "budget-edits"]);
+    expect(may("project-manager")).toEqual(["orders", "phases", "cost-types", "budget-edits"]);
     expect(may("sales")).toEqual(["phases"]);
     expect(may("auditor")).toEqual([]);
     expect(may("organization-admin")).toEqual([]);
-    expect(may("organization-admin+finance")).toEqual(["orders", "phases", "month-close", "cost-types", "budget-source"]);
+    expect(may("organization-admin+finance")).toEqual(["orders", "phases", "month-close", "cost-types", "budget-source", "budget-edits"]);
   });
 
   it("is never taken for empty where it can't be read", async () => {
@@ -159,6 +189,16 @@ describe("what the office shares", () => {
 });
 
 describe("what this computer had before", () => {
+  const edit = (name: string, amount: string): BudgetEdit => ({
+    project: "036",
+    projectName: "Strandvejen 12",
+    file: "036.xlsx",
+    line: { number: null, name },
+    amount,
+    note: "",
+    sheet: null,
+    at: "2026-12-01T08:00:00Z",
+  });
   const phase = (id: number, project: string, from: string) => ({
     id,
     project,
@@ -175,35 +215,40 @@ describe("what this computer had before", () => {
     projects: [],
     madeAt: "2026-12-01T08:00:00Z",
   });
-  const none: Whole = { orders: {}, phases: [], closes: [], placing: new Map() };
+  const none: Whole = { orders: {}, phases: [], closes: [], placing: new Map(), edits: [] };
   const own: Whole = {
     orders: { "plan:036": [order("a"), order("b")], "plan:038": [order("c")] },
     phases: [phase(2, "036", "2026-12-01"), phase(1, "036", "2026-11-01"), phase(3, "038", "2026-10-01")],
     closes: [close("c1", "2026-10"), close("c2", "2026-11"), close("c3", "2026-11")],
     placing: new Map([["1090", "14"]]),
+    edits: [edit("Glas", "1"), edit("Stål", "2")],
   };
-  const all = { orders: true, phases: true, closes: true, placing: true };
+  const all = { orders: true, phases: true, closes: true, placing: true, edits: true };
 
   it("is offered where the office hasn't got it: an order by its ID, a phase by its project, a close by its month", () => {
-    expect(missingFrom(none, own, all).count).toEqual({ orders: 3, phases: 2, closes: 2 });
+    expect(missingFrom(none, own, all).count).toEqual({ orders: 3, phases: 2, closes: 2, edits: 2 });
     const office: Whole = {
       orders: { "plan:036": [order("a")] },
       phases: [phase(9, "038", "2026-12-01")],
       closes: [close("k", "2026-12")],
       months: ["2026-10", "2026-12"],
       placing: new Map([["1", "1"]]),
+      edits: [edit("Glas", "9")],
     };
     const missing = missingFrom(office, own, all);
     expect(missing.orders).toEqual({ "plan:036": [order("b")], "plan:038": [order("c")] });
     expect(missing.phases.map((p) => p.id)).toEqual([1, 2]);
     expect(missing.closes.map((c) => c.id)).toEqual(["c3"]);
     expect(missing.placing.size).toBe(0);
+    // A line the office has given another budget keeps the office's.
+    expect(missing.edits).toEqual([edit("Stål", "2")]);
   });
   it("is offered only as far as the role may keep it", () => {
-    expect(missingFrom(none, own, { orders: false, phases: true, closes: false, placing: false })).toMatchObject({
+    expect(missingFrom(none, own, { orders: false, phases: true, closes: false, placing: false, edits: false })).toMatchObject({
       orders: {},
       closes: [],
-      count: { orders: 0, phases: 2, closes: 0 },
+      edits: [],
+      count: { orders: 0, phases: 2, closes: 0, edits: 0 },
     });
   });
 });

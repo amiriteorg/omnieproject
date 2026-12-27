@@ -1,6 +1,8 @@
 import {
   OFFICE_FORMAT,
   type OfficeClose,
+  type OfficeEdit,
+  type OfficeEdits,
   type OfficeOrder,
   type OfficePhase,
   type OfficePhases,
@@ -9,18 +11,19 @@ import {
   readOfficeClose,
   readOfficeCloseKey,
   readOfficeCostTypes,
+  readOfficeEdits,
   readOfficeOrders,
   readOfficePhases,
 } from "@omnie/finance";
 import { numberKey } from "./commitments.ts";
-import type { Close, Commitment, NewClose } from "./ipc.ts";
+import type { BudgetEdit, BudgetEdits, Close, Commitment, LineRef, NewClose } from "./ipc.ts";
 import type { Placing } from "./kalkyle.ts";
 import type { By, Kept, WithBy } from "./kept.ts";
 import { isPhase, type PhaseChange, type Phases } from "./phases.ts";
 import { mayWrite, type RecordHead, type RecordKind, type Records, type RecordsFailure, type Result } from "./records.ts";
 
-// Disponeret, the phases and the monthly closes as the organization keeps them (ADR-0010 amendment 7): one record a project
-// for the first two, one a close for the last. A change is put into the newest there is, so two who change different things
+// Disponeret, the phases, the budgets revised in Omnie and the monthly closes as the organization keeps them (ADR-0010 amendments
+// 7 and 8): one record a project for the first three, one a close for the last. A change is put into the newest there is, so two who change different things
 // at once both keep theirs; where both changed the same one, nothing is kept, and the person is told. A failure is thrown as
 // its code, as every other command's is.
 
@@ -150,6 +153,11 @@ export function mergedOrders(
   return [...next, ...mine.filter((c) => !was.has(c.id) && !other.has(c.id))];
 }
 
+const onLine = (line: LineRef) => (e: OfficeEdit) => e.line.number === line.number && e.line.name === line.name;
+const sameEdit = (a: OfficeEdit | undefined, b: OfficeEdit | undefined) =>
+  a === b ||
+  (a !== undefined && b !== undefined && (["projectName", "file", "amount", "note", "sheet", "at"] as const).every((k) => a[k] === b[k]));
+
 const commitment = ({ project: _, ...order }: OfficeOrder): Commitment => order;
 
 const stamp = (now: Date) => now.toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -164,6 +172,7 @@ export function sharedKept(records: Records, role: string | null, now: () => Dat
   const phases = new OnePerProject(records, "phases", readOfficePhases);
   const types = new OnePerProject(records, "cost-types", readOfficeCostTypes);
   const placed = (): Placing => new Map((types.all.get(null)?.value.types ?? []).map((p) => [p.type, p.line]));
+  const revised = new OnePerProject(records, "budget-edits", readOfficeEdits);
   const sources = new OnePerProject(records, "budget-source", readOfficeBudgetSource);
   const left = () => sources.all.get(null)?.value.omnie ?? [];
   // One at a time, so a list read before a save is never put over it.
@@ -198,6 +207,30 @@ export function sharedKept(records: Records, role: string | null, now: () => Dat
     }
     return { changes, by };
   };
+
+  const edited = (): WithBy<BudgetEdits> => {
+    const edits: BudgetEdit[] = [];
+    const by: Record<string, By> = {};
+    for (const [project, one] of revised.all) {
+      if (project === null || one.value.edits.length === 0) continue;
+      by[project] = one.by;
+      for (const e of one.value.edits) edits.push({ project, ...e });
+    }
+    return { edits, by };
+  };
+  /** Another edit on a project's line, or none: nothing is kept where a colleague has changed that line since it was read. */
+  const revise = (project: string, line: LineRef, next: OfficeEdit | null) =>
+    inTurn(async () => {
+      const on = onLine(line);
+      const base = revised.all.get(project)?.value.edits.find(on);
+      if (next === null && base === undefined) return edited();
+      await revised.change(project, `${project} Justeringer`, (was): OfficeEdits | null => {
+        const theirs = was?.edits ?? [];
+        if (!sameEdit(theirs.find(on), base)) return null;
+        return { format: OFFICE_FORMAT, edits: [...theirs.filter((e) => !on(e)), ...(next ? [next] : [])] };
+      });
+      return edited();
+    });
 
   const fullClose = async (id: string): Promise<Close> => {
     const kept = got(await records.get("month-close", id));
@@ -246,6 +279,18 @@ export function sharedKept(records: Records, role: string | null, now: () => Dat
         }));
         return phased();
       }),
+    edits: () => inTurn(async () => (await revised.read(), edited())),
+    editSet: ({ project, projectName, file }, line, amount, note, sheet, at) =>
+      revise(project, line, {
+        projectName,
+        file,
+        line: { number: line.number, name: line.name },
+        amount,
+        note,
+        sheet,
+        at: at ?? stamp(now()),
+      }),
+    editRemove: (project, line) => revise(project, line, null),
     // The newest close of the last months closed: what the list and a project are set against, and what a month closed again
     // restates. The rest stay kept, and are not fetched.
     closes: async () => {

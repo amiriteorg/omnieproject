@@ -169,7 +169,7 @@ export function KalkylePanel({
   const [at, setAt] = useState<At | null>(null);
   const [showEmpty, setShowEmpty] = useState(false);
   const who: ProjectId = { project: row.plan?.number ?? row.number, projectName: row.plan?.name ?? row.name, file: row.plan?.file ?? "" };
-  const canEdit = capabilities.editing && row.plan !== null && editing.ready && editing.problem === null;
+  const canEdit = capabilities.editing && row.plan !== null && editing.ready && editing.problem === null && editing.may;
   // A read of the edits that failed is tried again when this is opened (a file moved aside since, say).
   const { problem, retry } = editing;
   useEffect(() => {
@@ -259,7 +259,7 @@ export function KalkylePanel({
       <div className="mt-3 grid gap-2 empty:hidden">
         {/* On Alt the cost table over it says them. */}
         {main ? <UnplacedEdits t={t} lang={lang} who={who} unplaced={row.adjusted?.unplaced ?? []} editing={editing} /> : null}
-        <EditStatus t={t} project={who.project} editing={editing} undone={undone} />
+        <EditStatus t={t} lang={lang} project={who.project} editing={editing} undone={undone} />
       </div>
       <div ref={box} className="min-w-0">
         {k === null ? (

@@ -1109,6 +1109,23 @@ describe("hours (module 7)", () => {
     expect((await sales.client.post("/api/records/cost-types", types)).status).toBe(403);
     expect((await t.manager.client.post("/api/records/cost-types", types)).status).toBe(201);
     expect((await t.manager.client.post("/api/records/cost-types", types)).json.error).toBe("version_conflict");
+    // A budget revised in Omnie: a project's one, by who runs it, and read by the office.
+    const edit = {
+      projectName: "Testvej 1",
+      file: "017.xlsx",
+      line: { number: "14", name: "Glas " },
+      amount: "9",
+      note: "",
+      sheet: null,
+      at: phase.at,
+    };
+    const edits = { title: "017", project: "017", body: { format: 1, edits: [edit] } };
+    expect((await sales.client.post("/api/records/budget-edits", edits)).status).toBe(403);
+    expect((await t.manager.client.post("/api/records/budget-edits", { ...edits, project: null })).json.error).toBe("bad_project");
+    expect((await t.manager.client.post("/api/records/budget-edits", edits)).status).toBe(201);
+    expect((await t.manager.client.post("/api/records/budget-edits", edits)).json.error).toBe("version_conflict");
+    expect((await sales.client.get("/api/records/budget-edits?after=")).json.records[0].body).toEqual(edits.body);
+    expect((await t.fitter.client.get("/api/records/budget-edits?after=")).status).toBe(403);
     const source = { title: "Budget", project: null, body: { format: 1, omnie: ["017"] } };
     expect((await t.manager.client.post("/api/records/budget-source", source)).status).toBe(403);
   });

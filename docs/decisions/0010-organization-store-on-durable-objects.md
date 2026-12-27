@@ -103,6 +103,17 @@
   - Read part by part with their bodies (`GET /api/records/<kind>?after=`), at most a bounded part each time. Someone not
     signed in, and the desktop app, keep their own on the computer as before.
   - No store migration.
+- **Amendment 8, 2026-12-27, the owner's yes the same day:** the budgets revised in Omnie (Justér on a cost line) are the
+  whole organization's too. They move the forecast every page and every close counts with, and were the last of it that each
+  computer kept for itself.
+  - One kind, `budget-edits`, one record per project, kept as amendment 7's are: refused where it is a second, offered once
+    from a computer that had its own, read in parts. It names the line by the sheet's own number and name, to the letter.
+  - Management, finance and project managers write it, as they do the orders. Every office role and an auditor read it. A
+    fitter doesn't, and neither the MCP server nor an AI is given it: they have the Budgetarks' own figures.
+  - Two who revise two lines at once both keep theirs. Where it was the same line, nothing is written over it and the person
+    is told; Fortryd too leaves alone a line a colleague has changed since.
+  - The Budgetark is still only read.
+  - No store migration.
 - **Keeps:**
   - ADR-0005 decision 6's rules, enforced by the database: OMN01, OMN03, OMN04, OMN05, OMN06 and OMN07. OMN02 arrives
     with change orders (module 4).

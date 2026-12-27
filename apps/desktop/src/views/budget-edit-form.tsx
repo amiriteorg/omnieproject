@@ -1,4 +1,4 @@
-import { type DesktopUi, fill, formatAmount, formatDateTime, formatMoney, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatAmount, formatDate, formatDateTime, formatMoney, type Lang } from "@omnie/localization";
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { Confirm } from "../components/confirm.tsx";
 import { FIELD, FIELD_LABEL, LINK } from "../components/page.tsx";
@@ -12,7 +12,7 @@ import type { BudgetEdit, CostLine, LineRef, Portfolio, ProjectId, SheetValue, U
 import { useUndoKey } from "../lib/undo-key.ts";
 import { cn } from "../lib/utils.ts";
 
-import type { BudgetEditing } from "./budget-edit.tsx";
+import { type BudgetEditing, sameEdit } from "./budget-edit.tsx";
 
 // The cost table's editor and what is said about an edit (the owner's choice, "Edit budgets in Omnie"): the part of
 // budget-edit.tsx that only a project's page and Indstillinger show, so it loads with them and not on the first screen.
@@ -125,7 +125,14 @@ export function EditForm({
     at?.focus();
     at?.select();
   }, [first]);
+  // The office's may be read again while this is open: a colleague's change of the line is said before anything is put over it.
+  const [opened, setOpened] = useState(current);
   const run = async (action: () => Promise<string | null>) => {
+    if (editing.shared && !sameEdit(opened, current)) {
+      setOpened(current);
+      setProblem(errorText(t, "shared-changed"));
+      return;
+    }
     setBusy(true);
     const failed = await action();
     setBusy(false);
@@ -167,7 +174,11 @@ export function EditForm({
               {fill(t.adjust.title, { line: label })}
             </p>
             <p className="m-0 text-body text-ink-3">
-              {own === null ? t.adjust.introBlank : fill(t.adjust.intro, { sheet: formatMoney(lang, own, "DKK") })}
+              {own === null
+                ? editing.shared
+                  ? t.adjust.introBlankShared
+                  : t.adjust.introBlank
+                : fill(editing.shared ? t.adjust.introShared : t.adjust.intro, { sheet: formatMoney(lang, own, "DKK") })}
             </p>
             {line.edit?.changed && current ? (
               <p className="edit-changed m-0 inline-flex items-start gap-[6px] text-body text-warn">
@@ -257,11 +268,13 @@ export function EditForm({
  * start, so each change is announced. */
 export function EditStatus({
   t,
+  lang,
   project,
   editing,
   undone,
 }: {
   t: DesktopUi;
+  lang: Lang;
   project: string;
   editing: BudgetEditing;
   /** After Fortryd, the focus goes to the line's own button, as its message's button goes. */
@@ -276,20 +289,29 @@ export function EditStatus({
     });
   // By ⌘Z too, as in a sheet: the line that says it may be far above the cell written in (the audit of 2026-12-26).
   useUndoKey(back, last !== null && last.said !== "undone");
+  // The office's: who changed a budget of the project's last, and the day, until something is changed here.
+  const by = last ? undefined : editing.by[project];
   return (
-    <div role="status" className="edit-status px-5 empty:hidden">
-      {last ? (
-        <p className="m-0 flex flex-wrap items-baseline gap-x-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-body text-ink-2">
-          <span>{fill(t.adjust[last.said], { line: last.label })}</span>
-          {last.said === "undone" ? null : (
-            <button type="button" className={LINK} onClick={back}>
-              {t.adjust.undo}
-            </button>
-          )}
+    <>
+      {by?.name ? (
+        <p className="edits-by m-0 px-5 pb-1 text-note text-ink-3">
+          {fill(t.adjust.lastBy, { date: formatDate(lang, by.at.slice(0, 10)), name: by.name })}
         </p>
       ) : null}
-      {problem ? <p className="banner critical m-0 mt-2">{errorText(t, problem)}</p> : null}
-    </div>
+      <div role="status" className="edit-status px-5 empty:hidden">
+        {last ? (
+          <p className="m-0 flex flex-wrap items-baseline gap-x-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-body text-ink-2">
+            <span>{fill(t.adjust[last.said], { line: last.label })}</span>
+            {last.said === "undone" ? null : (
+              <button type="button" className={LINK} onClick={back}>
+                {t.adjust.undo}
+              </button>
+            )}
+          </p>
+        ) : null}
+        {problem ? <p className="banner critical m-0 mt-2">{errorText(t, problem)}</p> : null}
+      </div>
+    </>
   );
 }
 
@@ -328,7 +350,7 @@ export function UnplacedEdits({
               className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1"
             >
               <span>{said}</span>
-              {editing && !editing.problem ? (
+              {editing && !editing.problem && editing.may ? (
                 <span className="flex flex-wrap gap-2">
                   {/* Another project's edit, on a line this sheet has: kept for this project, and used from then on. */}
                   {why === "other-project" && keep !== undefined ? (
@@ -395,7 +417,7 @@ export function OrphanEdits({
             <Icon name="attention" size={15} className="text-warn" />
             {t.adjust.orphansTitle}
           </h3>
-          <p className="m-0 max-w-[68ch] text-ink-3">{t.adjust.orphansIntro}</p>
+          <p className="m-0 max-w-[68ch] text-ink-3">{editing.shared ? t.adjust.orphansIntroShared : t.adjust.orphansIntro}</p>
           <ul className="m-0 grid list-none gap-2 p-0">
             {orphans.map(({ project, projectName, edits, certain, unreadable }) => {
               const label = projectName ? `${project} ${projectName}` : project;
@@ -419,11 +441,11 @@ export function OrphanEdits({
                           : t.adjust.orphanUnknown}
                     </span>
                   </span>
-                  {editing.problem || !certain ? null : (
+                  {editing.problem || !editing.may || !certain ? null : (
                     <Confirm
                       trigger={<QuietButton>{t.adjust.orphanRemove}</QuietButton>}
                       title={fill(t.adjust.orphanRemoveTitle, { project: label })}
-                      body={fill(t.adjust.orphanRemoveBody, { project: label, lines })}
+                      body={fill(editing.shared ? t.adjust.orphanRemoveBodyShared : t.adjust.orphanRemoveBody, { project: label, lines })}
                       action={t.adjust.orphanRemove}
                       cancel={t.confirm.cancel}
                       onConfirm={() => void remove(project, label, edits)}
