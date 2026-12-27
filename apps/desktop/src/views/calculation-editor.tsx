@@ -106,7 +106,7 @@ import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { cameBack, hasSheets, openAsSheet } from "../lib/workbooks/handoff.ts";
 import { SheetMessage, type SheetSaid, useKeepNext } from "./as-sheet.tsx";
-import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
+import { fieldInError, NARROW, NameField, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
 import { calculationSheet, calculationSince, readCalculationFile, saveCalculationFile } from "./calculation-file-actions.tsx";
 import { OfferPanel, type SavedOffer } from "./offer-panel.tsx";
 import { PriceSplit } from "./price-split.tsx";
@@ -1455,7 +1455,7 @@ function Budget({
                 <tr key={b.number} className="border-border border-t">
                   <td className={cn(CELL, "px-2 pt-2 tabular-nums")}>{b.number}</td>
                   <td className={CELL}>
-                    <TextField
+                    <NameField
                       className={QUIET_FIELD}
                       value={b.name}
                       label={`${c.budgetName}, ${b.number}`}

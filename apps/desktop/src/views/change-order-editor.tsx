@@ -53,7 +53,7 @@ import {
   money,
   RowButton,
 } from "./calculation-editor.tsx";
-import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
+import { fieldInError, NARROW, NameField, NumberField, TextArea } from "./calculation-fields.tsx";
 import type { NamedLine } from "./change-order-records.tsx";
 // A type only, gone from the built page: Budgetter's chunk loads when it is opened.
 import type { ToBudgets } from "./project-budget.tsx";
@@ -903,7 +903,7 @@ function Lines({
               <tr key={l.number} className="border-border border-t" data-line={l.number}>
                 <td className={cn(CELL, "pt-3 tabular-nums")}>{l.number}</td>
                 <td className={CELL} data-fix={`line-${l.number}`}>
-                  <TextField
+                  <NameField
                     value={l.name}
                     label={`${e.lineName}, ${l.number}`}
                     max={CHANGE_ORDER_LIMITS.name}

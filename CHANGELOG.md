@@ -6,6 +6,7 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **A budget line's whole name on a phone.** In a budget, a calculation's budget lines and an aftaleseddel, a long name takes another line where it was cut.
 - **A budget revised in Omnie counts for the whole office.** What is changed with Justér on a cost line was kept on the computer it was made on, so its
   forecast was that computer's alone. Signed in, everyone now has it, with who changed the project's budgets last and when. Two people on the same line at once
   are told, and nothing is written over. What a computer has from before is offered to the office once, on Projekter. The Budgetark is never changed.

@@ -64,7 +64,7 @@ import {
   money,
   RowButton,
 } from "./calculation-editor.tsx";
-import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
+import { fieldInError, NARROW, NameField, NumberField, TextArea } from "./calculation-fields.tsx";
 
 // One project budget (module 3): its revenue and the cost of each budget line, with DB and DG worked out by
 // @omnie/finance as the portal does on saving. An original is made from the sold calculation; once approved it is frozen,
@@ -918,7 +918,7 @@ function Lines({
                 <tr key={l.number} className="border-border border-t" data-line={l.number}>
                   <td className={cn(CELL, "budget-no pt-3 tabular-nums")}>{l.number}</td>
                   <td className={cn(CELL, "budget-name")} data-fix={`line-${l.number}`}>
-                    <TextField
+                    <NameField
                       value={l.name}
                       label={`${e.name}, ${l.number}`}
                       max={BUDGET_LIMITS.name}

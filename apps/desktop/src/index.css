@@ -1860,7 +1860,7 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     display: none;
   }
   .budget-lines > tbody > tr {
-    grid-template-columns: 30px minmax(0, 1fr) minmax(0, 8.5rem) 36px;
+    grid-template-columns: 30px minmax(0, 1fr) minmax(0, 7rem) 36px;
     grid-template-areas: "no name cost act";
     padding-inline: 8px 0;
   }
