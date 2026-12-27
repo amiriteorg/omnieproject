@@ -181,6 +181,44 @@ export function TextField({
   );
 }
 
+/** A name in a narrow cell, a line's on a phone: one line of text, as TextField's, but where the cell is narrower than the name it
+ * takes another line rather than cut it (the audit of 2026-12-26, V20). Enter adds none. */
+export function NameField({
+  value,
+  label,
+  max,
+  disabled,
+  onValue,
+  className,
+}: {
+  value: string;
+  label: string;
+  max: number;
+  disabled: boolean;
+  onValue: (value: string) => void;
+  className?: string;
+}) {
+  return (
+    <textarea
+      aria-label={label}
+      maxLength={max}
+      disabled={disabled}
+      rows={1}
+      className={cn(
+        FIELD,
+        NARROW,
+        "block h-auto min-h-8 resize-none overflow-hidden py-[5px] leading-[20px] [field-sizing:content] [overflow-wrap:anywhere]",
+        className,
+      )}
+      value={value}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !e.nativeEvent.isComposing) e.preventDefault();
+      }}
+      onChange={(e) => onValue(plain(e.target.value, max))}
+    />
+  );
+}
+
 /** Running text: Enter starts a new line, which is kept (a paragraph in the offer); the field grows with what it holds. */
 export function TextArea({
   value,

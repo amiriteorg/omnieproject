@@ -769,6 +769,22 @@ for (const theme of ["light", "dark"]) {
     location.hash = "#/budgetter";
   });
   await pg.locator(".budgets-ready li", { hasText: "Lyngby Hovedgade 22" }).getByRole("button", { name: "Lav budget" }).click();
+  // V20 of the audit of 2026-12-26: names were cut at 13 letters here. Each takes the lines it needs, and Enter adds none.
+  const long = pg.getByLabel("Budgetlinje, 9", { exact: true });
+  await long.waitFor();
+  const cut = await pg.evaluate(() =>
+    [...document.querySelectorAll('.budget-lines [aria-label^="Budgetlinje, "]')]
+      .filter((f) => f.scrollWidth > f.clientWidth + 1 || f.scrollHeight > f.clientHeight + 1)
+      .map((f) => f.value),
+  );
+  const was = await long.inputValue();
+  await long.press("End");
+  await long.press("Enter");
+  check(
+    "on a phone no line's name is cut, and Enter puts no new line in one",
+    cut.length === 0 && was.length > 20 && (await long.inputValue()) === was,
+    `${cut.join(", ")} | ${was}`,
+  );
   await save(pg);
   await approve(pg, "Overdraget");
   await pg.getByRole("button", { name: "Revidér" }).click();
