@@ -232,6 +232,8 @@ export {
   type OfficeClose,
   type OfficeCloseKey,
   type OfficeCostTypes,
+  type OfficeEdit,
+  type OfficeEdits,
   type OfficeOrder,
   type OfficeOrders,
   type OfficePhase,
@@ -241,6 +243,7 @@ export {
   readOfficeClose,
   readOfficeCloseKey,
   readOfficeCostTypes,
+  readOfficeEdits,
   readOfficeOrders,
   readOfficePhases,
 } from "./office.ts";

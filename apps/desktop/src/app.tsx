@@ -431,8 +431,9 @@ export function App() {
     asked: read.asked,
   });
   // Budget edits made in Omnie (budget_edits.rs), applied to the portfolio every place shows (lib/adjust.ts): its lines,
-  // totals, forecasts, Penge pr. uge and exports all use them. The AI and MCP read the Budgetarks' own figures in Rust.
-  const editing = useBudgetEdits();
+  // totals, forecasts, Penge pr. uge and exports all use them. The whole office's, or this computer's own (lib/kept.ts). The AI and
+  // MCP read the Budgetarks' own figures in Rust.
+  const editing = useBudgetEdits(kept, round);
   // The projects' open commitments (commitments.rs), put on their rows, so every forecast counts them: Hvor ender vi?, the
   // list's expected loss and Penge pr. uge (lib/commitments.ts). Kept on this computer and never sent anywhere.
   const committing = useCommitments(kept, round);
@@ -938,8 +939,8 @@ export function App() {
                 <UnreadBanners
                   t={t}
                   lang={lang}
-                  edits={editing.problem !== null}
-                  shared={kept?.shared ? (committing.problem ?? phasing.problem ?? closing.problem) : null}
+                  edits={editing.problem !== null && !kept?.shared}
+                  shared={kept?.shared ? (committing.problem ?? editing.problem ?? phasing.problem ?? closing.problem) : null}
                   again={loaded.reload}
                   commitments={committing.problem !== null}
                   orphans={orphans}

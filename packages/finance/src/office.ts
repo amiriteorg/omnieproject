@@ -4,7 +4,8 @@ import { isMonth } from "./stade.ts";
 
 // What the whole office shares, and each computer kept for itself before (ADR-0010 amendment 7): what is ordered on a project
 // (Disponeret), its phases, the monthly closes and the key of their fingerprints, which of the budget's lines a cost type is
-// counted on, and which projects are done with their Budgetark. Each is read in full here before the store keeps it.
+// counted on, which projects are done with their Budgetark, and the budgets of its lines revised in Omnie (amendment 8). Each is
+// read in full here before the store keeps it.
 
 export const OFFICE_FORMAT = 1;
 export const OFFICE_LIMITS = {
@@ -13,6 +14,8 @@ export const OFFICE_LIMITS = {
   phases: 200,
   types: 1000,
   projects: 5000,
+  /** A project's revised lines: more than a Budgetark has. */
+  edits: 1000,
   /** A close's projects, and one project's lines and orders: as each computer's own file has it (closes.rs). */
   closedProjects: 2000,
   closedLines: 1000,
@@ -92,6 +95,23 @@ export interface OfficeBudgetSource {
   readonly omnie: readonly string[];
 }
 
+/** A line of a project's Budgetark given another budget in Omnie. The file itself is never written to. */
+export interface OfficeEdit {
+  /** The project and its file as the Budgetark named them then: a number may go to another project later. */
+  readonly projectName: string;
+  readonly file: string;
+  readonly line: { readonly number: string | null; readonly name: string };
+  readonly amount: string;
+  readonly note: string;
+  /** The Budgetark's own figure when it was made, or null for a blank cell. */
+  readonly sheet: string | null;
+  readonly at: string;
+}
+export interface OfficeEdits {
+  readonly format: typeof OFFICE_FORMAT;
+  readonly edits: readonly OfficeEdit[];
+}
+
 export type OfficeRead<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly problems: readonly CalculationProblem[] };
@@ -103,6 +123,8 @@ const CODE = /^[a-z0-9-]{1,48}$/;
 const AMOUNT = /^-?\d{1,25}(\.\d{1,12})?$/;
 /** Above zero, whole kroner of at most 12 digits, and øre: as commitments.rs takes one. */
 const ORDERED = /^(?=.*[1-9])\d{1,12}(\.\d{1,2})?$/;
+/** Zero or more, whole kroner of at most 12 digits, and øre: as budget_edits.rs takes one. */
+const REVISED = /^\d{1,12}(\.\d{1,2})?$/;
 const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const COST_NUMBER = /^[0-9A-Za-z.-]{1,20}$/;
 /** The earliest a phase may take effect (phases.rs); `isDate` knows this century alone. */
@@ -161,6 +183,17 @@ function filled(r: Reader, o: Json, key: string, path: string, max: number): str
   if (text === "" && typeof o[key] === "string") r.fail(`${path}${key}`, "missing");
   return text;
 }
+/** Text kept to the letter, its spaces at the ends with it: what it is set against is the Budgetark's own. */
+function exactly(r: Reader, o: Json, key: string, path: string, max: number): string {
+  r.text(o, key, path, max);
+  return typeof o[key] === "string" ? o[key] : "";
+}
+/** A budget line as the Budgetark names it, to the letter: it is found again by its name, so a space at its end is kept. */
+function lineOf(r: Reader, line: Json, path: string): { readonly number: string | null; readonly name: string } {
+  r.only(line, ["number", "name"], path);
+  const number = orNull(r, line, "number", path, () => (filled(r, line, "number", path, 64), line.number));
+  return { number: typeof number === "string" ? number : null, name: exactly(r, line, "name", path, 300) };
+}
 function once(r: Reader, seen: Set<string | number>, value: string | number, path: string): void {
   if (seen.has(value)) r.fail(path, "duplicate");
   seen.add(value);
@@ -189,12 +222,7 @@ export const readOfficeOrders = (body: unknown): OfficeRead<OfficeOrders> =>
               r.fail(`${path}line`, "unknown");
               return null;
             }
-            const line = o.line;
-            r.only(line, ["number", "name"], `${path}line.`);
-            return {
-              number: orNull(r, line, "number", `${path}line.`, () => filled(r, line, "number", `${path}line.`, 64)),
-              name: r.text(line, "name", `${path}line.`, 300),
-            };
+            return lineOf(r, o.line, `${path}line.`);
           }),
           month: orNull(r, o, "month", path, () => shaped(r, o, "month", path, isMonth)),
         };
@@ -336,4 +364,25 @@ export const readOfficeBudgetSource = (body: unknown): OfficeRead<OfficeBudgetSo
       return [number];
     });
     return { format: OFFICE_FORMAT, omnie };
+  });
+
+export const readOfficeEdits = (body: unknown): OfficeRead<OfficeEdits> =>
+  read(body, ["edits"], (r, b) => {
+    const lines = new Set<string | number>();
+    const keys = ["projectName", "file", "line", "amount", "note", "sheet", "at"];
+    const edits = each(r, b, "edits", "", OFFICE_LIMITS.edits, keys, (o, path): OfficeEdit => {
+      if (!isObject(o.line)) r.fail(`${path}line`, o.line === undefined ? "missing" : "unknown");
+      const line = isObject(o.line) ? lineOf(r, o.line, `${path}line.`) : { number: null, name: `${path}` };
+      once(r, lines, JSON.stringify([line.number, line.name]), `${path}line`);
+      return {
+        projectName: exactly(r, o, "projectName", path, 300),
+        file: exactly(r, o, "file", path, 300),
+        line,
+        amount: r.decimal(o, "amount", path, REVISED),
+        note: r.text(o, "note", path, 200),
+        sheet: orNull(r, o, "sheet", path, () => r.decimal(o, "sheet", path, AMOUNT)),
+        at: shaped(r, o, "at", path, (v) => STAMP.test(v)),
+      };
+    });
+    return { format: OFFICE_FORMAT, edits };
   });

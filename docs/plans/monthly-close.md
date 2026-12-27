@@ -78,7 +78,7 @@ ratio are kept as missing, `economic-figure`.
   not one of those, and the list works it out from e-conomic's cost to date. The owner may revisit this (the second review of
   #50 recorded it as the coordinator's decision for now).
 
-**Budget edits not read.** Where budget-edits.json can't be read, the budget, the edits and the forecast they go into are kept
+**Budget edits not read.** Where the budget edits (the office's, or this computer's budget-edits.json) can't be read, the budget, the edits and the forecast they go into are kept
 as missing with its code. They are never kept as the sheet's alone with the edits as 0.
 
 ## The fingerprint

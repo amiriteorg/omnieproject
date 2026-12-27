@@ -32,6 +32,7 @@ import {
   readOfficeClose,
   readOfficeCloseKey,
   readOfficeCostTypes,
+  readOfficeEdits,
   readOfficeOrders,
   readOfficePhases,
   readPaymentPlan,
@@ -141,8 +142,9 @@ const OFFICE = {
   "close-key": readOfficeCloseKey,
   "cost-types": readOfficeCostTypes,
   "budget-source": readOfficeBudgetSource,
+  "budget-edits": readOfficeEdits,
 } as const;
-const OF_A_PROJECT: readonly string[] = ["orders", "phases"];
+const OF_A_PROJECT: readonly string[] = ["orders", "phases", "budget-edits"];
 const FIXED: readonly string[] = ["month-close", "close-key"];
 
 /** What the portal keeps of a body: for a calculation, the calculation as read with its figures; problems otherwise. */

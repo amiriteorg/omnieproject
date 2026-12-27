@@ -1,12 +1,23 @@
 import { useEffect, useState } from "react";
 import { monthsRead, type ReadCloses, readMonths } from "./closes.ts";
-import { api, type Closes, type Commitment, type Commitments, capabilities, type FingerprintKey, type NewClose } from "./ipc.ts";
+import {
+  api,
+  type BudgetEdits,
+  type Closes,
+  type Commitment,
+  type Commitments,
+  capabilities,
+  type FingerprintKey,
+  type LineRef,
+  type NewClose,
+  type ProjectId,
+} from "./ipc.ts";
 import type { Placing } from "./kalkyle.ts";
 import type { Phase, Phases } from "./phases.ts";
 import { type RecordKind, recordsHere } from "./records.ts";
 
-// Where Disponeret, the phases and the monthly closes are kept. For someone signed in, and in the demo, they are the
-// organization's (ADR-0010 amendment 7, lib/shared-kept.ts): the whole office sees the same, and who changed it. The desktop
+// Where Disponeret, the phases, the monthly closes and the budgets revised in Omnie are kept. For someone signed in, and in the demo, they are the
+// organization's (ADR-0010 amendments 7 and 8, lib/shared-kept.ts): the whole office sees the same, and who changed it. The desktop
 // app, and a browser with no one signed in, keep their own on this computer.
 
 /** Who changed something last, and when; no name where they are no longer known. */
@@ -14,7 +25,7 @@ export interface By {
   readonly name: string | null;
   readonly at: string;
 }
-/** By a project's key (its commitments) or its number (its phases): only what is shared says who. */
+/** By a project's key (its commitments) or its number (its phases and revised budgets): only what is shared says who. */
 export type WithBy<T> = T & { readonly by?: Readonly<Record<string, By>> };
 
 export interface Kept {
@@ -26,6 +37,17 @@ export interface Kept {
   readonly phases: () => Promise<WithBy<Phases>>;
   readonly phaseSet: (project: string, projectName: string, phase: Phase, from: string) => Promise<WithBy<Phases>>;
   readonly phaseRemove: (project: string, id: number) => Promise<WithBy<Phases>>;
+  /** The lines given another budget in Omnie. `at` is when one was first made, where it is kept or put back; else null. */
+  readonly edits: () => Promise<WithBy<BudgetEdits>>;
+  readonly editSet: (
+    who: ProjectId,
+    line: LineRef,
+    amount: string,
+    note: string,
+    sheet: string | null,
+    at: string | null,
+  ) => Promise<WithBy<BudgetEdits>>;
+  readonly editRemove: (project: string, line: LineRef) => Promise<WithBy<BudgetEdits>>;
   readonly closes: () => Promise<ReadCloses>;
   readonly closesSave: (close: NewClose, base: number) => Promise<Closes>;
   readonly closesKey: () => Promise<FingerprintKey>;
@@ -52,6 +74,9 @@ export const HERE: Kept = {
   phases: () => api.phases(),
   phaseSet: (project, projectName, phase, from) => api.phaseSet(project, projectName, phase, from),
   phaseRemove: (project, id) => api.phaseRemove(project, id),
+  edits: () => api.budgetEdits(),
+  editSet: (who, line, amount, note, sheet, at) => api.budgetEditSet(who, line, amount, note, sheet, at),
+  editRemove: (project, line) => api.budgetEditRemove(project, line),
   closes: async () => {
     const months = monthsRead(new Date());
     // Each month's file on its own: one that can't be read hides no other.
@@ -75,6 +100,9 @@ function outOfReach(code: string): Kept {
     phases: no,
     phaseSet: no,
     phaseRemove: no,
+    edits: no,
+    editSet: no,
+    editRemove: no,
     closes: no,
     closesSave: no,
     closesKey: no,

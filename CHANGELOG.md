@@ -7,6 +7,9 @@ repository on GitHub starts its own numbering.
 ## Unreleased
 
 - **A budget line's whole name on a phone.** In a budget, a calculation's budget lines and an aftaleseddel, a long name takes another line where it was cut.
+- **A budget revised in Omnie counts for the whole office.** What is changed with Justér on a cost line was kept on the computer it was made on, so its
+  forecast was that computer's alone. Signed in, everyone now has it, with who changed the project's budgets last and when. Two people on the same line at once
+  are told, and nothing is written over. What a computer has from before is offered to the office once, on Projekter. The Budgetark is never changed.
 - **A closed project ends at what it cost.** Once a project is closed in e-conomic, its page, Projekter, Nøgletal and the closed months count what it cost,
   and no longer expect the rest of its budget to be spent or anything on order to come. The page says Lukket instead of Prognose, and what was never spent is
   a step of its own on the way from the budget to the result. Opened again in e-conomic, it is a forecast again. A month closed before this says where the

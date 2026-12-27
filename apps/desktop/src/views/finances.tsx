@@ -302,8 +302,9 @@ function CostsPanel({
     if (problem !== null) retry?.();
   }, [problem, retry]);
   // Lines can be edited where the edits were read, and only those the sheet gives a figure and a name of their own.
-  const canEdit = capabilities.editing && editing?.ready === true && editing.problem === null;
-  const withActions = capabilities.editing && editing !== undefined;
+  const canEdit = capabilities.editing && editing?.ready === true && editing.problem === null && editing.may;
+  // No column of Justér for a role that may not.
+  const withActions = capabilities.editing && editing !== undefined && (editing.may || !editing.ready);
   const close = (id: string) => {
     setOpen(null);
     setRefocus(id);
@@ -361,7 +362,7 @@ function CostsPanel({
       </AboutText>
       {/* Edits the sheet no longer has a place for, and what the last edit did, with Fortryd. */}
       <UnplacedEdits t={t} lang={lang} who={who} unplaced={row.adjusted?.unplaced ?? []} editing={editing} />
-      {editing ? <EditStatus t={t} project={project} editing={editing} undone={undone} /> : null}
+      {editing ? <EditStatus t={t} lang={lang} project={project} editing={editing} undone={undone} /> : null}
       {/* The table scrolls inside its panel rather than widen the page; positioned, so the screen-reader text in its
           cells (absolute) is clipped with them. */}
       <ScrollX className={cn("table-edge relative", !anyShown && "hidden")}>
