@@ -3677,6 +3677,43 @@ async function child(url, fixtures) {
         "and theirs is what the page then has, with who changed it",
         (await text(page)).includes("777") && /Sidst justeret .+ af Line Brandt/.test(await flat(page.locator(".edits-by").first())),
       );
+      // Revised here, then by Line, and the page has read that as the window is come back to: Gem in an editor already open, and
+      // Fortryd, both leave hers.
+      const theirs = (amount, when) => {
+        const now = store.get(at);
+        const [one, ...others] = now.body.edits.toSorted((a) =>
+          a.line.name === first.line.name && a.line.number === first.line.number ? -1 : 1,
+        );
+        store.set(at, {
+          head: { ...now.head, version: now.head.version + 1, updatedBy: "u2" },
+          body: { ...now.body, edits: [{ ...one, amount, at: when }, ...others] },
+        });
+      };
+      const back = async () => {
+        // As after an hour away (lib/kept.ts reads again no more often than its AGAIN).
+        await page.evaluate(() => {
+          const now = Date.now;
+          Date.now = () => now() + 3_600_000;
+          document.dispatchEvent(new Event("visibilitychange"));
+          Date.now = now;
+        });
+        await settle();
+      };
+      await adjust.click();
+      await form.getByLabel("Revideret budget (kr.)").fill("123");
+      await form.getByRole("button", { name: "Gem", exact: true }).click();
+      await form.waitFor({ state: "detached" });
+      await adjust.click();
+      await form.getByLabel("Revideret budget (kr.)").fill("124");
+      theirs("778", "2026-12-20T09:40:00Z");
+      await back();
+      check("a colleague's budget is seen when the window is come back to", (await text(page)).includes("778"));
+      await form.getByRole("button", { name: "Gem", exact: true }).click();
+      await form.getByText("En kollega har ændret det samme imens").waitFor({ timeout: 15_000 });
+      await form.getByRole("button", { name: "Annullér", exact: true }).click();
+      await page.locator(".edit-status").first().getByRole("button", { name: "Fortryd", exact: true }).click();
+      await page.locator(".edit-status").getByText("En kollega har ændret det samme imens").first().waitFor({ timeout: 15_000 });
+      check("nor is one the page has read since, by an editor left open or by Fortryd", store.get(at).body.edits[0].amount === "778");
     }
     const shown = await flat(commitmentsPanel(page));
     check(
@@ -3710,9 +3747,15 @@ async function child(url, fixtures) {
           .getByRole("button", { name: /Tilføj disponering|Redigér|Fjern/ })
           .count()) === 0,
     );
+    await page
+      .locator("main")
+      .getByText("778", { exact: false })
+      .first()
+      .waitFor({ timeout: 15_000 })
+      .catch(() => undefined);
     check(
       "and the budgets revised, with no Justér",
-      (await text(page)).includes("777") && (await page.getByRole("button", { name: /^Justér budgettet for / }).count()) === 0,
+      (await text(page)).includes("778") && (await page.getByRole("button", { name: /^Justér budgettet for / }).count()) === 0,
     );
     // Everything the project's page asks for, before it is left: a reload would cut it short.
     await settle();
