@@ -2102,7 +2102,7 @@ export const desktopDa: DesktopUi = {
     undo: "Fortryd",
     redo: "Gentag",
     save: "Gem som Excel",
-    proofAll: "{same}/{all} formler stemmer",
+    proofAll: "{same}/{all} formler stemmer.",
     proofSome: "{same}/{all} formler stemmer. {left} beholder filens svar.",
     linksOut: "Henter også fra andre filer; de tal er, som de var.",
     macros: "Makroer køres ikke, men følger med, når den gemmes.",

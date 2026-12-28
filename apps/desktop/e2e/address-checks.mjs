@@ -70,6 +70,8 @@ const heading = async (pg, name) =>
 }
 {
   const pg = await page("#/projekter/999");
+  // The list is drawn a moment before the address follows.
+  await pg.waitForFunction(() => location.hash === "#/projekter", null, { timeout: 5000 }).catch(() => {});
   check(
     "a project that isn't there leaves for the list",
     (await heading(pg, "Projekter")) && (await hash(pg)) === "#/projekter",

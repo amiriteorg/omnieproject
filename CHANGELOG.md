@@ -17,9 +17,10 @@ repository on GitHub starts its own numbering.
   (">500 t") and filtered by what their rows have in common. Several rows are ticked and given a salesperson, a follow-up day or an approval together, with
   Fortryd. The export has what is shown and says so. The office's own change orders can be exported.
 - **A spreadsheet that is quick to read.** Fremhæv marks a column with bars, colours, lights, the largest or what stands twice, as Excel's own rules. Læs
-  gives a bare sheet heads, totals and columns that stand out without changing the file.
+  gives a bare sheet heads, totals and columns that stand out without changing the file. A project's Budgetark opens the same way, its heads in sight as it
+  is scrolled.
 - **Fewer words, clearer colours, one scale.** New green, red and chart colours, checked for contrast and colour blindness; one 4px step, five corner sizes
-  and six type sizes. A page has about a quarter fewer words on its first screen. A project's ring says one figure; the work done stands under its name.
+  and six type sizes. A page has about a fifth fewer words on its first screen. A project's ring says one figure; the work done stands under its name.
 - **Who an offer is from.** CVR number, address, phone and e-mail are written once in Indstillinger and stand on offers and change orders (ADR-0010,
   amendment 10).
 - **An offer can be sent as a link.** An opened offer, calculation, budget, plan, stade or change order has its own address, and a reload stays on it.

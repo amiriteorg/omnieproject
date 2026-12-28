@@ -1,6 +1,7 @@
 import type { Cell } from "@omnie/workbook";
+import { TOTAL } from "../total-words.ts";
 import type { Block, Desk } from "./desk.ts";
-import { TOTAL, tablesIn } from "./tidy.ts";
+import { tablesIn } from "./tidy.ts";
 
 // The list a cell stands in, as a person sees one: its heads, its rows, and what is no row of it though it stands among them,
 // the totals and the names of groups. What is sorted and filtered goes by it.

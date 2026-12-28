@@ -2629,7 +2629,7 @@ const EN = {
     undo: "Undo",
     redo: "Redo",
     save: "Save as Excel",
-    proofAll: "{same}/{all} formulas match",
+    proofAll: "{same}/{all} formulas match.",
     proofSome: "{same}/{all} formulas match. {left} keep the file's answer.",
     linksOut: "It also reads other files; those figures are as they were.",
     macros: "Macros aren't run, but stay in the file when it is saved.",
