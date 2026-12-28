@@ -75,6 +75,8 @@ const WEB_BUILD_ONLY = [
   "marked-checks.mjs",
   // The everyday steps of the demo: approving, ⌘Z, Gå til, Bemanding, filters.
   "everyday-checks.mjs",
+  // Several rows at once: the demo's projects, quotes and invoices.
+  "picking-checks.mjs",
 ];
 const OTHERS = ["list-sweep2.mjs", "axe-audit.mjs", "axe-unsigned.mjs", "axe-to-sign.mjs", "axe-payments.mjs"];
 const suites = readdirSync(dir)
