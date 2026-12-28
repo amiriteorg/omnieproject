@@ -219,9 +219,9 @@ export function ProjectTiles({
         {plan && plan.length > 0 ? (
           <RateBar parts={plan} className="mt-3" />
         ) : invoiced === null ? null : (
-          <span aria-hidden="true" className="mt-3 block h-[32px] overflow-clip rounded-[6px] bg-[var(--track)]">
+          <span aria-hidden="true" className="mt-3 block h-[32px] overflow-clip rounded-[8px] bg-[var(--track)]">
             <span
-              className="block h-full rounded-[6px] bg-series-invoiced forced-colors:bg-[Highlight]"
+              className="block h-full rounded-[8px] bg-series-invoiced forced-colors:bg-[Highlight]"
               style={{ width: `${Math.min(100, invoiced)}%` }}
             />
           </span>
@@ -587,7 +587,7 @@ function Why({ t, lang, row, m, from }: { t: DesktopUi; lang: Lang; row: Project
 
 /** A bar from --from to --to of what there is room for: along the row on a phone, up the column elsewhere. */
 const WHY_BAR =
-  "absolute inset-y-0 left-[calc(var(--from)*100%)] w-[calc((var(--to)-var(--from))*100%)] min-w-[2px] rounded-[5px] @min-[560px]/tiles:inset-x-0 @min-[560px]/tiles:top-auto @min-[560px]/tiles:bottom-[calc(var(--from)*var(--tall))] @min-[560px]/tiles:h-[calc((var(--to)-var(--from))*var(--tall))] @min-[560px]/tiles:min-h-[2px] @min-[560px]/tiles:w-auto";
+  "absolute inset-y-0 left-[calc(var(--from)*100%)] w-[calc((var(--to)-var(--from))*100%)] min-w-[2px] rounded-[4px] @min-[560px]/tiles:inset-x-0 @min-[560px]/tiles:top-auto @min-[560px]/tiles:bottom-[calc(var(--from)*var(--tall))] @min-[560px]/tiles:h-[calc((var(--to)-var(--from))*var(--tall))] @min-[560px]/tiles:min-h-[2px] @min-[560px]/tiles:w-auto";
 
 /** The project's tabs, in one quiet row under its name: its tiles, its parts, and all of them on one page ("Alt"). */
 export function PartsBar({ t, part, go }: { t: DesktopUi; part: Shown | null; go: (part: Shown | null) => void }) {
@@ -647,7 +647,7 @@ export function ProjectsBeside({
             onClick={() => (here ? undefined : open(p.key))}
             style={tint(colours.get(p.number))}
             className={cn(
-              "flex min-w-0 cursor-pointer items-center gap-3 rounded-[18px] border-0 bg-transparent px-3 py-2.5 text-left font-medium text-body text-ink hover:bg-hover",
+              "flex min-w-0 cursor-pointer items-center gap-3 rounded-[20px] border-0 bg-transparent px-3 py-2.5 text-left font-medium text-body text-ink hover:bg-hover",
               here && "bg-card hover:bg-card",
             )}
           >

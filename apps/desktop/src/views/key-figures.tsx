@@ -324,6 +324,8 @@ export function KeyFiguresView({
     readonly value: Dec | null;
     readonly unit: "kr" | "percent";
     readonly note: string;
+    /** Shorter on the page: its DG and DB are drawn right over it. */
+    readonly brief?: string;
     readonly shown: ReactNode;
   }[] = [
     {
@@ -337,6 +339,7 @@ export function KeyFiguresView({
           : k.soldNone,
         leftOut(k, now.approvedLeftOut),
       ),
+      brief: now.counted > 0 && now.soldRatio ? (leftOut(k, now.approvedLeftOut) ?? "") : k.soldNone,
       shown: now.approvedCounted > 0 ? money(lang, now.approved) : null,
     },
     {
@@ -590,7 +593,7 @@ export function KeyFiguresView({
         {tiles ? null : (
           <KpiStrip label={k.figures} className={cn("key-figures", !fromRecords && "grid-cols-3")}>
             {figures.map((f) => (
-              <Key key={f.label} label={f.label} value={f.shown} note={f.note} />
+              <Key key={f.label} label={f.label} value={f.shown} note={f.brief ?? f.note} />
             ))}
           </KpiStrip>
         )}

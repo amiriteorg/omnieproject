@@ -263,7 +263,7 @@ export function FirmBars({
                 type="button"
                 className={cn(
                   grid,
-                  "firm-press -mx-2 w-[calc(100%+1rem)] cursor-pointer rounded-[10px] border-0 bg-transparent px-2 py-3 text-left hover:bg-hover",
+                  "firm-press -mx-2 w-[calc(100%+1rem)] cursor-pointer rounded-[12px] border-0 bg-transparent px-2 py-3 text-left hover:bg-hover",
                 )}
                 onClick={() => open(id)}
               >
@@ -277,7 +277,7 @@ export function FirmBars({
                 aria-pressed={on}
                 className={cn(
                   grid,
-                  "firm-press -mx-2 w-[calc(100%+1rem)] cursor-pointer rounded-[6px] border-0 bg-transparent px-2 py-1.5 text-left hover:bg-hover",
+                  "firm-press -mx-2 w-[calc(100%+1rem)] cursor-pointer rounded-[8px] border-0 bg-transparent px-2 py-1.5 text-left hover:bg-hover",
                   on && "bg-hover shadow-[inset_3px_0_0_var(--accent)]",
                 )}
                 onClick={(e) => {

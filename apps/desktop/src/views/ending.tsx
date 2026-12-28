@@ -345,7 +345,7 @@ function BridgeRow({
               ? // DB is green wherever it is drawn, and red under nothing.
                 cn(to < 0 ? "bg-bad" : "bg-gain", "forced-colors:bg-[CanvasText]")
               : up
-                ? "border border-series-cost bg-transparent forced-colors:border-[CanvasText]"
+                ? "bg-gain/45 forced-colors:border forced-colors:border-[CanvasText]"
                 : cn(bad ? "bg-bad" : "bg-series-cost", "forced-colors:bg-[GrayText]"),
             // A type's line: lighter than its type, and drawn out of the type's bar into its own share of it (the Same
             // Marks Rule): from the type's left and width to its own, on the draw-in's curve.
@@ -752,7 +752,8 @@ export function WhereWeEnd({
           {says.head}
           {says.most === null ? null : (
             <>
-              . <span className="mt-0.5 block font-normal text-body text-ink-2 leading-[1.5] tracking-normal">{says.most}</span>
+              <span className="sr-only">. </span>
+              <span className="mt-0.5 block font-normal text-body text-ink-2 leading-[1.5] tracking-normal">{says.most}</span>
             </>
           )}
         </Answer>

@@ -62,8 +62,9 @@ export function FixPanel({
       {fileName || reread ? (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           {fileName ? (
-            <p className="m-0 min-w-0 text-ink-3 [overflow-wrap:anywhere]">
-              {file}
+            <p className="m-0 flex min-w-0 items-center gap-1.5 text-ink-3 [overflow-wrap:anywhere]">
+              <Icon name="sheet" size={14} className="flex-none" />
+              <span className="sr-only">{file}</span>
               <span>{fileName}</span>
             </p>
           ) : null}
@@ -172,7 +173,7 @@ export function ToFixView({
     });
   const anySheet = (projects ?? []).some((p) => p.plan !== null);
   // What the page says under the sheets: files that couldn't be read as a Budgetark, and where all this is from.
-  const notes = [...(files === 0 ? [] : [files === 1 ? t.toFix.filesOne : fill(t.toFix.files, { count: files })]), t.toFix.note];
+  const notes = files === 0 ? [] : [files === 1 ? t.toFix.filesOne : fill(t.toFix.files, { count: files })];
   const summary =
     count === 1
       ? t.toFix.summaryOne
@@ -187,7 +188,13 @@ export function ToFixView({
           title={t.app.toFix}
           actions={
             sheets.length > 0 ? (
-              <ExportButton below t={t} lang={lang} words={() => [t.export.fixes]} report={() => toFixReport(t, sheets, notes)} />
+              <ExportButton
+                below
+                t={t}
+                lang={lang}
+                words={() => [t.export.fixes]}
+                report={() => toFixReport(t, sheets, [...notes, t.toFix.note])}
+              />
             ) : null
           }
         />
@@ -206,7 +213,7 @@ export function ToFixView({
             ))}
           </>
         )}
-        {loaded.data ? (
+        {loaded.data && notes.length > 0 ? (
           <footer className={cn(PANEL_FOOT, "border-t-0 px-0")}>
             {notes.map((note) => (
               <Note key={note} t={t} note={note} toSources={toSources} />

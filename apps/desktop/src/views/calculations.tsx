@@ -589,7 +589,7 @@ function Rows({
                       <span className="text-ink-3 text-note"> {sale.price.currency}</span>
                     ) : null}
                   </td>
-                  <td className={cn(TD, "whitespace-nowrap", r.state === "approved" ? "text-good" : "text-ink-2")}>
+                  <td className={cn(TD, "whitespace-nowrap text-ink-2")}>
                     <span className="inline-flex items-center gap-1.5">
                       <StageMark stage={sale?.stage ?? "draft"} due={sale?.due} className="size-[14px]" />
                       {stateOf(t, r, sale)}

@@ -43,7 +43,7 @@ const at = (today: string) => ({ name: "december 2026", period: DECEMBER, due: D
 
 describe("what Timer says", () => {
   it("an open period: its hours so far, and when it can be approved", () => {
-    expect(spaced(hoursSays(da, "da", at("2026-12-15"), people))).toBe("37,25 t · godkendes 1. januar–5. januar");
+    expect(spaced(hoursSays(da, "da", at("2026-12-15"), people))).toBe("37,25 t · godkendes 1.–5. januar");
     expect(spaced(hoursSays(en, "en", at("2026-12-15"), people))).toMatch(/^37\.25 h · to approve /u);
   });
 

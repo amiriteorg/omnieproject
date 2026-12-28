@@ -6,7 +6,7 @@ import { DoneBar } from "../components/done-bar.tsx";
 import { EmptyForRole, EmptyPlace } from "../components/empty-place.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
 import { LookPicker } from "../components/look-button.tsx";
-import { Answer, FIELD, FIELD_LABEL, H3, LINK, PAGE_BODY, PageHead, SELECT, TD, TH } from "../components/page.tsx";
+import { Answer, FIELD, FIELD_LABEL, H3, LINK, PAGE_BODY, PageHead, SELECT, SELECT_PILL, TD, TH } from "../components/page.tsx";
 import { ChartKey, KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { PICK_AT, PickBar, PickBox } from "../components/pick.tsx";
 import { ProjectField } from "../components/project-field.tsx";
@@ -534,7 +534,7 @@ export function SubcontractsView({
             </label>
             <select
               id="ue-project"
-              className={cn(SELECT, "h-8 w-auto min-w-[16rem] @max-[480px]/work:w-full @max-[480px]/work:min-w-0")}
+              className={cn(SELECT_PILL, "@max-[480px]/work:w-full @max-[480px]/work:max-w-none")}
               value={only ?? ""}
               onChange={(e) => {
                 const project = e.target.value === "" ? null : e.target.value;
@@ -559,7 +559,7 @@ export function SubcontractsView({
             </label>
             <select
               id={firmId}
-              className={cn(SELECT, "ue-show h-8 w-auto min-w-[14rem] @max-[480px]/work:w-full @max-[480px]/work:min-w-0")}
+              className={cn(SELECT_PILL, "ue-show @max-[480px]/work:w-full @max-[480px]/work:max-w-none")}
               value={picked?.firm.head.id ?? ""}
               onChange={(e) => choose(e.target.value === "" ? null : e.target.value)}
               onKeyDown={(e) => {

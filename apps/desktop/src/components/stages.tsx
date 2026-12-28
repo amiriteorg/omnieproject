@@ -162,7 +162,7 @@ export function Stages<K extends string>({
             key={s.key}
             aria-label={s.name}
             className={cn(
-              "stage col-span-full min-w-0 self-start overflow-hidden rounded-[24px] bg-card py-1.5",
+              "stage col-span-full min-w-0 self-start overflow-hidden rounded-[20px] bg-card py-1.5",
               !alone && cn("@min-[860px]/work:col-end-auto", AT[i]),
             )}
           >
@@ -173,7 +173,7 @@ export function Stages<K extends string>({
                 whole && "@min-[860px]/work:hidden",
               )}
             >
-              <span aria-hidden="true" className={cn("size-[10px] rounded-[3px]", s.bar)} />
+              <span aria-hidden="true" className={cn("size-[10px] rounded-[4px]", s.bar)} />
               {s.name}
             </h2>
             <ul

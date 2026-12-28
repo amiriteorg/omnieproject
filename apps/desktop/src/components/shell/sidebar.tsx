@@ -90,7 +90,7 @@ function NavItem({
         // has already arrived (the motion review: ~4 frames).
         folded ? "h-[38px] justify-center px-0" : "h-[34px] justify-start px-2.5",
         long && "place-long",
-        "group/nav relative w-full gap-2.5 rounded-[10px] font-normal text-ink-2 transition-[background-color,border-color,box-shadow] hover:bg-hover hover:text-ink dark:hover:bg-hover",
+        "group/nav relative w-full gap-2.5 rounded-[12px] font-normal text-ink-2 transition-[background-color,border-color,box-shadow] hover:bg-hover hover:text-ink dark:hover:bg-hover",
         // Where you are: in ink, 500, under the places' glass lens (index.css's .lens-place: a pane of clear glass on the
         // frosted sidebar, white in the light theme, ringed in a strong hairline with the panels' light and fall), which
         // slides from place to place; under forced colours, where the lens is gone, outlined.
@@ -384,7 +384,7 @@ export function Sidebar({
       className={cn(
         "z-[31] flex min-w-0 flex-col bg-[var(--sidebar)] px-3 pt-3.5 pb-3",
         drawer
-          ? "drawer fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[min(92dvh,960px)] w-full max-w-[560px] rounded-t-[28px] px-4 pt-3 pb-0"
+          ? "drawer fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[min(92dvh,960px)] w-full max-w-[560px] rounded-t-[20px] px-4 pt-3 pb-0"
           : "sticky top-0 h-dvh",
         !drawer && folded && "items-stretch px-2",
         drawer && !open && "drawer-closed",

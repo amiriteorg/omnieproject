@@ -8,7 +8,7 @@ import { GridComing } from "../components/grid-coming.tsx";
 import { LoadBoundary } from "../components/load-boundary.tsx";
 import { LookPicker } from "../components/look-button.tsx";
 import { Answer, EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
-import { KpiStrip, PANEL_FOOT, Panel, QuietButton, Reading, useLate } from "../components/panel.tsx";
+import { KpiStrip, Panel, QuietButton, Reading, useLate } from "../components/panel.tsx";
 import { PickBox, pickedRow } from "../components/pick-box.tsx";
 import { Ring } from "../components/shell/mark.tsx";
 import { type Step, StepTiles } from "../components/step-tiles.tsx";
@@ -40,6 +40,7 @@ import { currentPhase, inPhaseFilter, PHASE_FILTERS, type PhaseFilter, phaseCoun
 import { pressRow, usePicked } from "../lib/picked.ts";
 import { decimal } from "../lib/portfolio-months.ts";
 import { problemText } from "../lib/problems.ts";
+import { projectColours } from "../lib/project-colours.ts";
 import { FILTERS, type Filter, inFilter, projectsSays, projectsSaysText } from "../lib/projects-says.ts";
 import { recall, remember } from "../lib/remember.ts";
 import { nextSort, parseSort, type Sort, type SortKey, scaled, sortRows } from "../lib/sort.ts";
@@ -557,6 +558,7 @@ export function ProjectsView({
     const matching = findProjects(phased, query).filter((p) => inFilter(filter, p));
     return sortRows(matching, sort);
   }, [phased, query, filter, sort]);
+  const colours = useMemo(() => projectColours(projects.map((p) => p.number)), [projects]);
   const ids = useMemo(() => shown.map((p) => p.key), [shown]);
   const picked = usePicked(list ? ids : NONE);
   // Once asked for it stays: what was done is said there, with its way back, after the ticks are gone.
@@ -860,7 +862,7 @@ export function ProjectsView({
                   projects it closes; in the page's head its actions would no longer fit beside the title at 1280px. */}
               {phasing.problem === null || closeOffered ? (
                 // It wraps where the filter and Afslut måned don't both fit (at 320px the button was cut at the panel's edge).
-                <div className="toolbar-under flex basis-full flex-wrap items-center gap-2 @min-[1180px]/work:basis-auto">
+                <div className="toolbar-under flex basis-full flex-wrap items-center gap-2 @min-[1140px]/work:basis-auto">
                   {phasesShown ? (
                     <LoadBoundary t={t} resetKey="phase-filter" compact>
                       {/* As large as the filter, so nothing moves when it comes: a row of its own, it put Afslut måned on a
@@ -946,7 +948,7 @@ export function ProjectsView({
                     the window's width. Number, the amounts and status have widths of their own, budget used a share, and
                     the name the rest, cut with an ellipsis; figures and status words wrap rather than push it wider. */}
                 <table className="list-table w-full table-fixed border-collapse text-body">
-                  <caption className="sr-only">{t.list.caption}</caption>
+                  <caption className="sr-only">{`${t.list.caption} ${t.list.rounded}`}</caption>
                   <thead>
                     <tr>
                       {head(
@@ -1019,6 +1021,12 @@ export function ProjectsView({
                             )}
                             title={p.name || p.number}
                           >
+                            {/* Its own colour, as wherever else it is drawn. */}
+                            <span
+                              aria-hidden="true"
+                              className="mr-2 inline-block size-[9px] rounded-full"
+                              style={{ background: `var(--project-${colours.get(p.number) ?? 0})` }}
+                            />
                             {p.name || p.number}
                           </button>
                         </th>
@@ -1161,11 +1169,6 @@ export function ProjectsView({
                     </Suspense>
                   </LoadBoundary>
                 ) : null}
-                {/* The table's amounts are whole kroner; the key figures above it are to the øre (the owner's decision of
-                    2026-12-13): said, so the two are never taken to disagree. */}
-                <footer className={PANEL_FOOT}>
-                  <p className="rounded-note m-0 text-ink-3">{t.list.rounded}</p>
-                </footer>
               </div>
             )}
           </Panel>

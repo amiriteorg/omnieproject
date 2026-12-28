@@ -86,7 +86,7 @@ function Preview({ mark }: { mark: MarkName }) {
   const box = "h-[34px] w-11 flex-none rounded-[4px] border border-line-strong bg-surface p-[3px] grid gap-[2px]";
   const parts = [1, 0.35, 0.7];
   const row = (i: number, children: ReactNode, className?: string) => (
-    <span key={i} className={cn("relative flex items-center rounded-[1px]", className)}>
+    <span key={i} className={cn("relative flex items-center rounded-[2px]", className)}>
       {children}
     </span>
   );
@@ -98,7 +98,7 @@ function Preview({ mark }: { mark: MarkName }) {
     <span aria-hidden="true" className={box}>
       {parts.map((p, i) => {
         if (mark === "bars")
-          return row(i, <i className="h-full rounded-[1px] bg-[#a9c1f2] dark:bg-[#3c559a]" style={{ width: `${p * 100}%` }} />);
+          return row(i, <i className="h-full rounded-[2px] bg-[#a9c1f2] dark:bg-[#3c559a]" style={{ width: `${p * 100}%` }} />);
         if (mark === "shades") return row(i, figure(14), ["bg-[#8fb0ee] dark:bg-[#3c559a]", "", "bg-[#cddcf8] dark:bg-[#2b3757]"][i]);
         if (mark === "high-good" || mark === "low-good")
           return row(

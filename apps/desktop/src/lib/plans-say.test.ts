@@ -20,11 +20,6 @@ describe("what the payment plans come to", () => {
     expect(overdueSum(rows, "2026-12-22").toFixed()).toBe("150.15");
   });
 
-  it("says how many plans it is of, where projects without one have more to invoice", () => {
-    expect(plain(plansSay(desktopDa, "da", d("184000"), d("0"), "DKK", 4))).toBe("184 t kr. ikke faktureret (4 planer)");
-    expect(plain(plansSay(desktopEn, "en", d("184000"), d("0"), "DKK", 1))).toBe("DKK 184k not invoiced (1 plan)");
-  });
-
   it("says what is left, and how much of it is overdue", () => {
     expect(plain(plansSay(desktopDa, "da", d("1996400"), d("380250"), "DKK"))).toBe(
       "2,0 mio. kr. ikke faktureret · 0,4 mio. kr. forfaldent",

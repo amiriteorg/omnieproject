@@ -145,7 +145,6 @@ export function PhasePanel({
         info={t.phases.intro}
         kept={phasing.shared ? t.app.keptShared : t.app.keptHere}
         shared={phasing.shared}
-        description={changedBy(t, lang, phasing.by[project])}
         says={current ? phaseName(lang, current.phase) : undefined}
         actions={
           quiet && phasing.may && !unreadable && phasing.ready ? (
@@ -174,6 +173,11 @@ export function PhasePanel({
                 <>
                   <span className="font-semibold text-title text-ink">{phaseName(lang, current.phase)}</span>
                   <span className="text-body text-ink-3">{fill(t.phases.since, { date: formatDate(lang, current.from) })}</span>
+                  {phasing.by[project]?.name ? (
+                    <span className="text-body text-ink-3" title={changedBy(t, lang, phasing.by[project])}>
+                      · {phasing.by[project].name}
+                    </span>
+                  ) : null}
                 </>
               ) : (
                 <span className="font-medium text-title text-ink-2">{t.phases.none}</span>

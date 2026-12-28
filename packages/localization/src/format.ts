@@ -57,7 +57,7 @@ export function formatPercent(lang: Lang, value: string, fractionDigits = 1): st
   }).format(numeric(value));
 }
 
-// A difference in percentage points, always signed, with a true minus: "+1,2 procentpoint", "−3.2 pp".
+// A difference in percentage points, always signed, with a true minus: "+1,2 point", "−3.2 pp".
 export function formatPoints(lang: Lang, value: string, fractionDigits = 1): string {
   const n = new Intl.NumberFormat(LOCALES[lang], {
     minimumFractionDigits: fractionDigits,

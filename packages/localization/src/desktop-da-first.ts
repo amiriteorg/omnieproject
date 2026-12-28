@@ -173,7 +173,7 @@ export const desktopDaFirst: FirstUi = {
     },
     tryAgain: "Prøv igen",
     // The demo build: an invented company, said on every place in a line, so no figure is taken for a real one.
-    demoBanner: "Demo · opdigtet firma · intet gemmes",
+    demoBanner: "Demo · intet gemmes",
     seeAs: "Se demoen som",
     skipToContent: "Gå til indhold",
     // The top bar's menu button on a narrow screen, which opens and closes the places (components/shell/topbar.tsx).
@@ -216,8 +216,6 @@ export const desktopDaFirst: FirstUi = {
     attentionOne: "heraf 1 kræver handling",
     overruns: "heraf {count} over budget med i alt {amount}",
     overrunOne: "heraf 1 over budget med {amount}",
-    /** Drawn after the over icon and the count, for the sentence above: by how much in all. */
-    overrunsShort: "over budget · {amount}",
     /** Drawn after the pen and the count of unsigned changes, for the sentence Solgt says. */
     unsignedShort: "{amount} ikke medregnet",
     unsignedShortUnknown: "ikke medregnet",
@@ -225,7 +223,7 @@ export const desktopDaFirst: FirstUi = {
   },
   filter: {
     label: "Vis",
-    all: "Alle projekter",
+    all: "Alle",
     missingData: "Mangler data",
     unsigned: "Til underskrift",
     unsignedTitle: "Projekter med ændringer, der ikke er underskrevet",

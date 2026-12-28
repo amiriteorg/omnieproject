@@ -1,5 +1,5 @@
 import type { Dec } from "@omnie/finance";
-import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localization";
+import { type DesktopUi, formatPercent, type Lang } from "@omnie/localization";
 import { useMemo } from "react";
 import { Grid, type GridColumn } from "../components/grid.tsx";
 import { ShareCell } from "../components/share-cell.tsx";
@@ -101,8 +101,8 @@ export function StadeGrid({
         key: "look",
         name: w.look,
         kind: "text",
-        width: 150,
-        value: (r) => (r.look === 0 ? null : r.look === 1 ? s.lookOne : fill(s.look, { count: r.look })),
+        width: 96,
+        value: (r) => (r.look === 0 ? null : String(r.look)),
       },
     ];
   }, [t, lang, numbers]);

@@ -108,7 +108,7 @@ function Palette({
         <button type="button" aria-label={name} title={name} className={TOOL}>
           <span className="grid justify-items-center gap-px leading-none">
             {mark}
-            <span className="h-[3px] w-4 rounded-[1px] border border-line-strong" style={{ background: current ?? "transparent" }} />
+            <span className="h-[3px] w-4 rounded-[2px] border border-line-strong" style={{ background: current ?? "transparent" }} />
           </span>
         </button>
       </DropdownMenuTrigger>

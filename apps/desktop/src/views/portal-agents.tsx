@@ -123,7 +123,7 @@ export function PortalAgentsSettings({ t, lang }: { t: DesktopUi; lang: Lang }) 
           <span className="flex items-center gap-2">
             <code
               id={ids.address}
-              className="min-w-0 rounded-[6px] [overflow-wrap:anywhere] border border-border px-2 py-1 font-mono text-note text-ink"
+              className="min-w-0 rounded-[8px] [overflow-wrap:anywhere] border border-border px-2 py-1 font-mono text-note text-ink"
             >
               {address}
             </code>

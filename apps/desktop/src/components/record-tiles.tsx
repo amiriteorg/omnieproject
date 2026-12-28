@@ -162,7 +162,7 @@ export function RingTile({
         type="button"
         onClick={go}
         className={cn(
-          "tile tile-press flex min-w-0 cursor-pointer flex-col items-center gap-3 rounded-[24px] border-0 bg-card px-3 pt-4 pb-3.5 text-center font-normal text-ink",
+          "tile tile-press flex min-w-0 cursor-pointer flex-col items-center gap-3 rounded-[20px] border-0 bg-card px-3 pt-4 pb-3.5 text-center font-normal text-ink",
           tone === "bad" && WASH.bad,
         )}
       >
@@ -200,19 +200,19 @@ export function SplitBar({
   const drawn = parts.filter((p) => p.size > 0);
   if (drawn.length < 2) return null;
   return (
-    <div aria-hidden="true" className="split tile rounded-[24px] bg-card p-4 min-[900px]:p-5">
+    <div aria-hidden="true" className="split tile rounded-[20px] bg-card p-4 min-[900px]:p-5">
       <div className="split-bar flex h-[28px] gap-[3px]">
         {drawn.map((p) => (
           <span
             key={p.key}
             data-part={p.key}
             title={p.name}
-            className={cn("block h-full min-w-[4px] rounded-[7px] forced-colors:border forced-colors:border-[CanvasText]", p.look)}
+            className={cn("block h-full min-w-[4px] rounded-[8px] forced-colors:border forced-colors:border-[CanvasText]", p.look)}
             style={{ flex: `${p.size} 1 0` }}
           />
         ))}
       </div>
-      {keys ? <ChartKey className="mt-3" keys={drawn.map((p) => [cn("size-[10px] rounded-[3px]", p.look), p.name] as const)} /> : null}
+      {keys ? <ChartKey className="mt-3" keys={drawn.map((p) => [cn("size-[10px] rounded-[4px]", p.look), p.name] as const)} /> : null}
     </div>
   );
 }

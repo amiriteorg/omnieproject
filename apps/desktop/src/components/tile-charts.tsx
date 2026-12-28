@@ -57,7 +57,7 @@ export function Gauge({
       )}
       <span
         aria-hidden="true"
-        className="gauge-scale flex @max-[560px]/tiles:hidden justify-between text-[11px] text-ink-3 leading-[16px] tabular-nums"
+        className="gauge-scale flex @max-[560px]/tiles:hidden justify-between text-note text-ink-3 leading-[16px] tabular-nums"
       >
         <span className="w-[16%] text-center">0</span>
         <span className="w-[16%] whitespace-nowrap text-center">{top}</span>
@@ -80,7 +80,7 @@ export function TwoBars({ bars }: { bars: readonly { readonly name: string; read
           </span>
           <span
             aria-hidden="true"
-            className="relative block h-[12px] overflow-clip rounded-[5px]"
+            className="relative block h-[12px] overflow-clip rounded-[4px]"
             style={{ width: `${Math.max(3, (b.size / most) * 100)}%` }}
           >
             <span

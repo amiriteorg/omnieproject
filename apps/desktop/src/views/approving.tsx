@@ -16,7 +16,9 @@ export const pct = (lang: Lang, d: Dec | string) => {
   const v = typeof d === "string" ? parseDecimal(d) : d;
   return formatPercent(lang, v.toFixed(), v.isInteger() ? 0 : 1);
 };
-export const kr = (lang: Lang, d: Dec | string) => formatMoney(lang, typeof d === "string" ? d : d.toDecimalPlaces(2).toFixed(), "DKK");
+/** The øre only where there are some, as the lists have it. */
+export const kr = (lang: Lang, d: Dec | string) =>
+  formatMoney(lang, typeof d === "string" ? d : d.toDecimalPlaces(2).toFixed(), "DKK").replace(/[,.]00(?!\d)/, "");
 
 /** An invoice approved here: what for, and how far it has come. `going`: with its Fortryd; `freezing`: being kept now;
  * `frozen`: kept, and still in its place in the list until the page is left. */

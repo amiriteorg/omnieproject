@@ -18,7 +18,7 @@ import { Answer, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../compon
 import { Panel, PanelHead, PanelLoading, QuietButton, useLate } from "../components/panel.tsx";
 import { useSectionFromTile } from "../components/record-tiles.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
-import { bringTo } from "../components/section-bar.tsx";
+import { tint } from "../components/tile.tsx";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -35,6 +35,7 @@ import { type DaySpan, hoursSays, saidHours, spanHours } from "../lib/hours-says
 import { useLook } from "../lib/look.ts";
 import { copenhagenDay, weekday } from "../lib/my-hours.ts";
 import { periodSpan, hoursOf as settingsHours, useOrgSettings } from "../lib/org-settings.ts";
+import { projectColours } from "../lib/project-colours.ts";
 import { mayApprove, mayWrite, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
 import { useRecordsNews } from "../lib/records-news.ts";
 import { type Finger, sideways } from "../lib/sideways.ts";
@@ -220,7 +221,6 @@ export function TeamHoursView({
   // A calendar month is approved as each person's timesheet; any other period by an approval of their days.
   const approves = month ? mayApprove(role, "timesheet") : mayWrite(role, "hours-approval");
   const writes = mayWrite(role, "timesheet");
-  const total = people.reduce((a, p) => a + p.total, 0);
   const sheets = people.filter((p) => p.sheets.length > 0);
   const approved = sheets.filter((p) => p.approved);
   // What may be approved in one step: a period that is over, not approved, with nothing Omnie found in it (a period only
@@ -241,6 +241,8 @@ export function TeamHoursView({
       ]),
     [ready, projects],
   );
+
+  const projectHues = useMemo(() => projectColours(projects.map((p) => p.number)), [projects]);
 
   if (records !== null && records !== undefined && opened && ready) {
     return (
@@ -441,13 +443,6 @@ export function TeamHoursView({
                   {hoursSays(t, lang, { name, period, due, today }, people, taken)}
                 </Answer>
                 {taken ? <QuietButton onClick={putBack}>{w.putBack}</QuietButton> : null}
-                {/* The hours come next, above what was found in them: from here it is a press away. */}
-                {!taken && found.length > 0 ? (
-                  <QuietButton className="-ml-3" onClick={() => bringTo(document.getElementById(LOOK_ID), "start")}>
-                    <Icon name="attention" className="text-warn" />
-                    {found.length === 1 ? w.lookOne : fill(w.look, { count: found.length })}
-                  </QuietButton>
-                ) : null}
               </div>
               <Grid
                 t={t}
@@ -478,7 +473,7 @@ export function TeamHoursView({
                   approve={(p) => setApproving([p])}
                 />
               ) : null}
-              <ByProject t={t} lang={lang} people={people} period={period} names={projectNames} />
+              <ByProject t={t} lang={lang} people={people} period={period} names={projectNames} colours={projectHues} />
             </>
           )}
           {records && mayWrite(role, "rates") ? <HourRatesPanel t={t} lang={lang} records={records} today={today} quiet={tiles} /> : null}
@@ -952,24 +947,13 @@ function Grid({
   );
 }
 
-/** What the shades mean, in words beside each. */
+/** What the dashed cell is: a shade needs no key, its hours are written in it. */
 function Legend({ t }: { t: DesktopUi }) {
   const w = t.teamHours;
   return (
     <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 px-5 pt-2 pb-4 text-note text-ink-3">
-      <span>{w.legend.title}</span>
-      {w.legend.steps.map((step, i) => (
-        <span key={step} className="inline-flex items-center gap-1.5">
-          <span
-            className={cn("inline-block size-3 rounded-[3px] border border-border", HEAT[i + 1])}
-            data-heat={i + 1}
-            aria-hidden="true"
-          />
-          {step}
-        </span>
-      ))}
       <span className="inline-flex items-center gap-1.5">
-        <span className={cn("inline-block size-3 rounded-[3px]", GAP, "-outline-offset-1")} aria-hidden="true" />
+        <span className={cn("inline-block size-3 rounded-[4px]", GAP, "-outline-offset-1")} aria-hidden="true" />
         {w.legend.gap}
       </span>
     </p>
@@ -983,12 +967,14 @@ function ByProject({
   people,
   period,
   names,
+  colours,
 }: {
   t: DesktopUi;
   lang: Lang;
   people: readonly PersonMonth[];
   period: Period;
   names: ReadonlyMap<string, string>;
+  colours: ReadonlyMap<string, number>;
 }) {
   const w = t.teamHours;
   const id = useId();
@@ -1000,7 +986,7 @@ function ByProject({
       <PanelHead id={id} title={w.byProject.title} info={w.byProject.note} />
       {/* One set of columns for every row: each had its own, by how wide its words were, so a longer bar could be fewer hours
           (the audit of 2026-12-22). */}
-      <ul className="m-0 grid list-none grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] gap-x-3 gap-y-2.5 px-5 pt-2 pb-5 @max-[520px]/work:grid-cols-[minmax(0,1fr)_auto]">
+      <ul className="tiles m-0 grid list-none grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] gap-x-3 gap-y-2.5 px-5 pt-2 pb-5 @max-[520px]/work:grid-cols-[minmax(0,1fr)_auto]">
         {rows.map((r) => (
           <li
             key={r.project}
@@ -1014,8 +1000,8 @@ function ByProject({
             </span>
             <span
               data-bar
-              className="h-2.5 min-w-0 rounded-r-[4px] bg-bar-fill @max-[520px]/work:col-span-2 @max-[520px]/work:row-start-2"
-              style={{ width: `${(r.quarters / top) * 100}%` }}
+              className="h-2.5 min-w-0 rounded-[4px] bg-[var(--tint)] @max-[520px]/work:col-span-2 @max-[520px]/work:row-start-2"
+              style={{ ...tint(colours.get(r.project)), width: `${(r.quarters / top) * 100}%` }}
               aria-hidden="true"
             />
             <span className="whitespace-nowrap text-ink-2 tabular-nums @max-[520px]/work:col-start-2 @max-[520px]/work:row-start-1">

@@ -5,7 +5,7 @@ import { CHANGE_STATUS } from "../components/change-status.ts";
 import { Grid, type GridColumn } from "../components/grid.tsx";
 import { StateChip } from "../components/state-chip.tsx";
 import type { ChangeOrderStatus } from "../lib/change-order.ts";
-import type { Register } from "../lib/change-orders.ts";
+import { labelOf, type Register } from "../lib/change-orders.ts";
 import { projectColumns } from "./grid-columns.tsx";
 
 // Tillæg on a computer (components/grid.tsx): the change orders kept in Omnie, and those the Budgetarks hold, each in a grid of
@@ -138,7 +138,7 @@ export function ChangeSheetsGrid({
     const states = [...new Set(entries.map(invoiced))];
     return [
       ...projectColumns<Entry>(t, (e) => ({ number: e.row.number, name: e.row.name || e.row.number }), colours),
-      { key: "what", name: c.change, kind: "text", width: 330, value: (e) => e.order.label },
+      { key: "what", name: c.change, kind: "text", width: 330, value: labelOf },
       {
         key: "amount",
         name: c.amount,

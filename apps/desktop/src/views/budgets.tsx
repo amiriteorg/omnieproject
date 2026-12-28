@@ -51,6 +51,12 @@ export type BudgetsTarget =
 let askedToMake: string | null = null;
 let askedToRevise: { readonly project: string; readonly changeOrder: string | null } | null = null;
 
+/** Its project under a calculation's own name: the number alone where the name says the project already. */
+const besideTitle = (projects: readonly { readonly number: string; readonly name: string }[], number: string, title: string): string => {
+  const name = projects.find((p) => p.number === number)?.name ?? "";
+  return name !== "" && title.toLocaleLowerCase("da").includes(name.toLocaleLowerCase("da")) ? number : projectLabel(projects, number);
+};
+
 /** Sets what Budgetter shows when it is next opened: the target, or with none the list. */
 export function showInBudgets(target: BudgetsTarget | null): void {
   askedToMake = target?.kind === "make" ? target.calculation : null;
@@ -381,7 +387,7 @@ export function BudgetsView({
                         <span className="budget-name min-w-0 @min-[860px]/work:row-start-2 @min-[860px]/work:self-start @min-[860px]/work:text-center">
                           <span className="block font-medium text-ink leading-[1.3] [text-wrap:balance]">{calc.title}</span>
                           <span className={calc.project === null ? "sr-only" : "block text-note text-ink-3 [text-wrap:balance]"}>
-                            {calc.project === null ? b.ready.noProject : projectLabel(projects, calc.project)}
+                            {calc.project === null ? b.ready.noProject : besideTitle(projects, calc.project, calc.title)}
                           </span>
                         </span>
                         {/* What it is sold for, drawn and said: under its name on a phone, a column over it elsewhere. */}

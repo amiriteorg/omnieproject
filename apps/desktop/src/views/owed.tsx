@@ -129,7 +129,7 @@ export function Owed({
               ) : null}
             </p>
             <div>
-              <div aria-hidden="true" className="flex h-[22px] gap-[2px] overflow-hidden rounded-[7px]">
+              <div aria-hidden="true" className="flex h-[22px] gap-[2px] overflow-hidden rounded-[8px]">
                 {AGES.filter((a) => sums.ages[a].gt(0)).map((a) => (
                   <span
                     key={a}
@@ -148,7 +148,7 @@ export function Owed({
                 {AGES.map((a) => (
                   <li key={a} className="min-w-0" title={exact(sums.ages[a])}>
                     <span className="flex items-center gap-2">
-                      <span aria-hidden="true" className={cn("size-[10px] shrink-0 rounded-[3px]", AGE_LOOK[a])} />
+                      <span aria-hidden="true" className={cn("size-[10px] shrink-0 rounded-[4px]", AGE_LOOK[a])} />
                       <span className="truncate">{o.ages[a]}</span>
                     </span>{" "}
                     <strong

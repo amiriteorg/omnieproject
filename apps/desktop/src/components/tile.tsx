@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils.ts";
 export const tint = (colour: number | undefined): CSSProperties | undefined =>
   colour === undefined ? undefined : ({ "--tint": `var(--project-${colour})` } as CSSProperties);
 
-const TILE = "tile relative flex min-w-0 flex-col rounded-[24px] bg-card p-4 text-left text-ink min-[900px]:p-5";
+const TILE = "tile relative flex min-w-0 flex-col rounded-[20px] bg-card p-4 text-left text-ink min-[900px]:p-5";
 
 /** A tile: its name, small and quiet, with its icon on a disc in the tone of what it says, over what it shows. With `go`, all of it is pressed and leads to the details; one with
  * something of its own to take hold of (`live`) has a button in its corner instead. */
@@ -148,7 +148,7 @@ export function Ring({
       {of ? (
         <span className="grid justify-items-center gap-0.5 leading-none">
           {children}
-          <span aria-hidden="true" className="ring-of text-[11px] text-ink-2 leading-none">
+          <span aria-hidden="true" className="ring-of text-note text-ink-2 leading-none">
             {of}
           </span>
         </span>

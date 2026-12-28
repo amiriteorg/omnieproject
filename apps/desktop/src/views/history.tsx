@@ -1,7 +1,7 @@
-import { type DesktopUi, fill, formatDate, formatDateTime, type Lang, LOCALES } from "@omnie/localization";
+import { type DesktopUi, fill, formatDate, formatDateTime, formatMonth, type Lang, LOCALES } from "@omnie/localization";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyPlace } from "../components/empty-place.tsx";
-import { FIELD, PAGE_BODY, PageHead, SELECT } from "../components/page.tsx";
+import { FIELD, PAGE_BODY, PageHead, SELECT_PILL } from "../components/page.tsx";
 import { Panel, QuietButton } from "../components/panel.tsx";
 import { Segment, Segmented } from "../components/segmented.tsx";
 import { ExportButton } from "../components.tsx";
@@ -147,7 +147,7 @@ export function HistoryView({
                 </Segment>
               </Segmented>
               <select
-                className={cn(SELECT, "w-auto max-w-[220px] flex-none pointer-coarse:h-11")}
+                className={SELECT_PILL}
                 aria-label={u.person}
                 value={person ?? ""}
                 onChange={(e) => setPerson(e.target.value === "" ? null : e.target.value)}
@@ -161,7 +161,7 @@ export function HistoryView({
               </select>
               <input
                 type="search"
-                className={cn(FIELD, "w-[220px] flex-none max-[600px]:w-full pointer-coarse:h-11")}
+                className={cn(FIELD, "h-8 w-[220px] flex-none rounded-full pl-4 max-[600px]:w-full pointer-coarse:h-11")}
                 aria-label={u.search}
                 placeholder={u.search}
                 value={text}
@@ -186,6 +186,7 @@ export function HistoryView({
                         <HistoryLine
                           key={line.event.seq}
                           t={t}
+                          lang={lang}
                           line={line}
                           time={clock.format(new Date(line.event.at))}
                           open={wayTo(line.event)}
@@ -210,8 +211,14 @@ export function HistoryView({
   );
 }
 
+/** What the record is called; a timesheet's month by its name, which is kept as "2026-12". */
+const titleOf = (lang: Lang, event: AuditEvent): string | null =>
+  event.title !== null && (event.kind === "timesheet" || event.kind === "hours-approval")
+    ? event.title.replace(/\b\d{4}-(?:0[1-9]|1[0-2])$/, (month) => formatMonth(lang, month))
+    : event.title;
+
 /** One line: what sort of record, what it is called, who did what, and when. An approval is green, by its icon and its word. */
-function HistoryLine({ t, line, time, open }: { t: DesktopUi; line: Line; time: string; open: (() => void) | null }) {
+function HistoryLine({ t, lang, line, time, open }: { t: DesktopUi; lang: Lang; line: Line; time: string; open: (() => void) | null }) {
   const u = t.history;
   const { event, count } = line;
   const approved = event.action === "approve";
@@ -227,15 +234,22 @@ function HistoryLine({ t, line, time, open }: { t: DesktopUi; line: Line; time: 
       >
         <Icon name={approved ? "check" : (ICONS[event.kind] ?? "projects")} size={16} />
       </span>
-      <span className="grid min-w-0 flex-1 gap-px">
-        <span className="line-clamp-2 font-medium text-ink">{event.title ?? <span className="text-ink-3">{u.hidden}</span>}</span>
-        <span className="text-note text-ink-3">
-          {kind} · <span className={cn(approved && "font-medium text-gain")}>{u.did[event.action]}</span>
-          {count > 1 ? ` · ${fill(u.times, { count })}` : ""} · <span className="text-ink-2">{event.actorName}</span>
-          {event.note ? <span className="block [overflow-wrap:anywhere]">“{event.note}”</span> : null}
+      {/* Wide, one line in columns, what, done and by whom; narrow, two. */}
+      <span className="grid min-w-0 flex-1 items-center gap-x-6 gap-y-px @min-[800px]/work:grid-cols-[minmax(0,1fr)_minmax(0,17rem)_minmax(0,11rem)]">
+        <span className="line-clamp-2 min-w-0 font-medium text-ink">
+          {titleOf(lang, event) ?? <span className="text-ink-3">{u.hidden}</span>}
+        </span>
+        <span className="min-w-0 text-note text-ink-3 @min-[800px]/work:contents">
+          <span className="@min-[800px]/work:truncate @min-[800px]/work:text-body">
+            {kind} · <span className={cn(approved && "font-medium text-gain")}>{u.did[event.action]}</span>
+            {count > 1 ? ` · ${fill(u.times, { count })}` : ""}
+          </span>
+          <span className="@min-[800px]/work:hidden"> · </span>
+          <span className="text-ink-2 @min-[800px]/work:truncate @min-[800px]/work:text-body">{event.actorName}</span>
+          {event.note ? <span className="col-span-full block [overflow-wrap:anywhere]">“{event.note}”</span> : null}
         </span>
       </span>
-      <time className="flex-none self-start pt-0.5 text-note text-ink-3 tabular-nums" dateTime={event.at}>
+      <time className="flex-none text-note text-ink-3 tabular-nums" dateTime={event.at}>
         {time}
       </time>
     </>

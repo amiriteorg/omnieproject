@@ -15,7 +15,7 @@ import {
 import type { Loaded } from "../app.tsx";
 import { EmptyPlace } from "../components/empty-place.tsx";
 import { type MoreAction, MoreMenu } from "../components/more-menu.tsx";
-import { Answer, CHIP, DIALOG, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT } from "../components/page.tsx";
+import { Answer, CHIP, DIALOG, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT, SELECT_PILL } from "../components/page.tsx";
 import {
   AboutButton,
   AboutText,
@@ -29,6 +29,7 @@ import {
   useLate,
 } from "../components/panel.tsx";
 import { Roll } from "../components/roll.tsx";
+import { SaidBar } from "../components/said-bar.tsx";
 import { Segment, Segmented } from "../components/segmented.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Kbd } from "../components/ui/kbd.tsx";
@@ -746,7 +747,7 @@ export function CrewView({
         {plan && shown.length > 0 ? (
           <div
             ref={saysAt}
-            className="crew-says flex flex-wrap items-center gap-x-3 gap-y-2"
+            className="crew-says mb-4 flex flex-wrap items-center gap-x-3 gap-y-2"
             // As tall while a bar is held as it was before: the plan under it stays under the pointer.
             style={held ? { height: saysTall.current, overflow: "clip" } : undefined}
           >
@@ -794,38 +795,6 @@ export function CrewView({
             {taken ? <QuietButton onClick={putBack}>{t.crew.putBack}</QuietButton> : null}
           </div>
         ) : null}
-        <p
-          className="crew-said m-0 mt-4 mb-2 flex h-[20px] min-w-0 items-center gap-x-3 [&>span]:min-w-0 [&>span]:truncate [&>button]:shrink-0 text-body text-ink-2"
-          role="status"
-        >
-          {said && !error ? (
-            <>
-              <span>{said.text}</span>
-              {said.undo ? (
-                <button type="button" className={LINK} disabled={saving} title={MAC ? "⌘Z" : "Ctrl Z"} onClick={() => void undo()}>
-                  {t.crew.said.undo}
-                </button>
-              ) : null}
-            </>
-          ) : plan && writes && plan.assignments.length > 0 ? (
-            // Where what was done is said, how: in its place, so nothing under it moves as it changes.
-            <span className="text-note text-ink-3">
-              ↔ <span className="@max-[600px]/work:hidden">{t.crew.hold.hint}</span>
-              <span className="hidden @max-[600px]/work:inline">{t.crew.hold.hintShort}</span>
-              {/* On a phone the bar has no room for its word. */}
-              {(plan.away ?? []).some((a) => a.to >= start) ? (
-                <span className="crew-away-key hidden whitespace-nowrap @max-[600px]/work:inline">
-                  {" · "}
-                  <span
-                    aria-hidden="true"
-                    className="mr-1 inline-block h-[10px] w-[16px] rounded-[3px] border border-line-strong bg-[repeating-linear-gradient(135deg,color-mix(in_srgb,var(--ink)_14%,var(--surface))_0_2px,var(--surface)_2px_4px)] align-[-1px]"
-                  />
-                  {t.crew.away.title}
-                </span>
-              ) : null}
-            </span>
-          ) : null}
-        </p>
         {!plan ? null : people.length === 0 ? (
           <Panel>
             <EmptyPlace icon="crew" says={t.crew.empty} />
@@ -861,7 +830,7 @@ export function CrewView({
                   <span className={cn("crew-label @max-[600px]/work:sr-only", FIELD_LABEL)}>{t.crew.trade}</span>
                   {/* A long trade is cut in the field, not past the panel: its options say it in full. */}
                   <select
-                    className={cn(SELECT, "h-8 w-auto min-w-[6em] max-w-[16em]")}
+                    className={SELECT_PILL}
                     value={chosen ?? ""}
                     onChange={(e) => setTrade(e.target.value === "" ? null : e.target.value)}
                   >
@@ -1024,7 +993,7 @@ export function CrewView({
                           title={said}
                           // The more are free, the deeper: a week with room is seen before its number is read. Grey: people without work are no good news.
                           style={{ "--free": `${Math.round((n / Math.max(1, shown.length)) * 14)}%` } as CSSProperties}
-                          className="mx-[2px] block rounded-[6px] bg-[color-mix(in_srgb,var(--ink)_var(--free),transparent)] py-[3px] font-medium text-ink forced-colors:bg-[Canvas]"
+                          className="mx-[2px] block rounded-[8px] bg-[color-mix(in_srgb,var(--ink)_var(--free),transparent)] py-[3px] font-medium text-ink forced-colors:bg-[Canvas]"
                         >
                           {n}
                         </span>
@@ -1122,6 +1091,12 @@ export function CrewView({
             ) : null}
           </Panel>
         )}
+        <SaidBar
+          className="crew-said"
+          of={said}
+          says={said && !error ? said.text : null}
+          undo={said?.undo ? { label: t.crew.said.undo, title: MAC ? "⌘Z" : "Ctrl Z", disabled: saving, run: () => void undo() } : null}
+        />
       </div>
 
       {plan && editing?.kind === "person" ? (
@@ -1459,7 +1434,7 @@ function Row({
         {was ? (
           <span
             aria-hidden="true"
-            className="crew-was pointer-events-none z-0 mx-[2px] self-stretch rounded-[6px] border-[1.5px] border-ink-3 border-dashed"
+            className="crew-was pointer-events-none z-0 mx-[2px] self-stretch rounded-[8px] border-[1.5px] border-ink-3 border-dashed"
             style={{ gridColumn: `${was.first + 1} / ${was.last + 2}`, gridRow: "1 / -1" }}
           />
         ) : null}
@@ -1475,7 +1450,7 @@ function Row({
               // project and on, slate); more of it on hover. One going on past the weeks shown ends square there. Too
               // short for the name, the number alone: the name is in its label and title.
               className={cn(
-                "crew-bar @container/bar relative z-0 mx-[2px] flex touch-pan-y select-none min-w-0 cursor-pointer items-center gap-[6px] overflow-hidden whitespace-nowrap rounded-[6px] border-0 bg-[color-mix(in_srgb,var(--bar)_16%,var(--surface))] dark:bg-[color-mix(in_srgb,var(--bar)_24%,var(--surface))] px-2 font-medium text-note text-ink shadow-[inset_3px_0_0_var(--bar)]",
+                "crew-bar @container/bar relative z-0 mx-[2px] flex touch-pan-y select-none min-w-0 cursor-pointer items-center gap-[6px] overflow-hidden whitespace-nowrap rounded-[8px] border-0 bg-[color-mix(in_srgb,var(--bar)_16%,var(--surface))] dark:bg-[color-mix(in_srgb,var(--bar)_24%,var(--surface))] px-2 font-medium text-note text-ink shadow-[inset_3px_0_0_var(--bar)]",
                 "hover:bg-[color-mix(in_srgb,var(--bar)_28%,var(--surface))] dark:hover:bg-[color-mix(in_srgb,var(--bar)_34%,var(--surface))] focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-1 focus-visible:outline-solid forced-colors:border forced-colors:border-[ButtonText]",
                 p.before && "before ml-0 rounded-l-none",
                 p.after && "after mr-0 rounded-r-none",
@@ -1537,7 +1512,7 @@ function Row({
                   data-away={a.kind}
                   // Hatched and in no project's colour: not work, and seen as that before it is read.
                   className={cn(
-                    "crew-away-bar @container/away pointer-events-auto absolute inset-y-0 flex min-w-[6px] cursor-pointer items-center overflow-hidden rounded-[5px] border border-line-strong px-1.5 text-ink-2 text-note disabled:cursor-default",
+                    "crew-away-bar @container/away pointer-events-auto absolute inset-y-0 flex min-w-[6px] cursor-pointer items-center overflow-hidden rounded-[4px] border border-line-strong px-1.5 text-ink-2 text-note disabled:cursor-default",
                     "bg-[repeating-linear-gradient(135deg,color-mix(in_srgb,var(--ink)_9%,var(--surface))_0_4px,var(--surface)_4px_8px)] enabled:hover:text-ink",
                     "focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-1 focus-visible:outline-solid",
                     at.before && "rounded-l-none border-l-0",
@@ -1548,7 +1523,7 @@ function Row({
                   title={said}
                   onClick={() => onAway(a)}
                 >
-                  <span className="truncate rounded-[3px] bg-card px-1 @max-[40px]/away:hidden">{t.crew.away.kinds[a.kind]}</span>
+                  <span className="truncate rounded-[4px] bg-card px-1 @max-[40px]/away:hidden">{t.crew.away.kinds[a.kind]}</span>
                 </button>
               );
             })}

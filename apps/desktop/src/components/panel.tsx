@@ -93,15 +93,16 @@ export function SourceFile({ file, sheet, said }: { file: string; sheet: string;
   );
 }
 
-/** Where a panel's records are kept, or that they aren't: a padlock and a few words beside its title; where the office has
- * them together (`shared`), people rather than a lock. A promise, so it stays in sight while the explanation around it is
- * behind the ⓘ. */
+/** Where a panel's records are kept, or that they aren't: a padlock beside its title, or people where the office has them
+ * together (`shared`). Its words are under the pointer and a screen reader's. */
 export function Kept({ children, shared = false }: { children: ReactNode; shared?: boolean }) {
   return (
-    <span className="kept inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-2 py-px font-normal text-note text-ink-3 leading-[18px]">
-      <Icon name={shared ? "crew" : "closed"} size={12} />
-      {/* On a phone the icon says it, and a screen reader is told in full: a page's buttons need the line. */}
-      <span className="max-[600px]:sr-only">{children}</span>
+    <span
+      className="kept inline-grid size-5 shrink-0 place-items-center text-ink-3"
+      title={typeof children === "string" ? children : undefined}
+    >
+      <Icon name={shared ? "crew" : "closed"} size={14} />
+      <span className="sr-only">{children}</span>
     </span>
   );
 }
@@ -193,7 +194,7 @@ export function ChartKey({
     <Tag className={cn("flex flex-wrap gap-x-[18px] gap-y-1 text-note text-ink-2", className)}>
       {keys.map(([swatch, label, on]) => (
         <span key={label} className={cn("key inline-flex items-center gap-[7px]", on)}>
-          <span className={cn("shrink-0 rounded-[3px]", swatch)} aria-hidden="true" />
+          <span className={cn("shrink-0 rounded-[4px]", swatch)} aria-hidden="true" />
           {label}
         </span>
       ))}

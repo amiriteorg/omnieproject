@@ -70,7 +70,7 @@ export function PairingPicture({
 }) {
   const named = economic.length + both.length + sheet.length <= NAMED;
   // The two fields, then what is in each part of them. Beside each other where there is room, over each other on a phone.
-  const field = "rounded-[24px] border-[1.5px]";
+  const field = "rounded-[20px] border-[1.5px]";
   return (
     <div className="pairing-picture grid @min-[700px]/work:grid-cols-[minmax(190px,1fr)_minmax(0,2.4fr)_minmax(190px,1fr)]">
       <span

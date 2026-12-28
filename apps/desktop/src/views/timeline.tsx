@@ -186,7 +186,7 @@ function Row({
           {[...row.recorded].map((m) => (
             <span
               key={m}
-              className="row-start-1 mx-px h-[14px] rounded-[3px] bg-[var(--hue)] forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]"
+              className="row-start-1 mx-px h-[14px] rounded-[4px] bg-[var(--hue)] forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]"
               style={{ gridColumn: `${m - from + 1} / ${m - from + 2}` }}
             />
           ))}

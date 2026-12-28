@@ -703,7 +703,7 @@ function WeekStrip({
                 disabled={ahead || d.slice(0, 7) < first}
                 onClick={() => pick(d)}
                 className={cn(
-                  "day grid w-full min-w-0 cursor-pointer justify-items-center gap-1 rounded-[10px] border border-transparent px-0.5 pt-1.5 pb-1.5 text-ink-2",
+                  "day grid w-full min-w-0 cursor-pointer justify-items-center gap-1 rounded-[12px] border border-transparent px-0.5 pt-1.5 pb-1.5 text-ink-2",
                   "hover:bg-hover disabled:cursor-default disabled:opacity-45 disabled:hover:bg-transparent",
                   "aria-pressed:border-[color-mix(in_srgb,var(--accent)_55%,transparent)] aria-pressed:bg-[color-mix(in_srgb,var(--surface)_86%,var(--accent))] aria-pressed:text-ink",
                   "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
@@ -718,13 +718,13 @@ function WeekStrip({
                   <span className="sr-only">{dayMonth(lang, d)} </span>
                 </span>
                 <span
-                  className="relative flex h-[34px] w-[10px] flex-col-reverse gap-[2px] overflow-hidden rounded-[3px] bg-track"
+                  className="relative flex h-[34px] w-[10px] flex-col-reverse gap-[2px] overflow-hidden rounded-[4px] bg-track"
                   aria-hidden="true"
                 >
                   {stacked(day?.lines).map((l) => (
                     <span
                       key={l.project}
-                      className={cn("w-full shrink-0 first:rounded-b-[3px] last:rounded-t-[3px]", colour(l.project))}
+                      className={cn("w-full shrink-0 first:rounded-b-[4px] last:rounded-t-[4px]", colour(l.project))}
                       style={{ height: `${(quarters(l.hours) / top) * 100}%` }}
                     />
                   ))}
@@ -1098,7 +1098,7 @@ function HoursField({
           }
         }}
         className={cn(
-          "hours h-10 w-[68px] rounded-[10px] border border-input bg-field px-1 text-center font-semibold text-lead text-ink tabular-nums",
+          "hours h-10 w-[68px] rounded-[12px] border border-input bg-field px-1 text-center font-semibold text-lead text-ink tabular-nums",
           "placeholder:text-ink-3 focus-visible:border-ring focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
           "aria-invalid:border-bad aria-invalid:ring-[3px] aria-invalid:ring-bad/25",
         )}
@@ -1299,7 +1299,7 @@ function MonthCard({
               disabled={ahead}
               onClick={() => pick(d)}
               className={cn(
-                "relative flex h-full min-w-0 flex-1 cursor-pointer flex-col-reverse gap-[2px] rounded-t-[3px] pb-0 disabled:cursor-default",
+                "relative flex h-full min-w-0 flex-1 cursor-pointer flex-col-reverse gap-[2px] rounded-t-[4px] pb-0 disabled:cursor-default",
                 weekday(d) === 0 && d !== days[0] && "ml-[5px]",
                 // The day shown: the axis under it drawn thick in the accent, as a chosen tab is underlined. An outline the
                 // bars' full height read as a day bigger than any, and a tinted column as a bar (the QC of 2026-12-20).
@@ -1311,7 +1311,7 @@ function MonthCard({
               {stacked(day?.lines).map((l) => (
                 <span
                   key={l.project}
-                  className={cn("w-full shrink-0 last:rounded-t-[3px]", colour(l.project))}
+                  className={cn("w-full shrink-0 last:rounded-t-[4px]", colour(l.project))}
                   style={{ height: `${(quarters(l.hours) / top) * 100}%` }}
                 />
               ))}
@@ -1325,7 +1325,7 @@ function MonthCard({
         <ul className="m-0 grid list-none gap-1.5 px-5 pt-3.5 pb-4">
           {projects.map((p) => (
             <li key={p.project} className="flex items-center gap-2.5 text-body">
-              <span className={cn("size-2.5 shrink-0 rounded-[3px]", colour(p.project))} aria-hidden="true" />
+              <span className={cn("size-2.5 shrink-0 rounded-[4px]", colour(p.project))} aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate text-ink-2">
                 {p.project} {nameOf(p.project)}
               </span>

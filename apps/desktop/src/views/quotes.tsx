@@ -547,7 +547,7 @@ function StageTiles({
             className={cn(
               "grid",
               group === "due" && "col-span-2 @min-[860px]/work:col-span-1",
-              d.over && "rounded-[24px] outline-2 outline-accent outline-offset-2 outline-solid",
+              d.over && "rounded-[20px] outline-2 outline-accent outline-offset-2 outline-solid",
             )}
           >
             <CountTile
@@ -849,7 +849,7 @@ function Row({
       }}
       onDragEnd={drag.end}
       className={cn(
-        "quote-row group/quote group/pick relative rounded-md border-border border-t pr-5 pl-[47px] first:border-t-0 hover:bg-hover",
+        "quote-row group/quote group/pick relative border-border border-t pr-5 pl-[47px] first:border-t-0 hover:bg-hover",
         // Where it is narrow, the ticks' room is there once they are out.
         !picked.picking && "@max-[700px]/work:pl-5",
         picked.has(head.id) && "bg-[var(--accent-soft)] hover:bg-[var(--accent-soft)]",
@@ -869,7 +869,7 @@ function Row({
           type="button"
           onClick={pressRow(picked, head.id, () => open(head.id))}
           onKeyDown={keys}
-          className="quote-name min-h-[24px] min-w-0 @max-[700px]/work:col-span-2 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-medium text-ink after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring focus-visible:after:-outline-offset-2"
+          className="quote-name min-h-[24px] min-w-0 @max-[700px]/work:col-span-2 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-medium text-ink after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring focus-visible:after:-outline-offset-2"
         >
           {head.title}
         </button>
@@ -1346,7 +1346,7 @@ function Bars({
                     <span
                       key={String(p.solid)}
                       className={cn(
-                        "h-full rounded-[3px]",
+                        "h-full rounded-[4px]",
                         p.solid
                           ? "bg-gain forced-colors:bg-[CanvasText]"
                           : "border border-[var(--rim)] bg-[var(--track)] forced-colors:border-[CanvasText]",

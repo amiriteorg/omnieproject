@@ -188,7 +188,8 @@
     --accent-soft: rgba(37, 99, 235, 0.13);
     --action: #17181c;
     --action-ink: #ffffff;
-    --good: #4a4d55;
+    /* All is well, by its icon or its word: the green of money earned, one good. */
+    --good: #0a7a4b;
     /* Money earned and a job won (the owner's references, 2026-12-22): the one green, for a figure that is good news. A word is
        deep enough to read at 12px, a bar or a disc is the clear colour itself (`--gain-fill`), and red the same: one step for
        both made every bar brown or murky (the owner, 2026-12-28: "better looking reds/greens"). Green and red are OKLab ΔE
@@ -216,7 +217,7 @@
     --bad: #c4222f;
     --bad-soft: rgba(214, 44, 59, 0.07);
     --warn-soft: rgba(247, 171, 31, 0.13);
-    --good-soft: rgba(0, 0, 0, 0.04);
+    --good-soft: rgba(14, 168, 106, 0.08);
     /* A bar is a glass tube: its clear track with the icon's halftone inside, the used share in solid glass. */
     --track: #e4e6eb;
     --dots: rgba(20, 22, 30, 0.2);
@@ -277,7 +278,7 @@
        primary button. */
     --glass-ink-3: #5e5d66;
     --glass-bad: #b51e2b;
-    --glass-good: #4a4d55;
+    --glass-good: #0a6b42;
     --glass-warn: #7a4800;
     /* Its rim, a lit edge a step darker than white so it shows on a white page: a cool-dark hairline (lighter along
        the top and the left, deeper at the foot and the right), with a white line inside its top and left. */
@@ -328,7 +329,7 @@
     --accent-soft: rgba(82, 128, 246, 0.28);
     --action: #e5e5e6;
     --action-ink: #08090a;
-    --good: #b8bcc4;
+    --good: #4ad295;
     --gain-fill: #2fbd80;
     --bad-fill: #ee4e55;
     --gain: #4ad295;
@@ -349,7 +350,7 @@
     --bad: #ff8087;
     --bad-soft: rgba(238, 78, 85, 0.13);
     --warn-soft: rgba(242, 181, 68, 0.12);
-    --good-soft: rgba(255, 255, 255, 0.05);
+    --good-soft: rgba(52, 199, 138, 0.1);
     --track: #2b2d33;
     --dots: rgba(255, 255, 255, 0.24);
     --fill: #dfe0e3;
@@ -389,7 +390,7 @@
     --glass: #1b1c20;
     --glass-ink-3: #989ca5;
     --glass-bad: #ff8a90;
-    --glass-good: #b8bcc4;
+    --glass-good: #6fdcab;
     --glass-warn: #e8b04a;
     --glass-filter: none;
     --glass-solid: #1b1c20;
@@ -423,6 +424,17 @@
   font-display: swap;
 }
 
+/* Until Inter is here, Arial drawn to its measure: a line breaks and stands where it will, so nothing moves when Inter comes. */
+@font-face {
+  font-family: "Inter Fallback";
+  src: local("Arial");
+  unicode-range: U+0000-024F;
+  size-adjust: 107.4%;
+  ascent-override: 90.2%;
+  descent-override: 22.48%;
+  line-gap-override: 0%;
+}
+
 /* JetBrains Mono, self-hosted (OFL), for machine text only: paths, file names, a setup's JSON or TOML. */
 @font-face {
   font-family: "JetBrains Mono";
@@ -450,6 +462,7 @@
       var(--ground);
     font:
       400 14px / 1.5 Inter,
+      "Inter Fallback",
       -apple-system,
       BlinkMacSystemFont,
       "Segoe UI",
@@ -494,7 +507,7 @@
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
-    border-radius: 6px;
+    border-radius: 8px;
   }
   /* A page's heading takes the focus when the page opens, to start the keyboard there; it is no control, so no ring. */
   h1[tabindex="-1"]:focus {
@@ -645,11 +658,13 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
 }
 
 @theme inline {
+  /* The spacing's step: whole pixels, so an edge is never drawn between two. */
+  --spacing: 4px;
   /* Between the usual steps, as the variable face allows: enough to rank a word, never enough to shout it. */
   --font-weight-medium: 510;
   --font-weight-semibold: 590;
   --font-weight-bold: 680;
-  --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-sans: Inter, "Inter Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   /* Six sizes, and no others: a note, the body, a section's title, a chart's sentence, a page's title or a key figure,
      and the one answer a page is opened for. */
   --text-note: var(--type-note);
@@ -709,16 +724,19 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   --color-project-1: var(--project-1);
   --color-project-2: var(--project-2);
   --color-project-3: var(--project-3);
+  /* Five, and no others: a thin mark 2, a mark or a cell 4, a field 8, what lies inside a tile 12, a tile 20; and a pill for
+     what is pressed. */
   --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 10px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 12px;
 }
 
 /* A status is its mark: the icon wears the hue and its words stay in ink, so a page of them is read and not alarmed at
    (Linear's lists, measured 2026-12-22). A status word with no icon beside it keeps its hue. */
 @layer utilities {
   .text-warn:has(> svg),
+  .text-good:has(> svg),
   .text-bad:has(> svg) {
     color: var(--ink);
   }
@@ -727,6 +745,9 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   }
   .text-bad > svg {
     color: var(--bad);
+  }
+  .text-good > svg {
+    color: var(--good);
   }
 }
 
@@ -779,7 +800,7 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     border-radius: 20px;
   }
   .panel .panel {
-    border-radius: 14px;
+    border-radius: 12px;
     background: var(--surface-2);
   }
   /* What a tile draws with (components/tile.tsx): a project's colour, or ink where it is every project's. */
@@ -827,7 +848,7 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     position: absolute;
     inset-inline: 0;
     top: 68%;
-    font-size: 11px;
+    font-size: var(--type-note);
     line-height: 1;
     font-variant-numeric: tabular-nums;
   }
@@ -837,7 +858,7 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     width: 2px;
     height: 9px;
     margin-right: 4px;
-    border-radius: 1px;
+    border-radius: 2px;
     background: var(--ink);
     vertical-align: -1px;
   }
@@ -1026,7 +1047,7 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     margin: 10px 0 0;
     padding: 5px 8px;
     border: 0;
-    border-radius: 6px;
+    border-radius: 8px;
     background: transparent;
     color: var(--ink-2);
     font-weight: 400;
@@ -1084,7 +1105,7 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     min-width: 0;
     overflow: hidden;
     font-weight: 600;
-    font-size: 15px;
+    font-size: var(--type-title);
     letter-spacing: -0.01em;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1098,7 +1119,7 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     height: 44px;
     margin-left: -14px;
     border: 0;
-    border-radius: 14px;
+    border-radius: 12px;
     background: transparent;
     color: var(--ink);
     cursor: pointer;
@@ -1131,7 +1152,7 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     place-items: center;
     height: 48px;
     border: 0;
-    border-radius: 26px;
+    border-radius: 20px;
     background: transparent;
     color: var(--ink-3);
     cursor: pointer;
@@ -1194,7 +1215,7 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   .drawer .places > [data-slot="button"] {
     height: 44px;
     background-color: var(--surface-2);
-    border-radius: 14px;
+    border-radius: 12px;
   }
   .drawer .places > [data-slot="button"][aria-current="page"] {
     background-color: transparent;
@@ -1503,6 +1524,10 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   .page-bar:not(.of-record) > .view-title {
     flex: 1 0 auto;
     max-width: 100%;
+  }
+  /* A long name a step smaller, so its buttons stay beside it (Underentreprenører). */
+  .page-bar > .view-title > h1[data-long] {
+    font-size: 22px;
   }
   /* Where its records are kept is behind the ⓘ beside it here; a screen reader is still told on the spot. */
   .page-bar > .view-title > .kept {
@@ -2050,7 +2075,7 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   overflow: clip;
   margin-block: 0 6px;
   padding-block: 0;
-  border-radius: 16px;
+  border-radius: 12px;
 }
 [data-folded] > :not([data-fold-head]),
 [data-folded] .fold-rest {

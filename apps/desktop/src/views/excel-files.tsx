@@ -146,7 +146,7 @@ export function FileRow({
           aria-hidden="true"
           style={tint(colour)}
           className={cn(
-            "grid size-[34px] shrink-0 place-items-center rounded-[10px]",
+            "grid size-[34px] shrink-0 place-items-center rounded-[12px]",
             colour === undefined ? "bg-surface-2 text-ink-2" : "bg-[var(--tint)]/14 text-[var(--tint)]",
           )}
         >

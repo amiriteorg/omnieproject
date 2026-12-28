@@ -11,7 +11,7 @@ import { StateChip } from "../components/state-chip.tsx";
 import { tint } from "../components/tile.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { errorText } from "../components.tsx";
-import { Icon } from "../icons.tsx";
+import { Icon, type IconName } from "../icons.tsx";
 import type { addressOf } from "../lib/address.ts";
 import { readBudgetsAlone } from "../lib/budget.ts";
 import { usePhone } from "../lib/compact.ts";
@@ -94,8 +94,9 @@ type Sent = { readonly number: string; readonly timer: number /** Past its Fortr
 
 /** A thing to do: what it is, its amount, and its action, on one line where there is room. */
 const ROW =
-  "grid grid-cols-[minmax(0,1fr)_auto_15rem] items-start gap-x-5 gap-y-2 border-border border-t px-5 py-3 motion-safe:transition-colors motion-safe:duration-200 @max-[600px]/work:grid-cols-[minmax(0,1fr)_auto]";
-const ACTIONS = "relative flex min-h-8 items-center justify-end gap-2 @max-[600px]/work:col-span-2";
+  "grid grid-cols-[minmax(0,1fr)_auto_var(--act,152px)] items-center gap-x-4 gap-y-2 border-border border-t px-5 py-3 motion-safe:transition-colors motion-safe:duration-200 @max-[500px]/work:grid-cols-[minmax(0,1fr)_auto]";
+const ACTIONS = "relative flex min-h-8 items-center justify-end gap-2 @max-[500px]/work:col-span-2";
+// A row done draws its amount away: what was done says it.
 
 export function TodayView({
   t,
@@ -272,13 +273,23 @@ export function TodayView({
   const follow = useMemo(() => {
     if (!ready) return [];
     const f = y.follow;
-    const items: { key: string; what: string; about: string; way: string; go: () => void; sum?: Dec; project?: string | null }[] = [];
+    const items: {
+      key: string;
+      icon: IconName;
+      what: string;
+      about: string;
+      way: string;
+      go: () => void;
+      sum?: Dec;
+      project?: string | null;
+    }[] = [];
     // More than a couple sold with no budget are one thing to do, in Budgetter, not a list of them here.
     const unbudgeted = handed.filter((h) => h.kind === "make-budget");
     const together = unbudgeted.length > 2;
     if (together)
       items.push({
         key: "budgets",
+        icon: "budget" as const,
         what: "",
         about: fill(f.budgets, { count: unbudgeted.length }),
         way: f.budgetsWay,
@@ -299,6 +310,7 @@ export function TodayView({
           if (flaw.kind === "month-missing")
             items.push({
               key: `stade/${number}`,
+              icon: "stade" as const,
               what: fill(f.stade, { month: formatMonth(lang, flaw.month) }),
               about: nameOf(number),
               project: number,
@@ -309,6 +321,7 @@ export function TodayView({
     for (const s of ready.quotes)
       items.push({
         key: `quote/${s.head.id}`,
+        icon: "quote" as const,
         what: f.quote,
         about: [s.head.title, s.customer].filter(Boolean).join(" · "),
         way: f.quoteWay,
@@ -317,6 +330,7 @@ export function TodayView({
     for (const l of ready.late)
       items.push({
         key: `hours/${l.key}`,
+        icon: "hours" as const,
         what: fill(l.month ? (l.count === 1 ? f.hoursOne : f.hours) : l.count === 1 ? f.hoursPersonOne : f.hoursPeople, {
           period: l.period,
           count: l.count,
@@ -331,6 +345,7 @@ export function TodayView({
         if (number === null) continue;
         items.push({
           key: `plan/${s.head.id}`,
+          icon: "paymentPlan" as const,
           what: f.plan,
           about: jobOf(number, s.head.title),
           project: number,
@@ -344,6 +359,7 @@ export function TodayView({
       if (h.kind === "make-budget")
         return {
           key: `budget/${h.sold.id}`,
+          icon: "budget" as const,
           what: f.budget,
           about: jobOf(h.sold.project, h.sold.title),
           project: h.sold.project,
@@ -354,6 +370,7 @@ export function TodayView({
       if (h.kind === "orders-in-budget")
         return {
           key: `orders-in-budget/${h.project}`,
+          icon: "budget" as const,
           what: ordersIn(h.orders, f.orderInBudget, f.ordersInBudget),
           about: nameOf(h.project),
           project: h.project,
@@ -364,6 +381,7 @@ export function TodayView({
       if (h.kind === "orders-in-plan")
         return {
           key: `orders-in-plan/${h.plan.head.id}`,
+          icon: "paymentPlan" as const,
           what: ordersIn(h.orders, f.orderInPlan, f.ordersInPlan),
           about: nameOf(h.plan.head.project),
           project: h.plan.head.project,
@@ -535,6 +553,10 @@ export function TodayView({
     approve: toSee.length,
     follow: follow.length + openOrders.length,
   });
+  // Those with nothing to look at first are approved together; one with something found is only ever approved on its own row.
+  const clean = decideNow.filter(
+    (d) => d.flaws.every((f) => flawText(t.subcontracts, lang, f) === null) && d.figures.may !== null && !d.figures.may.isZero(),
+  );
   const waitingNow = ready === null ? null : now.length + toSee.length + decideNow.length + follow.length + openOrders.length;
   // biome-ignore lint/correctness/useExhaustiveDependencies: told when the count changes, whoever listens.
   useEffect(() => {
@@ -696,6 +718,25 @@ export function TodayView({
                   title={y.decide.title}
                   info={compact || toDecide.length === 0 ? undefined : <p className="m-0">{y.decide.info}</p>}
                   className={head}
+                  actions={
+                    clean.length > 1 && !compact ? (
+                      <Button
+                        size="sm"
+                        variant="row"
+                        title={y.decide.allTitle}
+                        onKeyDown={onceAPress}
+                        onClick={(e) => {
+                          setFailed(null);
+                          const first = clean[0]?.bill.head.id;
+                          for (const d of clean) approvals.approve(d);
+                          if (first) land(first, e.detail === 0);
+                        }}
+                      >
+                        <Icon name="check" />
+                        {fill(y.decide.all, { count: clean.length })}
+                      </Button>
+                    ) : undefined
+                  }
                 />
                 <ul className={cn("m-0 list-none p-0", compact ? "[&>li:first-child]:border-t-0" : "mt-3")}>
                   {toSee.map((h) => {
@@ -711,6 +752,7 @@ export function TodayView({
                     return (
                       <li key={head.id} data-task={`approve/${head.id}`} className={ROW}>
                         <Said
+                          icon={h.kind === "approve-quote" ? "quote" : "budget"}
                           colour={colours.get(projectOf(h) ?? "")}
                           title={project}
                           sub={[what, h.kind === "approve-quote" ? h.sale.customer : null].filter(Boolean).join(" · ")}
@@ -769,13 +811,16 @@ export function TodayView({
                     <li
                       key={f.key}
                       data-task={f.key}
-                      className={cn(ROW, "@max-[600px]/work:grid-cols-[minmax(0,1fr)_auto_auto] @max-[600px]/work:items-center")}
+                      className={cn(
+                        ROW,
+                        "relative grid-cols-[minmax(0,1fr)_auto_auto] hover:bg-hover @max-[500px]/work:grid-cols-[minmax(0,1fr)_auto_auto]",
+                      )}
                     >
-                      <Said colour={colours.get(f.project ?? "")} title={f.about || f.what} sub={f.about ? f.what : null} />
+                      <Said icon={f.icon} colour={colours.get(f.project ?? "")} title={f.about || f.what} sub={f.about ? f.what : null} />
                       <Sum lang={lang} of={f.sum ?? null} />
-                      <div className={cn(ACTIONS, "@max-[600px]/work:col-span-1")}>
-                        <QuietButton onClick={f.go}>
-                          <span className="@max-[600px]/work:sr-only">{f.way}</span>
+                      <div className={cn(ACTIONS, "static @max-[500px]/work:col-span-1")}>
+                        <QuietButton className="static after:absolute after:inset-0 hover:bg-transparent" title={f.way} onClick={f.go}>
+                          <span className="@max-[700px]/work:sr-only">{f.way}</span>
                           <Icon name="forward" size={14} />
                         </QuietButton>
                       </div>
@@ -819,25 +864,27 @@ const projectOf = (h: Extract<Handover, { kind: "approve-quote" | "approve-budge
 function Sum({ lang, of }: { lang: Lang; of: Dec | string | null }) {
   if (of === null) return <span />;
   return (
-    <span className="whitespace-nowrap pt-0.5 text-right font-semibold text-lead tabular-nums">
+    <span className="whitespace-nowrap text-right font-semibold text-lead tabular-nums">
       {amount(lang, typeof of === "string" ? parseDecimal(of) : of)}
     </span>
   );
 }
 
-function Said({ title, sub, colour }: { title: ReactNode; sub: ReactNode; colour?: number | undefined }) {
+/** What a row is about: a picture of the kind of thing in its project's own colour, whose job it is, and what is wanted. */
+function Said({ icon, title, sub, colour }: { icon: IconName; title: ReactNode; sub: ReactNode; colour?: number | undefined }) {
   return (
-    <div
-      className="tiles relative grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5 data-[of]:pl-5"
-      data-of={colour === undefined ? undefined : ""}
-      style={tint(colour)}
-    >
-      {/* The project's own colour, as on its tiles; its number or name is in the words. */}
-      {colour === undefined ? null : (
-        <span aria-hidden="true" className="absolute top-[5px] left-0 size-[10px] rounded-full bg-[var(--tint)]" />
-      )}
-      <span className="min-w-0 font-medium text-body text-ink">{title}</span>
-      {sub ? <span className="text-body text-ink-3 tabular-nums">{sub}</span> : null}
+    <div className="tiles grid min-w-0 grid-cols-[34px_minmax(0,1fr)] items-center gap-3" style={tint(colour)}>
+      <span
+        aria-hidden="true"
+        data-of={colour === undefined ? undefined : ""}
+        className="grid size-[34px] place-items-center rounded-[12px] bg-surface-2 text-ink-2 data-[of]:bg-[color-mix(in_srgb,var(--tint)_14%,var(--surface))] data-[of]:text-[var(--tint)]"
+      >
+        <Icon name={icon} size={17} />
+      </span>
+      <div className="grid min-w-0 gap-0.5">
+        <span className="min-w-0 font-medium text-body text-ink">{title}</span>
+        {sub ? <span className="text-body text-ink-3 tabular-nums">{sub}</span> : null}
+      </div>
     </div>
   );
 }
@@ -904,9 +951,10 @@ function InvoiceRow({
       data-glide={x.key}
       data-task={x.key}
       data-done={sent ? "" : undefined}
-      className={cn(ROW, "@min-[600px]/work:grid-cols-[minmax(0,1fr)_auto_fit-content(18rem)]", sent && "bg-good-soft")}
+      className={cn(ROW, "[--act:232px] pointer-coarse:[--act:252px]", sent && "bg-good-soft")}
     >
       <Said
+        icon="paymentPlan"
         colour={colour}
         title={
           <button
@@ -923,7 +971,7 @@ function InvoiceRow({
               {name}
             </span>{" "}
             {x.days <= 1 ? (
-              <StateChip tone={x.days < 0 ? "bad" : "warn"} icon="attention" className="mt-1">
+              <StateChip tone={x.days < 0 ? "bad" : "warn"} icon="attention" className="mt-0.5">
                 {when}
               </StateChip>
             ) : (
@@ -932,7 +980,7 @@ function InvoiceRow({
           </span>
         }
       />
-      <span className="whitespace-nowrap pt-0.5 text-right font-semibold text-lead tabular-nums">
+      <span className="whitespace-nowrap text-right font-semibold text-lead tabular-nums in-data-[done]:invisible">
         {amount(lang, x.amount)}
         {x.plan.plan.currency === "DKK" ? null : ` ${x.plan.plan.currency}`}
       </span>
@@ -940,7 +988,7 @@ function InvoiceRow({
         <form onSubmit={submit} className={cn("flex flex-wrap items-center justify-end gap-2", sent && "invisible")}>
           <input
             ref={field}
-            className={cn(FIELD, "h-8 w-[8.5rem] tabular-nums")}
+            className={cn(FIELD, "h-8 w-[104px] tabular-nums pointer-coarse:w-[124px]")}
             placeholder={i.number}
             aria-label={fill(i.numberLabel, { name, project })}
             aria-invalid={problem !== null || undefined}
@@ -1004,12 +1052,9 @@ function OrderRow({
   const f = t.today.follow;
   const { description, month } = o.order;
   return (
-    <li
-      data-task={`order/${o.order.id}`}
-      data-done={settled ? "" : undefined}
-      className={cn(ROW, "@min-[600px]/work:grid-cols-[minmax(0,1fr)_auto_fit-content(18rem)]", settled && "bg-good-soft")}
-    >
+    <li data-task={`order/${o.order.id}`} data-done={settled ? "" : undefined} className={cn(ROW, settled && "bg-good-soft")}>
       <Said
+        icon="noBudgetark"
         colour={colour}
         title={
           // Its address, so Back comes here again.
@@ -1022,13 +1067,13 @@ function OrderRow({
             <span title={description} className="line-clamp-2 max-w-full">
               {description}
             </span>{" "}
-            <StateChip tone="warn" icon="attention" className="mt-1">
+            <StateChip tone="warn" icon="attention" className="mt-0.5">
               {fill(f.order, { month: formatMonth(lang, month) })}
             </StateChip>
           </span>
         }
       />
-      <span className="whitespace-nowrap pt-0.5 text-right font-semibold text-lead tabular-nums">
+      <span className="whitespace-nowrap text-right font-semibold text-lead tabular-nums in-data-[done]:invisible">
         {amount(lang, parseDecimal(o.order.amount))}
       </span>
       <div className={ACTIONS}>
@@ -1089,12 +1134,18 @@ function DecideRow({
   const { bill, figures, row } = d;
   const labels = { number: bill.body.number, firm: row.firm.body.name };
   const due = bill.body.due ? dueText(u, lang, bill.body.due, today) : null;
-  const found = d.flaws.map((f) => flawText(u, lang, f)).filter((x): x is string => x !== null);
+  // Over what the work can bear is why the firm claims ahead of it: one of them is said.
+  const beyond = d.flaws.some((f) => f.kind === "beyond-work");
+  const found = d.flaws
+    .filter((f) => !(beyond && f.kind === "claimed-ahead"))
+    .map((f) => flawText(u, lang, f))
+    .filter((x): x is string => x !== null);
   const may = figures.may;
   const part = may !== null && !may.eq(parseDecimal(bill.body.amount));
   return (
     <li data-glide={bill.head.id} data-task={bill.head.id} data-done={going ? "" : undefined} className={cn(ROW, going && "bg-good-soft")}>
       <Said
+        icon="subcontract"
         colour={colour}
         title={
           <span title={`${row.firm.body.name} · ${project}`} className="block break-words [text-wrap:pretty]">
@@ -1102,7 +1153,7 @@ function DecideRow({
             <span className="font-normal text-ink-3">
               · {project.split(" ", 1)}
               {/* On a phone its number, and its colour. */}
-              <span className="@max-[600px]/work:sr-only">{project.slice(project.split(" ", 1)[0]?.length)}</span>
+              <span className="@max-[700px]/work:sr-only">{project.slice(project.split(" ", 1)[0]?.length)}</span>
             </span>
           </span>
         }
@@ -1130,7 +1181,7 @@ function DecideRow({
           </>
         }
       />
-      <span className="grid justify-items-end whitespace-nowrap pt-0.5 tabular-nums">
+      <span className="grid justify-items-end whitespace-nowrap tabular-nums in-data-[done]:invisible">
         <span className="font-semibold text-lead">
           {amount(lang, may !== null && !may.isZero() ? may : parseDecimal(bill.body.amount))}
         </span>

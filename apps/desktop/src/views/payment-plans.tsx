@@ -354,17 +354,7 @@ export function PaymentPlansView({
   const others = rows.length - counted.length;
   const total = (pick: (r: Row) => Dec) => counted.reduce<Dec | null>((a, r) => (a === null ? pick(r) : a.plus(pick(r))), null);
   const left = total((r) => r.toInvoice);
-  const says =
-    left === null
-      ? null
-      : plansSay(
-          t,
-          lang,
-          left,
-          total((r) => overdueSum(r.milestones, today)) ?? left,
-          main,
-          waitingRows.length + sheetRows.length > 0 ? counted.length : null,
-        );
+  const says = left === null ? null : plansSay(t, lang, left, total((r) => overdueSum(r.milestones, today)) ?? left, main);
   const label = (project: string | null) =>
     project === null ? (
       "–"

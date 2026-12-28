@@ -5,8 +5,8 @@ import { EmptyForRole, EmptyPlace } from "../components/empty-place.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
 import { LookPicker } from "../components/look-button.tsx";
 import { MoreMenu } from "../components/more-menu.tsx";
-import { Answer, EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT, TD, TH } from "../components/page.tsx";
-import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { Answer, EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT_PILL, TD, TH } from "../components/page.tsx";
+import { Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { ProjectField } from "../components/project-field.tsx";
 import { PINNED, ScrollX } from "../components/scroll-x.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -18,6 +18,7 @@ import { useLook } from "../lib/look.ts";
 import { notBooked, readMarked } from "../lib/marked.ts";
 import { localToday } from "../lib/phases.ts";
 import { MAC } from "../lib/platform.ts";
+import { projectColours } from "../lib/project-colours.ts";
 import { useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
 import { useRecordsNews } from "../lib/records-news.ts";
@@ -57,7 +58,7 @@ import { SAME, SheetMessage, type SheetSaid, useKeepNext, useRecordSheet } from 
 import { Look, projectLabel, type Said } from "./budget-editor.tsx";
 import { fieldInError, NARROW, NumberField, TextField } from "./calculation-fields.tsx";
 import type { PlansTarget } from "./payment-plans.tsx";
-import { amount, FailureBanner, failureText, Key, money } from "./record-words.tsx";
+import { amount, FailureBanner, failureText, money } from "./record-words.tsx";
 import { retryable } from "./retryable.ts";
 import { MoneyPanel, ProgressChart } from "./stade-chart.tsx";
 import { StadeTiles } from "./stade-tiles.tsx";
@@ -267,11 +268,6 @@ export function StadeView({
   // Work done beside what was invoiced, over the same projects: those whose invoicing is known (lib/stade-says.ts). The
   // key figures and the sentence over them are these sums.
   const totals = stadeTotals(counted.map((r) => r.last));
-  const pickedName = picked
-    ? picked.kept.head.project === null
-      ? s.wholeProject
-      : projectLabel(projects, picked.kept.head.project)
-    : undefined;
   // Hvor er pengene: the portfolio's months, and a chosen project's on the same months, its bars grown out of the
   // portfolio's (the Same Marks Rule).
   const portfolioMoney = whereTheMoneyIs(rows.map((r) => ({ rows: r.months })));
@@ -294,6 +290,7 @@ export function StadeView({
       </>
     );
 
+  const colours = projectColours(projects.map((x) => x.number));
   const lines = latest.map((r) => ({
     key: r.kept.head.id,
     project: r.kept.head.project,
@@ -391,7 +388,7 @@ export function StadeView({
                   </label>
                   <select
                     id={showId}
-                    className={cn(SELECT, "stade-show h-8 w-auto min-w-[180px] max-w-full py-0 text-body")}
+                    className={cn(SELECT_PILL, "stade-show")}
                     value={picked?.kept.head.id ?? ""}
                     onChange={(e) => setChosen(e.target.value === "" ? null : e.target.value)}
                     onKeyDown={(e) => {
@@ -433,16 +430,6 @@ export function StadeView({
               )}
               {tiles || grid ? null : (
                 <>
-                  <KpiStrip label={s.figures} className="mb-0">
-                    <Key
-                      label={s.earned}
-                      value={totals ? money(lang, totals.earned) : null}
-                      note={totals && totals.counted < rows.length ? knownNote : null}
-                    />
-                    <Key label={s.invoiced} value={totals ? money(lang, totals.invoiced) : null} note={null} />
-                    <Key label={s.under} value={totals ? money(lang, totals.under) : null} note={null} />
-                    <Key label={s.over} value={totals ? money(lang, totals.over) : null} note={null} />
-                  </KpiStrip>
                   <Panel as="div" className="overflow-clip">
                     <table className="stade-table w-full table-fixed border-collapse text-body">
                       <caption className="sr-only">{s.caption}</caption>
@@ -504,7 +491,12 @@ export function StadeView({
                               </th>
                               <td className={TD}>
                                 {r.last ? (
-                                  <Meter lang={lang} percent={r.last.percent} month={r.last.month} />
+                                  <Meter
+                                    lang={lang}
+                                    percent={r.last.percent}
+                                    month={r.last.month}
+                                    colour={colours.get(r.kept.head.project ?? "")}
+                                  />
                                 ) : (
                                   <span className="text-ink-3">{s.noMonths}</span>
                                 )}
@@ -520,6 +512,18 @@ export function StadeView({
                           );
                         })}
                       </tbody>
+                      {totals && latest.length > 1 ? (
+                        <tfoot className="hidden @min-[900px]/work:table-footer-group">
+                          <tr className="stade-total border-border border-t font-semibold">
+                            <th scope="row" colSpan={2} className={cn(TD, "pl-4 text-left font-normal text-ink-3")}>
+                              {totals.counted < rows.length ? knownNote : s.figures}
+                            </th>
+                            <td className={cn(TD, "text-right tabular-nums")}>{amount(lang, totals.earned)}</td>
+                            <td className={cn(TD, "text-right tabular-nums")}>{amount(lang, totals.invoiced)}</td>
+                            <td />
+                          </tr>
+                        </tfoot>
+                      ) : null}
                     </table>
                   </Panel>
                 </>
@@ -555,7 +559,7 @@ export function StadeView({
 }
 
 /** A project's completion as a thin meter, its percent and month beside it. */
-function Meter({ lang, percent, month }: { lang: Lang; percent: Dec | null; month: string }) {
+function Meter({ lang, percent, month, colour }: { lang: Lang; percent: Dec | null; month: string; colour?: number | undefined }) {
   const share = percent === null ? 0 : Math.min(100, Math.max(0, Number(percent.toFixed(2))));
   return (
     <span className="grid gap-1">
@@ -567,7 +571,10 @@ function Meter({ lang, percent, month }: { lang: Lang; percent: Dec | null; mont
         <span className="whitespace-nowrap text-note text-ink-3">{formatMonth(lang, month, "short")}</span>
       </span>
       <span className="block h-[6px] overflow-hidden rounded-full bg-[var(--track)]" aria-hidden="true">
-        <span className="block h-full rounded-full bg-series-earned" style={{ width: `${share}%` }} />
+        <span
+          className="block h-full rounded-full bg-series-earned"
+          style={{ width: `${share}%`, ...(colour === undefined ? {} : { background: `var(--project-${colour})` }) }}
+        />
       </span>
     </span>
   );

@@ -29,7 +29,11 @@ export function PhaseFilterSelect({
         {t.phases.filter}
       </label>
       <Select value={value} onValueChange={(v) => onChange(v === "all" || v === "none" || isPhase(v) ? v : "all")}>
-        <SelectTrigger id={id} size="sm" className="phase-filter-trigger h-8 min-w-[132px] bg-field text-body dark:bg-field">
+        <SelectTrigger
+          id={id}
+          size="sm"
+          className="phase-filter-trigger h-8 rounded-full border-line bg-surface pl-3 text-body text-ink-2 dark:bg-surface pointer-coarse:h-11"
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

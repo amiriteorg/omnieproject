@@ -1262,7 +1262,7 @@ function PaymentLine({
         {w.hand}
         {editable ? (
           <DayField
-            className="h-6 rounded-[5px] border border-input bg-transparent px-1 text-note text-ink tabular-nums"
+            className="h-6 rounded-[4px] border border-input bg-transparent px-1 text-note text-ink tabular-nums"
             aria-label={fill(w.handDay, { name: label })}
             day={payment.day}
             onDay={(day) => {

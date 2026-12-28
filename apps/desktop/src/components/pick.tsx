@@ -53,7 +53,7 @@ export function PickBar({
     <div className="pick-bar pointer-events-none sticky bottom-[60px] z-30 h-0 max-[900px]:bottom-[calc(56px+env(safe-area-inset-bottom))] @max-[620px]/work:bottom-[calc(110px+env(safe-area-inset-bottom))]">
       <section
         aria-label={w.bar}
-        className="pointer-events-auto absolute top-2 left-1/2 flex w-max max-w-full -translate-x-1/2 items-center gap-0.5 rounded-full bg-ink py-1 pr-1 pl-4 text-surface shadow-[var(--shadow)] forced-colors:border @max-[620px]/work:w-full @max-[620px]/work:flex-wrap @max-[620px]/work:rounded-[22px] @max-[620px]/work:pl-1"
+        className="pointer-events-auto absolute top-2 left-1/2 flex w-max max-w-full -translate-x-1/2 items-center gap-0.5 rounded-full bg-ink py-1 pr-1 pl-4 text-surface shadow-[var(--shadow)] forced-colors:border @max-[620px]/work:w-full @max-[620px]/work:flex-wrap @max-[620px]/work:rounded-[20px] @max-[620px]/work:pl-1"
       >
         <span className="flex flex-none items-center gap-2 pr-2 text-body tabular-nums @max-[620px]/work:flex-1 @max-[620px]/work:pl-3">
           <span role="status" className="font-semibold">

@@ -120,7 +120,7 @@ export function ProjectsTiles({
                 type="button"
                 onClick={() => open(p.key)}
                 className={cn(
-                  "tile tile-press relative flex min-w-0 cursor-pointer flex-col items-center gap-3 rounded-[24px] border-0 bg-card px-3 pt-4 pb-3.5 text-center font-normal text-ink",
+                  "tile tile-press relative flex min-w-0 cursor-pointer flex-col items-center gap-3 rounded-[20px] border-0 bg-card px-3 pt-4 pb-3.5 text-center font-normal text-ink",
                   over && WASH.bad,
                 )}
               >

@@ -9,12 +9,12 @@ import { FindBar } from "../components/find-bar.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
 import { LookPicker } from "../components/look-button.tsx";
 import { Answer, EMPTY, PAGE_BODY, PageHead, TD, TH } from "../components/page.tsx";
-import { KpiStrip, PANEL_FOOT, Panel, Reading } from "../components/panel.tsx";
+import { PANEL_FOOT, Panel, Reading } from "../components/panel.tsx";
 import { PICK_AT, PICK_CELL, PickBar, PickBox, pickCell, pickedRow } from "../components/pick.tsx";
 import { Short } from "../components/short.tsx";
 import { OUTLINE, type StageOf, Stages } from "../components/stages.tsx";
 import { useDone } from "../components/use-done.ts";
-import { ExportButton, Kpi } from "../components.tsx";
+import { ExportButton } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import {
   changeOrdersSay,
@@ -23,12 +23,12 @@ import {
   gather,
   inFilter,
   invoicedText,
+  labelOf,
   type Need,
   type Register,
   readInFull,
   sheetNumbers,
   signedText,
-  type Total,
   totals,
 } from "../lib/change-orders.ts";
 import { headlineMoney } from "../lib/finances.ts";
@@ -65,9 +65,6 @@ const ChangeSheetsGrid = retryable(() => import("./change-orders-grid.tsx").then
 /** A count of change orders, in words. */
 const counted = (t: DesktopUi, count: number) => (count === 1 ? t.changeOrders.countOne : fill(t.changeOrders.count, { count }));
 
-/** What a change order is, without the sheet's own "(ikke underskrevet)": where the list says that beside it. */
-const labelOf = (e: Entry) => (e.order.signed ? e.order.label : e.order.label.replace(/\s*\([^()]*(underskr|godkend)[^()]*\)\s*$/iu, ""));
-
 /** An amount that isn't one, said why. */
 function amountWhy(t: DesktopUi, v: SheetValue): string | null {
   return v.state === "amount" ? null : t.changeOrders.amountWhy[v.state];
@@ -98,33 +95,6 @@ export function registerNotes(t: DesktopUi, register: Register, files: number): 
     ),
     ...(files === 0 ? [] : [files === 1 ? t.toFix.filesOne : fill(t.toFix.files, { count: files })]),
   ];
-}
-
-function Figures({ t, lang, total }: { t: DesktopUi; lang: Lang; total: ReturnType<typeof totals> }) {
-  // A total not known says why in the register's own words, with how many it would count.
-  const kpi = (label: string, figure: Total) =>
-    figure.amount.state === "known" ? (
-      <Kpi t={t} lang={lang} label={label} figure={{ state: "known", amount: figure.amount.amount, source: "budgetark" }} notes={[]} />
-    ) : (
-      <Kpi
-        t={t}
-        lang={lang}
-        label={label}
-        figure={{ state: "missing", reason: "incomplete" }}
-        notes={[]}
-        missingWhy={`${counted(t, figure.count)} · ${t.changeOrders.totalWhy[figure.amount.why]}`}
-      />
-    );
-  return (
-    <KpiStrip label={t.changeOrders.figures} className="mt-6 grid-cols-3 @max-[900px]/work:grid-cols-3 @max-[560px]/work:grid-cols-1">
-      {kpi(t.changeOrders.unsignedTotal, total.unsigned)}
-      {kpi(t.changeOrders.notInvoicedTotal, total.notInvoiced)}
-      {/* Only where there is one: nought of them is nothing to look at. */}
-      {total.invoicedUnknown.count === 0 && total.invoicedUnknown.amount.state === "known"
-        ? null
-        : kpi(t.changeOrders.invoicedUnknownTotal, total.invoicedUnknown)}
-    </KpiStrip>
-  );
 }
 
 const STAGES = ["unsigned", "not-invoiced", "invoiced-unknown", "settled"] as const satisfies readonly Need[];
@@ -178,6 +148,8 @@ export function ChangeOrdersView({
   const register = useMemo(() => gather(projects ?? [], problems ?? []), [projects, problems]);
   const total = useMemo(() => totals(register), [register]);
   const says = changeOrdersSay(t, lang, total);
+  const unknown = [total.unsigned, total.notInvoiced, total.invoicedUnknown].map((x) => x.amount).find((x) => x.state === "unknown");
+  const why = unknown?.state === "unknown" ? t.changeOrders.totalWhy[unknown.why] : null;
   const files = loaded.data?.files.problems.length ?? 0;
   // What couldn't be read is said under the list; that a sheet simply has none, only in the export.
   const notes = registerNotes(t, { ...register, none: [] }, files);
@@ -365,6 +337,7 @@ export function ChangeOrdersView({
                 entries={shown}
                 open={open}
                 begun={begun}
+                short={why}
                 tools={
                   <>
                     <FilterTabs label={t.filter.label} tabs={tabs} counts={counts} chosen={filter} choose={setChosen} />
@@ -381,8 +354,6 @@ export function ChangeOrdersView({
                   </>
                 }
               />
-              {/* After the list: the answer has said what matters of them. */}
-              <Figures t={t} lang={lang} total={total} />
             </>
           )}
         </>
@@ -460,6 +431,7 @@ function Sheets({
   open,
   begun,
   tools,
+  short,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -467,16 +439,21 @@ function Sheets({
   open: (key: string) => void;
   begun: Begun;
   tools: ReactNode;
+  /** Why what they come to isn't known: a sheet holds more than the list, or can't be reconciled. */
+  short: string | null;
 }) {
   const w = t.changeOrders;
   const picked = usePicked(entries.map(keyOf), begun);
   const { hand, say } = useDone();
   const of = entries.filter((e) => picked.has(keyOf(e)));
   // One whose amount isn't known leaves the sum out: never a sum short of them.
-  const sum = of.reduce<Dec | null>(
-    (n, { order: { amount } }) => (n === null || amount.state !== "amount" ? null : n.plus(parseDecimal(amount.amount))),
-    parseDecimal("0"),
-  );
+  const sumOf = (some: readonly Entry[]) =>
+    some.reduce<Dec | null>(
+      (n, { order: { amount } }) => (n === null || amount.state !== "amount" ? null : n.plus(parseDecimal(amount.amount))),
+      parseDecimal("0"),
+    );
+  const sum = sumOf(of);
+  const whole = short === null ? sumOf(entries) : null;
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the keys are for the rows' own buttons in it.
     <div onKeyDown={picked.keys}>
@@ -580,6 +557,24 @@ function Sheets({
               );
             })}
           </tbody>
+          {/* What those shown come to: a tab or a filter above says of which. One whose amount isn't known leaves it out. */}
+          {entries.length > 1 ? (
+            <tfoot>
+              <tr className="change-total border-border border-t">
+                <th scope="row" colSpan={2} className={cn(TD, "text-left font-normal text-ink-3 tabular-nums")}>
+                  {counted(t, entries.length)}
+                </th>
+                <td className={cn(TD, "text-right font-semibold text-ink tabular-nums")}>
+                  {whole === null ? (
+                    <Short said={short ?? t.changeOrders.totalWhy["amount-unreadable"]}>–</Short>
+                  ) : (
+                    formatAmount(lang, whole.toFixed()).replace(/^-/, "\u2212")
+                  )}
+                </td>
+                <td colSpan={2} />
+              </tr>
+            </tfoot>
+          ) : null}
         </table>
         {entries.length === 0 ? <p className={cn(EMPTY, "m-0 p-5")}>{t.find.none}</p> : null}
       </Panel>

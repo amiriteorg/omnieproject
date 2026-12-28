@@ -81,7 +81,7 @@ export function StatusBadge({
       aria-label={`${t.status[status]}: ${press.label}`}
       className={cn(
         look,
-        "cursor-pointer rounded-[6px] border-0 bg-transparent p-0 underline decoration-current/40 underline-offset-[3px] hover:decoration-current",
+        "cursor-pointer rounded-[8px] border-0 bg-transparent p-0 underline decoration-current/40 underline-offset-[3px] hover:decoration-current",
       )}
       onClick={press.run}
     >
@@ -104,11 +104,11 @@ function belowOneKrone(amount: string): boolean {
 
 /** A source named inline, before an amount from somewhere else than its column's usual source ("Budgetark"), and the
  * forecast's "Prognose": 10.5px/600 Ink 3 in a strong hairline. */
-export const TAG = "tag mr-[6px] rounded-[5px] border border-line-strong px-[5px] align-[1px] font-semibold text-note text-ink-3";
+export const TAG = "tag mr-[6px] rounded-[4px] border border-line-strong px-[5px] align-[1px] font-semibold text-note text-ink-3";
 
 // A figure in a table cell: whole kroner, or to the øre where the page shows exact figures. One whose source
-// isn't the column's usual one (`expected`) says where it is from, in words, before the figure, so a Budgetark
-// figure is never mistaken for e-conomic's.
+// isn't the column's usual one (`expected`) shows where it is from before the figure, so a Budgetark figure is never
+// mistaken for e-conomic's.
 export function Amount({
   t,
   lang,
@@ -136,8 +136,13 @@ export function Amount({
   return (
     <span className={negative ? "neg text-bad" : undefined}>
       {elsewhere ? (
-        <span className={TAG} title={fill(t.list.usually, { source: t.source[expected] })}>
-          {t.source[figure.source]}
+        // Its source's own picture, its name under the pointer and a screen reader's.
+        <span
+          className="tag mr-1.5 inline-block align-[-2px] text-ink-3"
+          title={`${t.source[figure.source]}. ${fill(t.list.usually, { source: t.source[expected] })}`}
+        >
+          <Icon name={figure.source === "economic" ? "sources" : figure.source === "omnie" ? "rename" : "sheet"} size={14} />
+          <span className="sr-only">{`${t.source[figure.source]}\u00a0`}</span>
         </span>
       ) : null}
       {formatAmount(lang, figure.amount, exact || belowOneKrone(figure.amount) ? 2 : 0).replace(/^-/, "\u2212")}
@@ -258,7 +263,7 @@ export function Track({
       className={cn(
         "track relative overflow-hidden bg-track",
         "forced-colors:border forced-colors:border-[CanvasText] forced-colors:bg-[Canvas] forced-colors:forced-color-adjust-none",
-        large ? "dotted h-[8px] rounded-[4px]" : "h-[6px] rounded-[3px]",
+        large ? "dotted h-[8px] rounded-[4px]" : "h-[6px] rounded-[4px]",
       )}
       aria-hidden="true"
     >

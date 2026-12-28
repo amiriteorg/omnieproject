@@ -11,7 +11,7 @@ import { whole } from "@/views/stade-chart.tsx";
 // through them. Spent past that line is red, and only what is over or left is said beside it. The boxes with every figure to
 // the øre and how it is worked out are on Alt.
 
-export const BAR = "absolute inset-y-0 min-w-[2px] rounded-[5px]";
+export const BAR = "absolute inset-y-0 min-w-[2px] rounded-[4px]";
 const TRACK = "relative h-[22px] @max-[520px]/work:order-last @max-[520px]/work:col-span-2";
 
 /** One of the bars: what it is, the bar, and its amount with what is over or left under it. */

@@ -14,12 +14,12 @@ function Paper({ number, faults, small = false }: { number: string; faults: numb
     <span
       aria-hidden="true"
       className={cn(
-        "sheet-paper relative flex flex-col justify-between rounded-[10px] rounded-tr-none text-left [clip-path:polygon(0_0,calc(100%-14px)_0,100%_14px,100%_100%,0_100%)] forced-colors:border forced-colors:border-[CanvasText]",
+        "sheet-paper relative flex flex-col justify-between rounded-[12px] rounded-tr-none text-left [clip-path:polygon(0_0,calc(100%-14px)_0,100%_14px,100%_100%,0_100%)] forced-colors:border forced-colors:border-[CanvasText]",
         small ? "h-[58px] w-[46px] p-1.5" : "h-[86px] w-full p-2.5",
         faults > 0 ? "bg-[var(--amber)]/22" : "bg-[var(--gain-soft)]",
       )}
     >
-      <span className={cn("absolute top-0 right-0 size-[14px] rounded-bl-[5px]", faults > 0 ? "bg-[var(--amber)]" : "bg-gain")} />
+      <span className={cn("absolute top-0 right-0 size-[14px] rounded-bl-[4px]", faults > 0 ? "bg-[var(--amber)]" : "bg-gain")} />
       <span className={cn("block font-semibold text-ink tabular-nums", small ? "text-note" : "text-title")}>{number}</span>
       <span className="flex items-end justify-between gap-1">
         <span className="grid gap-[3px]">
@@ -58,7 +58,7 @@ export function SheetPapers({ papers, open }: { papers: readonly PaperOf[]; open
             type="button"
             title={p.row.name}
             onClick={() => open(p.row.key)}
-            className="tile-press w-full cursor-pointer rounded-[14px] border-0 bg-card p-1.5"
+            className="tile-press w-full cursor-pointer rounded-[12px] border-0 bg-card p-1.5"
           >
             <Paper number={p.row.number} faults={p.faults} />
             <span className="sr-only">{p.said}</span>
@@ -190,9 +190,9 @@ export function StartTile({
       disabled={disabled}
       onClick={go}
       className={cn(
-        "start-tile tile-press flex cursor-pointer flex-col gap-4 rounded-[24px] border-0 p-4 text-left font-semibold text-title disabled:cursor-default disabled:opacity-60 min-[900px]:p-5",
+        "start-tile tile-press flex cursor-pointer flex-col gap-4 rounded-[20px] border-0 p-4 text-left font-semibold text-title disabled:cursor-default disabled:opacity-60 min-[900px]:p-5",
         small &&
-          "start-small max-[620px]:gap-2.5 max-[620px]:rounded-[18px] max-[620px]:p-2.5 max-[620px]:text-body [&_svg]:max-[620px]:hidden",
+          "start-small max-[620px]:gap-2.5 max-[620px]:rounded-[20px] max-[620px]:p-2.5 max-[620px]:text-body [&_svg]:max-[620px]:hidden",
         strong ? "bg-primary text-primary-foreground" : "bg-card text-ink",
       )}
     >

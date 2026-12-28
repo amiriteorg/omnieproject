@@ -311,7 +311,7 @@ function Late({ t, lang, plan, pay }: { t: DesktopUi; lang: Lang; plan: ProjectP
       {[...late.values()].map(({ row, name }) => (
         <li
           key={row.found.number}
-          className="flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-[14px] bg-bad-soft px-4 py-3 text-body text-ink forced-colors:border"
+          className="flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-[12px] bg-bad-soft px-4 py-3 text-body text-ink forced-colors:border"
         >
           <span className="flex items-center gap-2 whitespace-nowrap font-semibold text-bad text-lead tabular-nums">
             <Icon name="attention" size={17} className="shrink-0" />

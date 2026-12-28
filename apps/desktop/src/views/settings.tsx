@@ -74,7 +74,7 @@ function SettingsSection({
   const headingId = useId();
   return (
     <section id={sectionId(section)} aria-labelledby={headingId} className="scroll-mt-6">
-      <Card className="rounded-[24px] border-t-0 bg-card p-5 @max-[600px]/work:p-4">
+      <Card className="rounded-[20px] border-t-0 bg-card p-5 @max-[600px]/work:p-4">
         <CardHeader className="gap-1.5">
           <h2
             id={headingId}
@@ -304,13 +304,13 @@ export function SettingsView({
         </p>
       ) : null}
       <div className="grid items-start gap-6 @3xl:grid-cols-[176px_minmax(0,1fr)]">
-        <nav aria-label={t.settings.sections} className="@3xl:sticky @3xl:top-6">
-          <ul className="m-0 flex list-none flex-wrap gap-1 p-0 @3xl:grid">
+        <nav aria-label={t.settings.sections} className="min-w-0 @3xl:sticky @3xl:top-6">
+          <ul className="m-0 -mx-3.5 flex list-none gap-1 overflow-x-auto px-3.5 py-1 [scrollbar-width:none] @3xl:mx-0 @3xl:grid @3xl:px-0 @3xl:overflow-visible">
             {NAV.filter(
               ([s]) =>
                 (s !== "people" || people) && (s !== "clients" || clients) && (s !== "workflow" || offered) && (s !== "agents" || agents),
             ).map(([s, icon]) => (
-              <li key={s}>
+              <li key={s} className="flex-none">
                 <Button
                   type="button"
                   variant="ghost"
@@ -331,7 +331,7 @@ export function SettingsView({
         </nav>
 
         <div className="grid min-w-0 max-w-[860px] gap-5">
-          <SettingsSection section="general" title={title.general} intro={t.settings.generalIntro} headingRef={keep("general")}>
+          <SettingsSection section="general" title={title.general} headingRef={keep("general")}>
             <div className="divide-y divide-border">
               {/* The sidebar's controls, so the same choice looks and works the same in both places (the audit of
                   2026-12-21, shell 10): one press, both choices in sight, here with their whole names. */}
@@ -381,7 +381,7 @@ export function SettingsView({
 
           {/* Arbejdsgang: how the organization works, for everyone in it (2026-12-21). */}
           {offered ? (
-            <SettingsSection section="workflow" title={title.workflow} intro={t.workflow.intro} headingRef={keep("workflow")}>
+            <SettingsSection section="workflow" title={title.workflow} headingRef={keep("workflow")}>
               {records ? (
                 <Workflow t={t} lang={lang} records={records} role={workflow?.role ?? null} />
               ) : (

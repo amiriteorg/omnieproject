@@ -550,10 +550,6 @@ export function ChangeOrderRecordsPage({
         </section>
       )}
       {records !== null && list.state === "loading" ? <Reading className="mt-4">{r.reading}</Reading> : null}
-      {records !== null && list.state === "ready" && rows.length === 0 && !nothing ? (
-        // One quiet line, under the Budgetarks' change orders: what they say is the page's answer until there are own ones.
-        <p className="change-order-none m-0 mt-4 text-body text-ink-3">{r.noneHere}</p>
-      ) : null}
     </div>
   );
 }

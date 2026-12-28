@@ -97,6 +97,7 @@ export function PageHead({
             ref={headingRef}
             id={info ? headingId : undefined}
             tabIndex={-1}
+            data-long={(word !== null && word.length > 13) || undefined}
             title={typeof title === "string" ? title : undefined}
             className={cn(H1, parent && "text-[18px] max-[900px]:text-[20px] max-[600px]:line-clamp-2 max-[600px]:whitespace-normal")}
           >
@@ -185,6 +186,10 @@ export const FIELD =
 
 /** A native select, as FIELD, with the drawn chevron the other selects have; a long option is cut in the field. */
 export const SELECT = `${FIELD} cursor-pointer appearance-none text-ellipsis bg-[image:var(--chevron)] bg-[position:right_11px_center] bg-no-repeat pr-[34px]`;
+
+/** A select that narrows what a page shows: the pill the find line's own filters are (find-bar.tsx), so every filter looks alike. */
+export const SELECT_PILL =
+  "h-8 w-auto min-w-0 max-w-[230px] field-sizing-content flex-none cursor-pointer appearance-none text-ellipsis rounded-full border border-line bg-[image:var(--chevron)] bg-[position:right_11px_center] bg-surface bg-no-repeat py-0 pr-[30px] pl-3 text-body text-ink-2 hover:border-line-strong hover:text-ink focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11 pointer-coarse:pl-4";
 
 /** A field that is the text it holds until it is taken hold of: no box at rest, a tint under the pointer, its edge and the
  * focus ring while it is typed in (a line of a quote, a property beside it). An empty one, and any on a touch screen, keeps
