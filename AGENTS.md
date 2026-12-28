@@ -37,6 +37,7 @@ before writing code. Requirements marked MUST are release conditions.
 - `scripts/smoke-api.sh bun` and `scripts/smoke-api.sh node` start the API, probe it and stop it.
 - The portal (`apps/portal`, ADR-0009 W3, run locally, never deployed): `bun run portal:test` (Vitest against a real local D1),
   `bun run portal:e2e` (Chromium with a virtual authenticator against `wrangler dev --local` over https),
+  `node apps/portal/e2e/company-e2e.mjs` (a whole job by eight people of the different roles, the same way),
   `bun run portal:build`, `bun run portal:dev` and `bun run portal:bootstrap -- --org "Name" --email admin@example.test`.
   They are not part of `bun run check`'s tests or of the desktop's e2e run; its lint and typecheck are. A migration under
   `apps/portal/migrations/` is never edited once applied.
