@@ -36,6 +36,7 @@ import { today } from "../lib/offer-document.ts";
 import { findProjects } from "../lib/palette.ts";
 import { MAC } from "../lib/platform.ts";
 import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
+import { shortDay } from "../lib/short-day.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { Look, projectLabel } from "./budget-editor.tsx";
@@ -82,7 +83,7 @@ function keepDraft(key: string, draft: UnsavedChangeOrder | null): void {
 
 const percent = (lang: Lang, d: Dec): string => formatPercent(lang, d.toDecimalPlaces(4).toFixed(), 1);
 
-const CELL = "px-2 py-1.5 align-top";
+const CELL = "px-2 py-1.5 align-top pointer-coarse:py-1.5 pointer-coarse:align-middle";
 const HEAD = "px-2 pt-2 pb-1.5 text-left align-bottom font-medium text-note text-ink-3";
 
 type Loaded = { readonly state: "loading" } | { readonly state: "failed"; readonly failure: RecordsFailure } | { readonly state: "ready" };
@@ -419,6 +420,8 @@ export function ChangeOrderEditor({
       : [];
   // Rejected or withdrawn is a choice, not a fault: it is said only to whoever might sign it.
   const shownFlaws = flaws.filter((f) => f.kind !== "closed" || mayStillSign);
+  // One just begun has everything missing: nothing is found wrong before a word is written.
+  const untouched = opened.kind === "new" && working === opened.working;
   // At a loss (as its flaw says: a price that doesn't pay its cost; a deduction lowers DB by its nature), DB and DG are in
   // the bad colour with the icon and say so, signed or not (the audit of 2026-12-20 found them in plain ink).
   const loss = figures?.margin.isNegative() === true && !figures.cost.plus(figures.margin).isNegative();
@@ -494,7 +497,7 @@ export function ChangeOrderEditor({
   };
 
   return (
-    <div ref={root} className={cn("change-order-editor grid gap-4 pb-24", LOCKED_FIELDS, QUIET_CELLS)}>
+    <div ref={root} className={cn("change-order-editor grid grid-cols-[minmax(0,1fr)] gap-4 pb-24", LOCKED_FIELDS, QUIET_CELLS)}>
       <PageHead
         parent={{ label: e.back, go: close }}
         className="mb-0"
@@ -511,7 +514,7 @@ export function ChangeOrderEditor({
           head
             ? fill(c.version, {
                 version: viewing ?? head.version,
-                when: formatDateTime(lang, head.updatedAt),
+                when: shortDay(lang, head.updatedAt.slice(0, 10)),
                 name: nameOf(head.updatedBy),
               })
             : c.notSavedYet
@@ -669,7 +672,7 @@ export function ChangeOrderEditor({
             maxLength={CHANGE_ORDER_LIMITS.number}
             disabled={!editable}
             aria-describedby={numberNoteId}
-            aria-invalid={flaws.some((f) => f.kind === "number-taken" || f.kind === "no-number") ? true : undefined}
+            aria-invalid={!untouched && flaws.some((f) => f.kind === "number-taken" || f.kind === "no-number") ? true : undefined}
             value={order.number}
             onChange={(ev) => change((x) => setNumber(x, ev.target.value), "number")}
           />
@@ -753,7 +756,7 @@ export function ChangeOrderEditor({
         setMessage={setMessage}
       />
 
-      {!signed && viewing === null ? (
+      {!signed && viewing === null && !untouched ? (
         <Look
           t={t}
           flaws={shownFlaws}

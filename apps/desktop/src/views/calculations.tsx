@@ -29,11 +29,12 @@ import { useRecordHistory } from "../lib/record-history.ts";
 import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
 import { useRecordsNews } from "../lib/records-news.ts";
 import { saveReport } from "../lib/save-report.ts";
+import { shortDay } from "../lib/short-day.ts";
 import { useFind } from "../lib/use-find.ts";
 import { cn } from "../lib/utils.ts";
 import { CalculationEditor, draftKey, keptDrafts, type Opened, type Unsaved, type Working } from "./calculation-editor.tsx";
 import { ImportButton, readCalculationFile } from "./calculation-file-actions.tsx";
-import { StageMark, shortDay } from "./quote-card.tsx";
+import { StageMark } from "./quote-card.tsx";
 import { amount, failureText, KIND } from "./record-words.tsx";
 import { retryable } from "./retryable.ts";
 

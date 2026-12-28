@@ -8,7 +8,7 @@ import {
   type QuoteSource,
   type QuoteStage,
 } from "@omnie/finance";
-import { type DesktopUi, fill, type Lang, shortDates } from "@omnie/localization";
+import { type DesktopUi, fill, type Lang } from "@omnie/localization";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { DoneBar } from "../components/done-bar.tsx";
 import { FIELD, FIELD_LABEL, QUIET_FIELD, SELECT } from "../components/page.tsx";
@@ -21,6 +21,7 @@ import { localToday } from "../lib/phases.ts";
 import { keepQuote, movedTo, QUOTE_KIND, readSales, type Sale, saleOf } from "../lib/quotes.ts";
 import type { Records, RecordsFailure } from "../lib/records.ts";
 import { useRecordsNews } from "../lib/records-news.ts";
+import { shortDay } from "../lib/short-day.ts";
 import { cn } from "../lib/utils.ts";
 import { failureText } from "./record-words.tsx";
 
@@ -31,15 +32,6 @@ export type SalesState =
   | { readonly state: "loading" }
   | { readonly state: "failed"; readonly failure: RecordsFailure }
   | { readonly state: "ready"; readonly sales: readonly Sale[]; readonly cut: boolean };
-
-/** A day as it is said on a card: "8. dec.", its year too where that isn't this one. */
-export const shortDay = (lang: Lang, day: string) =>
-  shortDates(lang, {
-    day: "numeric",
-    month: "short",
-    ...(day.slice(0, 4) === localToday().slice(0, 4) ? {} : { year: "numeric" }),
-    timeZone: "UTC",
-  }).format(new Date(`${day}T00:00:00Z`));
 
 export interface Done {
   readonly text: string;

@@ -47,6 +47,7 @@ import { budgetNumber, calculate, calculationOf, newId, plain } from "../lib/cal
 import type { KeptChangeOrder } from "../lib/change-order.ts";
 import { MAC } from "../lib/platform.ts";
 import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
+import { shortDay } from "../lib/short-day.ts";
 import { useUndoKey } from "../lib/undo-key.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
@@ -111,7 +112,7 @@ const percent = (lang: Lang, d: Dec): string => formatPercent(lang, d.toDecimalP
 /** A change in an amount, with its sign. */
 const signed = (lang: Lang, d: Dec): string => (d.isPositive() && !d.isZero() ? `+${amount(lang, d)}` : amount(lang, d));
 
-const CELL = "px-2 py-1.5 align-top";
+const CELL = "px-2 py-1.5 align-top pointer-coarse:py-1.5 pointer-coarse:align-middle";
 const HEAD = "px-2 pt-2 pb-1.5 text-left align-bottom font-medium text-note text-ink-3";
 
 type Loaded = { readonly state: "loading" } | { readonly state: "failed"; readonly failure: RecordsFailure } | { readonly state: "ready" };
@@ -499,7 +500,7 @@ export function BudgetEditor({
   // The project is chosen only for a new original whose calculation was sold before the project had a number.
   const projectFree = editable && head === null && opened.kind === "new" && opened.working.project === null;
   return (
-    <div ref={root} className={cn("budget-editor grid gap-4 pb-24", LOCKED_FIELDS, QUIET_CELLS)}>
+    <div ref={root} className={cn("budget-editor grid grid-cols-[minmax(0,1fr)] gap-4 pb-24", LOCKED_FIELDS, QUIET_CELLS)}>
       {sheet.parts}
       <PageHead
         parent={{ label: b.back, go: close }}
@@ -525,7 +526,7 @@ export function BudgetEditor({
           head
             ? fill(c.version, {
                 version: viewing ?? head.version,
-                when: formatDateTime(lang, head.updatedAt),
+                when: shortDay(lang, head.updatedAt.slice(0, 10)),
                 name: nameOf(head.updatedBy),
               })
             : c.notSavedYet
@@ -1175,42 +1176,43 @@ export function Look<F extends { readonly kind: string }>({
 }) {
   const e = words ?? t.budgets.editor;
   const id = useId();
+  // Nothing found is one quiet line: no panel, and no heading over an empty one.
+  if (flaws.length === 0)
+    return (
+      <p className={cn(className, "m-0 flex items-center gap-1.5 px-5 text-body text-good")} role="status">
+        <Icon name="check" size={15} />
+        {ready ? e.readyToApprove : e.ready}
+      </p>
+    );
   return (
     <Panel aria-labelledby={id} className={cn(className, "px-5 pt-1 pb-4")}>
       <PanelHead id={id} className="px-0" title={e.look} />
-      {flaws.length === 0 ? (
-        <p className="m-0 flex items-center gap-1.5 text-body text-good" role="status">
-          <Icon name="check" size={15} />
-          {ready ? e.readyToApprove : e.ready}
-        </p>
-      ) : (
-        <ul className="m-0 grid list-none gap-1.5 p-0">
-          {flaws.map((f, i) => {
-            const s = said(f);
-            return (
-              <li
-                // biome-ignore lint/suspicious/noArrayIndexKey: the flaws have no ids, and are said again each time.
-                key={`${f.kind}:${i}`}
-                data-flaw={f.kind}
-                className={cn("flex items-start gap-1.5 text-body leading-snug", s.stop ? "text-bad" : s.warn ? "text-warn" : "text-ink")}
-              >
-                <Icon name="attention" size={15} className="mt-[1px] shrink-0" />
-                <span>
-                  {s.text}
-                  {s.fix ? (
-                    <>
-                      {" "}
-                      <button type="button" className={LINK} onClick={s.fix.run}>
-                        {s.fix.label}
-                      </button>
-                    </>
-                  ) : null}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <ul className="m-0 grid list-none gap-1.5 p-0">
+        {flaws.map((f, i) => {
+          const s = said(f);
+          return (
+            <li
+              // biome-ignore lint/suspicious/noArrayIndexKey: the flaws have no ids, and are said again each time.
+              key={`${f.kind}:${i}`}
+              data-flaw={f.kind}
+              className={cn("flex items-start gap-1.5 text-body leading-snug", s.stop ? "text-bad" : s.warn ? "text-warn" : "text-ink")}
+            >
+              <Icon name="attention" size={15} className="mt-[1px] shrink-0" />
+              <span>
+                {s.text}
+                {s.fix ? (
+                  <>
+                    {" "}
+                    <button type="button" className={LINK} onClick={s.fix.run}>
+                      {s.fix.label}
+                    </button>
+                  </>
+                ) : null}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
     </Panel>
   );
 }

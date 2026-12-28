@@ -207,7 +207,7 @@ export function NameField({
       className={cn(
         FIELD,
         NARROW,
-        "block h-auto min-h-8 resize-none overflow-hidden py-[5px] leading-[20px] [field-sizing:content] [overflow-wrap:anywhere]",
+        "block h-auto min-h-8 resize-none overflow-hidden py-[5px] leading-[20px] pointer-coarse:min-h-11 pointer-coarse:py-[10px] pointer-coarse:leading-[22px] [field-sizing:content] [overflow-wrap:anywhere]",
         className,
       )}
       value={value}

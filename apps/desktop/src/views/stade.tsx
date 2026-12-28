@@ -1,5 +1,5 @@
 import { type Dec, type ProjectStade, parseDecimal, STADE_LIMITS } from "@omnie/finance";
-import { type DesktopUi, fill, formatAgo, formatDateTime, formatMonth, formatPercent, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatAgo, formatMonth, formatPercent, type Lang } from "@omnie/localization";
 import { type FormEvent, type KeyboardEvent, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { EmptyForRole, EmptyPlace } from "../components/empty-place.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
@@ -22,6 +22,7 @@ import { projectColours } from "../lib/project-colours.ts";
 import { useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
 import { useRecordsNews } from "../lib/records-news.ts";
+import { shortDay } from "../lib/short-day.ts";
 import type { StadeFile } from "../lib/stade-file.ts";
 import {
   addMonth,
@@ -58,7 +59,7 @@ import { SAME, SheetMessage, type SheetSaid, useKeepNext, useRecordSheet } from 
 import { Look, projectLabel, type Said } from "./budget-editor.tsx";
 import { fieldInError, NARROW, NumberField, TextField } from "./calculation-fields.tsx";
 import type { PlansTarget } from "./payment-plans.tsx";
-import { amount, FailureBanner, failureText, money } from "./record-words.tsx";
+import { amount, FailureBanner, failureText } from "./record-words.tsx";
 import { retryable } from "./retryable.ts";
 import { MoneyPanel, ProgressChart } from "./stade-chart.tsx";
 import { StadeTiles } from "./stade-tiles.tsx";
@@ -1020,7 +1021,7 @@ function StadeEditor({
   };
 
   return (
-    <div ref={root} className="stade-editor grid gap-4 pb-24">
+    <div ref={root} className="stade-editor grid grid-cols-[minmax(0,1fr)] gap-4 pb-24">
       {sheet.parts}
       <PageHead
         parent={{ label: e.back, go: close }}
@@ -1029,7 +1030,7 @@ function StadeEditor({
         beside={dirty && head ? <span className="stade-state font-medium text-body text-ink-2">{c.unsaved}</span> : null}
         summary={
           head
-            ? fill(c.version, { version: head.version, when: formatDateTime(lang, head.updatedAt), name: nameOf(head.updatedBy) })
+            ? fill(c.version, { version: head.version, when: shortDay(lang, head.updatedAt.slice(0, 10)), name: nameOf(head.updatedBy) })
             : c.notSavedYet
         }
         actions={

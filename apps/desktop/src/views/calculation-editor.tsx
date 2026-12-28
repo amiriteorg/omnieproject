@@ -78,6 +78,7 @@ import {
   type VersionInfo,
 } from "../lib/records.ts";
 import { cellsSaid } from "../lib/sheet-back.ts";
+import { shortDay } from "../lib/short-day.ts";
 import { useUndoKey } from "../lib/undo-key.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
@@ -147,7 +148,7 @@ const seen = new Map<string, Calculation>();
 const sameWorking = (a: Working, b: Working): boolean =>
   a.title.trim() === b.title.trim() && a.project === b.project && sameCalculation(a.calculation, b.calculation);
 
-const CELL = "px-0 py-0.5 align-top";
+const CELL = "px-0 py-0.5 align-top pointer-coarse:px-0.5 pointer-coarse:py-0.5 pointer-coarse:align-middle";
 const HEAD = "px-2 pt-1 pb-1 text-left align-bottom font-normal text-note text-ink-3";
 /** A property beside the work: its word, and what it is. */
 const PROP = "grid grid-cols-[86px_minmax(0,1fr)] items-center gap-x-1 min-h-8";
@@ -522,7 +523,7 @@ export function CalculationEditor({
   const shown =
     head && viewing !== null ? { id: head.id, version: viewing } : head && !dirty ? { id: head.id, version: head.version } : null;
   const summary = head
-    ? fill(c.version, { version: viewing ?? head.version, when: formatDateTime(lang, head.updatedAt), name: nameOf(head.updatedBy) })
+    ? fill(c.version, { version: viewing ?? head.version, when: shortDay(lang, head.updatedAt.slice(0, 10)), name: nameOf(head.updatedBy) })
     : c.notSavedYet;
 
   return (
