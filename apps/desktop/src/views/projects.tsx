@@ -169,13 +169,15 @@ function FirstRun({ t, data, toSettings }: { t: FirstUi; data: Portfolio; toSett
   const connectHint =
     data.liveProblem === "not-configured"
       ? t.list.emptyConnectHint
-      : data.liveProblem !== null || data.readProblem !== null
-        ? t.sources.economicNotRead
-        : data.connections.length === 0
-          ? t.sources.economicNotConnected
-          : data.connections.some((c) => c.problem !== null)
-            ? t.sources.economicNeedsCare
-            : t.list.emptyConnectNone;
+      : data.liveProblem === "not-connected"
+        ? t.sources.economicNotConnected
+        : data.liveProblem !== null || data.readProblem !== null
+          ? t.sources.economicNotRead
+          : data.connections.length === 0
+            ? t.sources.economicNotConnected
+            : data.connections.some((c) => c.problem !== null)
+              ? t.sources.economicNeedsCare
+              : t.list.emptyConnectNone;
   const needs: readonly Step[] = [
     {
       key: "folder",

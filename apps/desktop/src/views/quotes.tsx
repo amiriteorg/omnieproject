@@ -568,6 +568,7 @@ function StageTiles({
                 }))
                 .filter((p) => p.size > 0)
                 .sort((a, b) => b.size - a.size)}
+              counted
               beside={
                 <span className={cn("font-semibold text-title tabular-nums", at === group ? "opacity-80" : "text-ink-2")}>{of.length}</span>
               }

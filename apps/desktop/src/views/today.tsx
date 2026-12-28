@@ -36,7 +36,7 @@ import { projectColours } from "../lib/project-colours.ts";
 import { inStage, readSales, type Sale } from "../lib/quotes.ts";
 import { mayApprove, mayWrite, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
 import { useRecordsNews } from "../lib/records-news.ts";
-import { type KeptStade, readStades, sheetInvoiced, stadeFlaws, stadeRows } from "../lib/stade-record.ts";
+import { type KeptStade, knownInvoiced, readStades, stadeFlaws, stadeRows } from "../lib/stade-record.ts";
 import { type Decision, type FirmRow, readSubcontracts, withMade } from "../lib/subcontracts.ts";
 import { lateMonths, latePeriods, monthPeriod, readTeam } from "../lib/team-hours.ts";
 import { perProject } from "../lib/tile-sums.ts";
@@ -97,6 +97,17 @@ const ROW =
   "grid grid-cols-[minmax(0,1fr)_auto_var(--act,152px)] items-center gap-x-4 gap-y-2 border-border border-t px-5 py-3 motion-safe:transition-colors motion-safe:duration-200 @max-[500px]/work:grid-cols-[minmax(0,1fr)_auto]";
 const ACTIONS = "relative flex min-h-8 items-center justify-end gap-2 @max-[500px]/work:col-span-2";
 // A row done draws its amount away: what was done says it.
+/** A row whose one way is to its place: all of it is the press, and the arrow stands beside the amount on a phone too. */
+const OPENS = "relative grid-cols-[minmax(0,1fr)_auto_auto] hover:bg-hover @max-[500px]/work:grid-cols-[minmax(0,1fr)_auto_auto]";
+const OPENS_BY = "static after:absolute after:inset-0 hover:bg-transparent";
+
+/** A long list begins with its first few, those done just now among them; the rest are a press away. */
+const FEW = 8;
+function firstFew<T>(list: readonly T[], whole: boolean, done: (it: T) => boolean = () => false): readonly T[] {
+  if (whole || list.length <= FEW + 2) return list;
+  let waiting = 0;
+  return list.filter((it) => done(it) || waiting++ < FEW);
+}
 
 export function TodayView({
   t,
@@ -305,7 +316,7 @@ export function TodayView({
         const number = kept.head.project;
         if (number === null) continue;
         const project = projects?.find((p) => p.number === number);
-        const rows = stadeRows(kept.stade, (month) => sheetInvoiced(project?.plan, month));
+        const rows = stadeRows(kept.stade, (month) => knownInvoiced(project, month));
         for (const flaw of stadeFlaws(kept.stade, rows, project, today))
           if (flaw.kind === "month-missing")
             items.push({
@@ -511,6 +522,8 @@ export function TodayView({
   };
 
   // ── Where the keyboard goes on to: the next thing still to do, in the page's order; after a tap the page stays still ──
+  /** The lists shown whole; a long one begins with its first few. */
+  const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
   const [landing, setLanding] = useState<{ readonly key: string; readonly still: boolean } | null>(null);
   const land = (from: string, byKeys: boolean) => {
     const keys = [...document.querySelectorAll<HTMLElement>(".today [data-task]")]
@@ -554,8 +567,14 @@ export function TodayView({
     follow: follow.length + openOrders.length,
   });
   // Those with nothing to look at first are approved together; one with something found is only ever approved on its own row.
+  const decideFew = firstFew(toDecide, whole.has("today-decide"), (d) => approvals.going.has(d.bill.head.id));
+  // Only those on the page: none is approved unseen.
   const clean = decideNow.filter(
-    (d) => d.flaws.every((f) => flawText(t.subcontracts, lang, f) === null) && d.figures.may !== null && !d.figures.may.isZero(),
+    (d) =>
+      decideFew.includes(d) &&
+      d.flaws.every((f) => flawText(t.subcontracts, lang, f) === null) &&
+      d.figures.may !== null &&
+      !d.figures.may.isZero(),
   );
   const waitingNow = ready === null ? null : now.length + toSee.length + decideNow.length + follow.length + openOrders.length;
   // biome-ignore lint/correctness/useExhaustiveDependencies: told when the count changes, whoever listens.
@@ -589,6 +608,9 @@ export function TodayView({
   const dayName = new Intl.DateTimeFormat(lang === "da" ? "da-DK" : "en-GB", { weekday: "long", timeZone: "UTC" }).format(
     new Date(`${today}T00:00:00Z`),
   );
+  const invoiceFew = firstFew(toInvoice, whole.has("today-invoice"), (x) => sent.has(x.key));
+  const followFew = firstFew(follow, whole.has("today-follow"));
+  const ordersFew = firstFew(orders, whole.has("today-follow"), (o) => settled.has(o.order.id));
   return (
     <div className={cn(PAGE_BODY, "today")}>
       <PageHead
@@ -685,7 +707,7 @@ export function TodayView({
                   className={head}
                 />
                 <ul className={cn("m-0 list-none p-0", compact ? "[&>li:first-child]:border-t-0" : "mt-3")}>
-                  {toInvoice.map((x) => (
+                  {invoiceFew.map((x) => (
                     <InvoiceRow
                       key={x.key}
                       t={t}
@@ -702,6 +724,12 @@ export function TodayView({
                     />
                   ))}
                 </ul>
+                <ShowAll
+                  t={t}
+                  hidden={invoiceFew.length < toInvoice.length}
+                  count={toInvoice.length}
+                  show={() => setWhole(new Set([...whole, "today-invoice"]))}
+                />
               </Panel>
             ) : null}
             {shows("today-decide") ? (
@@ -774,7 +802,7 @@ export function TodayView({
                       </li>
                     );
                   })}
-                  {toDecide.map((d) => (
+                  {decideFew.map((d) => (
                     <DecideRow
                       key={d.bill.head.id}
                       t={t}
@@ -798,6 +826,12 @@ export function TodayView({
                     />
                   ))}
                 </ul>
+                <ShowAll
+                  t={t}
+                  hidden={decideFew.length < toDecide.length}
+                  count={toDecide.length}
+                  show={() => setWhole(new Set([...whole, "today-decide"]))}
+                />
               </Panel>
             ) : null}
             {shows("today-follow") ? (
@@ -807,26 +841,19 @@ export function TodayView({
               >
                 <PanelHead id="today-follow" title={y.follow.title} className={head} />
                 <ul className={cn("m-0 list-none p-0", compact ? "[&>li:first-child]:border-t-0" : "mt-3")}>
-                  {follow.map((f) => (
-                    <li
-                      key={f.key}
-                      data-task={f.key}
-                      className={cn(
-                        ROW,
-                        "relative grid-cols-[minmax(0,1fr)_auto_auto] hover:bg-hover @max-[500px]/work:grid-cols-[minmax(0,1fr)_auto_auto]",
-                      )}
-                    >
+                  {followFew.map((f) => (
+                    <li key={f.key} data-task={f.key} className={cn(ROW, OPENS)}>
                       <Said icon={f.icon} colour={colours.get(f.project ?? "")} title={f.about || f.what} sub={f.about ? f.what : null} />
                       <Sum lang={lang} of={f.sum ?? null} />
                       <div className={cn(ACTIONS, "static @max-[500px]/work:col-span-1")}>
-                        <QuietButton className="static after:absolute after:inset-0 hover:bg-transparent" title={f.way} onClick={f.go}>
+                        <QuietButton className={OPENS_BY} title={f.way} onClick={f.go}>
                           <span className="@max-[700px]/work:sr-only">{f.way}</span>
                           <Icon name="forward" size={14} />
                         </QuietButton>
                       </div>
                     </li>
                   ))}
-                  {orders.map((o) => (
+                  {ordersFew.map((o) => (
                     <OrderRow
                       key={o.order.id}
                       t={t}
@@ -844,6 +871,12 @@ export function TodayView({
                     />
                   ))}
                 </ul>
+                <ShowAll
+                  t={t}
+                  hidden={followFew.length + ordersFew.length < follow.length + orders.length}
+                  count={follow.length + orders.length}
+                  show={() => setWhole(new Set([...whole, "today-follow"]))}
+                />
               </Panel>
             ) : null}
           </div>
@@ -851,6 +884,19 @@ export function TodayView({
       )}
     </div>
   );
+}
+
+/** The rest of a long list, under its first few. */
+function ShowAll({ t, hidden, count, show }: { t: DesktopUi; hidden: boolean; count: number; show: () => void }) {
+  return hidden ? (
+    <button
+      type="button"
+      onClick={show}
+      className="today-all flex min-h-[44px] w-full cursor-pointer items-center border-0 border-border border-t border-solid bg-transparent px-5 text-left font-medium text-body text-ink-2 hover:bg-hover hover:text-ink"
+    >
+      {fill(t.today.showAll, { count })}
+    </button>
+  ) : null;
 }
 
 /** Signed change orders waiting to be taken in: the one by its number, several by how many. */
@@ -1141,26 +1187,34 @@ function DecideRow({
     .map((f) => flawText(u, lang, f))
     .filter((x): x is string => x !== null);
   const may = figures.may;
+  // Nothing can be approved here: the row is the way to it.
+  const look = !going && (may === null || may.isZero());
   const part = may !== null && !may.eq(parseDecimal(bill.body.amount));
   return (
-    <li data-glide={bill.head.id} data-task={bill.head.id} data-done={going ? "" : undefined} className={cn(ROW, going && "bg-good-soft")}>
+    <li
+      data-glide={bill.head.id}
+      data-task={bill.head.id}
+      data-done={going ? "" : undefined}
+      className={cn(ROW, look && OPENS, going && "bg-good-soft")}
+    >
       <Said
         icon="subcontract"
         colour={colour}
         title={
           <span title={`${row.firm.body.name} · ${project}`} className="block break-words [text-wrap:pretty]">
-            {row.firm.body.name}{" "}
-            <span className="font-normal text-ink-3">
-              · {project.split(" ", 1)}
-              {/* On a phone its number, and its colour. */}
-              <span className="@max-[700px]/work:sr-only">{project.slice(project.split(" ", 1)[0]?.length)}</span>
-            </span>
+            {row.firm.body.name} {/* On a phone its number is on the line under, and its colour on the picture. */}
+            <span className="font-normal text-ink-3 @max-[700px]/work:sr-only">· {project}</span>
           </span>
         }
         sub={
           <>
             <span className="flex flex-wrap gap-x-2.5">
-              {bill.body.number}{" "}
+              <span>
+                <span aria-hidden="true" className="@min-[700px]/work:hidden">
+                  {project.split(" ", 1)} ·{" "}
+                </span>
+                {bill.body.number}
+              </span>{" "}
               {due ? (
                 due.tone === null ? (
                   <span>{due.text}</span>
@@ -1187,9 +1241,9 @@ function DecideRow({
         </span>
         {part ? <span className="text-note text-ink-3">{fill(c.of, { amount: amount(lang, parseDecimal(bill.body.amount)) })}</span> : null}
       </span>
-      <div className={ACTIONS}>
+      <div className={cn(ACTIONS, look && "static @max-[500px]/work:col-span-1")}>
         <div className={cn("flex items-center justify-end gap-2", going && "invisible")}>
-          {may !== null && !may.isZero() ? (
+          {!look && may !== null && !may.isZero() ? (
             <>
               <Button
                 size="sm"
@@ -1213,8 +1267,8 @@ function DecideRow({
               </QuietButton>
             </>
           ) : (
-            <QuietButton aria-label={fill(c.lookLabel, labels)} onClick={open}>
-              {c.look}
+            <QuietButton className={OPENS_BY} aria-label={fill(c.lookLabel, labels)} title={c.look} onClick={open}>
+              <span className="@max-[700px]/work:sr-only">{c.look}</span>
               <Icon name="forward" size={14} />
             </QuietButton>
           )}

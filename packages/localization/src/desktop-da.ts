@@ -353,6 +353,11 @@ export const desktopDa: DesktopUi = {
     rowLabelMonth: "{project}: {from}, tal i {recorded} af 1 måned",
     moreMonths: "{count} måneder mere i arket vises ikke",
     moreMonthsOne: "1 måned mere i arket vises ikke",
+    planMonths: "Planlagt",
+    planInvoiced: "Faktureret",
+    planLabel: "{project}: {from} til {to}, faktureret i {recorded} af {months} måneder",
+    planLabelMonth: "{project}: {from}, faktureret i {recorded} af 1 måned",
+    planNote: "Fra betalingsplanerne: hvert projekts rater måned for måned, udfyldt hvor de er faktureret.",
     lastRecorded: "sidst i {month}",
     nothingYet: "ingen tal endnu",
     note: "Fra Budgetarkene: hvert projekts månedskolonner, udfyldt hvor en måned har tal.",
@@ -365,7 +370,7 @@ export const desktopDa: DesktopUi = {
     leftOut: "{count} Budgetark har for meget tekst til at lægges ud her.",
     leftOutOne: "1 Budgetark har for meget tekst til at lægges ud her.",
     nothingToPlace: "Intet Budgetark kan lægges ud efter måned endnu.",
-    empty: "Intet Budgetark med daterede måneder endnu. Læg Budgetarkene i mappen under Indstillinger → Budgetark.",
+    empty: "Ingen datoer endnu. Giv en betalingsplan datoer, eller tilføj et Budgetark.",
     noneUnderWay: "Intet projekt er i gang denne måned.",
     portfolioMonths: "Alle projekter, måned for måned",
     portfolioNote: "Budgetarkene for {count} projekter ovenfor, lagt sammen: hvad hver måned viser.",
@@ -1555,26 +1560,25 @@ export const desktopDa: DesktopUi = {
     pairingsReset: "Start parringerne forfra",
     pairingsResetConfirm:
       "Start parringerne forfra? Projekter med samme nummer parres igen af sig selv; dem, du har parret selv, skal parres igen.",
-    signedInTo: "Du er logget ind i {org} gennem portalen.",
+    signedInTo: "Logget ind i {org}",
     signOutEverywhere: "Log ud på alle enheder",
-    signOutEverywhereHint:
-      "Logger dig ud alle steder, du er logget ind, også her, og fjerner de agenter, du har givet adgang. Brug det, hvis du har mistet en enhed eller har været logget ind på en andens computer.",
+    signOutEverywhereHint: "Log ud på alle enheder gælder også her, og fjerner de agenter, du har givet adgang.",
     signOutEverywhereConfirm: "Log ud på alle enheder? Du bliver også logget ud her.",
     signOutEverywhereSignedOut: "Du var allerede logget ud her, så du blev ikke logget ud de andre steder. Log ind igen, og prøv igen.",
     passkeysTitle: "Adgangsnøgler",
     passkeysLead:
-      "Mister du den enhed, din adgangsnøgle ligger på, skal en administrator give dig adgang igen. Tilføj en adgangsnøgle mere, fx på din telefon eller en sikkerhedsnøgle. Browseren spørger, hvor den skal gemmes.",
+      "Mister du enheden med din eneste adgangsnøgle, skal en administrator lukke dig ind igen. Browseren spørger, hvor en ny skal gemmes.",
     passkeyAdd: "Tilføj adgangsnøgle",
     passkeyAdded: "Adgangsnøglen er tilføjet. Du kan logge ind med den fra nu af.",
     passkeysList: "Dine adgangsnøgler",
     passkeyName: "Adgangsnøgle {n}",
     passkeyCreated: "oprettet {date}",
     passkeyUsed: "senest brugt {date}",
-    passkeyUnused: "ikke brugt til at logge ind endnu",
-    passkeySynced: "synkroniseres mellem dine enheder",
-    passkeyOneDevice: "på én enhed eller sikkerhedsnøgle",
+    passkeyUnused: "ikke brugt endnu",
+    passkeySynced: "på dine enheder",
+    passkeyOneDevice: "på én enhed",
     passkeysUnread: "Dine adgangsnøgler kunne ikke læses. Indlæs siden igen om lidt.",
-    passkeyOnlyOne: "Det er din eneste adgangsnøgle, så den kan ikke fjernes. Tilføj en ny først, hvis du vil skifte.",
+    passkeyOnlyOne: "Din eneste. Tilføj en til, fx på din telefon.",
     passkeyRemove: "Fjern",
     passkeyRemoveFor: "Fjern adgangsnøgle {n}, oprettet {date}",
     passkeyRemoveConfirm:
@@ -1583,10 +1587,9 @@ export const desktopDa: DesktopUi = {
     clearFailed: "Dine filer i denne browser kunne ikke ryddes helt, så du blev ikke logget ud. Du er stadig logget ind. Prøv igen.",
     signOutFailedCleared:
       "Dine filer i denne browser er ryddet, men du blev ikke logget ud: portalen kunne ikke nås. Du er stadig logget ind. Prøv igen.",
-    clearLabel:
-      "Ryd mine filer i denne browser, når jeg logger ud: kopierede Budgetark, justeringer, faser, bemanding, disponeringer, månedsafslutninger og parringer.",
+    clearLabel: "Ryd mine filer i denne browser, når jeg logger ud",
     clearHint:
-      "Filerne er ikke krypteret i browseren. Ryd dem på en computer, andre også bruger. Næste gang tilføjer du Budgetarkene igen.",
+      "For en computer, andre også bruger. Kopierede Budgetark og det, der kun er gemt i denne browser, slettes: justeringer, faser, bemanding, disponeringer, månedsafslutninger og parringer. Filerne er ikke krypteret.",
     reading: "Læser, om e-conomic er forbundet …",
     unknown: "Det kunne ikke læses, om e-conomic er forbundet. Indlæs siden igen om lidt.",
     connectedSince: "e-conomic er forbundet for {org} gennem portalen. Nøglen blev gemt {date}.",
@@ -3005,6 +3008,7 @@ export const desktopDa: DesktopUi = {
   },
   // I dag: what needs the person now, done where it stands.
   today: {
+    showAll: "Vis alle {count}",
     reading: "Læser, hvad der venter…",
     says: {
       both: "{invoice}, og {decide}",
@@ -4777,6 +4781,7 @@ export const desktopDa: DesktopUi = {
       source: {
         sheet: "Faktureret fra Budgetarket",
         noSheet: "Budgetarket siger ikke, hvad der er faktureret måned for måned.",
+        plan: "Faktureret efter betalingsplanen",
         economic: "Det fakturerede er e-conomics fakturaer efter fakturadato, hentet {ago}.",
         read: "Hent fakturaer fra e-conomic",
         readAgain: "Hent igen",

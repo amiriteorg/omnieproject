@@ -170,8 +170,8 @@ function ReadCard({ t, lang, loaded, folded }: { t: FirstUi; lang: Lang; loaded:
           </time>
         ) : (
           <span className="freshness flex items-center gap-1.5 text-ink-3">
-            {problem ? <Icon name="attention" size={14} className="text-warn" /> : null}
-            {t.app.notRead}
+            {problem && problem !== "not-connected" ? <Icon name="attention" size={14} className="text-warn" /> : null}
+            {problem === "not-connected" ? t.app.notConnected : t.app.notRead}
           </span>
         )}
       </span>

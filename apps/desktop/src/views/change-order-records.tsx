@@ -525,11 +525,11 @@ export function ChangeOrderRecordsPage({
       ) : (
         <section
           aria-labelledby={records === null ? undefined : sheetsId}
-          className={sheetsOnly ? undefined : "mt-8 [&_.change-orders-say]:text-lead"}
+          className={sheetsOnly ? "flex flex-col [&>.change-orders-say]:-order-1" : "mt-8 [&_.change-orders-say]:text-lead"}
         >
           {records === null ? null : sheetsOnly ? (
-            // None is written in Omnie yet: whose these are is said over them, quietly.
-            <h2 id={sheetsId} className="m-0 mb-2 font-medium text-body text-ink-3">
+            // None is written in Omnie yet: the page's answer leads, and whose these are heads the list under it.
+            <h2 id={sheetsId} className="m-0 mb-3 font-semibold text-title text-ink tracking-[-0.01em]">
               {r.sheets}
             </h2>
           ) : (

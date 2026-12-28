@@ -119,6 +119,8 @@ export function connectState(
   const data = loaded.data;
   const live = data?.liveProblem ?? settings?.liveProblem ?? null;
   if (live === "not-configured") return { tone: "warn", icon: "attention", word: t.settings.notSetUp };
+  // A firm with no e-conomic is not a fault: it is said, and nothing asks for it.
+  if (live === "not-connected") return { tone: "neutral", icon: "unpaired", word: t.sources.economicNotConnected };
   if (live) return { tone: "bad", icon: "over", word: t.settings.cantUse };
   if (!data) return null;
   if (data.readProblem) return { tone: "warn", icon: "notRead", word: t.sources.economicNotRead };

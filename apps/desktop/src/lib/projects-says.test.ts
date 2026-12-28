@@ -157,3 +157,24 @@ describe("the sentence", () => {
     expect(en("all", [row("closed")])).toBe("None over budget");
   });
 });
+
+describe("a firm with no e-conomic", () => {
+  it("is told what its budgets are sold for, once nothing needs anyone", () => {
+    const budgets = [row("budget-only", { revenue: known("1000000") }), row("budget-only", { revenue: known("500000") })];
+    expect(projectsSays("all", budgets)).toEqual({ kind: "sold", count: 2, amount: "1500000" });
+    expect(da("all", budgets)).toBe(`${krDa("1500000")} solgt`);
+    expect(en("all", budgets)).toBe(`${krEn("1500000")} sold`);
+  });
+
+  it("does not add up a price that isn't known", () => {
+    expect(projectsSays("all", [row("budget-only", { revenue: known("1000000") }), row("budget-only")])).toEqual({
+      kind: "sold",
+      count: 2,
+      amount: null,
+    });
+  });
+
+  it("says over budget before what is sold", () => {
+    expect(projectsSays("all", [row("budget-only", { revenue: known("1000000") }), over("-80000")])?.kind).toBe("over");
+  });
+});

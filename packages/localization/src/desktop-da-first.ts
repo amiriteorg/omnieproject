@@ -56,6 +56,7 @@ export const desktopDaFirst: FirstUi = {
     reading: "Læser…",
     readAt: "Læst {ago}",
     notRead: "Ikke læst",
+    notConnected: "Ikke forbundet",
     back: "Alle projekter",
     sales: "Salg",
     execution: "Udførelse",
@@ -206,6 +207,8 @@ export const desktopDaFirst: FirstUi = {
     unsignedOneUnknown: "1 uden underskrift",
     unsignedUnknown: "{count} uden underskrift",
     calm: "Ingen over budget",
+    sold: "{amount} solgt",
+    soldUnknown: "{count} projekter",
   },
   kpi: {
     counted: "{count} af {total} projekter",
@@ -283,6 +286,7 @@ export const desktopDaFirst: FirstUi = {
     "needs-attention": "Kræver handling",
     "no-budgetark": "Intet Budgetark",
     "not-in-economic": "Ikke i e-conomic",
+    "budget-only": "Kun budget",
     "economic-not-read": "e-conomic ikke læst",
     closed: "Lukket",
     "on-track": "På sporet",
@@ -293,6 +297,7 @@ export const desktopDaFirst: FirstUi = {
     calculated: "Beregnet",
     omnie: "Justeret i Omnie",
     budget: "Budget i Omnie",
+    plan: "Betalingsplan i Omnie",
   },
   missing: {
     "not-provided": "Ikke registreret i kilden",
@@ -318,6 +323,7 @@ export const desktopDaFirst: FirstUi = {
     /** In a ring, under its figure: what it is a share of. */
     ofSpent: "brugt",
     ofDone: "udført",
+    ofSold: "solgt",
     /** Month by month as they add up. */
     spentAll: "Brugt i alt",
     invoicedAll: "Faktureret i alt",

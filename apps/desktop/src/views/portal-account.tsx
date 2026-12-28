@@ -1,5 +1,6 @@
 import { type DesktopUi, fill, type Lang } from "@omnie/localization";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { AboutButton, AboutText, useAbout } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { errorText } from "../components.tsx";
 import { api, errorCode } from "../lib/ipc.ts";
@@ -42,10 +43,11 @@ export function PortalAccount({ t, lang }: { t: DesktopUi; lang: Lang }) {
   const [keys, setKeys] = useState<readonly Passkey[] | null>(null);
   const [unread, setUnread] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [aboutKeys, aboutLeaving] = [useAbout(), useAbout()];
   const alive = useRef(true);
   const round = useRef(0);
   const status = useRef<HTMLParagraphElement>(null);
-  const ids = { clear: useId(), passkeys: useId(), list: useId(), everywhere: useId() };
+  const ids = { clear: useId(), clearing: useId(), passkeys: useId(), list: useId(), everywhere: useId() };
   /** Reads the passkeys again; only the newest read counts. A failed read keeps what was shown, and says so. */
   const load = useCallback(async () => {
     const mine = ++round.current;
@@ -184,10 +186,15 @@ export function PortalAccount({ t, lang }: { t: DesktopUi; lang: Lang }) {
       <p className="m-0">{fill(t.portal.signedInTo, { org: session.orgName })}</p>
 
       <section className="grid gap-2" aria-labelledby={ids.passkeys}>
-        <h4 id={ids.passkeys} className="m-0 font-medium text-[length:inherit]">
-          {t.portal.passkeysTitle}
-        </h4>
-        <p className="m-0 text-note text-ink-3">{t.portal.passkeysLead}</p>
+        <div className="flex items-center gap-1">
+          <h4 id={ids.passkeys} className="m-0 font-medium text-[length:inherit]">
+            {t.portal.passkeysTitle}
+          </h4>
+          <AboutButton about={aboutKeys} of={ids.passkeys} />
+        </div>
+        <AboutText about={aboutKeys}>
+          <p>{t.portal.passkeysLead}</p>
+        </AboutText>
         {keys && keys.length > 0 ? (
           <ul id={ids.list} className="passkeys m-0 grid list-none gap-2 p-0" aria-label={t.portal.passkeysList}>
             {keys.map((key, i) => {
@@ -221,7 +228,7 @@ export function PortalAccount({ t, lang }: { t: DesktopUi; lang: Lang }) {
             })}
           </ul>
         ) : null}
-        {keys && keys.length === 1 ? <p className="m-0 text-note text-ink-3">{t.portal.passkeyOnlyOne}</p> : null}
+        {keys && keys.length === 1 ? <p className="m-0 text-note text-warn">{t.portal.passkeyOnlyOne}</p> : null}
         {unread ? <p className="banner warning m-0">{t.portal.passkeysUnread}</p> : null}
         <Button type="button" variant="outline" className="justify-self-start" disabled={adding} onClick={() => void add()}>
           {t.portal.passkeyAdd}
@@ -234,11 +241,24 @@ export function PortalAccount({ t, lang }: { t: DesktopUi; lang: Lang }) {
       </section>
 
       <section className="grid gap-2">
-        <label htmlFor={ids.clear} className="flex items-start gap-2 text-body">
-          <input id={ids.clear} type="checkbox" className="mt-[3px]" checked={clear} onChange={(e) => setClear(e.currentTarget.checked)} />
-          <span>{t.portal.clearLabel}</span>
-        </label>
-        <p className="m-0 text-note text-ink-3">{t.portal.clearHint}</p>
+        <div className="flex items-center gap-1">
+          <label htmlFor={ids.clear} className="flex items-start gap-2 text-body">
+            <input
+              id={ids.clear}
+              type="checkbox"
+              className="mt-[3px]"
+              checked={clear}
+              onChange={(e) => setClear(e.currentTarget.checked)}
+            />
+            <span id={ids.clearing}>{t.portal.clearLabel}</span>
+          </label>
+          <AboutButton about={aboutLeaving} of={ids.clearing} />
+        </div>
+        {/* What is deleted is said as it is chosen. */}
+        {clear ? <p className="m-0 text-note text-ink-2">{t.portal.clearHint}</p> : null}
+        <AboutText about={aboutLeaving}>
+          <p id={ids.everywhere}>{t.portal.signOutEverywhereHint}</p>
+        </AboutText>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" disabled={busy} onClick={() => void leave(false)}>
             {t.portal.signOut}
@@ -247,9 +267,6 @@ export function PortalAccount({ t, lang }: { t: DesktopUi; lang: Lang }) {
             {t.portal.signOutEverywhere}
           </Button>
         </div>
-        <p id={ids.everywhere} className="m-0 text-note text-ink-3">
-          {t.portal.signOutEverywhereHint}
-        </p>
         {error ? (
           <p className="banner warning m-0" role="status">
             {error}

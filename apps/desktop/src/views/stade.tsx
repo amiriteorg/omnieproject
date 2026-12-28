@@ -30,6 +30,7 @@ import {
   economicInvoiced,
   type Invoiced,
   type KeptStade,
+  knownInvoiced,
   monthToAdd,
   newStade,
   readStades,
@@ -44,7 +45,6 @@ import {
   setMonthNote,
   setPart,
   setPercent,
-  sheetInvoiced,
   stadeFlaws,
   stadeOf,
   stadeRows,
@@ -120,11 +120,11 @@ function InvoicedAmount({ t, lang, invoiced }: { t: DesktopUi; lang: Lang; invoi
   );
 }
 
-/** What was invoiced by a month's end for a project: e-conomic's invoices where they were read, else the Budgetark's. */
+/** What was invoiced by a month's end for a project: e-conomic's invoices where they were read, else the Budgetark's, else its payment plan's. */
 const invoicedFor =
   (project: StadeProject | undefined, invoices: readonly EconomicInvoice[] | null) =>
   (month: string): Invoiced | null =>
-    invoices ? economicInvoiced(invoices, month) : sheetInvoiced(project?.plan, month);
+    invoices ? economicInvoiced(invoices, month) : knownInvoiced(project, month);
 
 type List = { readonly state: "loading" } | StadesRead;
 
@@ -1131,9 +1131,11 @@ function StadeEditor({
             description={
               read
                 ? fill(e.source.economic, { ago: formatAgo(lang, read.at, new Date()) })
-                : sheetMonths
-                  ? e.source.sheet
-                  : e.source.noSheet
+                : rows.some((r) => r.invoiced?.source === "plan")
+                  ? e.source.plan
+                  : sheetMonths
+                    ? e.source.sheet
+                    : e.source.noSheet
             }
             actions={
               readable ? (

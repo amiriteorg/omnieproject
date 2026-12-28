@@ -36,6 +36,7 @@ export const STATUS_CHIP: Readonly<Record<Status, ChipTone>> = {
   "economic-not-read": "plain",
   "no-budgetark": "plain",
   "not-in-economic": "plain",
+  "budget-only": "plain",
   closed: "plain",
 };
 

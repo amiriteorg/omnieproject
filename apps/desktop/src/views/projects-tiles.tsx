@@ -1,3 +1,4 @@
+import { parseDecimal } from "@omnie/finance";
 import { type FirstUi, fill, formatPercent, type Lang } from "@omnie/localization";
 import { useEffect, useMemo, useState } from "react";
 import { Ring, Tile, tint } from "../components/tile.tsx";
@@ -6,7 +7,7 @@ import { type Tone, ToneDisc, WASH } from "../components/tone.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { STATUS_ICON, STATUS_TONE } from "../components.tsx";
 import { Icon, type IconName } from "../icons.tsx";
-import { currentMonth } from "../lib/finances.ts";
+import { currentMonth, headlineAmount } from "../lib/finances.ts";
 import type { ProjectRow } from "../lib/ipc.ts";
 import { localToday } from "../lib/phases.ts";
 import { monthPoints, percentOf } from "../lib/pictures.ts";
@@ -30,6 +31,8 @@ export interface Chip {
   readonly icon?: IconName | undefined;
   readonly tone?: string | undefined;
 }
+
+const amountShort = (lang: Lang, amount: string): string => headlineAmount(lang, parseDecimal(amount), parseDecimal(amount));
 
 export function ProjectsTiles({
   t,
@@ -113,6 +116,10 @@ export function ProjectsTiles({
         {shown.map((p) => {
           const used = percentOf(p.costToDate, p.costBudget);
           const over = used !== null && used > 100;
+          // Where nobody knows what is spent, the ring is how far the work is; not known either, what it is sold for.
+          const worked = used === null ? done?.get(p.number) : undefined;
+          const sold = used === null && !worked && p.revenue.state === "known" ? amountShort(lang, p.revenue.amount) : null;
+          const of = used !== null ? t.tiles.ofSpent : worked ? t.tiles.ofDone : sold !== null ? t.tiles.ofSold : undefined;
           const asks = ASKS[p.status];
           return (
             <li key={p.key} className="grid min-w-0" style={tint(colours.get(p.number))}>
@@ -132,13 +139,24 @@ export function ProjectsTiles({
                   />
                 ) : null}
                 <Ring
-                  percent={used}
+                  percent={worked ? Number(worked.percent) : used}
                   over
-                  of={used === null ? undefined : t.tiles.ofSpent}
+                  of={of}
                   className="w-[108px] shrink-0 max-[360px]:w-[92px] @min-[860px]/work:w-[128px]"
                 >
-                  <span className={cn("font-bold text-[22px] tracking-[-0.035em] tabular-nums", over && "text-bad")}>
-                    {used === null ? (
+                  <span
+                    className={cn(
+                      "font-bold tracking-[-0.035em] tabular-nums",
+                      sold === null ? "text-[22px]" : "text-[17px]",
+                      over && "text-bad",
+                    )}
+                  >
+                    {worked || sold !== null ? (
+                      <>
+                        {worked ? formatPercent(lang, worked.percent, 0) : sold}
+                        <span className="sr-only"> {of}, </span>
+                      </>
+                    ) : used === null ? (
                       <Icon name={STATUS_ICON[p.status]} size={24} className={STATUS_TONE[p.status]} />
                     ) : (
                       <>

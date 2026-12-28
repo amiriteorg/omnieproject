@@ -3123,7 +3123,7 @@ async function child(url, fixtures) {
           .locator(".portal-account")
           .getByRole("button", { name: /^Fjern adgangsnøgle/ })
           .count()) === 0 &&
-        (await page.getByText("Det er din eneste adgangsnøgle, så den kan ikke fjernes.", { exact: false }).count()) === 1,
+        (await page.getByText("Din eneste. Tilføj en til, fx på din telefon.", { exact: false }).count()) === 1,
     );
     // Agenter (module 10a): the administrator sees the organization's consent as a switch, the address an agent is given, and
     // every agent in the organization: whose (another person's), when allowed and last used (not again when that is the

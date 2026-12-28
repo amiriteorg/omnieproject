@@ -181,7 +181,9 @@ export function SourcesView({
                 {t.app.reading}
               </p>
             ) : null}
-            {liveProblem ? <LiveProblemBanner t={t} problem={liveProblem} reload={loaded.reload} /> : null}
+            {liveProblem && liveProblem !== "not-connected" ? (
+              <LiveProblemBanner t={t} problem={liveProblem} reload={loaded.reload} />
+            ) : null}
             {data?.readProblem ? (
               <p className="banner warning m-0" role="status">
                 {t.readProblem[data.readProblem] ?? t.sources.economicNotRead}

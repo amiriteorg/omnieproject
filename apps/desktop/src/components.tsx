@@ -45,6 +45,7 @@ export const STATUS_ICON: Readonly<Record<Status, IconName>> = {
   "economic-not-read": "notRead",
   "no-budgetark": "noBudgetark",
   "not-in-economic": "unpaired",
+  "budget-only": "noBudgetark",
   closed: "closed",
   "on-track": "onTrack",
 };
@@ -58,6 +59,7 @@ export const STATUS_TONE: Readonly<Record<Status, string>> = {
   "economic-not-read": "text-ink-2",
   "no-budgetark": "text-ink-2",
   "not-in-economic": "text-ink-2",
+  "budget-only": "text-ink-2",
   closed: "text-ink-2",
 };
 

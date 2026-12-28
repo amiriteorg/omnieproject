@@ -153,6 +153,29 @@ function named(list: readonly { readonly number: string; readonly name: string }
   return list.map((p) => (p.name ? `${p.number} ${p.name}` : p.number)).join(", ");
 }
 
+/** A line about projects ("Uden hold: {projects}"). More than a few are counted, and named once pressed. */
+function OfProjects({
+  t,
+  line,
+  list,
+}: {
+  t: DesktopUi;
+  line: string;
+  list: readonly { readonly number: string; readonly name: string }[];
+}) {
+  if (list.length === 0) return null;
+  if (list.length <= FEW_NAMED) return <p>{fill(line, { projects: named(list) })}</p>;
+  return (
+    <details className="crew-of-projects">
+      <summary className="w-fit cursor-pointer rounded-[4px] pointer-coarse:py-[10px]">
+        {fill(line, { projects: fill(t.timeline.summary, { count: list.length }) })}
+      </summary>
+      <p className="pt-1 pl-4 text-ink-3">{named(list)}</p>
+    </details>
+  );
+}
+const FEW_NAMED = 4;
+
 /** Penge pr. uge, under who is free: what is still to come in and go out each week shown (lib/cashflow.ts), short
  * where the eye reads it and in full to a screen reader. Every trade counts, whichever is chosen. */
 function CashRows({ t, lang, flow }: { t: DesktopUi; lang: Lang; flow: CashFlow }) {
@@ -1082,20 +1105,17 @@ export function CrewView({
                     ["same-number", t.crew.cashSameNumber],
                     ["not-in-list", t.crew.cashNotInList],
                   ] as const
-                ).map(([why, line]) => {
-                  const list = flow.leftOut.filter((p) => p.why === why);
-                  return list.length > 0 ? <p key={why}>{fill(line, { projects: named(list) })}</p> : null;
-                })}
+                ).map(([why, line]) => (
+                  <OfProjects key={why} t={t} line={line} list={flow.leftOut.filter((p) => p.why === why)} />
+                ))}
                 {(
                   [
                     [flow.overInvoiced, t.crew.cashOverInvoiced],
                     [flow.spendUnknown, t.crew.cashPastForecast],
                   ] as const
-                ).map(([numbers, line]) =>
-                  numbers.length > 0 ? (
-                    <p key={line}>{fill(line, { projects: named(flow.placed.filter((p) => numbers.includes(p.number))) })}</p>
-                  ) : null,
-                )}
+                ).map(([numbers, line]) => (
+                  <OfProjects key={line} t={t} line={line} list={flow.placed.filter((p) => numbers.includes(p.number))} />
+                ))}
                 {chosen ? <p className="text-ink-3">{t.crew.cashAllTrades}</p> : null}
               </footer>
             ) : null}

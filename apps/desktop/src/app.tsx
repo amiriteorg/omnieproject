@@ -35,6 +35,7 @@ import { AUDIT_READERS, type AuditEvent, actInDemo, CREW_PLAN_ROLES, mayWrite, r
 import { recall, remember } from "./lib/remember.ts";
 import { startPlace } from "./lib/start-place.ts";
 import { sheetsToFix } from "./lib/to-fix.ts";
+import { unconnected } from "./lib/unconnected.ts";
 import { useBooked } from "./lib/use-booked.ts";
 import { cn } from "./lib/utils.ts";
 import { sameView, stateOf, viewIn } from "./lib/view-history.ts";
@@ -447,11 +448,13 @@ export function App() {
     readonly put: typeof withOwnProjects;
   } | null>(null);
   const [sourceSet, setSourceSet] = useState(0);
+  /** They have been read, or can't be. */
+  const [ownAsked, setOwnAsked] = useState(false);
   const counted = useMemo(
     () =>
       read.data
         ? withCommitments(
-            adjustPortfolio(own ? own.put(read.data, own.budgets, own.done) : read.data, editing.edits),
+            unconnected(adjustPortfolio(own ? own.put(read.data, own.budgets, own.done) : read.data, editing.edits)),
             committing.projects,
             committing.unknown,
           )
@@ -482,9 +485,18 @@ export function App() {
       ),
     [committing.projects, read.data],
   );
+  const ownRead = (!capabilities.demo && !portalAsked) || (reads && recordsRole !== "fitter");
+  // No projects from the sheets and e-conomic isn't none while Omnie's own are still being read: nothing is said until they are.
+  const ownToCome = read.data !== null && read.data.projects.length === 0 && own === null && !ownAsked && ownRead;
   const loaded: Loaded = useMemo(
-    () => ({ data: adjusted, error: read.error, loading: read.loading, reload: read.reload, again: read.again }),
-    [adjusted, read.error, read.loading, read.reload, read.again],
+    () => ({
+      data: ownToCome ? null : adjusted,
+      error: read.error,
+      loading: read.loading || ownToCome,
+      reload: read.reload,
+      again: read.again,
+    }),
+    [adjusted, ownToCome, read.error, read.loading, read.reload, read.again],
   );
   const fresh: Freshness = useMemo(
     () => ({ loading: loaded.loading || booking, retrievedAt: loaded.data?.retrievedAt ?? null, again: loaded.again }),
@@ -568,7 +580,7 @@ export function App() {
   // them (not an integration administrator). The portal decides again on every request.
   const calculations = reads;
   // Read again where the place is left that a budget is approved in, so the project is there as the next one opens.
-  const budgetedIn = view.kind === "budgets" || view.kind === "calculations";
+  const budgetedIn = view.kind === "budgets" || view.kind === "calculations" || view.kind === "paymentPlans";
   const recordsOf = capabilities.demo ? null : (portalSession?.orgId ?? null);
   // I dag is what waits on a person to do: an auditor or an administrator with no office role would only find it empty.
   const tasks = calculations && (recordsRole === null || holds(recordsRole, OFFICE_ROLES));
@@ -576,7 +588,7 @@ export function App() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: `round` and `sourceSet` move on when the office's are to be read again.
   useEffect(() => {
     const listed = read.data?.projects;
-    if (!office || budgetedIn || !listed) return;
+    if (!office || (budgetedIn && ownAsked) || !listed) return;
     let gone = false;
     void (async () => {
       const records = await recordsHere(recordsOf);
@@ -588,11 +600,15 @@ export function App() {
       const same = (had: typeof own) => JSON.stringify([had?.budgets ?? [], had?.done ?? []]) === JSON.stringify([budgets, done]);
       setOwn((had) => (same(had) ? had : { budgets, done, put }));
       // Nor where its code can't be loaded (the page left while it was, a connection lost).
-    })().catch(() => {});
+    })()
+      .catch(() => {})
+      .finally(() => {
+        if (!gone) setOwnAsked(true);
+      });
     return () => {
       gone = true;
     };
-  }, [office, budgetedIn, recordsOf, read.data, kept, round, sourceSet]);
+  }, [office, budgetedIn && ownAsked, recordsOf, read.data, kept, round, sourceSet]);
   // How many things wait on I dag, once it has been read: beside it in the menu.
   const [waits, setWaits] = useState<number | null>(null);
   // Opened on I dag by itself, where it turns out there is none (no records for this person, or no projects yet and nothing
@@ -666,9 +682,9 @@ export function App() {
   }, [drawer]);
   // What the heading focus below is keyed on: the place, or the settings' section.
   const shown = view.kind === "project" ? null : view.kind === "settings" && view.section ? `settings:${view.section}` : view.kind;
-  // e-conomic not connected is said beside figures that lack it, not over a page with none: Kom i gang and Datakilder say it.
-  const unconnected = loaded.data?.liveProblem === "not-connected" && loaded.data.projects.length === 0;
-  const problem = unconnected
+  // Not having connected e-conomic is no fault to say over every page: Kom i gang, Datakilder and the foot of the menu say it.
+  const noEconomic = loaded.data?.liveProblem === "not-connected";
+  const problem = noEconomic
     ? null
     : loaded.data?.liveProblem
       ? (t.liveProblem[loaded.data.liveProblem] ?? t.sources.economicNotRead)

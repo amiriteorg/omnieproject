@@ -32,9 +32,19 @@ export interface PartOf {
   readonly name?: string | undefined;
 }
 
+/** More than the bar has room for are its largest, where they stand, and the rest in one, in grey. */
+const MOST_PARTS = 16;
+function fewer(parts: readonly PartOf[]): readonly PartOf[] {
+  if (parts.length <= MOST_PARTS) return parts;
+  const largest = new Set([...parts].sort((a, b) => b.size - a.size).slice(0, MOST_PARTS - 1));
+  const rest = parts.reduce((sum, p) => (largest.has(p) ? sum : sum + p.size), 0);
+  return [...parts.filter((p) => largest.has(p)), { colour: undefined, size: rest }];
+}
+
 /** Whose an amount is: a bar with a part for each project, or the one it is by its mark and name. Its height is the same with many, one
  * or none left, so nothing under it moves. */
-function Parts({ parts }: { parts: readonly PartOf[] }) {
+function Parts({ parts: all }: { parts: readonly PartOf[] }) {
+  const parts = fewer(all);
   const [only, more] = parts;
   // With no project it is grey, on paper and on ink.
   const look = (p: PartOf) =>
@@ -80,6 +90,7 @@ export function CountTile({
   marks = [],
   parts,
   beside,
+  counted = false,
   className,
   children,
 }: {
@@ -97,6 +108,8 @@ export function CountTile({
   parts?: readonly PartOf[] | undefined;
   /** A small drawing at the right, in the marks' place. */
   beside?: ReactNode;
+  /** `beside` is a count: the amount leaves room for it with two tiles on a phone's row. */
+  counted?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -111,7 +124,14 @@ export function CountTile({
       className={cn("min-h-[116px]", pressed && !dark && "outline-2 outline-ink -outline-offset-2 outline-solid", className)}
     >
       <span className="mt-auto flex items-end justify-between gap-3 pt-2.5">
-        <span className="font-bold text-[clamp(26px,9cqw,40px)] leading-none tracking-[-0.04em] tabular-nums">{children}</span>
+        <span
+          className={cn(
+            "font-bold leading-none tracking-[-0.04em] tabular-nums",
+            counted ? "whitespace-nowrap text-[clamp(22px,6.8cqw,40px)]" : "text-[clamp(26px,9cqw,40px)]",
+          )}
+        >
+          {children}
+        </span>
         {beside ?? (
           <span aria-hidden="true" className="flex flex-wrap justify-end gap-1 pb-0.5">
             {[...new Set(marks)].slice(0, 8).map((colour, i) => (

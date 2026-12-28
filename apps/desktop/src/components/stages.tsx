@@ -144,6 +144,7 @@ export function Stages<K extends string>({
                   stages.length % 2 === 1 && i === 0 && "col-span-2 @min-[860px]/work:col-span-1",
                   on && "outline-2 outline-ink outline-offset-2 outline-solid",
                 )}
+                counted
                 beside={<span className={cn("text-body tabular-nums", dark ? "opacity-70" : "text-ink-3")}>{s.items.length}</span>}
               >
                 {s.items.length === 0 ? "–" : s.value}

@@ -122,7 +122,7 @@ async function page(portfolio = p) {
   await pg.getByRole("heading", { name: "Tidslinje", level: 1 }).waitFor();
   check(
     "with no Budgetark at all, it says where Budgetarks go",
-    (await pg.getByText("Læg Budgetarkene i mappen under Indstillinger → Budgetark").count()) === 1,
+    (await pg.getByText("tilføj et Budgetark").count()) === 1 && (await pg.getByRole("button", { name: "Tilføj Budgetark" }).count()) === 1,
   );
   await pg.close();
 }

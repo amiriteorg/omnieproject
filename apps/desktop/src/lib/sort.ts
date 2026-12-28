@@ -89,8 +89,9 @@ export const STATUS_ORDER: Readonly<Record<Status, number>> = {
   "economic-not-read": 2,
   "no-budgetark": 3,
   "not-in-economic": 4,
-  "on-track": 5,
-  closed: 6,
+  "budget-only": 5,
+  "on-track": 6,
+  closed: 7,
 };
 
 const collator = new Intl.Collator("da", { numeric: true, sensitivity: "base" });

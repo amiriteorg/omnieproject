@@ -12,7 +12,7 @@ import {
   type StadeMonth,
   type StadePart,
 } from "@omnie/finance";
-import type { EconomicInvoice, Figure, Plan } from "./ipc.ts";
+import type { EconomicInvoice, Figure, Plan, PlanMark } from "./ipc.ts";
 import type { RecordHead, RecordKind, Records, RecordsFailure } from "./records.ts";
 
 // A project's stade on the page (module 6): the organization's stades as the store has them, each month's work done set
@@ -68,6 +68,7 @@ export interface StadeProject {
   readonly costBudget?: Figure;
   readonly costToDate?: Figure;
   readonly plan?: Plan | null;
+  readonly marks?: readonly PlanMark[];
   readonly economic?: { readonly connectionId: string } | null;
 }
 
@@ -164,7 +165,7 @@ export const sameStade = (a: ProjectStade, b: ProjectStade): boolean => JSON.str
 
 // ── What was invoiced by a month's end ────────────────────────────────────────────────────────────────────────────────
 
-export type InvoicedSource = "economic" | "sheet";
+export type InvoicedSource = "economic" | "sheet" | "plan";
 
 export interface Invoiced {
   readonly amount: Dec;
@@ -185,6 +186,17 @@ export function sheetInvoiced(plan: Plan | null | undefined, month: string): Inv
   if (!last?.month || last.month >= month || (plan?.finances.moreMonths ?? 0) > 0) return null;
   if (last.running.revenue.state !== "amount") return null;
   return { amount: parseDecimal(last.running.revenue.amount), source: "sheet", asOf: last.month };
+}
+
+/** What is known without asking e-conomic: the Budgetark's, or, for a project with none, what its payment plan in Omnie has
+ * marked invoiced, each instalment from the month it was planned for. */
+export function knownInvoiced(
+  project: { readonly plan?: Plan | null; readonly marks?: readonly PlanMark[] } | null | undefined,
+  month: string,
+): Invoiced | null {
+  if (project?.plan || !project?.marks) return sheetInvoiced(project?.plan, month);
+  const by = project.marks.filter((m) => m.due === null || m.due.slice(0, 7) <= month);
+  return { amount: by.reduce((sum, m) => sum.plus(parseDecimal(m.amount)), zero()), source: "plan" };
 }
 
 /** What e-conomic's invoices add up to by the end of `month`, excl. VAT: every one dated in it or before, credit notes

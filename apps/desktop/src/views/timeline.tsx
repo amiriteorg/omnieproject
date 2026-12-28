@@ -31,8 +31,8 @@ import type { WorkDone } from "../lib/work-done.ts";
 import { MonthsPanel } from "./finances.tsx";
 import { exportPhaseOf, type Phasing } from "./phase.tsx";
 
-// Tidslinje: every project over the months its Budgetark has columns for, earliest start first, the months
-// that record figures filled in, and a line at this month. A row opens its project. Read from the sheets only.
+// Tidslinje: every project over the months its Budgetark has columns for, or its payment plan in Omnie has instalments in,
+// earliest start first, the months that record figures (or an invoice) filled in, and a line at this month. A row opens its project.
 
 /** The work done, on the bar of the budget spent, and in the key. */
 const DONE_MARK = "h-[12px] w-[2px] rounded-full bg-ink forced-colors:bg-[CanvasText]";
@@ -55,8 +55,12 @@ function rowLabel(t: DesktopUi, lang: Lang, row: TimelineRow, phase: Phase | nul
     .join(" ");
   const months =
     row.from === row.to
-      ? fill(t.timeline.rowLabelMonth, { project, from: formatMonth(lang, monthAt(row.from)), recorded: row.recorded.size })
-      : fill(t.timeline.rowLabel, {
+      ? fill(row.fromPlan ? t.timeline.planLabelMonth : t.timeline.rowLabelMonth, {
+          project,
+          from: formatMonth(lang, monthAt(row.from)),
+          recorded: row.recorded.size,
+        })
+      : fill(row.fromPlan ? t.timeline.planLabel : t.timeline.rowLabel, {
           project,
           from: formatMonth(lang, monthAt(row.from)),
           to: formatMonth(lang, monthAt(row.to)),
@@ -329,6 +333,9 @@ export function TimelineView({
   }, [orgId, projects]);
   const busy = useMemo(() => timeline.rows.filter((r) => underWay(r, now)), [timeline, now]);
   const rows = onlyUnderWay ? busy : timeline.rows;
+  // Laid out by their payment plans alone: the key and the ⓘ say so.
+  const planned = timeline.rows.length > 0 && timeline.rows.every((r) => r.fromPlan);
+  const note = planned ? t.timeline.planNote : t.timeline.note;
   // The shown projects' months added up, exactly (lib/portfolio-months.ts).
   const portfolio = useMemo(() => portfolioMonths(rows.map((r) => r.row)), [rows]);
   // The months shown: the shown rows', this month always among them, and the summed months' under them (a Før opstart
@@ -438,7 +445,7 @@ export function TimelineView({
       <div className={PAGE_BODY}>
         <PageHead
           title={t.app.timeline}
-          info={timeline.rows.length > 0 ? t.timeline.note : undefined}
+          info={timeline.rows.length > 0 ? note : undefined}
           actions={
             timeline.rows.length > 0 ? (
               <>
@@ -462,7 +469,7 @@ export function TimelineView({
                         ...(rows.length === 0 ? [t.timeline.noneUnderWay] : []),
                         ...(onlyUnderWay ? [fill(t.export.onlyUnderWay, { month: formatMonth(lang, now) })] : []),
                         ...noteTexts(t, timeline),
-                        t.timeline.note,
+                        note,
                       ],
                       portfolio.projects > 0
                         ? {
@@ -508,11 +515,11 @@ export function TimelineView({
                 keys={[
                   [
                     "h-[8px] w-[14px] shadow-[inset_0_0_0_1px_var(--ink-3)] forced-colors:border forced-colors:border-[CanvasText] forced-colors:bg-[Canvas]",
-                    t.timeline.sheetMonths,
+                    planned ? t.timeline.planMonths : t.timeline.sheetMonths,
                   ],
                   [
                     "h-[8px] w-[14px] bg-ink-2 forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]",
-                    t.timeline.withFigures,
+                    planned ? t.timeline.planInvoiced : t.timeline.withFigures,
                   ],
                   // Where it is narrow the percent stands without its bar, so there is nothing to mark.
                   ...(rows.some((r) => done?.has(r.row.number))

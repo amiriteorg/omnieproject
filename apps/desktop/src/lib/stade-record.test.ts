@@ -6,6 +6,7 @@ import {
   addPart,
   economicInvoiced,
   invoicedShare,
+  knownInvoiced,
   monthToAdd,
   newStade,
   removePart,
@@ -124,6 +125,29 @@ describe("what was invoiced by a month's end", () => {
     expect(sheetInvoiced(plan(2), "2026-12")).toBeNull();
     // Before the sheet's first month is not past its last: not known.
     expect(sheetInvoiced(plan(0), "2026-08")).toBeNull();
+  });
+});
+
+describe("what is known invoiced without e-conomic", () => {
+  const marks = [
+    { due: "2026-10-01", amount: "400" },
+    { due: "2026-11-15", amount: "250.50" },
+    { due: null, amount: "100" },
+  ];
+  const by = (month: string) => {
+    const it = knownInvoiced({ plan: null, marks }, month);
+    return it && [it.amount.toFixed(), it.source];
+  };
+
+  it("is the payment plan's marked instalments, each from the month it was planned for", () => {
+    expect(by("2026-09")).toEqual(["100", "plan"]);
+    expect(by("2026-10")).toEqual(["500", "plan"]);
+    expect(by("2026-11")).toEqual(["750.5", "plan"]);
+  });
+
+  it("is not known for a project with neither a Budgetark nor a payment plan", () => {
+    expect(knownInvoiced({ plan: null }, "2026-10")).toBeNull();
+    expect(knownInvoiced(null, "2026-10")).toBeNull();
   });
 });
 

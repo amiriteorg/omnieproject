@@ -33,6 +33,7 @@ type FirstOf = {
     | "clear"
     | "ofSpent"
     | "ofDone"
+    | "ofSold"
     | "spentAll"
     | "invoicedAll"
     | "budget"

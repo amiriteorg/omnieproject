@@ -1,5 +1,5 @@
 import { numberKey } from "./commitments.ts";
-import type { Figure, Plan, Portfolio, ProjectRow, Status, Totals } from "./ipc.ts";
+import type { Figure, Plan, PlanMark, Portfolio, ProjectRow, Status, Totals } from "./ipc.ts";
 import { decimal } from "./portfolio-months.ts";
 import { scaled } from "./sort.ts";
 
@@ -14,6 +14,10 @@ export interface OwnBudget {
   readonly name: string;
   readonly revenue: string;
   readonly cost: string;
+  /** The instalments its payment plan has marked invoiced; left out where it has no plan. */
+  readonly marks?: readonly PlanMark[];
+  /** The months its payment plan has instalments in, each once; left out where none has a date. */
+  readonly instalmentMonths?: readonly string[];
 }
 
 /** The projects whose Budgetark counts, by number: all that have one, but those the office is done with theirs (`done`). */
@@ -42,6 +46,12 @@ function statusOf(row: Omit<ProjectRow, "status">): Status {
   return row.economic.closed ? "closed" : "on-track";
 }
 
+const markedFigure = (marks: readonly PlanMark[]): Figure => ({
+  state: "known",
+  amount: decimal(marks.reduce((sum, m) => sum + (scaled(m.amount) ?? 0n), 0n)),
+  source: "plan",
+});
+
 const NONE: Figure = { state: "missing", reason: "not-provided" };
 
 /** Without its Budgetark: what is left of the row is e-conomic's, and the sheet beside it, to go back to. */
@@ -56,7 +66,9 @@ function rowOf(it: OwnBudget, economic: ProjectRow | undefined): ProjectRow {
   const revenue = own(it.revenue);
   const costBudget = own(it.cost);
   const costToDate = economic?.costToDate ?? NONE;
-  const invoiced = economic?.invoiced ?? NONE;
+  // e-conomic's where it says; else what the plan in Omnie has marked invoiced, so a firm without e-conomic sees it too.
+  const marks = economic?.invoiced.state === "known" ? undefined : it.marks;
+  const invoiced: Figure = marks ? markedFigure(marks) : (economic?.invoiced ?? NONE);
   const row = {
     ...(economic ?? { key: `omnie:${it.number}`, number: it.number, name: it.name, plan: null, economic: null }),
     revenue,
@@ -66,6 +78,8 @@ function rowOf(it: OwnBudget, economic: ProjectRow | undefined): ProjectRow {
     leftToInvoice: less(revenue, invoiced),
     budgetLeft: less(costBudget, costToDate),
     budget: { revenue, cost: costBudget },
+    ...(marks ? { marks } : {}),
+    ...(it.instalmentMonths ? { instalmentMonths: it.instalmentMonths } : {}),
   };
   // e-conomic not read this time says so still.
   return { ...row, status: economic?.status === "economic-not-read" ? economic.status : statusOf(row) };

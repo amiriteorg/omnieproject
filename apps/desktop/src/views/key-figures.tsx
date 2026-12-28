@@ -53,7 +53,7 @@ import { localToday } from "../lib/phases.ts";
 import { portfolioMonths, untilNow, within, withoutMonths } from "../lib/portfolio-months.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { type RecordsFailure, recordsHere } from "../lib/records.ts";
-import { type KeptStade, readStades, sheetInvoiced, stadeFlaws, stadeRows, whereTheMoneyIs } from "../lib/stade-record.ts";
+import { type KeptStade, knownInvoiced, readStades, stadeFlaws, stadeRows, whereTheMoneyIs } from "../lib/stade-record.ts";
 import { type FirmRow, readSubcontracts, totals } from "../lib/subcontracts.ts";
 import { lateMonths, latePeriods, monthPeriod, readTeam } from "../lib/team-hours.ts";
 import { perProject } from "../lib/tile-sums.ts";
@@ -229,7 +229,7 @@ export function KeyFiguresView({
     () =>
       (ready?.stades ?? []).map((kept) => {
         const project = projects?.find((p) => p.number === kept.head.project);
-        const rows = stadeRows(kept.stade, (month) => sheetInvoiced(project?.plan, month));
+        const rows = stadeRows(kept.stade, (month) => knownInvoiced(project, month));
         return { kept, project, rows };
       }),
     [ready, projects],
