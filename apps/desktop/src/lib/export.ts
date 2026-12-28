@@ -1069,6 +1069,53 @@ export function changeOrdersReport(t: DesktopUi, lang: Lang, entries: readonly E
   };
 }
 
+/** The office's own change orders as shown (Aftalesedler, module 4): what each brings in, costs and leaves, where it stands,
+ * and whether a signed one is in the budget yet. `only` is the tab they are narrowed to. */
+export function changeOrderRecordsReport(
+  t: DesktopUi,
+  orders: readonly {
+    readonly project: string | null;
+    readonly name: string;
+    readonly number: string;
+    readonly description: string;
+    readonly revenue: string;
+    readonly cost: string;
+    readonly margin: string;
+    readonly status: string;
+    readonly inBudget: string;
+  }[],
+  only: string | null,
+): Report {
+  const c = t.changeOrderRecords.columns;
+  return {
+    name: t.app.changeOrders,
+    heading: only === null ? [] : [only],
+    tables: [
+      {
+        sheet: t.app.changeOrders,
+        title: null,
+        header: [t.columns.number, t.columns.name, c.order, t.changeOrders.change, c.revenue, c.cost, c.margin, c.status, t.export.note],
+        rows: orders.map((o) =>
+          plain([
+            o.project === null ? null : text(o.project),
+            text(o.name),
+            text(o.number),
+            text(o.description),
+            amount(o.revenue),
+            amount(o.cost),
+            amount(o.margin),
+            text(o.status),
+            text(o.inBudget),
+          ]),
+        ),
+        notes: [],
+        freezeColumns: 2,
+        reads: { lead: [2], quiet: [0, 8], total: { label: t.export.total, columns: [4, 5, 6] } },
+      },
+    ],
+  };
+}
+
 // ── Betalingsplaner (module 5c) ───────────────────────────────────────────────────────────────────────────────────────
 
 /** A project's payment plan as it is on the page: what it invoices, its VAT and days net, and each instalment with its

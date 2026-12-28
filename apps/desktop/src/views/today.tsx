@@ -66,6 +66,8 @@ export interface TodayWays {
   readonly toHours: ((day: string) => void) | null;
   /** To a quote, by its calculation. */
   readonly toQuote: (calculation: string) => void;
+  /** To Tilbud, for who has it. */
+  readonly toQuotes: (() => void) | null;
   /** A project's address, from the app: imported here it would be a file more on the first screen. */
   readonly addressOf: typeof addressOf;
 }
@@ -603,6 +605,15 @@ export function TodayView({
   // Its tile says its name on a phone; the heading is there for a screen reader.
   const head = compact ? "sr-only" : "";
   if (countOnly) return null;
+  // The small tiles fill what the large one leaves, so no half of the row stands empty.
+  const beside = cn(
+    "today-tile",
+    has["today-decide"] !== has["today-follow"]
+      ? toInvoice.length > 0
+        ? "col-span-2"
+        : "col-span-full"
+      : toInvoice.length === 0 && "@min-[860px]/work:col-span-2",
+  );
   const empty = ready !== null && toInvoice.length + toSee.length + toDecide.length + follow.length + orders.length === 0;
 
   const dayName = new Intl.DateTimeFormat(lang === "da" ? "da-DK" : "en-GB", { weekday: "long", timeZone: "UTC" }).format(
@@ -670,7 +681,7 @@ export function TodayView({
                   name={y.decide.title}
                   icon="check"
                   tone="out"
-                  className="today-tile"
+                  className={beside}
                   {...tile("today-decide")}
                   marks={[...toSee.map(projectOf), ...decideNow.map((d) => d.row.firm.head.project)].map((n) => colours.get(n ?? ""))}
                 >
@@ -678,7 +689,7 @@ export function TodayView({
                 </CountTile>
               ) : null}
               {has["today-follow"] ? (
-                <CountTile className="today-tile" name={y.follow.title} icon="attention" tone="warn" {...tile("today-follow")}>
+                <CountTile className={beside} name={y.follow.title} icon="attention" tone="warn" {...tile("today-follow")}>
                   {String(follow.length + openOrders.length)}
                 </CountTile>
               ) : null}
@@ -693,10 +704,17 @@ export function TodayView({
             <Panel className="grid justify-items-center gap-2 px-5 py-12 text-center">
               <Icon name="onTrack" size={28} className="text-good" />
               <p className="m-0 text-body text-ink-2">{y.calm}</p>
+              {ways.toQuotes && mayQuote ? (
+                // Nothing waits: who sells goes on to what they came for.
+                <Button type="button" size="sm" variant="outline" className="mt-2" onClick={ways.toQuotes}>
+                  <Icon name="quote" size={15} />
+                  {t.app.quotes}
+                </Button>
+              ) : null}
             </Panel>
           ) : null}
-          {/* On a wide window what to approve, the longest, has a column of its own; read and tabbed in the order it is drawn on
-              a phone. */}
+          {/* On a wide window what to approve, the longest, has a column of its own, under its tile; read and tabbed in the
+              order it is drawn on a phone. */}
           <div className="today-lists grid gap-4 empty:hidden @min-[1000px]/work:grid-cols-2 @min-[1000px]/work:grid-rows-[auto_1fr] @min-[1000px]/work:items-start">
             {shows("today-invoice") ? (
               <Panel aria-labelledby="today-invoice" className="today-invoice @container/work overflow-clip">
@@ -737,8 +755,7 @@ export function TodayView({
                 aria-labelledby="today-decide"
                 className={cn(
                   "today-decide @container/work overflow-clip",
-                  (toInvoice.length > 0 || has["today-follow"]) &&
-                    "@min-[1000px]/work:col-start-2 @min-[1000px]/work:row-span-2 @min-[1000px]/work:row-start-1",
+                  toInvoice.length > 0 && "@min-[1000px]/work:col-start-2 @min-[1000px]/work:row-span-2 @min-[1000px]/work:row-start-1",
                 )}
               >
                 <PanelHead
@@ -837,7 +854,10 @@ export function TodayView({
             {shows("today-follow") ? (
               <Panel
                 aria-labelledby="today-follow"
-                className={cn("today-follow @container/work overflow-clip", has["today-decide"] && "@min-[1000px]/work:col-start-1")}
+                className={cn(
+                  "today-follow @container/work overflow-clip",
+                  toInvoice.length > 0 && has["today-decide"] && "@min-[1000px]/work:col-start-1",
+                )}
               >
                 <PanelHead id="today-follow" title={y.follow.title} className={head} />
                 <ul className={cn("m-0 list-none p-0", compact ? "[&>li:first-child]:border-t-0" : "mt-3")}>

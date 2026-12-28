@@ -31,7 +31,7 @@ import {
   signedText,
   totals,
 } from "../lib/change-orders.ts";
-import { headlineMoney } from "../lib/finances.ts";
+import { headlineAmount, headlineMoney } from "../lib/finances.ts";
 import type { FindIn } from "../lib/find.ts";
 import type { SheetValue } from "../lib/ipc.ts";
 import { useLook } from "../lib/look.ts";
@@ -283,7 +283,7 @@ export function ChangeOrdersView({
                   dark: at === "unsigned" && items.length > 0,
                   name: { unsigned: w.unsigned, "not-invoiced": w.notInvoiced, "invoiced-unknown": w.unknown, settled: w.invoiced }[at],
                   // Where one amount isn't known, how many they are: never a sum short of what the sheets hold.
-                  value: sum === null ? items.length : headlineMoney(lang, sum),
+                  value: sum === null ? items.length : headlineAmount(lang, sum, sum),
                   items: items.map((e) => {
                     const why = amountWhy(t, e.order.amount);
                     const of = e.order.amount.state === "amount" ? e.order.amount.amount : null;

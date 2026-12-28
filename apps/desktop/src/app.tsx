@@ -865,6 +865,7 @@ export function App() {
             .finally(() => go("hours"))
       : null,
     toQuote: (calculation: string) => toCalculation(calculation, () => go("today"), t.app.today),
+    toQuotes: calculations ? () => go("quotes") : null,
     addressOf,
   };
   const todayView = (countOnly: boolean) => (

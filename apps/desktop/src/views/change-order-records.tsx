@@ -3,11 +3,13 @@ import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localizat
 import { type ReactNode, Suspense, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { AddFiles, EmptyForRole, EmptyPlace } from "../components/empty-place.tsx";
 import { FilterTabs } from "../components/filter-tabs.tsx";
+import { FindBar } from "../components/find-bar.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
 import { Answer, LINK, PAGE_BODY, PageHead, TD, TH } from "../components/page.tsx";
 import { AboutButton, AboutText, KpiStrip, Panel, Reading, useAbout } from "../components/panel.tsx";
 import { OUTLINE, type StageOf, Stages } from "../components/stages.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { ExportButton } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { budgetsInForce, type Step } from "../lib/budget.ts";
 import { newId } from "../lib/calculation.ts";
@@ -22,11 +24,13 @@ import {
   readChangeOrders,
   statusOf,
 } from "../lib/change-order.ts";
-import { headlineMoney } from "../lib/finances.ts";
+import { headlineAmount } from "../lib/finances.ts";
+import type { FindIn } from "../lib/find.ts";
 import type { Look } from "../lib/look.ts";
 import { recordAsked, sayRecord, useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import { useRecordsNews } from "../lib/records-news.ts";
+import { useFind } from "../lib/use-find.ts";
 import { cn } from "../lib/utils.ts";
 import { ChangeOrderEditor, changeOrderDraftKey, keptChangeOrderDrafts, type OpenedChangeOrder } from "./change-order-editor.tsx";
 // A type only, gone from the built page: Budgetter's chunk loads when it is opened.
@@ -243,6 +247,18 @@ export function ChangeOrderRecordsPage({
     return [...fresh, ...kept].sort(compareChangeOrders);
     // The drafts are read again each time the list is: after the editor closes, it is read quietly.
   }, [ready, inForce]);
+  // A filter nothing is in any longer (after reading again) falls back to all.
+  const filter: ChangeOrderFilter = rows.some((x) => inChangeOrderFilter(chosen, x.status)) ? chosen : "all";
+  const inTab = useMemo(() => rows.filter((x) => inChangeOrderFilter(filter, x.status)), [rows, filter]);
+  const inside = useMemo((): FindIn<Row> => {
+    const nameOf = (n: string) => `${n} ${projects.find((p) => p.number === n)?.name ?? ""}`.trim();
+    return {
+      text: (x) => [x.number, x.description, r.status[x.status]],
+      amount: (x) => x.revenue.toNumber(),
+      facets: [{ key: "project", label: r.columns.project, of: (x) => x.project, name: nameOf }],
+    };
+  }, [r, projects]);
+  const { find, set: setFind, shown } = useFind("change-order-records", inTab, inside, (x) => x.key);
   const nothing = sheets.none && records != null && list.state === "ready" && rows.length === 0;
 
   if (records === undefined) {
@@ -291,9 +307,6 @@ export function ChangeOrderRecordsPage({
     draft: rows.filter((x) => inChangeOrderFilter("draft", x.status)).length,
     closed: rows.filter((x) => inChangeOrderFilter("closed", x.status)).length,
   } satisfies Record<ChangeOrderFilter, number>;
-  // A filter nothing is in any longer (after reading again) falls back to all.
-  const filter: ChangeOrderFilter = counts[chosen] > 0 ? chosen : "all";
-  const shown = rows.filter((x) => inChangeOrderFilter(filter, x.status));
   const tabs = [
     { key: "all", label: r.filter.all },
     { key: "pending", label: r.filter.pending, title: r.filter.pendingTitle, icon: "signature", tone: "text-ink-2" },
@@ -306,6 +319,7 @@ export function ChangeOrderRecordsPage({
   // Until there are own change orders, what the Budgetarks say is the page's answer, and the bar is theirs.
   // While they are read, too, so the page doesn't move as they come to nothing.
   const sheetsOnly = records === null || list.state === "loading" || (list.state === "ready" && rows.length === 0 && list.unreadable === 0);
+  const finding = <FindBar t={t} rows={inTab} shown={shown.length} inside={inside} find={find} set={setFind} />;
   const startNew = () => open({ kind: "new", key: newId(), working: { order: newChangeOrder(""), project: null } });
 
   return (
@@ -316,6 +330,39 @@ export function ChangeOrderRecordsPage({
         actions={
           <>
             {sheetsOnly ? sheets.actions : null}
+            {rows.length > 0 ? (
+              // The office's own, as shown: what they are narrowed to applies.
+              <ExportButton
+                below
+                t={t}
+                lang={lang}
+                words={() => [t.export.changeOrders]}
+                report={async () => {
+                  const { changeOrderRecordsReport } = await import("../lib/export.ts");
+                  const { leftIn, saidLeft } = await import("../lib/grid-left.ts");
+                  const left = leftIn("change-order-records", tiles ? rows : inTab, (x) => x.key);
+                  return saidLeft(
+                    t,
+                    "change-order-records",
+                    changeOrderRecordsReport(
+                      t,
+                      left.map((x) => ({
+                        project: x.project,
+                        name: projects.find((p) => p.number === x.project)?.name ?? "",
+                        number: x.number.trim() || r.editor.headingNew,
+                        description: x.description.split("\n")[0]?.trim() ?? "",
+                        revenue: x.revenue.toFixed(),
+                        cost: x.cost.toFixed(),
+                        margin: x.margin.toFixed(),
+                        status: r.status[x.status],
+                        inBudget: x.inBudget === null ? "" : x.inBudget ? r.inBudget : r.notInBudget,
+                      })),
+                      filter === "all" || tiles ? null : (tabs.find((tab) => tab.key === filter)?.label ?? filter),
+                    ),
+                  );
+                }}
+              />
+            ) : null}
             {sheetsOnly && sheets.actions === null ? null : lookButton}
             {records !== null && writes ? (
               <Button type="button" size="sm" onClick={startNew}>
@@ -357,15 +404,13 @@ export function ChangeOrderRecordsPage({
                     .filter((at) => counts[at] > 0)
                     .map((at) => {
                       const of = rows.filter((x) => inChangeOrderFilter(at, x.status));
+                      const sum = of.reduce<Dec>((n, x) => n.plus(x.revenue), parseDecimal("0"));
                       return {
                         key: at,
                         name: r.filter[at],
                         ...STAGE[at],
                         dark: at === "pending",
-                        value: headlineMoney(
-                          lang,
-                          of.reduce<Dec>((n, x) => n.plus(x.revenue), parseDecimal("0")),
-                        ),
+                        value: headlineAmount(lang, sum, sum),
                         items: of.map((row) => {
                           const waits = row.inBudget === false;
                           return {
@@ -401,7 +446,12 @@ export function ChangeOrderRecordsPage({
                     lang={lang}
                     all={rows.length}
                     colours={colours}
-                    tools={<FilterTabs label={t.filter.label} tabs={tabs} counts={counts} chosen={filter} choose={setChosen} />}
+                    tools={
+                      <>
+                        <FilterTabs label={t.filter.label} tabs={tabs} counts={counts} chosen={filter} choose={setChosen} />
+                        {finding}
+                      </>
+                    }
                     rows={shown.map((x) => ({
                       ...x,
                       name: projects.find((p) => p.number === x.project)?.name || x.project || "–",
@@ -417,6 +467,7 @@ export function ChangeOrderRecordsPage({
                   <Panel as="div" className="overflow-clip">
                     <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b py-2 pr-2 pl-[16px]">
                       <FilterTabs label={t.filter.label} tabs={tabs} counts={counts} chosen={filter} choose={setChosen} />
+                      {finding}
                     </div>
                     <table className="change-order-records-table w-full table-fixed border-collapse text-body">
                       <caption className="sr-only">{r.caption}</caption>
@@ -531,7 +582,7 @@ export function ChangeOrderRecordsPage({
             <EmptyForRole t={t} icon="signature" says={r.none} who="run" />
           )}
         </Panel>
-      ) : (
+      ) : sheets.none && !sheetsOnly ? null : ( // A firm with no Budgetark isn't shown the place of one.
         <section
           aria-labelledby={records === null ? undefined : sheetsId}
           className={sheetsOnly ? "flex flex-col [&>.change-orders-say]:-order-1" : "mt-8 [&_.change-orders-say]:text-lead"}
