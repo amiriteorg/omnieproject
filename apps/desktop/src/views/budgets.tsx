@@ -24,7 +24,7 @@ import {
 import { calculate, calculationOf, newId } from "../lib/calculation.ts";
 import { headlineMoney } from "../lib/finances.ts";
 import { withSoldJobs } from "../lib/job-names.ts";
-import { useRecordHistory } from "../lib/record-history.ts";
+import { recordAsked, sayRecord, useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type RecordHead, type Records, recordsHere } from "../lib/records.ts";
 import { useRecordsNews } from "../lib/records-news.ts";
 import { cn } from "../lib/utils.ts";
@@ -59,6 +59,7 @@ const besideTitle = (projects: readonly { readonly number: string; readonly name
 
 /** Sets what Budgetter shows when it is next opened: the target, or with none the list. */
 export function showInBudgets(target: BudgetsTarget | null): void {
+  sayRecord("budgets", null);
   askedToMake = target?.kind === "make" ? target.calculation : null;
   askedToRevise = target?.kind === "revise" ? { project: target.project, changeOrder: target.changeOrder ?? null } : null;
   lastOpened = target?.kind === "budget" ? { kind: "stored", id: target.id } : null;
@@ -128,9 +129,11 @@ export function BudgetsView({
   const [list, setList] = useState<List>({ state: "loading" });
   /** What each sold calculation comes to, by its id. */
   const [prices, setPrices] = useState<ReadonlyMap<string, Comes>>(new Map());
-  const [opened, setOpenedNow] = useState<{ readonly at: OpenedBudget; readonly n: number } | null>(() =>
-    lastOpened ? { at: lastOpened, n: 0 } : null,
-  );
+  const [opened, setOpenedNow] = useState<{ readonly at: OpenedBudget; readonly n: number } | null>(() => {
+    const id = recordAsked("budgets");
+    const at = id === null ? lastOpened : { kind: "stored" as const, id };
+    return at ? { at, n: 0 } : null;
+  });
   const setOpened = (next: { readonly at: OpenedBudget; readonly n: number } | null) => {
     lastOpened = next?.at ?? null;
     setOpenedNow(next);
@@ -183,9 +186,15 @@ export function BudgetsView({
 
   const open = (at: OpenedBudget) => setOpened({ at, n: (opened?.n ?? 0) + 1 });
   // Back in the browser closes an open one too, to the list (lib/record-history.ts).
-  const close = useRecordHistory(opened !== null, () => {
-    setOpened(null);
-    void read(true);
+  const close = useRecordHistory({
+    place: "budgets",
+    open: opened !== null,
+    id: opened?.at.kind === "stored" ? opened.at.id : null,
+    show: (id) => open({ kind: "stored", id }),
+    close: () => {
+      setOpened(null);
+      void read(true);
+    },
   });
   /** A sold calculation made into its project's original budget: its price, and its cost on each budget line. */
   const make = async (calculation: RecordHead) => {
@@ -282,6 +291,7 @@ export function BudgetsView({
           changed={(id) => {
             // Saved, a new one is itself from now on: coming back opens it, not a copy not saved yet (the QC of 2026-12-21).
             lastOpened = { kind: "stored", id };
+            sayRecord("budgets", id);
             void read(true);
           }}
         />

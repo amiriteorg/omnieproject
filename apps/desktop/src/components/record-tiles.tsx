@@ -310,10 +310,14 @@ function stayAt(id: string): () => void {
 export function useSectionFromTile(): { readonly at: string | null; readonly to: (id: string) => void; readonly back: () => void } {
   const [at, setAt] = useState<string | null>(null);
   const scroll = useRef(0);
-  const back = useRecordHistory(at !== null, () => {
-    setAt(null);
-    // The tiles where they were left.
-    requestAnimationFrame(() => window.scrollTo(0, scroll.current));
+  const back = useRecordHistory({
+    place: null,
+    open: at !== null,
+    close: () => {
+      setAt(null);
+      // The tiles where they were left.
+      requestAnimationFrame(() => window.scrollTo(0, scroll.current));
+    },
   });
   useEffect(() => {
     if (at === null) return;

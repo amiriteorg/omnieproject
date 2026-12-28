@@ -35,7 +35,7 @@ import {
 } from "../lib/payment-plan-record.ts";
 import { localToday, phaseName } from "../lib/phases.ts";
 import { overdueSum, plansSay } from "../lib/plans-say.ts";
-import { useRecordHistory } from "../lib/record-history.ts";
+import { recordAsked, sayRecord, useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import { useRecordsNews } from "../lib/records-news.ts";
 import { cn } from "../lib/utils.ts";
@@ -95,6 +95,7 @@ export type PlansTarget = { readonly kind: "plan"; readonly id: string } | { rea
 
 /** Sets what Betalingsplaner shows when it is next opened: the target, or with none the list. */
 export function showInPaymentPlans(target: PlansTarget | null): void {
+  sayRecord("paymentPlans", null);
   askedToMake = target?.kind === "make" ? target.project : null;
   lastOpened = target?.kind === "plan" ? { kind: "stored", id: target.id } : null;
 }
@@ -154,9 +155,11 @@ export function PaymentPlansView({
   const [look, setLook] = useLook("payment-plans", true);
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
   const [list, setList] = useState<List>({ state: "loading" });
-  const [opened, setOpenedNow] = useState<{ readonly at: OpenedPlan; readonly n: number } | null>(() =>
-    lastOpened ? { at: lastOpened, n: 0 } : null,
-  );
+  const [opened, setOpenedNow] = useState<{ readonly at: OpenedPlan; readonly n: number } | null>(() => {
+    const id = recordAsked("paymentPlans");
+    const at = id === null ? lastOpened : { kind: "stored" as const, id };
+    return at ? { at, n: 0 } : null;
+  });
   const setOpened = (next: { readonly at: OpenedPlan; readonly n: number } | null) => {
     lastOpened = next?.at ?? null;
     setOpenedNow(next);
@@ -201,9 +204,15 @@ export function PaymentPlansView({
 
   const open = (at: OpenedPlan) => setOpened({ at, n: (opened?.n ?? 0) + 1 });
   // Back in the browser closes an open one too, to the list (lib/record-history.ts).
-  const close = useRecordHistory(opened !== null, () => {
-    setOpened(null);
-    void read(true);
+  const close = useRecordHistory({
+    place: "paymentPlans",
+    open: opened !== null,
+    id: opened?.at.kind === "stored" ? opened.at.id : null,
+    show: (id) => open({ kind: "stored", id }),
+    close: () => {
+      setOpened(null);
+      void read(true);
+    },
   });
   const writes = mayWrite(role, PAYMENT_PLAN_KIND);
   const ready = list.state === "ready" ? list : null;
@@ -329,6 +338,7 @@ export function PaymentPlansView({
           changed={(id) => {
             // Saved, a new one is itself from now on: coming back opens it, not a copy not saved yet (the QC of 2026-12-21).
             lastOpened = { kind: "stored", id };
+            sayRecord("paymentPlans", id);
             void read(true);
           }}
         />

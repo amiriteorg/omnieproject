@@ -326,6 +326,14 @@ export function App() {
         : addressOf(v.kind),
     [],
   );
+  /** The same, or as it stands where it names a record there: its own page says it (lib/record-history.ts). */
+  const addressHere = useCallback(
+    (v: View): string => {
+      const at = atAddress(location.hash);
+      return at?.record !== undefined && at.place === v.kind ? location.hash : addressAt(v);
+    },
+    [addressAt],
+  );
   // A place is changed in a transition: the view before stays until the next one (a lazy chunk, views/lazy.ts) is ready,
   // so opening one for the first time shows no empty box.
   // Each place gone to is an entry in the window's history (lib/view-history.ts), with its own address (lib/address.ts), so Back returns to the place before; one
@@ -346,19 +354,19 @@ export function App() {
   // has are taken: a project that has gone since leaves for its list, as below.
   const opened = useRef(view);
   useEffect(() => {
-    history.replaceState(stateOf(opened.current), "", addressAt(opened.current));
+    history.replaceState(stateOf(opened.current), "", addressHere(opened.current));
     const onPop = (e: PopStateEvent) => {
       const back = viewIn(e.state);
       // An address typed, or a link to one pressed, is an entry the app didn't write.
       const next = back && KINDS.has(back.kind) ? (back as View) : viewAsked();
       setMissing(next ? null : "");
       if (!next) return;
-      if (!back) history.replaceState(stateOf(next), "", addressAt(next));
+      if (!back) history.replaceState(stateOf(next), "", addressHere(next));
       startTransition(() => setViewNow(next));
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, [addressAt]);
+  }, [addressHere]);
   // "Gå til", open or not: ⌘K (Ctrl K off a Mac) opens it, and closes it again.
   const [going, setGoing] = useState(false);
   // How many choices Gå til has made: each lands on the page's heading (Landed).

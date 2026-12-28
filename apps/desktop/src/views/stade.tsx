@@ -19,7 +19,7 @@ import { notBooked, readMarked } from "../lib/marked.ts";
 import { localToday } from "../lib/phases.ts";
 import { MAC } from "../lib/platform.ts";
 import { projectColours } from "../lib/project-colours.ts";
-import { useRecordHistory } from "../lib/record-history.ts";
+import { recordAsked, sayRecord, useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
 import { useRecordsNews } from "../lib/records-news.ts";
 import { shortDay } from "../lib/short-day.ts";
@@ -98,6 +98,7 @@ holdsUnsaved(() => editing || drafts.size > 0);
 /** What the project's page asked Stade to show when it opens: a project's stade, made where it has none. */
 let askedFor: string | null = null;
 export function showInStade(project: string | null): void {
+  sayRecord("stade", null);
   askedFor = project;
   lastOpened = null;
 }
@@ -156,9 +157,11 @@ export function StadeView({
   // One project's stade taken from the portfolio's (place 5), by its stade's id; every project's while none is.
   const [chosen, setChosen] = useState<string | null>(null);
   const showId = useId();
-  const [opened, setOpenedNow] = useState<{ readonly at: Opened; readonly n: number } | null>(() =>
-    lastOpened ? { at: lastOpened, n: 0 } : null,
-  );
+  const [opened, setOpenedNow] = useState<{ readonly at: Opened; readonly n: number } | null>(() => {
+    const id = recordAsked("stade");
+    const at = id === null ? lastOpened : { kind: "stored" as const, id };
+    return at ? { at, n: 0 } : null;
+  });
   const setOpened = (next: { readonly at: Opened; readonly n: number } | null) => {
     lastOpened = next?.at ?? null;
     setOpenedNow(next);
@@ -190,9 +193,15 @@ export function StadeView({
 
   const open = (at: Opened) => setOpened({ at, n: (opened?.n ?? 0) + 1 });
   // Back in the browser closes an open one too, to the list (lib/record-history.ts).
-  const close = useRecordHistory(opened !== null, () => {
-    setOpened(null);
-    void read(true);
+  const close = useRecordHistory({
+    place: "stade",
+    open: opened !== null,
+    id: opened?.at.kind === "stored" ? opened.at.id : null,
+    show: (id) => open({ kind: "stored", id }),
+    close: () => {
+      setOpened(null);
+      void read(true);
+    },
   });
   const writes = mayWrite(role, STADE_KIND);
   const ready = list.state === "ready" ? list : null;
@@ -252,6 +261,7 @@ export function StadeView({
           changed={(id) => {
             // Saved, a new one is itself from now on: coming back opens it, not a copy not saved yet (the QC of 2026-12-21).
             lastOpened = { kind: "stored", id };
+            sayRecord("stade", id);
             void read(true);
           }}
         />

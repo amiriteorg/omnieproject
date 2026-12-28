@@ -1147,6 +1147,10 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
 
   /** A record as made by `by` (the one asking, or for the invented ones, who would have made it), approved where `approve`
    * says why, by `approver` in their role. */
+  /** The invented ones have the same id each time, so the address of one still opens it once the page is loaded again. */
+  let seeds = 0;
+  let seeding = true;
+  const nextId = () => (seeding ? `00000000-0000-4000-8000-${String(++seeds).padStart(12, "0")}` : crypto.randomUUID());
   async function put(
     kind: string,
     draft: Draft,
@@ -1157,7 +1161,7 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
   ): Promise<Kept> {
     const prepared = prepare(kind, draft.body);
     if (!prepared.ok) throw new Error("demo record");
-    const id = crypto.randomUUID();
+    const id = nextId();
     const head: RecordHead = {
       kind,
       id,
@@ -1410,6 +1414,7 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
     // Told as it happened, not as it was put in here.
     trail.sort((a, b) => a.at.localeCompare(b.at));
     for (const [i, e] of trail.entries()) trail[i] = { ...e, seq: i + 1 };
+    seeding = false;
   })();
 
   const ok = <T>(value: T): Result<T> => ({ ok: true, value });

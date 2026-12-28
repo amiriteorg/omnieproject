@@ -25,7 +25,7 @@ import { localToday } from "../lib/phases.ts";
 import { type Begun, pressRow, usePicked } from "../lib/picked.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { quotesReport, readSales, type Sale, totalOf, underWay } from "../lib/quotes.ts";
-import { useRecordHistory } from "../lib/record-history.ts";
+import { recordAsked, sayRecord, useRecordHistory } from "../lib/record-history.ts";
 import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
 import { useRecordsNews } from "../lib/records-news.ts";
 import { saveReport } from "../lib/save-report.ts";
@@ -55,6 +55,7 @@ let wayBack: (() => void) | null = null;
 let wayBackTo: string | undefined;
 /** Opens a calculation, or a new one, the next time the place is shown; closed, it goes `back`, or to the list. */
 export function showInCalculations(which: string | "new", back: (() => void) | null, to?: string): void {
+  sayRecord("calculations", null);
   newWanted = which === "new";
   // One begun and not saved yet is opened as it was left (the audit of 2026-12-22); else the record.
   lastOpened = which === "new" ? null : (keptDrafts().get(which)?.opened ?? { kind: "stored", id: which });
@@ -124,9 +125,11 @@ export function CalculationsView({
   const [stage, setStage] = useState<QuoteStage | null>(null);
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
   const [list, setList] = useState<List>({ state: "loading" });
-  const [opened, setOpenedNow] = useState<{ readonly at: Opened; readonly n: number } | null>(() =>
-    lastOpened ? { at: lastOpened, n: 0 } : null,
-  );
+  const [opened, setOpenedNow] = useState<{ readonly at: Opened; readonly n: number } | null>(() => {
+    const id = recordAsked("calculations");
+    const at = id === null ? lastOpened : { kind: "stored" as const, id };
+    return at ? { at, n: 0 } : null;
+  });
   const setOpened = (next: { readonly at: Opened; readonly n: number } | null) => {
     lastOpened = next?.at ?? null;
     setOpenedNow(next);
@@ -171,11 +174,18 @@ export function CalculationsView({
   const open = (at: Opened) => setOpened({ at, n: (opened?.n ?? 0) + 1 });
   // Back in the browser closes an open one too, to the list (lib/record-history.ts). One come to from elsewhere has no step
   // of its own: Back is there already.
-  const close = useRecordHistory(opened !== null && wayBack === null, () => {
-    const back = wayBack;
-    wayBack = null;
-    setOpened(null);
-    back?.();
+  const close = useRecordHistory({
+    place: "calculations",
+    open: opened !== null,
+    id: opened?.at.kind === "stored" ? opened.at.id : null,
+    steps: wayBack === null,
+    show: (id) => open({ kind: "stored", id }),
+    close: () => {
+      const back = wayBack;
+      wayBack = null;
+      setOpened(null);
+      back?.();
+    },
   });
   /** Why a file picked or dropped wasn't opened. */
   const [refused, setRefused] = useState<string | null>(null);
@@ -276,6 +286,7 @@ export function CalculationsView({
           // Saved, a new one is itself from now on: coming back opens it, not a copy not saved yet (the QC of 2026-12-21).
           changed={(id) => {
             lastOpened = { kind: "stored", id };
+            sayRecord("calculations", id);
           }}
           openNew={(working, copied) => open({ kind: "new", key: newId(), working, copied })}
           sender={sender}
