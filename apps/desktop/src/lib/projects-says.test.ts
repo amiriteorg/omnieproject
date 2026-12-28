@@ -83,21 +83,17 @@ describe("the status filter", () => {
 describe("the sentence", () => {
   it("leads Alle with the money over budget, in short, and what else needs action", () => {
     expect(projectsSays("all", seven)).toEqual({ kind: "over", count: 2, by: "170450.5", attention: 1 });
-    expect(da("all", seven)).toBe(`2 projekter er i alt ${krDa("170450.5")} over budget, og 1 kræver handling`);
-    expect(da("all", seven)?.replaceAll("\u00a0", " ")).toBe("2 projekter er i alt 170 t kr. over budget, og 1 kræver handling");
-    expect(en("all", seven)).toBe(`2 projects are ${krEn("170450.5")} over budget in all, and 1 needs attention`);
+    expect(da("all", seven)).toBe(`${krDa("170450.5")} over budget · 1 kræver handling`);
+    expect(da("all", seven)?.replaceAll("\u00a0", " ")).toBe("170 t kr. over budget · 1 kræver handling");
+    expect(en("all", seven)).toBe(`${krEn("170450.5")} over budget · 1 needs attention`);
   });
 
   it("says the Over budget tab's projects alone, and one in the singular", () => {
-    expect(da("over-budget", seven)).toBe(`2 projekter er i alt ${krDa("170450.5")} over budget`);
-    expect(da("over-budget", [over("-90450.5")])).toBe(`1 projekt er ${krDa("90450.5")} over budget`);
-    expect(en("over-budget", [over("-90450.5")])).toBe(`1 project is ${krEn("90450.5")} over budget`);
-    expect(da("all", [over("-1"), row("needs-attention"), row("needs-attention")])).toBe(
-      `1 projekt er ${krDa("1")} over budget, og 2 kræver handling`,
-    );
-    expect(en("all", [over("-1"), row("needs-attention"), row("needs-attention")])).toBe(
-      `1 project is ${krEn("1")} over budget, and 2 need attention`,
-    );
+    expect(da("over-budget", seven)).toBe(`${krDa("170450.5")} over budget`);
+    expect(da("over-budget", [over("-90450.5")])).toBe(`${krDa("90450.5")} over budget`);
+    expect(en("over-budget", [over("-90450.5")])).toBe(`${krEn("90450.5")} over budget`);
+    expect(da("all", [over("-1"), row("needs-attention"), row("needs-attention")])).toBe(`${krDa("1")} over budget · 2 kræver handling`);
+    expect(en("all", [over("-1"), row("needs-attention"), row("needs-attention")])).toBe(`${krEn("1")} over budget · 2 need attention`);
   });
 
   it("adds amounts a float can't, and says the count alone where one isn't known, never a sum short of it", () => {
@@ -106,14 +102,14 @@ describe("the sentence", () => {
     // Over budget with its budget left not known (it can't be from omnie-core, but a row is never trusted to be whole).
     const unknown = [over("-500"), row("over-budget")];
     expect(projectsSays("all", unknown)).toMatchObject({ by: null });
-    expect(da("all", unknown)).toBe("2 projekter er over budget");
-    expect(en("all", [row("over-budget")])).toBe("1 project is over budget");
+    expect(da("all", unknown)).toBe("2 over budget");
+    expect(en("all", [row("over-budget")])).toBe("1 over budget");
   });
 
   it("says what needs attention where nothing is over budget", () => {
-    expect(da("all", [row("needs-attention"), onTrack()])).toBe("1 projekt kræver handling");
-    expect(da("needs-attention", [row("needs-attention"), row("needs-attention")])).toBe("2 projekter kræver handling");
-    expect(en("needs-attention", [row("needs-attention"), row("needs-attention")])).toBe("2 projects need attention");
+    expect(da("all", [row("needs-attention"), onTrack()])).toBe("1 kræver handling");
+    expect(da("needs-attention", [row("needs-attention"), row("needs-attention")])).toBe("2 kræver handling");
+    expect(en("needs-attention", [row("needs-attention"), row("needs-attention")])).toBe("2 need attention");
   });
 
   it("says every project on track, with the budget left where every one's is known", () => {
@@ -148,16 +144,16 @@ describe("the sentence", () => {
   });
 
   it("says the unsigned changes and their sum, in short, or their count where a sum isn't known", () => {
-    expect(da("unsigned", [signing(2, "34000.5"), signing(1, "1000")])).toBe(`3 ændringer venter på underskrift, i alt ${krDa("35000.5")}`);
-    expect(en("unsigned", [signing(1, "1000")])).toBe(`1 change awaits signature: ${krEn("1000")}`);
-    expect(da("unsigned", [signing(2, "34000.5"), signing(1, null)])).toBe("3 ændringer venter på underskrift");
-    expect(en("unsigned", [signing(1, null)])).toBe("1 change awaits signature");
+    expect(da("unsigned", [signing(2, "34000.5"), signing(1, "1000")])).toBe(`${krDa("35000.5")} uden underskrift`);
+    expect(en("unsigned", [signing(1, "1000")])).toBe(`${krEn("1000")} unsigned`);
+    expect(da("unsigned", [signing(2, "34000.5"), signing(1, null)])).toBe("3 uden underskrift");
+    expect(en("unsigned", [signing(1, null)])).toBe("1 unsigned");
   });
 
   it("says nothing where the filter holds nothing, and no more than it can of closed projects", () => {
     expect(projectsSays("over-budget", [onTrack()])).toBeNull();
     expect(projectsSays("all", [])).toBeNull();
-    expect(da("all", [row("closed")])).toBe("Ingen projekter er over budget eller kræver handling");
-    expect(en("all", [row("closed")])).toBe("No project is over budget or needs attention");
+    expect(da("all", [row("closed")])).toBe("Ingen over budget");
+    expect(en("all", [row("closed")])).toBe("None over budget");
   });
 });

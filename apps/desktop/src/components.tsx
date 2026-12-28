@@ -228,7 +228,7 @@ function useDrawIn(key: string | null, shown: boolean): boolean {
  * the glass's own fill. */
 const TONE = {
   /** What is left of a sale: DB is green wherever it is drawn. */
-  left: "bg-gain [--bar:var(--gain)]",
+  left: "bg-gain [--bar:var(--gain-fill)]",
   cost: "bg-series-cost [--bar:var(--series-cost)]",
   invoiced: "bg-series-invoiced [--bar:var(--series-invoiced)]",
 } as const;

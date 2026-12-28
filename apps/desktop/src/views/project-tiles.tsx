@@ -551,7 +551,11 @@ function Why({ t, lang, row, m, from }: { t: DesktopUi; lang: Lang; row: Project
                     "why-bar",
                     total
                       ? cn(
-                          c.to < 0 ? "bg-bad" : c.key === "start" ? "bg-[color-mix(in_srgb,var(--gain)_45%,var(--surface))]" : "bg-gain",
+                          c.to < 0
+                            ? "bg-bad"
+                            : c.key === "start"
+                              ? "bg-[color-mix(in_srgb,var(--gain-fill)_45%,var(--surface))]"
+                              : "bg-gain",
                           "forced-colors:bg-[CanvasText]",
                         )
                       : up

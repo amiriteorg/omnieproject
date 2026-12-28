@@ -290,7 +290,6 @@ export function BudgetsView({
   const fresh = unsaved.filter((d) => d.opened.kind === "new");
   const twice = soldTwice(waitingFor);
   const chains = ready ? [...budgetChains(ready.kept).values()].sort((x, y) => x.project.localeCompare(y.project, "da")) : [];
-  const drafts = chains.reduce((n, c) => n + c.drafts.length, 0);
   // Each list's bars on a scale of its own, its largest job the whole width: a job is as long as it is big beside those it
   // stands with. The two lists' bars are not as wide, so they don't share one.
   const sold = waitingFor.flatMap((c) => prices.get(c.id) ?? []);
@@ -319,17 +318,7 @@ export function BudgetsView({
     ready ? changeOrdersBeside(project, ready.changeOrders, budget).waiting.length : 0;
   return (
     <div className={PAGE_BODY}>
-      <PageHead
-        title={b.title}
-        summary={
-          chains.length > 0
-            ? [
-                chains.length === 1 ? b.countOne : fill(b.count, { count: chains.length }),
-                ...(drafts > 0 ? [fill(b.drafts, { count: drafts })] : []),
-              ].join(" · ")
-            : null
-        }
-      />
+      <PageHead title={b.title} />
       {list.state === "loading" ? (
         <Reading>{b.reading}</Reading>
       ) : list.state === "failed" ? (

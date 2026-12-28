@@ -40,6 +40,13 @@ export interface Phasing {
   /** Each answers with the error code it failed with, or null; one asked while another runs does nothing. */
   readonly set: (project: string, projectName: string, phase: Phase, from: string) => Promise<string | null>;
   readonly undo: () => Promise<string | null>;
+  /** Sets one phase on several projects, one after the other; one that fails leaves those before it set. `back` takes away
+   * exactly those made. */
+  readonly setSeveral: (
+    projects: readonly { readonly number: string; readonly name: string }[],
+    phase: Phase,
+    from: string,
+  ) => Promise<{ readonly wrong: string | null; readonly count: number; readonly back: () => Promise<string | null> }>;
   /** The whole office's, with who changed a project's last; else this computer's own. */
   readonly shared: boolean;
   readonly by: Readonly<Record<string, By>>;
@@ -138,6 +145,35 @@ export function usePhases(kept: Kept | null, round: number): Phasing {
       }
     });
   }, [last, exclusive, kept, take]);
+  const setSeveral = useCallback<Phasing["setSeveral"]>(
+    async (projects, phase, on) => {
+      const made: { readonly project: string; readonly id: number }[] = [];
+      const wrong = await exclusive(async () => {
+        if (!kept) return "phases-not-saved";
+        try {
+          for (const { number, name } of projects) {
+            const list = take(await kept.phaseSet(number, name, phase, on));
+            made.push({ project: number, id: Math.max(...list.filter((c) => c.project === number).map((c) => c.id)) });
+          }
+          return null;
+        } catch (e) {
+          return errorCode(e);
+        }
+      });
+      const back = () =>
+        exclusive(async () => {
+          if (!kept) return "phases-not-saved";
+          try {
+            for (const { project, id } of made) take(await kept.phaseRemove(project, id));
+            return null;
+          } catch (e) {
+            return errorCode(e);
+          }
+        });
+      return { wrong, count: made.length, back };
+    },
+    [exclusive, kept, take],
+  );
   return {
     changes,
     ready,
@@ -146,6 +182,7 @@ export function usePhases(kept: Kept | null, round: number): Phasing {
     busy,
     set,
     undo,
+    setSeveral,
     shared: kept?.shared ?? false,
     by,
     may: kept?.may("phases") ?? false,

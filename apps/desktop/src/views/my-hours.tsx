@@ -1380,7 +1380,7 @@ function SaveBar({
     <div
       className={cn(
         "save-bar liquid sticky bottom-[max(12px,env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border px-4 py-3",
-        status?.kind === "error" && "border-[color-mix(in_srgb,var(--bad)_45%,var(--line))]",
+        status?.kind === "error" && "border-[color-mix(in_srgb,var(--bad-fill)_45%,var(--line))]",
       )}
     >
       <p

@@ -32,6 +32,8 @@ const PATHS = {
   history: "M4 12a8 8 0 1 0 2.300-5.700L4 8.500M4 4v4.500h4.500M12 8v4.500l3 1.800",
   back: "m14.5 6-6 6 6 6",
   forward: "m9.5 6 6 6-6 6",
+  // A paper plane: sent.
+  sent: "M20.500 3.500 3.500 10.500l6.500 3 3 6.500ZM10 13.500l4.500-4.500",
   // Two people, one behind the other: the crew.
   // A person and a plus: the organization's people, and inviting more.
   people: "M10 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm-6 8.5a6 6 0 0 1 12 0M19 8v6m-3-3h6",

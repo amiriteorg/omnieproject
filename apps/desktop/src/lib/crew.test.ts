@@ -442,10 +442,10 @@ describe("who is free in the weeks asked (place 8)", () => {
       assignments: [],
     };
     expect(crewSays(da, "da", many, byName(many.people), { from: "2027-01-04", to: "2027-01-04" }, shown)).toBe(
-      "Uge 1: A Test, B Test og 3 til er ledige",
+      "A Test, B Test og 3 til er ledige",
     );
     expect(crewSays(da, "da", many, byName(many.people).slice(0, 3), { from: "2027-01-04", to: "2027-01-04" }, shown)).toBe(
-      "Uge 1: A Test, B Test og C Test er ledige",
+      "A Test, B Test og C Test er ledige",
     );
   });
 });

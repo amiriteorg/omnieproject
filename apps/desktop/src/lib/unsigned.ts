@@ -65,6 +65,6 @@ export function awaitsSignature(row: ProjectRow): boolean {
 
 function said(t: FirstUi, lang: Lang, count: number, sum: string | null): string {
   if (sum === null) return count === 1 ? t.project.unsignedOneUnknown : fill(t.project.unsignedManyUnknown, { count });
-  // More than one: their total ("på i alt"), so it can't be read as each one's.
+  // A plus: it comes on top of the figure it stands under. More than one: how many, last.
   return fill(count === 1 ? t.project.unsignedOne : t.project.unsignedMany, { count, amount: formatMoney(lang, sum, "DKK") });
 }

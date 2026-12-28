@@ -38,7 +38,7 @@ export function splitOf(t: DesktopUi, calc: Calculation, figures: CalculationFig
       : []),
     ...(earned.isZero()
       ? []
-      : [{ key: "earned", name: t.calculation.split.earned, value: earned, share: share(earned), colour: "var(--gain)" }]),
+      : [{ key: "earned", name: t.calculation.split.earned, value: earned, share: share(earned), colour: "var(--gain-fill)" }]),
   ];
 }
 

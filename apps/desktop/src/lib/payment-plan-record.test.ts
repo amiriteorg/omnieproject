@@ -231,10 +231,10 @@ describe("changing a payment plan", () => {
     expect(parts(null)).toEqual({ when: "Alt er faktureret", name: null });
     expect(parts(newMilestone({ name: "Rate 2", due: "2027-03-01" }), "2026-12-15")).toEqual({ when: "1. marts 2027", name: "Rate 2" });
     expect(parts(newMilestone({ name: "Rate 2", due: "2026-12-01" }), "2026-12-15")).toEqual({
-      when: "Forfalden siden 1. december 2026",
+      when: "Forfaldt 1. december 2026",
       name: "Rate 2",
     });
-    expect(parts(newMilestone({ name: "Rate 2", due: "2026-12-01" }), "2026-12-15", "en").when).toBe("Overdue since 1 December 2026");
+    expect(parts(newMilestone({ name: "Rate 2", due: "2026-12-01" }), "2026-12-15", "en").when).toBe("Was due 1 December 2026");
     // Due today is not overdue, as nextText has it.
     expect(parts(newMilestone({ name: "Rate 2", due: "2026-12-15" }), "2026-12-15").when).toBe("15. december 2026");
     expect(parts(newMilestone({ name: "Rate 2", phase: "opstart" }))).toEqual({ when: "Ved opstart", name: "Rate 2" });

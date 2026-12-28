@@ -480,7 +480,6 @@ export function KeyFiguresView({
       <div ref={body} className={PAGE_BODY}>
         <PageHead
           title={t.app.keyFigures}
-          summary={tiles ? null : projects.length === 1 ? k.summaryOne : fill(k.summary, { count: projects.length })}
           actions={
             <>
               <ExportButton

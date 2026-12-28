@@ -21,20 +21,20 @@ describe("what the payment plans come to", () => {
   });
 
   it("says how many plans it is of, where projects without one have more to invoice", () => {
-    expect(plain(plansSay(desktopDa, "da", d("184000"), d("0"), "DKK", 4))).toBe("184 t kr. mangler at blive faktureret (4 planer)");
-    expect(plain(plansSay(desktopEn, "en", d("184000"), d("0"), "DKK", 1))).toBe("DKK 184k left to invoice (1 plan)");
+    expect(plain(plansSay(desktopDa, "da", d("184000"), d("0"), "DKK", 4))).toBe("184 t kr. ikke faktureret (4 planer)");
+    expect(plain(plansSay(desktopEn, "en", d("184000"), d("0"), "DKK", 1))).toBe("DKK 184k not invoiced (1 plan)");
   });
 
   it("says what is left, and how much of it is overdue", () => {
     expect(plain(plansSay(desktopDa, "da", d("1996400"), d("380250"), "DKK"))).toBe(
-      "2,0 mio. kr. mangler at blive faktureret, heraf 0,4 mio. kr. forfaldent",
+      "2,0 mio. kr. ikke faktureret · 0,4 mio. kr. forfaldent",
     );
-    expect(plain(plansSay(desktopEn, "en", d("184000"), d("0"), "DKK"))).toBe("DKK 184k left to invoice");
-    expect(plansSay(desktopDa, "da", d("0"), d("0"), "DKK")).toBe("Alt i planerne er faktureret");
+    expect(plain(plansSay(desktopEn, "en", d("184000"), d("0"), "DKK"))).toBe("DKK 184k not invoiced");
+    expect(plansSay(desktopDa, "da", d("0"), d("0"), "DKK")).toBe("Alt faktureret");
   });
 
   it("never calls more than all of it a part, and says nothing it can't say in kroner", () => {
-    expect(plain(plansSay(desktopDa, "da", d("100000"), d("150000"), "DKK"))).toBe("100 t kr. mangler at blive faktureret");
+    expect(plain(plansSay(desktopDa, "da", d("100000"), d("150000"), "DKK"))).toBe("100 t kr. ikke faktureret");
     expect(plansSay(desktopDa, "da", d("-500"), d("0"), "DKK")).toBeNull();
     expect(plansSay(desktopDa, "da", d("500"), d("0"), "EUR")).toBeNull();
   });

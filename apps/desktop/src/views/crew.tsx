@@ -702,13 +702,6 @@ export function CrewView({
           // 2026-12-21: the subtitle was a privacy sentence).
           beside={store ? <Kept shared={store.shared}>{store.shared ? t.app.keptShared : t.app.keptHere}</Kept> : undefined}
           info={store?.shared ? (writes ? t.crew.shared : `${t.crew.shared} ${t.crew.readOnly}`) : t.crew.localOnly}
-          summary={
-            plan && plan.people.length > 0
-              ? plan.people.length === 1
-                ? t.crew.summaryOne
-                : fill(t.crew.summary, { count: plan.people.length })
-              : undefined
-          }
           actions={
             plan ? (
               <>

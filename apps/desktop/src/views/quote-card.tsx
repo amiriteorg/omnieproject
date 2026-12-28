@@ -13,6 +13,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { DoneBar } from "../components/done-bar.tsx";
 import { FIELD, FIELD_LABEL, QUIET_FIELD, SELECT } from "../components/page.tsx";
 import { QuietButton } from "../components/panel.tsx";
+import { Short } from "../components/short.tsx";
 import { StateChip } from "../components/state-chip.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon, type IconName } from "../icons.tsx";
@@ -32,7 +33,7 @@ export type SalesState =
   | { readonly state: "ready"; readonly sales: readonly Sale[]; readonly cut: boolean };
 
 /** A day as it is said on a card: "8. dec.", its year too where that isn't this one. */
-const shortDay = (lang: Lang, day: string) =>
+export const shortDay = (lang: Lang, day: string) =>
   shortDates(lang, {
     day: "numeric",
     month: "short",
@@ -43,8 +44,8 @@ const shortDay = (lang: Lang, day: string) =>
 export interface Done {
   readonly text: string;
   readonly alert?: boolean;
-  /** The quote as it was before, by its calculation. */
-  readonly before?: { readonly id: string; readonly quote: Quote };
+  /** The quotes as they were before, by their calculations. */
+  readonly before?: readonly { readonly id: string; readonly quote: Quote }[];
 }
 
 /** A sale with another quote, drawn as the store will have it. */
@@ -92,23 +93,38 @@ export function useSales(t: DesktopUi, lang: Lang, records: Records | null) {
   useRecordsNews(() => {
     line.current = line.current.then(() => load(true));
   });
-  const change = useCallback(
-    (id: string, quote: Quote, said: string | null, undoable = true) => {
-      const was = now.current.find((s) => s.head.id === id);
-      if (!records || !was || was.unread) return;
-      put(id, (s) => withQuote(s, quote));
-      if (said !== null) setDone({ text: said, ...(undoable ? { before: { id, quote: was.quote } } : {}) });
-      line.current = line.current.then(async () => {
-        const sale = now.current.find((s) => s.head.id === id);
-        if (!sale) return;
-        const got = await keepQuote(records, sale, quote);
-        if (got.ok) return put(id, (s) => ({ ...s, kept: { id: got.value.record.id, version: got.value.record.version } }));
-        // Not kept: said, and the page read again, so what it shows is what the store has.
-        setDone({ text: failureText(t, got.failure, QUOTE_KIND), alert: true });
-        await load();
+  /** Several at once are one thing done, taken back in one. */
+  const changeAll = useCallback(
+    (each: readonly { readonly id: string; readonly quote: Quote }[], said: string | null, undoable = true) => {
+      const may = each.flatMap(({ id, quote }) => {
+        const was = now.current.find((s) => s.head.id === id);
+        return was && !was.unread ? [{ id, quote, was: was.quote }] : [];
       });
+      if (!records || may.length === 0) return;
+      const next = new Map(may.map((m) => [m.id, m.quote]));
+      draw(
+        now.current.map((s) => {
+          const quote = next.get(s.head.id);
+          return quote ? withQuote(s, quote) : s;
+        }),
+      );
+      if (said !== null) setDone({ text: said, ...(undoable ? { before: may.map((m) => ({ id: m.id, quote: m.was })) } : {}) });
+      for (const { id, quote } of may)
+        line.current = line.current.then(async () => {
+          const sale = now.current.find((s) => s.head.id === id);
+          if (!sale) return;
+          const got = await keepQuote(records, sale, quote);
+          if (got.ok) return put(id, (s) => ({ ...s, kept: { id: got.value.record.id, version: got.value.record.version } }));
+          // Not kept: said, and the page read again, so what it shows is what the store has.
+          setDone({ text: failureText(t, got.failure, QUOTE_KIND), alert: true });
+          await load();
+        });
     },
-    [records, put, load, t],
+    [records, draw, put, load, t],
+  );
+  const change = useCallback(
+    (id: string, quote: Quote, said: string | null, undoable = true) => changeAll([{ id, quote }], said, undoable),
+    [changeAll],
   );
   const move = (sale: Sale, stage: QuoteStage) => {
     const title = sale.head.title;
@@ -124,14 +140,15 @@ export function useSales(t: DesktopUi, lang: Lang, records: Records | null) {
     change(sale.head.id, quote, said);
   };
   // Its calculation approved since, a move can't be taken back: what was said of it is over with.
-  const kept = done?.before ? (read.state === "ready" ? read.sales.find((s) => s.head.id === done.before?.id) : undefined) : undefined;
-  const says = kept?.head.state === "approved" ? null : done;
+  const back = (done?.before ?? []).filter((b) => now.current.find((s) => s.head.id === b.id)?.head.state !== "approved");
+  const says = done?.before && back.length === 0 ? null : done;
   const undo = () => {
-    if (!done?.before || says === null) return;
-    const title = now.current.find((s) => s.head.id === done.before?.id)?.head.title ?? "";
-    change(done.before.id, done.before.quote, fill(q.said.undone, { title }), false);
+    const [one] = back;
+    if (!one || says === null) return;
+    const title = now.current.find((s) => s.head.id === one.id)?.head.title ?? "";
+    changeAll(back, back.length === 1 ? fill(q.said.undone, { title }) : fill(t.find.undone, { count: back.length }), false);
   };
-  return { read, load, done: says, dismiss: () => setDone(null), change, move, undo };
+  return { read, load, done: says, dismiss: () => setDone(null), change, changeAll, say: (text: string) => setDone({ text }), move, undo };
 }
 export type SalesHand = ReturnType<typeof useSales>;
 
@@ -139,7 +156,7 @@ const ACT = "h-7 gap-1 px-2 has-[>svg]:px-1.5 text-note pointer-coarse:h-9 point
 
 /** A quote's stage as one small mark, the same everywhere it is: a dashed ring while it is worked on, half full at the
  * customer, amber when its day to follow up has come, a tick in the one green when won, a grey cross when lost. */
-export function StageMark({ stage, due = false, className }: { stage: QuoteStage; due?: boolean; className?: string }) {
+export function StageMark({ stage, due = false, className }: { stage: QuoteStage; due?: boolean | undefined; className?: string }) {
   const ring = (stroke: string, dash?: string) => (
     <circle cx="8" cy="8" r="6" fill="none" stroke={stroke} strokeWidth="1.6" strokeDasharray={dash} />
   );
@@ -155,7 +172,7 @@ export function StageMark({ stage, due = false, className }: { stage: QuoteStage
         </>
       ) : (
         <>
-          <circle cx="8" cy="8" r="6.8" fill={stage === "won" ? "var(--gain)" : "var(--ink-3)"} />
+          <circle cx="8" cy="8" r="6.8" fill={stage === "won" ? "var(--gain-fill)" : "var(--ink-3)"} />
           <path
             d={stage === "won" ? "m5.2 8.2 2 2 3.7-4.2" : "m5.8 5.8 4.4 4.4m0-4.4-4.4 4.4"}
             fill="none"
@@ -262,29 +279,21 @@ export function QuoteLine({
     const late = quote.followUp === null ? 0 : daysBetween(quote.followUp, today);
     return (
       <>
-        <span className={cn(row && quote.followUp !== null && "@max-[700px]/work:hidden")}>
-          {fill(c.sent, { date: date(quote.sent.on) })}
-        </span>
+        <Short
+          said={fill(c.sent, { date: date(quote.sent.on) })}
+          icon="sent"
+          className={cn(row && quote.followUp !== null && "@max-[700px]/work:hidden")}
+        >
+          {date(quote.sent.on)}
+        </Short>
         {quote.followUp === null ? null : sale.due ? (
           <StateChip tone="warn" icon="attention">
-            {late <= 0 ? (
-              c.followToday
-            ) : (
-              <>
-                {/* A phone's row says it short, so the customer's name has its room. */}
-                <span className={cn(row && "@max-[700px]/work:sr-only")}>
-                  {late === 1 ? c.followLateOne : fill(c.followLate, { days: late })}
-                </span>
-                {row ? (
-                  <span aria-hidden="true" className="@min-[700px]/work:hidden">
-                    {late === 1 ? c.lateOne : fill(c.late, { days: late })}
-                  </span>
-                ) : null}
-              </>
-            )}
+            {late <= 0 ? c.today : late === 1 ? c.lateOne : fill(c.late, { days: late })}
           </StateChip>
         ) : (
-          <span>{fill(c.follow, { date: date(quote.followUp) })}</span>
+          <Short said={fill(c.follow, { date: date(quote.followUp) })} icon="pending">
+            {date(quote.followUp)}
+          </Short>
         )}
         {sale.changed ? <span className="font-medium text-ink">{c.changed}</span> : null}
       </>
@@ -293,7 +302,7 @@ export function QuoteLine({
   if (stage === "won")
     return (
       <>
-        {sale.decidedOn ? <span>{fill(c.won, { date: date(sale.decidedOn) })}</span> : null}
+        {sale.decidedOn ? <Short said={fill(c.won, { date: date(sale.decidedOn) })}>{date(sale.decidedOn)}</Short> : null}
         {sale.toApprove && !asked ? (
           <span className="inline-flex items-center gap-1 font-medium text-ink">
             <Icon name="signature" size={13} />
@@ -305,7 +314,7 @@ export function QuoteLine({
   if (stage === "lost" && quote.decided?.outcome === "lost")
     return (
       <>
-        <span>{fill(c.lost, { date: date(quote.decided.on) })}</span>
+        <Short said={fill(c.lost, { date: date(quote.decided.on) })}>{date(quote.decided.on)}</Short>
         {quote.decided.reason ? <span className="font-medium text-ink-2">{t.quotes.reasons[quote.decided.reason]}</span> : null}
       </>
     );

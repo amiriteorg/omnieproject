@@ -353,9 +353,6 @@ export function PaymentPlansView({
   const counted = rows.filter((r) => r.currency === main);
   const others = rows.length - counted.length;
   const total = (pick: (r: Row) => Dec) => counted.reduce<Dec | null>((a, r) => (a === null ? pick(r) : a.plus(pick(r))), null);
-  const differ = rows.filter((r) => r.economic !== null).length;
-  const late = rows.filter((r) => overdueOn(r.next, today)).length;
-  const off = rows.filter((r) => r.offContract !== null).length;
   const left = total((r) => r.toInvoice);
   const says =
     left === null
@@ -368,18 +365,6 @@ export function PaymentPlansView({
           main,
           waitingRows.length + sheetRows.length > 0 ? counted.length : null,
         );
-  const summary =
-    records !== null && (rows.length > 0 || waitingRows.length > 0)
-      ? [
-          ...(rows.length > 0 ? [rows.length === 1 ? p.countOne : fill(p.count, { count: rows.length })] : []),
-          ...(late > 0 ? [late === 1 ? p.lateCountOne : fill(p.lateCount, { count: late })] : []),
-          ...(off > 0 ? [off === 1 ? p.offContractCountOne : fill(p.offContractCount, { count: off })] : []),
-          ...(differ > 0 ? [differ === 1 ? p.economic.countOne : fill(p.economic.count, { count: differ })] : []),
-          ...(waitingRows.length > 0
-            ? [waitingRows.length === 1 ? p.waitingCountOne : fill(p.waitingCount, { count: waitingRows.length })]
-            : []),
-        ].join(" · ")
-      : null;
   const label = (project: string | null) =>
     project === null ? (
       "–"
@@ -420,7 +405,6 @@ export function PaymentPlansView({
     <div className={PAGE_BODY}>
       <PageHead
         title={t.app.paymentPlans}
-        summary={tiles || grid ? null : (summary ?? (records === null || rows.length === 0 ? null : p.note))}
         actions={
           records === null ? null : (
             <>

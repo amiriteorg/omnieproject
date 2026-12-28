@@ -1,28 +1,39 @@
 import { type Dec, type OfferText, parseDecimal, type QuoteStage } from "@omnie/finance";
-import { type DesktopUi, fill, formatDateTime, type Lang } from "@omnie/localization";
-import { type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
+import { type DesktopUi, fill, formatAmount, formatDateTime, type Lang } from "@omnie/localization";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Asked } from "../components/asked.tsx";
+import { DoneBar } from "../components/done-bar.tsx";
 import { EmptyForRole, EmptyPlace } from "../components/empty-place.tsx";
 import { DropHint, useFileDrop } from "../components/file-pick.tsx";
+import { FindBar } from "../components/find-bar.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
 import { LookPicker } from "../components/look-button.tsx";
 import { Answer, EMPTY, LINK, PAGE_BODY, PageHead, ROW_LINK, TD, TH } from "../components/page.tsx";
 import { Panel, Reading } from "../components/panel.tsx";
+import { PICK_AT, PICK_CELL, PickBar, PickBox, pickCell, pickedRow } from "../components/pick.tsx";
+import { Short } from "../components/short.tsx";
 import { OUTLINE, type StageOf, Stages } from "../components/stages.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { useDone } from "../components/use-done.ts";
 import { Icon } from "../icons.tsx";
 import { calculationOf, newCalculation, newId } from "../lib/calculation.ts";
 import { headlineAmount, headlineMoney } from "../lib/finances.ts";
+import type { FindIn } from "../lib/find.ts";
 import { useLook } from "../lib/look.ts";
 import { carriedOffer } from "../lib/offer-document.ts";
 import { localToday } from "../lib/phases.ts";
+import { type Begun, pressRow, usePicked } from "../lib/picked.ts";
 import { projectColours } from "../lib/project-colours.ts";
-import { readSales, type Sale, underWay } from "../lib/quotes.ts";
+import { quotesReport, readSales, type Sale, totalOf, underWay } from "../lib/quotes.ts";
 import { useRecordHistory } from "../lib/record-history.ts";
-import { mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
+import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
 import { useRecordsNews } from "../lib/records-news.ts";
+import { saveReport } from "../lib/save-report.ts";
+import { useFind } from "../lib/use-find.ts";
 import { cn } from "../lib/utils.ts";
-import { CalculationEditor, keptDrafts, type Opened, type Working } from "./calculation-editor.tsx";
+import { CalculationEditor, draftKey, keptDrafts, type Opened, type Unsaved, type Working } from "./calculation-editor.tsx";
 import { ImportButton, readCalculationFile } from "./calculation-file-actions.tsx";
+import { StageMark, shortDay } from "./quote-card.tsx";
 import { amount, failureText, KIND } from "./record-words.tsx";
 import { retryable } from "./retryable.ts";
 
@@ -49,6 +60,14 @@ export function showInCalculations(which: string | "new", back: (() => void) | n
   wayBack = back;
   wayBackTo = to;
 }
+
+const NONE_YET: readonly RecordHead[] = [];
+
+/** Where it stands: a calculation sent, won or lost isn't a draft any more, though it isn't approved. */
+const stateOf = (t: DesktopUi, r: RecordHead, sale: Sale | undefined): string => {
+  const stage = sale?.stage ?? "draft";
+  return r.state === "approved" || stage === "draft" ? t.calculation.state[r.state] : t.quotes.stages[stage];
+};
 
 type List =
   | { readonly state: "loading" }
@@ -174,6 +193,26 @@ export function CalculationsView({
       over: read.over,
     });
   };
+  const ready = list.state === "ready" ? list : null;
+  const all = ready?.records ?? NONE_YET;
+  const inside = useMemo((): FindIn<RecordHead> => {
+    const nameOf = (number: string) => `${number} ${projects.find((p) => p.number === number)?.name ?? ""}`.trim();
+    return {
+      text: (r) => [r.title, ready?.sales.get(r.id)?.number, ready?.sales.get(r.id)?.customer],
+      amount: (r) => {
+        const value = ready?.sales.get(r.id)?.value;
+        return value ? Number(value) : null;
+      },
+      facets: [
+        { key: "state", label: c.columns.state, of: (r) => stateOf(t, r, ready?.sales.get(r.id)), name: (v) => v },
+        { key: "customer", label: t.quotes.export.customer, of: (r) => ready?.sales.get(r.id)?.customer ?? null, name: (v) => v },
+        { key: "project", label: c.columns.project, of: (r) => r.project, name: nameOf, none: c.noProject },
+        { key: "by", label: t.grid.calculations.by, of: (r) => ready?.names[r.updatedBy] ?? null, name: (v) => v },
+      ],
+    };
+  }, [t, c, ready, projects]);
+  const { find, set: setFind, shown } = useFind("calculations", all, inside, (r) => r.id);
+  const begun = useState(false);
   const dropping = useFileDrop(Boolean(records) && mayWrite(role) && !opened, (file) => void fromFile(file));
   const startNew = () => {
     // A new one starts from the budget lines and the offer's words of the newest calculation, so a firm's lines, terms
@@ -242,31 +281,14 @@ export function CalculationsView({
     );
   }
 
-  const ready = list.state === "ready" ? list : null;
   // Changes not saved yet, kept in this page: new calculations first, and the records they were made to marked.
   const kept = keptDrafts();
   const fresh = [...kept.values()].filter((d) => d.opened.kind === "new");
-  // A calculation sent, won or lost isn't a draft any more, though it isn't approved: it says where its quote stands.
-  const stateOf = (r: RecordHead): string => {
-    const stage = ready?.sales.get(r.id)?.stage ?? "draft";
-    return r.state === "approved" || stage === "draft" ? c.state[r.state] : t.quotes.stages[stage];
-  };
-  const drafts = ready ? ready.records.filter((r) => stateOf(r) === c.state.draft).length : 0;
   const progress = ready && !ready.cut ? underWay([...ready.sales.values()]) : null;
-  const price = (id: string): ReactNode => {
-    const at = ready?.sales.get(id)?.price;
-    if (!at) return <span className="text-ink-3">–</span>;
-    return (
-      <>
-        {amount(lang, parseDecimal(at.amount))}
-        {at.currency === "DKK" ? null : <span className="text-ink-3 text-note"> {at.currency}</span>}
-      </>
-    );
-  };
   const tiles = look === "tiles" && ready !== null && ready.records.length > 0;
   const grid = look === "grid" && ready !== null && ready.records.length > 0;
   const stageOf = (r: RecordHead): QuoteStage => ready?.sales.get(r.id)?.stage ?? "draft";
-  const inStage = (at: QuoteStage) => (ready?.records ?? []).filter((r) => stageOf(r) === at);
+  const inStage = (at: QuoteStage) => shown.filter((r) => stageOf(r) === at);
   const stages = ["draft", "sent", "won", "lost"] as const;
   /** What a stage's calculations come to in kroner. */
   const worth = (at: QuoteStage) =>
@@ -275,24 +297,11 @@ export function CalculationsView({
       return p?.currency === "DKK" ? sum.plus(parseDecimal(p.amount)) : sum;
     }, parseDecimal("0"));
   const colours = projectColours(projects.map((p) => p.number));
-  const projectName = (number: string | null) => {
-    if (number === null) return c.noProject;
-    const p = projects.find((x) => x.number === number);
-    return p ? `${p.number} ${p.name}` : number;
-  };
   return (
     <div className={PAGE_BODY}>
       {dropping ? <DropHint text={c.file.drop} /> : null}
       <PageHead
         title={c.title}
-        summary={
-          ready && ready.records.length > 0 && !tiles && !grid
-            ? [
-                ready.records.length === 1 ? c.countOne : fill(c.count, { count: ready.records.length }),
-                ...(drafts > 0 ? [fill(c.drafts, { count: drafts })] : []),
-              ].join(" · ")
-            : null
-        }
         actions={
           mayWrite(role) || (ready && ready.records.length > 0) ? (
             <>
@@ -338,6 +347,18 @@ export function CalculationsView({
             <Answer className={cn("calculations-says", tiles && "sr-only")}>
               {fill(c.says, { amount: headlineMoney(lang, progress.value) })}
             </Answer>
+          ) : null}
+          {all.length > 0 ? (
+            <FindBar
+              t={t}
+              rows={all}
+              shown={shown.length}
+              inside={inside}
+              find={find}
+              set={setFind}
+              pick={tiles || grid ? undefined : begun}
+              className="mb-3"
+            />
           ) : null}
           {tiles ? (
             <Stages
@@ -416,7 +437,7 @@ export function CalculationsView({
                     unsaved: true,
                     open: () => open(d.opened),
                   })),
-                  ...list.records.map((r) => {
+                  ...shown.map((r) => {
                     const at = list.sales.get(r.id)?.price ?? null;
                     return {
                       key: r.id,
@@ -426,7 +447,7 @@ export function CalculationsView({
                       price: at?.currency === "DKK" ? at.amount : null,
                       about: at !== null && at.currency !== "DKK" ? `${at.amount} ${at.currency}` : null,
                       stage: stageOf(r),
-                      state: stateOf(r),
+                      state: stateOf(t, r, list.sales.get(r.id)),
                       saved: r.updatedAt.slice(0, 10),
                       by: list.names[r.updatedBy] ?? null,
                       unsaved: kept.has(r.id),
@@ -437,62 +458,198 @@ export function CalculationsView({
               />
             </Suspense>
           ) : (
-            <Panel className="overflow-x-auto">
-              <table className="calculations w-full border-collapse text-body">
-                <thead>
-                  <tr>
-                    <th className={TH}>{c.columns.title}</th>
-                    <th className={cn(TH, "@max-[480px]/work:hidden")}>{c.columns.project}</th>
-                    <th className={cn(TH, "text-right")}>{c.columns.price}</th>
-                    <th className={TH}>{c.columns.state}</th>
-                    <th className={cn(TH, "hidden @min-[700px]/work:table-cell")}>{c.columns.saved}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {fresh.map((d) => (
-                    <tr key={d.opened.kind === "new" ? d.opened.key : ""} className="border-border border-t first:border-t-0">
-                      <td className={TD}>
-                        <button type="button" className={ROW_LINK} onClick={() => open(d.opened)}>
-                          {d.working.title.trim() || c.newTitle}
-                        </button>
-                      </td>
-                      <td className={cn(TD, "text-ink-2 @max-[480px]/work:hidden")}>{projectName(d.working.project)}</td>
-                      <td className={cn(TD, "text-right text-ink-3")}>–</td>
-                      <td className={cn(TD, "whitespace-nowrap font-medium text-ink")}>{c.newDraft}</td>
-                      <td className={cn(TD, "hidden @min-[700px]/work:table-cell")} />
-                    </tr>
-                  ))}
-                  {list.records.map((r) => (
-                    <tr key={r.id} className="border-border border-t first:border-t-0">
-                      <td className={TD}>
-                        <button type="button" className={ROW_LINK} onClick={() => open({ kind: "stored", id: r.id })}>
-                          {r.title}
-                        </button>
-                        {/* On a phone the project has no column: under the name, where there is one. */}
-                        {r.project ? (
-                          <span className="block text-ink-3 text-note @min-[480px]/work:hidden">{projectName(r.project)}</span>
-                        ) : null}
-                      </td>
-                      <td className={cn(TD, "text-ink-2 @max-[480px]/work:hidden")}>{projectName(r.project)}</td>
-                      <td className={cn(TD, "whitespace-nowrap text-right font-medium text-ink tabular-nums")}>{price(r.id)}</td>
-                      <td className={cn(TD, "whitespace-nowrap", r.state === "approved" ? "text-good" : "text-ink-2")}>
-                        <span className="inline-flex items-center gap-1.5">
-                          {r.state === "approved" ? <Icon name="check" size={15} /> : null}
-                          {stateOf(r)}
-                        </span>
-                        {kept.has(r.id) ? <span className="ml-2 font-medium text-ink">· {c.unsaved}</span> : null}
-                      </td>
-                      <td className={cn(TD, "hidden text-ink-3 tabular-nums @min-[700px]/work:table-cell")}>
-                        {fill(c.savedBy, { when: formatDateTime(lang, r.updatedAt), name: list.names[r.updatedBy] ?? c.someone })}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </Panel>
+            <Rows
+              t={t}
+              lang={lang}
+              records={records}
+              role={role}
+              fresh={fresh}
+              heads={shown}
+              list={list}
+              unsaved={(id) => kept.has(id)}
+              projects={projects}
+              open={open}
+              reread={() => read(true)}
+              begun={begun}
+            />
           )}
         </>
       )}
+    </div>
+  );
+}
+
+/** Every calculation in one line, and what can be done to several of them. */
+function Rows({
+  t,
+  lang,
+  records,
+  role,
+  fresh,
+  heads,
+  list,
+  unsaved,
+  projects,
+  open,
+  reread,
+  begun,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  records: Records;
+  role: string | null;
+  /** Begun and not saved yet: first. */
+  fresh: readonly Unsaved[];
+  heads: readonly RecordHead[];
+  list: Extract<List, { state: "ready" }>;
+  unsaved: (id: string) => boolean;
+  projects: readonly { readonly number: string; readonly name: string }[];
+  open: (at: Opened) => void;
+  reread: () => Promise<void>;
+  begun: Begun;
+}) {
+  const c = t.calculation;
+  const picked = usePicked(
+    heads.map((r) => r.id),
+    begun,
+  );
+  const { hand, say } = useDone();
+  const [approving, setApproving] = useState(false);
+  const of = picked.ids.flatMap((id) => list.sales.get(id) ?? []);
+  const total = totalOf(of);
+  // Only what the customer said yes to: a draft approved is a job sold.
+  const toApprove = of.filter((s) => s.toApprove && !unsaved(s.head.id));
+  const projectName = (number: string | null) =>
+    number === null ? "" : `${number} ${projects.find((p) => p.number === number)?.name ?? ""}`.trim();
+  const approve = async (why: string): Promise<string | null> => {
+    let count = 0;
+    // One at a time: one refused leaves the others approved.
+    for (const s of toApprove) {
+      const got = await records.approve(KIND, s.head.id, s.head.version, why);
+      if (!got.ok) {
+        await reread();
+        return `${s.head.title}: ${failureText(t, got.failure, KIND)}`;
+      }
+      count += 1;
+    }
+    await reread();
+    picked.clear();
+    say(`${fill(t.find.picked, { count })}: ${c.state.approved}`);
+    return null;
+  };
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the keys are for the rows' own buttons in it.
+    <div onKeyDown={picked.keys}>
+      <Panel className="overflow-x-auto">
+        <table className="calculations w-full border-collapse text-body">
+          <thead>
+            <tr>
+              <th className={cn(TH, PICK_CELL)} {...pickCell(picked)}>
+                {c.columns.title}
+              </th>
+              <th className={cn(TH, "@max-[480px]/work:hidden")}>{c.columns.project}</th>
+              <th className={cn(TH, "text-right")}>{c.columns.price}</th>
+              <th className={TH}>{c.columns.state}</th>
+              <th className={cn(TH, "hidden @min-[700px]/work:table-cell")}>{c.columns.saved}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {fresh.map((d) => (
+              <tr key={draftKey(d.opened)} className="border-border border-t first:border-t-0">
+                <td className={cn(TD, PICK_CELL)} {...pickCell(picked)}>
+                  <button type="button" className={ROW_LINK} onClick={() => open(d.opened)}>
+                    {d.working.title.trim() || c.newTitle}
+                  </button>
+                </td>
+                <td className={cn(TD, "text-ink-2 @max-[480px]/work:hidden")}>{projectName(d.working.project)}</td>
+                <td className={TD} />
+                <td className={cn(TD, "whitespace-nowrap font-medium text-ink")}>{c.newDraft}</td>
+                <td className={cn(TD, "hidden @min-[700px]/work:table-cell")} />
+              </tr>
+            ))}
+            {heads.map((r) => {
+              const sale = list.sales.get(r.id);
+              const by = list.names[r.updatedBy] ?? c.someone;
+              return (
+                <tr key={r.id} data-pick={r.id} className={cn("border-border border-t first:border-t-0", pickedRow(picked, r.id))}>
+                  <td className={cn(TD, PICK_CELL)} {...pickCell(picked)}>
+                    <PickBox t={t} picked={picked} id={r.id} name={r.title} className={PICK_AT} />
+                    <button type="button" className={ROW_LINK} onClick={pressRow(picked, r.id, () => open({ kind: "stored", id: r.id }))}>
+                      {r.title}
+                    </button>
+                    {/* On a phone the project has no column: under the name, where there is one. */}
+                    {r.project ? (
+                      <span className="block text-ink-3 text-note @min-[480px]/work:hidden">{projectName(r.project)}</span>
+                    ) : null}
+                  </td>
+                  <td className={cn(TD, "text-ink-2 @max-[480px]/work:hidden")}>{projectName(r.project)}</td>
+                  <td className={cn(TD, "whitespace-nowrap text-right font-medium text-ink tabular-nums")}>
+                    {sale?.price ? formatAmount(lang, sale.price.amount) : <span className="text-ink-3">–</span>}
+                    {sale?.price && sale.price.currency !== "DKK" ? (
+                      <span className="text-ink-3 text-note"> {sale.price.currency}</span>
+                    ) : null}
+                  </td>
+                  <td className={cn(TD, "whitespace-nowrap", r.state === "approved" ? "text-good" : "text-ink-2")}>
+                    <span className="inline-flex items-center gap-1.5">
+                      <StageMark stage={sale?.stage ?? "draft"} due={sale?.due} className="size-[14px]" />
+                      {stateOf(t, r, sale)}
+                    </span>
+                    {unsaved(r.id) ? <span className="ml-2 font-medium text-ink">· {c.unsaved}</span> : null}
+                  </td>
+                  <td className={cn(TD, "hidden whitespace-nowrap text-ink-3 tabular-nums @min-[700px]/work:table-cell")}>
+                    <Short said={fill(c.savedBy, { when: formatDateTime(lang, r.updatedAt), name: by })}>
+                      {shortDay(lang, r.updatedAt.slice(0, 10))} · {by}
+                    </Short>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </Panel>
+      <PickBar
+        t={t}
+        picked={picked}
+        of={heads.length}
+        sum={total.isZero() ? null : headlineMoney(lang, total)}
+        actions={[
+          mayApprove(role) && {
+            key: "approve",
+            icon: "check",
+            label: c.approve,
+            count: toApprove.length,
+            run: () => setApproving(true),
+          },
+          {
+            key: "export",
+            icon: "export",
+            label: t.find.export,
+            run: () =>
+              void saveReport(t, [c.title.toLowerCase()], quotesReport(t.quotes, of)).then((said) => (said ? say(said) : undefined)),
+          },
+        ]}
+      />
+      {approving ? (
+        <Asked
+          title={fill(t.find.approve, { count: toApprove.length, amount: headlineMoney(lang, totalOf(toApprove)) })}
+          cancel={c.cancel}
+          action={c.approve}
+          doing={c.approving}
+          close={() => setApproving(false)}
+          run={approve}
+          why={{ label: c.approveNote, needed: c.approveNeedsNote, first: c.approveNoteDefault }}
+        >
+          <ul className="m-0 grid max-h-[180px] list-none gap-1 overflow-y-auto p-0 text-body">
+            {toApprove.map((s) => (
+              <li key={s.head.id} className="flex justify-between gap-3">
+                <span className="truncate">{s.head.title}</span>
+                <span className="text-ink-2 tabular-nums">{s.price ? formatAmount(lang, s.price.amount) : "–"}</span>
+              </li>
+            ))}
+          </ul>
+        </Asked>
+      ) : null}
+      <DoneBar t={t} hand={hand} />
     </div>
   );
 }

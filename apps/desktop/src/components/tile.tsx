@@ -142,7 +142,7 @@ export function Ring({
         ) : null}
         {/* Cut straight whatever its size: a round end drew 104 % as a dot, smaller than the wedge of 103 %. */}
         {past > 0 ? (
-          <circle {...circle} strokeDasharray={`${past} 100`} className="stroke-[var(--bad)] forced-colors:stroke-[Highlight]" />
+          <circle {...circle} strokeDasharray={`${past} 100`} className="stroke-[var(--bad-fill)] forced-colors:stroke-[Highlight]" />
         ) : null}
       </svg>
       {of ? (

@@ -15,7 +15,7 @@ import {
 import { EmptyPlace } from "../components/empty-place.tsx";
 import { LookPicker } from "../components/look-button.tsx";
 import { Answer, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
-import { KpiStrip, Panel, PanelHead, PanelLoading, QuietButton, useLate } from "../components/panel.tsx";
+import { Panel, PanelHead, PanelLoading, QuietButton, useLate } from "../components/panel.tsx";
 import { useSectionFromTile } from "../components/record-tiles.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
 import { bringTo } from "../components/section-bar.tsx";
@@ -59,7 +59,7 @@ import {
 import { cn } from "../lib/utils.ts";
 import { HourRatesPanel } from "./hour-rates.tsx";
 import { MyHoursView, officeUnsaved } from "./my-hours.tsx";
-import { failureText, Key } from "./record-words.tsx";
+import { failureText } from "./record-words.tsx";
 import { TeamHoursTiles } from "./team-hours-tiles.tsx";
 
 // Timer (module 7): everyone's hours in a period, for who runs the projects: the period the organization approves hours
@@ -75,15 +75,15 @@ import { TeamHoursTiles } from "./team-hours-tiles.tsx";
 /** A weekday with no hours that Omnie asks about: a dashed outline in Warning, inside the cell. */
 const GAP = "outline-1 outline-[var(--warn)] outline-dashed -outline-offset-[3px]";
 
-/** A day's shade: the data's slate fill mixed into the card, so every step keeps the ink's contrast in both themes. Not
- * the accent: that is the days taken's, the selection's (the audit of 2026-12-21, charts 6). How much of the fill each
+/** A day's shade: the hours' own green-blue mixed into the card, so every step keeps the ink's contrast in both themes. Not
+ * the accent: that is the days taken's, the selection's (the audit of 2026-12-21, charts 6). How much of it each
  * step takes is the theme's (--heat-1 to --heat-4 in index.css): far enough apart to tell, in light as in dark. */
 const HEAT = [
   "",
-  "bg-[color-mix(in_srgb,var(--fill)_var(--heat-1),var(--surface))]",
-  "bg-[color-mix(in_srgb,var(--fill)_var(--heat-2),var(--surface))]",
-  "bg-[color-mix(in_srgb,var(--fill)_var(--heat-3),var(--surface))]",
-  "bg-[color-mix(in_srgb,var(--fill)_var(--heat-4),var(--surface))]",
+  "bg-[color-mix(in_srgb,var(--heat)_var(--heat-1),var(--surface))]",
+  "bg-[color-mix(in_srgb,var(--heat)_var(--heat-2),var(--surface))]",
+  "bg-[color-mix(in_srgb,var(--heat)_var(--heat-3),var(--surface))]",
+  "bg-[color-mix(in_srgb,var(--heat)_var(--heat-4),var(--surface))]",
 ] as const;
 
 const at = (date: string) => new Date(`${date}T00:00:00Z`);
@@ -278,17 +278,6 @@ export function TeamHoursView({
     <div className={cn(PAGE_BODY, "team-hours")}>
       <PageHead
         title={w.title}
-        summary={
-          tiles
-            ? null
-            : ready && people.length > 0
-              ? fill(people.length === 1 ? w.summaryOne : w.summary, {
-                  people: people.length,
-                  hours: hoursText(t, lang, total),
-                  month: name,
-                })
-              : capital(name)
-        }
         actions={
           // It wraps (Eksportér under the period) where both don't fit: at 320px they took 330px, and the row, set right,
           // ran out past the window's left edge with Forrige måned (the audit of 2026-12-21).
@@ -489,36 +478,6 @@ export function TeamHoursView({
                   approve={(p) => setApproving([p])}
                 />
               ) : null}
-              <KpiStrip label={month ? w.figures : w.figuresPeriod} className="mb-0">
-                <Key
-                  label={w.total}
-                  value={hoursText(t, lang, total)}
-                  note={people.length === 1 ? w.peopleOne : fill(w.people, { count: people.length })}
-                />
-                {over ? (
-                  <Key
-                    label={w.approved}
-                    // No timesheets: nothing to approve, said, not "0 af 0" (the audit of 2026-12-21, people 5).
-                    value={sheets.length > 0 ? fill(w.approvedOf, { done: approved.length, count: sheets.length }) : null}
-                    note={sheets.length > 0 ? fill(due < today ? w.dueWas : w.dueIs, { date: dayMonth(lang, due) }) : w.noSheets}
-                  />
-                ) : (
-                  // A period not over can't be approved yet: it is open, not "0 of 5 approved".
-                  <Key
-                    label={w.status}
-                    value={w.open}
-                    note={fill(w.openFrom, { from: dayMonth(lang, addDays(period.to, 1)), date: dayMonth(lang, due) })}
-                  />
-                )}
-                <Key
-                  label={w.projects}
-                  value={String(monthByProject(people, period).length)}
-                  note={
-                    monthByProject(people, period)[0] ? fill(w.most, { project: monthByProject(people, period)[0]?.project ?? "" }) : null
-                  }
-                />
-                <Key label={w.lookKey} value={String(found.length)} note={found.length === 0 ? w.nothing : w.lookNote} />
-              </KpiStrip>
               <ByProject t={t} lang={lang} people={people} period={period} names={projectNames} />
             </>
           )}

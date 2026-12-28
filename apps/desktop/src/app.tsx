@@ -388,7 +388,7 @@ export function App() {
         setGoing(false);
         setView({ kind: "settings" });
       } else {
-        const search = document.querySelector<HTMLInputElement>('.view-actions input[type="search"]');
+        const search = document.querySelector<HTMLInputElement>('.view-actions input[type="search"], .find-words');
         // A view hidden while the next one loads has a search no one can see: Gå til opens instead.
         if (!(search?.checkVisibility?.() ?? !!search?.offsetParent)) {
           setGoing(true);

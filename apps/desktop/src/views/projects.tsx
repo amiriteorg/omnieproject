@@ -9,6 +9,7 @@ import { LoadBoundary } from "../components/load-boundary.tsx";
 import { LookPicker } from "../components/look-button.tsx";
 import { Answer, EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { KpiStrip, PANEL_FOOT, Panel, QuietButton, Reading, useLate } from "../components/panel.tsx";
+import { PickBox, pickedRow } from "../components/pick-box.tsx";
 import { Ring } from "../components/shell/mark.tsx";
 import { type Step, StepTiles } from "../components/step-tiles.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -36,6 +37,7 @@ import { useLook } from "../lib/look.ts";
 import { openAtTop } from "../lib/open-at-top.ts";
 import { findProjects } from "../lib/palette.ts";
 import { currentPhase, inPhaseFilter, PHASE_FILTERS, type PhaseFilter, phaseCounts } from "../lib/phases.ts";
+import { pressRow, usePicked } from "../lib/picked.ts";
 import { decimal } from "../lib/portfolio-months.ts";
 import { problemText } from "../lib/problems.ts";
 import { FILTERS, type Filter, inFilter, projectsSays, projectsSaysText } from "../lib/projects-says.ts";
@@ -58,6 +60,8 @@ import { worded } from "./worded.ts";
 const AskPanel = worded(() => import("./ask.tsx").then((m) => m.AskPanel));
 /** The grid and its words load when it is shown: a phone never asks for them. */
 const ProjectsGrid = worded(() => import("./projects-grid.tsx").then((m) => m.ProjectsGrid));
+/** What can be done to several, loaded once one is ticked. */
+const ProjectsBar = worded(() => import("./projects-bar.tsx").then((m) => m.ProjectsBar));
 const PhaseFilterSelect = worded(() => import("./phase-filter.tsx").then((m) => m.PhaseFilterSelect));
 // Afslut måned's dialog loads when it is first asked for: it is no part of the first screen either.
 const CloseMonthDialog = worded(() => import("./close-month.tsx").then((m) => m.CloseMonthDialog));
@@ -81,6 +85,8 @@ const PHASE_FILTER_KEY = "omnie.phaseFilter";
 // until it changes, and too many files until the folder is cleaned up, so neither is counted: a filter waiting on
 // them would never be let go, and would come back by itself.
 const SHORT_READ: ReadonlySet<FileCode> = new Set<FileCode>(["folder-unreadable", "reader-not-started"]);
+
+const NONE: readonly string[] = [];
 
 // What the list keeps while the app is open, so coming back from a project finds it as it was left: the search, and
 // where the page was scrolled to (the filter and the order are kept on this computer already). Never stored.
@@ -222,24 +228,13 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: FirstUi; lang: Lang; t
   const covers = (count: number, counted: readonly ProjectRow[] = [], after?: string): ShortNote => {
     const flagged = counted.filter((r) => r.plan?.needsAttention).length;
     const line = fill(totals.projects === 1 ? t.kpi.countedOne : t.kpi.counted, { count, total: totals.projects });
+    const short = fill(t.list.found, { count, total: totals.projects });
     const tail = after ? ` · ${after}` : "";
     // Every project counted is what a total is taken to be: only one that leaves some out says so on the page.
     const all = count === totals.projects;
     const attention = fill(flagged === 1 ? t.kpi.attentionOne : t.kpi.attention, { count: flagged });
-    if (flagged === 0 || all)
-      return { shown: all ? (after ?? "") : `${line}${tail}`, said: flagged === 0 ? `${line}${tail}` : `${line} · ${attention}${tail}` };
-    return {
-      shown: (
-        <>
-          {line}{" "}
-          <Counted icon="attention" tone="warn">
-            {flagged}
-          </Counted>
-          {tail}
-        </>
-      ),
-      said: `${line} · ${attention}${tail}`,
-    };
+    // How many of them need attention stands on their own tab: here it is only said.
+    return { shown: all ? (after ?? "") : `${short}${tail}`, said: flagged === 0 ? `${line}${tail}` : `${line} · ${attention}${tail}` };
   };
   const known = (pick: (r: ProjectRow) => Figure) => rows.filter((r) => pick(r).state === "known");
   // The same projects the totals count: cost to date only where the budget is known too.
@@ -258,16 +253,8 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: FirstUi; lang: Lang; t
       ? []
       : [
           {
-            // Only the icon and the count in the count's box; the words after it wrap as text does. Inside the box they
-            // wrapped in English, and the box then lay over the sentence said in its place (axe: partially obscured).
-            shown: (
-              <span className="font-medium text-ink">
-                <Counted icon="over" tone="bad">
-                  {overruns.length}
-                </Counted>{" "}
-                {fill(t.kpi.overrunsShort, { amount: overAmount })}
-              </span>
-            ),
+            // The headline and the tab say it to the eye: here it is only said.
+            shown: "",
             said: fill(overruns.length === 1 ? t.kpi.overrunOne : t.kpi.overruns, { count: overruns.length, amount: overAmount }),
           },
         ];
@@ -278,12 +265,9 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: FirstUi; lang: Lang; t
       ? null
       : {
           shown: (
-            <>
-              <Counted icon="signature" tone="ink">
-                {unsigned.count}
-              </Counted>{" "}
-              {unsigned.shown}
-            </>
+            <Counted icon="signature" tone="ink">
+              {unsigned.count}
+            </Counted>
           ),
           said: unsigned.said,
         };
@@ -573,6 +557,12 @@ export function ProjectsView({
     const matching = findProjects(phased, query).filter((p) => inFilter(filter, p));
     return sortRows(matching, sort);
   }, [phased, query, filter, sort]);
+  const ids = useMemo(() => shown.map((p) => p.key), [shown]);
+  const picked = usePicked(list ? ids : NONE);
+  // Once asked for it stays: what was done is said there, with its way back, after the ticks are gone.
+  const [barAsked, setBarAsked] = useState(false);
+  if (picked.picking && !barAsked) setBarAsked(true);
+  const pickWord = useMemo(() => ({ find: { pickRow: t.list.pickRow } }), [t]);
   // A press on a tab, a column's sort or the phase moves the rows to their places (lib/glide.ts, the Same Marks Rule), in
   // a list short enough to glide smoothly; each row is known by its place in the read, which no press changes.
   const glides = projects.length <= GLIDE_MAX;
@@ -596,7 +586,8 @@ export function ProjectsView({
           type="button"
           className="sort inline-flex cursor-pointer items-center gap-1 rounded-[4px] border-0 bg-transparent p-0 font-medium text-inherit hover:bg-transparent hover:text-ink [.num_&]:flex-row-reverse"
           onClick={() => glide(() => sortBy(key), glides)}
-          title={fill(t.list.sortBy, { column: label })}
+          // Where its figures are from, for who asks.
+          title={[fill(t.list.sortBy, { column: label }), source].filter(Boolean).join(" · ")}
         >
           {label}
           <Icon
@@ -605,7 +596,11 @@ export function ProjectsView({
             className={cn("sort-icon", sorted ? "text-ink" : "text-ink-3 opacity-55")}
           />
         </button>
-        {source ? <span className={cn("th-source mt-px block font-normal text-note text-ink-3", sourceClass)}>{source}</span> : null}
+        {source ? (
+          <span className={cn(sourceClass ? "th-source mt-px block font-normal text-note text-ink-3" : "sr-only", sourceClass)}>
+            {source}
+          </span>
+        ) : null}
       </th>
     );
   };
@@ -945,7 +940,8 @@ export function ProjectsView({
             ) : (
               // Positioned, so the screen-reader text in its cells (absolute) is clipped with them rather than widening the
               // page. It never scrolls sideways (the work area's columns give way first), so its header sticks.
-              <div className="relative overflow-x-visible">
+              // biome-ignore lint/a11y/noStaticElementInteractions: the keys are for the rows' own buttons in it.
+              <div className="relative overflow-x-visible" onKeyDown={picked.keys}>
                 {/* A fixed layout: the table is always exactly its panel's width, whatever the names, amounts, language or
                     the window's width. Number, the amounts and status have widths of their own, budget used a share, and
                     the name the rest, cut with an ellipsis; figures and status words wrap rather than push it wider. */}
@@ -953,7 +949,12 @@ export function ProjectsView({
                   <caption className="sr-only">{t.list.caption}</caption>
                   <thead>
                     <tr>
-                      {head("number", t.columns.number, undefined, "col-number w-[64px] pr-2 pl-5")}
+                      {head(
+                        "number",
+                        t.columns.number,
+                        undefined,
+                        "col-number w-[64px] pr-2 pl-5 pointer-fine:@min-[700px]/work:w-[92px] pointer-fine:@min-[700px]/work:pl-[44px]",
+                      )}
                       {head("name", t.columns.name)}
                       {/* Not a sort: the phase is filtered by, beside the tabs. */}
                       <th
@@ -988,11 +989,24 @@ export function ProjectsView({
                       <tr
                         key={p.key}
                         data-glide={glideNames.get(p.key)}
-                        onClick={() => open(p.key)}
+                        data-pick={p.key}
+                        onClick={pressRow(picked, p.key, () => open(p.key))}
                         data-enter={searching && i === 0 && query.trim() !== "" ? "" : undefined}
-                        className="cursor-pointer hover:bg-hover data-[enter]:bg-hover data-[enter]:shadow-[inset_3px_0_0_var(--accent)]"
+                        className={cn(
+                          "relative cursor-pointer data-[enter]:bg-hover data-[enter]:shadow-[inset_3px_0_0_var(--accent)]",
+                          pickedRow(picked, p.key),
+                        )}
                       >
-                        <td className="number w-auto whitespace-nowrap py-3 pr-3 pl-5 align-middle text-ink-3 tabular-nums">{p.number}</td>
+                        <td className="number w-auto whitespace-nowrap py-3 pr-3 pl-5 align-middle text-ink-3 tabular-nums pointer-fine:@min-[700px]/work:pl-[44px]">
+                          <PickBox
+                            t={pickWord}
+                            picked={picked}
+                            id={p.key}
+                            name={p.name || p.number}
+                            className="absolute top-1/2 left-4 -translate-y-1/2 pointer-coarse:hidden @max-[699px]/work:hidden"
+                          />
+                          {p.number}
+                        </td>
                         <th scope="row" className="name min-w-0 px-3 py-3 text-left align-middle font-normal">
                           <button
                             type="button"
@@ -1004,7 +1018,6 @@ export function ProjectsView({
                               "scroll-mt-[72px] scroll-mb-2 line-clamp-2 whitespace-normal",
                             )}
                             title={p.name || p.number}
-                            onClick={() => open(p.key)}
                           >
                             {p.name || p.number}
                           </button>
@@ -1133,6 +1146,21 @@ export function ProjectsView({
                     ))}
                   </tbody>
                 </table>
+                {barAsked && loaded.data ? (
+                  <LoadBoundary t={t} resetKey="projects-bar" compact>
+                    <Suspense fallback={null}>
+                      <ProjectsBar
+                        t={t}
+                        lang={lang}
+                        picked={picked}
+                        shown={shown}
+                        phasing={phasing}
+                        session={session}
+                        retrievedAt={loaded.data.retrievedAt}
+                      />
+                    </Suspense>
+                  </LoadBoundary>
+                ) : null}
                 {/* The table's amounts are whole kroner; the key figures above it are to the øre (the owner's decision of
                     2026-12-13): said, so the two are never taken to disagree. */}
                 <footer className={PANEL_FOOT}>

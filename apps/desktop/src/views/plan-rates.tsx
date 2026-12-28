@@ -509,10 +509,8 @@ export function PlanRates({
                 ) : null}
               </p>
             ) : (
-              <p className="m-0 mt-1 flex items-center gap-1.5 truncate text-note text-ink-3">
-                <span aria-hidden="true">↔</span>
-                {r.hold.hint}
-              </p>
+              // The hand over an instalment says it to the eye.
+              <p className="sr-only">{r.hold.hint}</p>
             )}
           </>
         )}

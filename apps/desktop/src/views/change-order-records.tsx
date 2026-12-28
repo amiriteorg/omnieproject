@@ -1,7 +1,6 @@
 import { type ChangeOrderTotal, changeOrderFigures, changeOrderTotals, type Dec, parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localization";
 import { type ReactNode, Suspense, useCallback, useEffect, useId, useMemo, useState } from "react";
-import { CHANGE_STATUS } from "../components/change-status.ts";
 import { AddFiles, EmptyForRole, EmptyPlace } from "../components/empty-place.tsx";
 import { FilterTabs } from "../components/filter-tabs.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
@@ -94,10 +93,9 @@ export interface NamedLine {
   readonly name: string;
 }
 
-/** What Budgetarkene say on the same page, below the change orders: the page's summary of them, how they are read
+/** What Budgetarkene say on the same page, below the change orders: how they are read
  * (behind the ⓘ), its export, and the list. */
 export interface SheetPart {
-  readonly summary: string | null;
   readonly about: ReactNode;
   readonly actions: ReactNode;
   readonly body: ReactNode;
@@ -296,15 +294,6 @@ export function ChangeOrderRecordsPage({
   ] as const;
   const notInBudget = rows.filter((x) => x.inBudget === false).length;
   const totals = changeOrderTotals((ready?.kept ?? []).map((k) => ({ record: k.head.state, order: k.order })));
-  const summary =
-    records !== null && rows.length > 0
-      ? [
-          rows.length === 1 ? r.countOne : fill(r.count, { count: rows.length }),
-          ...(counts.pending > 0 ? [fill(r.pendingCount, { count: counts.pending })] : []),
-          ...(counts.draft > 0 ? [counts.draft === 1 ? r.draftCountOne : fill(r.draftCount, { count: counts.draft })] : []),
-          ...(notInBudget > 0 ? [notInBudget === 1 ? r.notInBudgetCountOne : fill(r.notInBudgetCount, { count: notInBudget })] : []),
-        ].join(" · ")
-      : null;
   // Until there are own change orders, what the Budgetarks say is the page's answer, and the bar is theirs.
   // While they are read, too, so the page doesn't move as they come to nothing.
   const sheetsOnly = records === null || list.state === "loading" || (list.state === "ready" && rows.length === 0 && list.unreadable === 0);
@@ -314,9 +303,6 @@ export function ChangeOrderRecordsPage({
     <div className={PAGE_BODY}>
       <PageHead
         title={t.app.changeOrders}
-        // The change orders' summary, the Budgetarks' under their own heading; where there are none, or the organization's
-        // can't be had, the page is the Budgetarks' alone, their export and their ⓘ with it.
-        summary={sheetsOnly ? sheets.summary : tiles || grid ? null : summary}
         info={sheetsOnly && !tiles ? sheets.about : undefined}
         actions={
           <>
@@ -555,7 +541,6 @@ export function ChangeOrderRecordsPage({
                   </h2>
                   <AboutButton about={sheetsAbout} of={sheetsId} />
                 </div>
-                {sheets.summary && !tiles ? <p className="m-0 text-body text-ink-3">{sheets.summary}</p> : null}
                 <AboutText about={sheetsAbout}>{sheets.about}</AboutText>
               </div>
               {sheets.actions}

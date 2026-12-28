@@ -103,13 +103,18 @@ export function showInStade(project: string | null): void {
 /** What was invoiced by a month's end, and where the Budgetark ends before that month, the month its figure is from. */
 function InvoicedAmount({ t, lang, invoiced }: { t: DesktopUi; lang: Lang; invoiced: Invoiced | null }) {
   if (!invoiced) return <span className="text-ink-3">–</span>;
+  // From the Budgetark, which knows it up to a month: short under it, in full for who asks.
+  const asOf = invoiced.asOf ? fill(t.stade.asOf, { month: formatMonth(lang, invoiced.asOf) }) : null;
   return (
-    <>
+    <span title={asOf ?? undefined}>
       {amount(lang, invoiced.amount)}
-      {invoiced.asOf ? (
-        <span className="block text-note text-ink-3">{fill(t.stade.asOf, { month: formatMonth(lang, invoiced.asOf) })}</span>
+      {asOf && invoiced.asOf ? (
+        <span className="block text-note text-ink-3">
+          <span className="sr-only">{asOf}</span>
+          <span aria-hidden="true">{formatMonth(lang, invoiced.asOf, "short")}</span>
+        </span>
       ) : null}
-    </>
+    </span>
   );
 }
 
@@ -278,17 +283,6 @@ export function StadeView({
     setChosen(null);
     document.getElementById(showId)?.focus();
   };
-  const due = rows.filter((r) => r.flaws.some((f) => f.kind === "month-missing"));
-  const dueMonth = due.map((r) => r.flaws.find((f) => f.kind === "month-missing")).find(Boolean);
-  const summary =
-    records !== null && rows.length > 0
-      ? [
-          rows.length === 1 ? s.countOne : fill(s.count, { count: rows.length }),
-          ...(due.length > 0 && dueMonth?.kind === "month-missing"
-            ? [fill(s.missing, { count: due.length, month: formatMonth(lang, dueMonth.month) })]
-            : []),
-        ].join(" · ")
-      : null;
   const knownCount = totals?.counted ?? 0;
   const knownNote = knownCount === 1 ? s.projectsNoteOne : fill(s.projectsNote, { count: knownCount });
   const label = (project: string | null) =>
@@ -326,7 +320,6 @@ export function StadeView({
     <div className={PAGE_BODY}>
       <PageHead
         title={t.app.stade}
-        summary={tiles || grid ? null : (summary ?? (records === null || rows.length === 0 ? null : s.note))}
         actions={
           records === null || rows.length === 0 ? null : (
             <>
@@ -388,12 +381,12 @@ export function StadeView({
                   chosen, its own, from the portfolio's. */}
               <div className={cn("stade-says mb-2 grid min-w-0 grid-cols-1 gap-2", tiles && "sr-only")}>
                 <Answer live flush className="stade-says-text">
-                  {stadeSays(t, lang, totals, counted.length, pickedName)}
+                  {stadeSays(t, lang, totals, counted.length)}
                 </Answer>
               </div>
               {latest.length > 1 && !tiles && !grid ? (
                 <div className="flex flex-wrap items-center gap-2">
-                  <label htmlFor={showId} className="text-note text-ink-3">
+                  <label htmlFor={showId} className="sr-only">
                     {s.show}
                   </label>
                   <select
@@ -441,10 +434,14 @@ export function StadeView({
               {tiles || grid ? null : (
                 <>
                   <KpiStrip label={s.figures} className="mb-0">
-                    <Key label={s.earned} value={totals ? money(lang, totals.earned) : null} note={`${knownNote} · ${s.exclVat}`} />
-                    <Key label={s.invoiced} value={totals ? money(lang, totals.invoiced) : null} note={knownNote} />
-                    <Key label={s.under} value={totals ? money(lang, totals.under) : null} note={s.underNote} />
-                    <Key label={s.over} value={totals ? money(lang, totals.over) : null} note={s.overNote} />
+                    <Key
+                      label={s.earned}
+                      value={totals ? money(lang, totals.earned) : null}
+                      note={totals && totals.counted < rows.length ? knownNote : null}
+                    />
+                    <Key label={s.invoiced} value={totals ? money(lang, totals.invoiced) : null} note={null} />
+                    <Key label={s.under} value={totals ? money(lang, totals.under) : null} note={null} />
+                    <Key label={s.over} value={totals ? money(lang, totals.over) : null} note={null} />
                   </KpiStrip>
                   <Panel as="div" className="overflow-clip">
                     <table className="stade-table w-full table-fixed border-collapse text-body">
