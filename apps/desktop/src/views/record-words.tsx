@@ -123,15 +123,15 @@ export function FailureBanner({
   if (failure.code === "conflict") {
     const theirs = failure.head;
     return (
-      <div className="banner warning m-0 calc-conflict" role="alert">
-        <p className="m-0">
+      <div className="banner warning calc-conflict m-0" role="alert">
+        <p className="m-0 min-w-0 flex-1 basis-[20rem]">
           {fill(c.conflict, {
             name: failure.names[theirs.updatedBy] ?? nameOf(theirs.updatedBy),
             version: theirs.version,
             when: formatDateTime(lang, theirs.updatedAt),
           })}
         </p>
-        <p className="m-0 mt-2 flex flex-wrap gap-3">
+        <p className="m-0 flex flex-none flex-wrap gap-x-4 gap-y-1">
           <button type="button" className={LINK} onClick={takeTheirs}>
             {c.takeTheirs}
           </button>

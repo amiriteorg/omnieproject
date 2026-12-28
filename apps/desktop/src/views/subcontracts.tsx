@@ -78,6 +78,9 @@ const MONEY = "whitespace-nowrap text-right tabular-nums [overflow-wrap:normal]"
 // changes at once instead.
 const GLIDE_MAX = 60;
 
+/** How many invoices a long list of decisions starts with. */
+const FIRST = 20;
+
 type Read = { readonly state: "loading" } | SubcontractsRead;
 type Form =
   | { readonly kind: "firm"; readonly edit: FirmRow | null; readonly project?: string | null }
@@ -234,6 +237,9 @@ export function SubcontractsView({
   // The firm Gå til opened, and the invoice of it: its row is open in the list of firms, the invoice's marked.
   const [found, setFound] = useState<{ readonly firm: string; readonly bill: string | null } | null>(null);
   const firmId = useId();
+  const [whole, setWhole] = useState(false);
+  // The firm made last: its first invoice is most often what comes next.
+  const [newest, setNewest] = useState<string | null>(null);
   const [approving, setApproving] = useState<Decision | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
   const [busy, setBusy] = useState(false);
@@ -298,7 +304,9 @@ export function SubcontractsView({
     // An invoice still to decide is shown where it is decided; one that is decided, marked in its firm's list.
     const toDecideIt = kind === "invoice" && decisions([row]).some((d) => d.bill.head.id === id);
     setFound({ firm: row.firm.head.id, bill: kind === "invoice" && !toDecideIt ? id : null });
-    if (toDecideIt) setLand({ bill: id });
+    if (!toDecideIt) return;
+    setWhole(true);
+    setLand({ bill: id });
   }, [ready]);
   const all = ready?.firms ?? [];
   const rows = useMemo(() => (only === null ? all : all.filter((r) => r.firm.head.project === only)), [all, only]);
@@ -405,6 +413,8 @@ export function SubcontractsView({
   const ticks = usePicked(waitingNow.filter((d) => !going.has(d.bill.head.id)).map((d) => d.bill.head.id));
   const { hand, say } = useDone();
   const [holding, setHolding] = useState(false);
+  // A long list starts with its first twenty; all of it while several are picked, so none is picked unseen.
+  const shownNow = whole || ticks.picking || waitingNow.length <= FIRST + 2 ? waitingNow : waitingNow.slice(0, FIRST);
   const chosenOnes = waitingNow.filter((d) => ticks.has(d.bill.head.id));
   // Only what the work justifies something of: the rest needs an amount of the person's own.
   const payable = chosenOnes.filter((d) => d.figures.may?.gt(0));
@@ -691,8 +701,9 @@ export function SubcontractsView({
               edit={form.edit}
               project={form.project ?? only}
               close={closeForm}
-              done={(text) => {
+              done={(text, made) => {
                 closeForm();
+                if (made) setNewest(made);
                 setSaid({ text });
                 void reread(true);
               }}
@@ -705,6 +716,7 @@ export function SubcontractsView({
               lang={lang}
               records={records}
               rows={rows}
+              newest={newest}
               firm={form.firm}
               from={form.from ?? null}
               today={today}
@@ -774,7 +786,13 @@ export function SubcontractsView({
                   </p>
                 ) : (
                   <>
-                    <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-3 empty:hidden">
+                    <div
+                      className={cn(
+                        "flex items-center justify-between gap-3 px-5 pt-4 pb-3 empty:hidden",
+                        // With no key, only a finger has anything here.
+                        !waitingNow.some((d) => d.figures.justified !== null) && "pointer-fine:hidden",
+                      )}
+                    >
                       {waitingNow.some((d) => d.figures.justified !== null) ? (
                         <ChartKey
                           className="ue-key"
@@ -795,8 +813,17 @@ export function SubcontractsView({
                       )}
                     </div>
                     <ul className="ue-waiting m-0 grid list-none gap-0 p-0 [&>li:first-child]:border-t-0" onKeyDown={ticks.keys}>
-                      {withMade(waitingNow, made).map(line)}
+                      {withMade(shownNow, made).map(line)}
                     </ul>
+                    {shownNow.length < waitingNow.length ? (
+                      <button
+                        type="button"
+                        onClick={() => setWhole(true)}
+                        className="ue-all flex min-h-[44px] w-full cursor-pointer items-center border-0 border-border border-t border-solid bg-transparent px-5 text-left font-medium text-body text-ink-2 hover:bg-hover hover:text-ink"
+                      >
+                        {fill(t.today.showAll, { count: waitingNow.length })}
+                      </button>
+                    ) : null}
                   </>
                 )}
                 {heldNow.length > 0 ? (
@@ -1065,35 +1092,34 @@ function DecisionLine({
             <span className="sr-only">{project}</span>
           </span>
         </span>
-        <span
-          className="text-note text-ink-3 tabular-nums"
-          title={fill(u.invoiceLine, { number: bill.body.number, date: formatDate(lang, bill.body.date) })}
-        >
-          {bill.body.number}
-          {due ? (
-            <>
-              {" · "}
-              {due.tone === null ? (
-                due.text
-              ) : (
-                <StateChip tone={due.tone} icon="attention" className="align-middle">
-                  {due.text}
-                </StateChip>
-              )}
-            </>
-          ) : null}
+        {/* What Omnie finds stands beside the number where there is room for it: a word doesn't take a line of its own. */}
+        <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <span
+            className="text-note text-ink-3 tabular-nums"
+            title={fill(u.invoiceLine, { number: bill.body.number, date: formatDate(lang, bill.body.date) })}
+          >
+            {bill.body.number}
+            {due ? (
+              <>
+                {" · "}
+                {due.tone === null ? (
+                  due.text
+                ) : (
+                  <StateChip tone={due.tone} icon="attention" className="align-middle">
+                    {due.text}
+                  </StateChip>
+                )}
+              </>
+            ) : null}
+          </span>
+          {judged ? <span className="sr-only">{[judged, justified].filter(Boolean).join(" · ")}</span> : null}
+          {found.map(({ text, drawn }) => (
+            <span key={text} className={drawn ? "sr-only" : "found flex items-start gap-1.5 text-note text-warn"}>
+              <Icon name="attention" size={13} className="mt-[2px]" />
+              <span>{text}</span>
+            </span>
+          ))}
         </span>
-        {judged ? <span className="sr-only">{[judged, justified].filter(Boolean).join(" · ")}</span> : null}
-        {found.length > 0 ? (
-          <ul className="m-0 grid list-none gap-0.5 p-0">
-            {found.map(({ text, drawn }) => (
-              <li key={text} className={drawn ? "sr-only" : "flex items-start gap-1.5 text-body text-warn"}>
-                <Icon name="attention" size={13} className="mt-[3px]" />
-                <span>{text}</span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
       </div>
       {/* Why it is held, in the person's own words: the row's whole width, under the rest, so a sentence keeps to one line. */}
       {held ? (
@@ -1770,7 +1796,8 @@ function FirmForm({
   /** A new one's project, where the place is shown for one. */
   project?: string | null;
   close: () => void;
-  done: (text: string) => void;
+  /** With a new one's ID. */
+  done: (text: string, made?: string) => void;
 }) {
   const u = t.subcontracts;
   const f = u.firmForm;
@@ -1840,6 +1867,7 @@ function FirmForm({
       edit
         ? fill(u.said.firmSaved, { firm: body.name })
         : fill(u.said.firm, { firm: body.name, project: `${project} ${projects.find((p) => p.number === project)?.name ?? ""}`.trim() }),
+      edit ? undefined : got.value.record.id,
     );
   };
   return (
@@ -2012,6 +2040,7 @@ function InvoiceForm({
   lang,
   records,
   rows,
+  newest,
   firm,
   from,
   today,
@@ -2023,6 +2052,8 @@ function InvoiceForm({
   lang: Lang;
   records: Records;
   rows: readonly FirmRow[];
+  /** The firm made last, already chosen where none is asked for. */
+  newest: string | null;
   firm: string | null;
   from: FromInvoice | null;
   today: string;
@@ -2035,7 +2066,10 @@ function InvoiceForm({
   const id = useId();
   const first = useRef<HTMLSelectElement & HTMLInputElement>(null);
   const kept = from === null && written?.firm === firm ? written : null;
-  const [who, setWho] = useState(kept?.who ?? firm ?? (rows.length === 1 ? (rows[0]?.firm.head.id ?? "") : ""));
+  const [who, setWho] = useState(() => {
+    const only = rows.length === 1 ? rows[0] : rows.find((r) => r.firm.head.id === newest);
+    return kept?.who ?? firm ?? only?.firm.head.id ?? "";
+  });
   const was = from?.bill.body ?? null;
   const editing = from?.as === "edit" ? from.bill : null;
   const crediting = from?.as === "credit" ? from.bill : null;
@@ -2108,7 +2142,7 @@ function InvoiceForm({
         }}
         className="grid gap-3.5 px-5 pt-3 pb-5"
       >
-        <div className="grid grid-cols-3 gap-3 @max-[760px]/work:grid-cols-2 @max-[520px]/work:grid-cols-1">
+        <div className="grid grid-cols-3 items-start gap-3 @max-[760px]/work:grid-cols-2 @max-[520px]/work:grid-cols-1">
           <div className="col-span-2 grid gap-1 @max-[520px]/work:col-span-1">
             <label htmlFor={`${id}-firm`} className={FIELD_LABEL}>
               {f.firm}

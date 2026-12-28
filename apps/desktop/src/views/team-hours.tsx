@@ -226,6 +226,9 @@ export function TeamHoursView({
   // What may be approved in one step: a period that is over, not approved, with nothing Omnie found in it (a period only
   // late to be approved has nothing else to look at).
   const looked = (p: PersonMonth) => found.some((f) => f.person === p.person && f.kind !== "unapproved");
+  // A period only late to be approved is said by its row and by the button over them: once, not again under them.
+  const toLook = found.filter((f): f is ToLook => f.kind !== "unapproved");
+  const pastDue = new Set(found.flatMap((f) => (f.kind === "unapproved" ? [f.person] : [])));
   const toApprove = over && approves ? sheets.filter((p) => !p.approved && !looked(p)) : [];
   // Hours past their deadline before this period: a calendar month's timesheets, or another period's days.
   const overdue = ready
@@ -415,7 +418,7 @@ export function TeamHoursView({
               approved={approved.length}
               waiting={sheets.length - approved.length}
               gaps={gaps}
-              found={found.length}
+              found={toLook.length}
               late={
                 overdue[0]
                   ? {
@@ -454,25 +457,15 @@ export function TeamHoursView({
                 gaps={gaps}
                 over={over}
                 approves={approves}
+                pastDue={pastDue}
+                due={due}
                 toApprove={toApprove}
                 open={open}
                 approve={setApproving}
                 span={taken}
                 setSpan={setSpan}
               />
-              {found.length > 0 ? (
-                <Flaws
-                  t={t}
-                  lang={lang}
-                  name={name}
-                  due={due}
-                  found={found}
-                  approves={approves}
-                  people={people}
-                  open={open}
-                  approve={(p) => setApproving([p])}
-                />
-              ) : null}
+              {toLook.length > 0 ? <Flaws t={t} lang={lang} name={name} found={toLook} open={open} /> : null}
               <ByProject t={t} lang={lang} people={people} period={period} names={projectNames} colours={projectHues} />
             </>
           )}
@@ -520,32 +513,26 @@ const GRID_ID = "hours-grid";
 /** The heading of what Omnie found, right under the grid. */
 const LOOK_ID = "hours-look";
 
+/** What is looked at under the grid: not a period only waiting to be approved, which its row's button says. */
+type ToLook = Exclude<TeamFlaw, { kind: "unapproved" }>;
+
 /** What Omnie found in the month, each said with its person and day, and the press that fixes it or shows where. */
 function Flaws({
   t,
   lang,
   name,
-  due,
   found,
-  approves,
-  people,
   open,
-  approve,
 }: {
   t: DesktopUi;
   lang: Lang;
   /** The period, in words. */
   name: string;
-  /** Its deadline. */
-  due: string;
-  found: readonly TeamFlaw[];
-  approves: boolean;
-  people: readonly PersonMonth[];
+  found: readonly ToLook[];
   open: (p: { readonly person: string; readonly name: string }, date?: string) => void;
-  approve: (p: PersonMonth) => void;
 }) {
   const w = t.teamHours;
-  const text = (f: TeamFlaw) => {
+  const text = (f: ToLook) => {
     switch (f.kind) {
       case "not-on":
         return fill(w.flaw["not-on"], { name: f.name, project: f.project, day: shortDay(lang, f.date) });
@@ -553,8 +540,6 @@ function Flaws({
         return fill(w.flaw["long-day"], { name: f.name, hours: hoursText(t, lang, f.quarters), day: shortDay(lang, f.date) });
       case "gap":
         return fill(w.flaw.gap, { name: f.name, day: shortDay(lang, f.date) });
-      case "unapproved":
-        return fill(w.flaw.unapproved, { name: f.name, month: name, date: dayMonth(lang, due) });
       case "missing":
         return fill(w.flaw.missing, { name: f.name, month: name });
     }
@@ -572,21 +557,13 @@ function Flaws({
       />
       <ul className="m-0 grid list-none gap-0 p-0 pt-1 pb-2">
         {found.map((f) => {
-          const person = people.find((p) => p.person === f.person);
           return (
             <li
               key={`${f.kind}${f.person}${"date" in f ? f.date : ""}${f.kind === "not-on" ? f.project : ""}`}
               className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-2"
             >
               <span className="min-w-0 flex-1 text-body text-ink-2">{text(f)}</span>
-              {f.kind === "unapproved" && approves && person ? (
-                <QuietButton onClick={() => approve(person)}>
-                  <Icon name="check" />
-                  {w.approve}
-                </QuietButton>
-              ) : (
-                <QuietButton onClick={() => open(f, "date" in f ? f.date : undefined)}>{"date" in f ? w.showDay : w.openMonth}</QuietButton>
-              )}
+              <QuietButton onClick={() => open(f, "date" in f ? f.date : undefined)}>{"date" in f ? w.showDay : w.openMonth}</QuietButton>
             </li>
           );
         })}
@@ -607,6 +584,8 @@ function Grid({
   gaps,
   over,
   approves,
+  pastDue,
+  due,
   toApprove,
   open,
   approve,
@@ -624,6 +603,9 @@ function Grid({
   gaps: ReadonlySet<string>;
   over: boolean;
   approves: boolean;
+  /** Whose period is past its deadline and not approved, and the deadline. */
+  pastDue: ReadonlySet<string>;
+  due: string;
   toApprove: readonly PersonMonth[];
   open: (p: PersonMonth) => void;
   approve: (months: readonly PersonMonth[]) => void;
@@ -756,7 +738,7 @@ function Grid({
         }
       />
       {/* Positioned, so the days' names for screen readers (absolute) are within it and scroll with it. */}
-      <ScrollX outer={scroller} className="relative px-1 pt-2 pb-1">
+      <ScrollX outer={scroller} className="relative px-2.5 pt-2 pb-1">
         {/* Where the grid scrolls anyway (a phone), a day's column is wide enough for its total: at 960 px they ran together,
             "37,537,5", 2 px apart (the QC of 2026-12-20). */}
         <p id={hintId} className="sr-only">
@@ -781,7 +763,7 @@ function Grid({
                 that don't fit are cut short with an ellipsis, as before. */}
             <col className="w-[98px] @min-[1080px]/work:w-[132px]" />
             {days.map((d) => (
-              <col key={d} className={narrow(d) ? "w-[8px]" : undefined} />
+              <col key={d} className={narrow(d) ? "w-[5px]" : undefined} />
             ))}
             <col className="w-[52px]" />
             <col className="w-[86px]" />
@@ -790,7 +772,7 @@ function Grid({
             <tr>
               <th
                 scope="col"
-                className="sticky left-0 z-[1] bg-card shadow-[-8px_0_0_var(--color-card)] px-2 pb-1 text-left align-bottom font-medium text-note text-ink-3"
+                className="sticky left-0 z-[1] bg-card shadow-[-14px_0_0_var(--color-card)] px-2 pb-1 text-left align-bottom font-medium text-note text-ink-3"
               >
                 {w.grid.person}
               </th>
@@ -848,7 +830,7 @@ function Grid({
                 <tr key={p.person} className="group">
                   <th
                     scope="row"
-                    className="sticky left-0 z-[1] bg-card shadow-[-8px_0_0_var(--color-card)] px-2 py-0 text-left font-normal"
+                    className="sticky left-0 z-[1] bg-card shadow-[-14px_0_0_var(--color-card)] px-2 py-0 text-left font-normal"
                   >
                     <button
                       type="button"
@@ -900,7 +882,16 @@ function Grid({
                         {w.state.approved}
                       </span>
                     ) : state === "draft" && over && approves ? (
-                      <QuietButton aria-label={fill(w.approveOne, { name: p.name, month: name })} onClick={() => approve([p])}>
+                      <QuietButton
+                        aria-label={fill(w.approveOne, { name: p.name, month: name })}
+                        // Past its deadline: said under the pointer, and to a screen reader.
+                        title={
+                          pastDue.has(p.person)
+                            ? fill(w.flaw.unapproved, { name: p.name, month: name, date: dayMonth(lang, due) })
+                            : undefined
+                        }
+                        onClick={() => approve([p])}
+                      >
                         {w.approve}
                       </QuietButton>
                     ) : p.approvedDays > 0 ? (
@@ -921,7 +912,7 @@ function Grid({
             <tr>
               <th
                 scope="row"
-                className="sticky left-0 z-[1] bg-card shadow-[-8px_0_0_var(--color-card)] px-2 pt-1.5 text-left font-medium text-note text-ink-2"
+                className="sticky left-0 z-[1] bg-card shadow-[-14px_0_0_var(--color-card)] px-2 pt-1.5 text-left font-medium text-note text-ink-2"
               >
                 {w.grid.dayTotal}
               </th>
@@ -942,7 +933,7 @@ function Grid({
           </tfoot>
         </table>
       </ScrollX>
-      <Legend t={t} />
+      {gaps.size > 0 ? <Legend t={t} /> : <div className="h-3" />}
     </Panel>
   );
 }

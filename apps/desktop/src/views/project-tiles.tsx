@@ -351,7 +351,7 @@ export function ProjectTiles({
         <ToMake
           name={w.parts.crew}
           icon="crew"
-          make={t.crew.assign}
+          make={t.crew.planOnProject}
           go={() => go("crew")}
           className={behind || noStade || row.plan ? undefined : last}
         />

@@ -164,11 +164,14 @@ check(
   (await states(pg)).join("|") === "Godkend|Godkendt|Godkendt|Godkendt|Godkendt",
   (await states(pg)).join("|"),
 );
+// That it isn't approved is its row's button, with the deadline on it: not said again under the grid (2026-12-28).
 const flawsText = await pg.locator(".team-flaws").innerText();
+const due = await pg.getByRole("button", { name: "Godkend november 2026 for Ahmed Rahimi" }).getAttribute("title");
 check(
-  "what Omnie finds is only in the month not approved, with its fix",
-  flawsText.includes("Ahmed Rahimi: november 2026 er ikke godkendt. Fristen var 5. december.") &&
-    !/Mads Kjær|Nora Bech|Peter Holm|Sara Lind/.test(flawsText),
+  "what Omnie finds is only in the month not approved, and the deadline is on its button",
+  due === "Ahmed Rahimi: november 2026 er ikke godkendt. Fristen var 5. december." &&
+    flawsText.includes("Ahmed Rahimi: 0 t") &&
+    !/ikke godkendt|Mads Kjær|Nora Bech|Peter Holm|Sara Lind/.test(flawsText),
   flawsText.replace(/\s+/g, " "),
 );
 await pg.getByRole("button", { name: "Godkend november 2026 for Ahmed Rahimi" }).click();

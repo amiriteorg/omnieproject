@@ -55,6 +55,7 @@ import { periodSpan } from "../lib/org-settings.ts";
 import { MAC } from "../lib/platform.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { type AwayDays, type Names, type RecordHead, type Records, type RecordsFailure, recordsHere, type Work } from "../lib/records.ts";
+import { useRecordsNews } from "../lib/records-news.ts";
 import type { KeptApproval } from "../lib/team-hours.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
@@ -301,6 +302,18 @@ export function MyHoursView({
   useEffect(() => {
     void read();
   }, [read]);
+  // The office's change while the page is open (put on a project, a day away, the month approved) comes by itself. With hours
+  // not saved, only the projects and the days away: the months stay as those hours were written on, so saving still finds what
+  // someone else changed.
+  const writing = useRef(false);
+  useRecordsNews(async () => {
+    if (!records || office) return;
+    const got = await readMine(records, person.id);
+    if (got.state !== "ready") return;
+    setLoaded((now) =>
+      now.state === "ready" && writing.current ? { ...got, kept: now.kept, approvals: now.approvals, names: now.names } : got,
+    );
+  });
 
   // Today in Copenhagen, as the portal has it; read again when the page is shown again, so a phone left open overnight
   // opens on the new day.
@@ -356,6 +369,7 @@ export function MyHoursView({
         : null;
   const unsaved = Object.values(edits).reduce((n, e) => n + e.touched.length, 0);
   const saving = status?.kind === "saving";
+  writing.current = unsaved > 0 || saving;
 
   // The earliest month there is something for: the first day on a project, or a timesheet kept.
   const firstMonth = useMemo(() => {
@@ -374,12 +388,13 @@ export function MyHoursView({
     setDate(next === today.slice(0, 7) ? today : (monthDays(next).at(-1) ?? today));
   };
 
-  /** The month changed to `next` (on the day shown): one step back for Fortryd, and the days that now differ. */
-  const change = (next: Sheet) => {
+  /** The month changed to `next` (on the day shown): one step back for Fortryd (none more where it goes on from the one before,
+   * as hours still being typed do), and the days that now differ. */
+  const change = (next: Sheet, goesOn = false) => {
     if (frozen) return;
     // A day in a period approved stays as approved.
     if (changedDays(sheet, next).some((d) => cover(d) !== undefined)) return;
-    setUndos((u) => [...u.slice(-49), { month, date, edit: edits[month] }]);
+    if (!goesOn) setUndos((u) => [...u.slice(-49), { month, date, edit: edits[month] }]);
     const touched = changedDays(stored?.sheet ?? null, next);
     setEdits(({ [month]: _, ...rest }) => (touched.length > 0 ? { ...rest, [month]: { sheet: next, touched } } : rest));
     if (status?.kind !== "saving") setStatus(null);
@@ -602,7 +617,7 @@ export function MyHoursView({
             nameOf={nameOf}
             pick={pick}
             first={firstMonth}
-            change={(next) => change(next)}
+            change={change}
             base={base}
             office={office !== undefined}
             away={awayOn(date)}
@@ -810,7 +825,7 @@ function DayCard({
   colour: (project: string) => string;
   nameOf: (project: string) => string;
   pick: (date: string) => void;
-  change: (next: Sheet) => void;
+  change: (next: Sheet, goesOn?: boolean) => void;
   base: () => Sheet;
 }) {
   const m = t.myHours;
@@ -921,7 +936,7 @@ function DayCard({
               locked={approved}
               notOn={!row.on}
               hintId={hintId}
-              setHours={(q) => change(withHours(base(), date, row.project, q))}
+              setHours={(q, goesOn) => change(withHours(base(), date, row.project, q), goesOn)}
               setNote={(note) => change(withNote(base(), date, row.project, note))}
             />
           ))}
@@ -963,7 +978,7 @@ function HoursRow({
   locked: boolean;
   notOn: boolean;
   hintId: string;
-  setHours: (q: number) => void;
+  setHours: (q: number, goesOn?: boolean) => void;
   setNote: (note: string) => void;
 }) {
   const m = t.myHours;
@@ -1067,7 +1082,8 @@ function HoursField({
   label: string;
   hintId: string;
   disabled: boolean;
-  commit: (q: number) => void;
+  /** `goesOn`: still the same typing. */
+  commit: (q: number, goesOn?: boolean) => void;
 }) {
   const shown = q === 0 ? "" : number(lang, q);
   // What the person is typing, while they are; the hours as kept otherwise, so a press of − or + shows at once.
@@ -1075,6 +1091,18 @@ function HoursField({
   const [bad, setBad] = useState(false);
   const errorId = useId();
   const text = typed ?? shown;
+  // The hours before this typing, once it has changed them: hours are taken as they are typed, so Gem is there at once (a
+  // phone's number keys have no Enter), and all of it is one step back.
+  const from = useRef<number | null>(null);
+  const type = (next: string) => {
+    setTyped(next);
+    const parsed = parseHours(next);
+    // Not 0, which may be on its way to 0,5: it would take the line's note away.
+    if (parsed === null || parsed === 0 || parsed > room || parsed === q) return;
+    setBad(false);
+    commit(parsed, from.current !== null);
+    from.current ??= q;
+  };
   const done = () => {
     if (typed === null) return;
     const parsed = parseHours(typed);
@@ -1084,7 +1112,8 @@ function HoursField({
     }
     setBad(false);
     setTyped(null);
-    if (parsed !== q) commit(parsed);
+    if (parsed !== q) commit(parsed, from.current !== null);
+    from.current = null;
   };
   return (
     <span className="relative">
@@ -1099,7 +1128,7 @@ function HoursField({
         aria-label={label}
         aria-invalid={bad || undefined}
         aria-describedby={bad ? errorId : hintId}
-        onChange={(e) => setTyped(e.target.value)}
+        onChange={(e) => type(e.target.value)}
         onFocus={(e) => e.currentTarget.select()}
         onBlur={done}
         onKeyDown={(e) => {
@@ -1107,6 +1136,8 @@ function HoursField({
             e.preventDefault();
             done();
           } else if (e.key === "Escape") {
+            if (from.current !== null) commit(from.current, true);
+            from.current = null;
             setTyped(null);
             setBad(false);
           }

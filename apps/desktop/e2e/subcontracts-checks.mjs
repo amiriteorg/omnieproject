@@ -677,7 +677,7 @@ const nextAfter = async (pg, number) => {
   check(
     "an invoice dated after today says so, with the date, as something to look at",
     aheadText.includes("Fakturaen er dateret 1. juni 2027, efter i dag. Er datoen rigtig?") &&
-      (await ahead.locator("li.text-warn", { hasText: "efter i dag" }).locator("svg").count()) === 1,
+      (await ahead.locator(".found", { hasText: "efter i dag" }).locator("svg").count()) === 1,
     aheadText,
   );
   check(

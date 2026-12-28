@@ -306,7 +306,7 @@ export function SettingsView({
         </p>
       ) : null}
       <div className="grid items-start gap-6 @3xl:grid-cols-[176px_minmax(0,1fr)]">
-        <nav aria-label={t.settings.sections} className="min-w-0 @3xl:sticky @3xl:top-6">
+        <nav aria-label={t.settings.sections} className="min-w-0 @3xl:sticky @3xl:top-[calc(var(--bar)+16px)]">
           <ul className="m-0 -mx-3.5 flex list-none gap-1 overflow-x-auto px-3.5 py-1 [scrollbar-width:none] @3xl:mx-0 @3xl:grid @3xl:px-0 @3xl:overflow-visible">
             {NAV.filter(
               ([s]) =>
@@ -373,7 +373,7 @@ export function SettingsView({
 
           {/* Brugere (W7): the organization's people, and the recoveries waiting for its consent (W3c), for its administrators. */}
           {people ? (
-            <SettingsSection section="people" title={title.people} intro={t.settings.peopleIntro} headingRef={keep("people")}>
+            <SettingsSection section="people" title={title.people} headingRef={keep("people")}>
               <div className="grid gap-5">
                 <PortalPeople t={t} lang={lang} />
                 {capabilities.demo ? null : <PortalConsents t={t} lang={lang} />}

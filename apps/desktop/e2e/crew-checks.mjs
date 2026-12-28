@@ -62,6 +62,11 @@ const focused = (pg) => pg.evaluate(() => `${document.activeElement?.tagName}:${
 
 {
   const pg = await page({ people: [], assignments: [] });
+  // The plan is read before anything is said of it.
+  await pg
+    .getByText("Ingen på holdet endnu")
+    .waitFor({ timeout: 10_000 })
+    .catch(() => {});
   const body = await text(pg.locator("main"));
   check(
     "with no one yet it says what to do, and that the plan stays here",
@@ -473,15 +478,14 @@ for (const [width, named] of [
   await section.waitFor();
   check(
     "one with no one on it says so, and still offers Åbn Bemanding",
-    (await text(section)).includes("Ingen er sat på projektet endnu.") &&
-      (await section.getByRole("button", { name: "Åbn Bemanding" }).isVisible()),
+    (await text(section)).includes("Ingen uger planlagt.") && (await section.getByRole("button", { name: "Åbn Bemanding" }).isVisible()),
   );
   // Put someone on it from here: the plan dialog with the project chosen, the panel says them after.
-  await pressButton(section.getByRole("button", { name: "Sæt på projektet" }));
+  await pressButton(section.getByRole("button", { name: "Planlæg uger" }));
   const planDialog = pg.locator("dialog.crew-dialog");
   await planDialog.waitFor();
   check(
-    "Sæt på projektet opens the plan dialog with this project chosen",
+    "Planlæg uger opens the plan dialog with this project chosen",
     (await planDialog.getByRole("combobox", { name: "Projekt", exact: true }).inputValue()) === "039",
   );
   await planDialog.getByRole("spinbutton", { name: "Antal uger", exact: true }).fill("2");
@@ -493,7 +497,7 @@ for (const [width, named] of [
     added?.weeks === 2 && added?.projectName === "Amagerbrogade 140" && (await text(section)).includes("Ida Holm Tømrer"),
     JSON.stringify(added),
   );
-  check("the focus goes back to Sæt på projektet", (await focused(pg)) === "BUTTON:Sæt på projektet", await focused(pg));
+  check("the focus goes back to Planlæg uger", (await focused(pg)) === "BUTTON:Planlæg uger", await focused(pg));
   await pg.close();
   pg = await page({ people: [], assignments: [] }, { place: "projects" });
   await pg.getByRole("button", { name: "Strandvejen 12" }).click();
