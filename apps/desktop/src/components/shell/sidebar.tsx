@@ -218,7 +218,8 @@ export function Sidebar({
   place: Place;
   go: (place: Place, section?: Section) => void;
   loaded: Loaded;
-  toFix: number;
+  /** How many Budgetarks have something to fix; null where there is no Budgetark at all. */
+  toFix: number | null;
   /** How many things wait on I dag; null until it has been read. */
   waits?: number | null;
   openPalette: () => void;
@@ -630,17 +631,19 @@ export function Sidebar({
                 warm={() => warm("paymentPlans")}
               />
             ) : null}
-            <NavItem
-              folded={folded}
-              icon="attention"
-              label={t.app.toFix}
-              current={place === "toFix"}
-              keys={shortcut(3)}
-              title={hint(3)}
-              count={toFix > 0 ? toFix : undefined}
-              onClick={() => go("toFix")}
-              warm={() => warm("toFix")}
-            />
+            {toFix === null ? null : (
+              <NavItem
+                folded={folded}
+                icon="attention"
+                label={t.app.toFix}
+                current={place === "toFix"}
+                keys={shortcut(3)}
+                title={hint(3)}
+                count={toFix > 0 ? toFix : undefined}
+                onClick={() => go("toFix")}
+                warm={() => warm("toFix")}
+              />
+            )}
           </Group>
           <Group label={t.app.setup} folded={folded}>
             <NavItem

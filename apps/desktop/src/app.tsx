@@ -272,6 +272,9 @@ function viewAsked(): View | null {
 const asked = viewAsked();
 const opening = openAt();
 const MENU_KEY = "omnie.menu";
+/** How long the projects wait for what changes their figures, at most. */
+const WAIT_MS = 700;
+const WAIT_ECONOMIC_MS = 250;
 function menuFolded(): boolean {
   let left: string | null = null;
   try {
@@ -496,15 +499,29 @@ export function App() {
   const ownRead = (!capabilities.demo && !portalAsked) || (reads && recordsRole !== "fitter");
   // No projects from the sheets and e-conomic isn't none while Omnie's own are still being read: nothing is said until they are.
   const ownToCome = read.data !== null && read.data.projects.length === 0 && own === null && !ownAsked && ownRead;
+  // What changes the figures once the projects are read: budget edits, open commitments, Omnie's own budgets, and what e-conomic
+  // has booked. Without them a forecast stood wrong for a moment and moved the page as it was put right. The first time they are
+  // waited for, never long, and e-conomic, which may be slow, less.
+  const [settled, setSettled] = useState(false);
+  const listed = read.data !== null;
+  const keptRead =
+    (editing.ready || editing.problem !== null) && (committing.ready || committing.problem !== null) && (ownAsked || !ownRead);
+  useEffect(() => {
+    if (!listed || settled) return;
+    if (keptRead && !booking) return setSettled(true);
+    const over = setTimeout(() => setSettled(true), keptRead ? WAIT_ECONOMIC_MS : WAIT_MS);
+    return () => clearTimeout(over);
+  }, [listed, settled, keptRead, booking]);
+  const toCome = ownToCome || (listed && !settled && !(keptRead && !booking));
   const loaded: Loaded = useMemo(
     () => ({
-      data: ownToCome ? null : adjusted,
+      data: toCome ? null : adjusted,
       error: read.error,
-      loading: read.loading || ownToCome,
+      loading: read.loading || toCome,
       reload: read.reload,
       again: read.again,
     }),
-    [adjusted, ownToCome, read.error, read.loading, read.reload, read.again],
+    [adjusted, toCome, read.error, read.loading, read.reload, read.again],
   );
   const fresh: Freshness = useMemo(
     () => ({ loading: loaded.loading || booking, retrievedAt: loaded.data?.retrievedAt ?? null, again: loaded.again }),
@@ -701,6 +718,8 @@ export function App() {
         : null;
   // How many Budgetarks have something to fix, beside Til rettelse.
   const toFix = useMemo(() => sheetsToFix(t, lang, loaded.data?.projects ?? []).length, [t, lang, loaded.data]);
+  /** A firm with projects and no Budgetark has none to fix: no place for it in the menu (Gå til still finds it). */
+  const noSheets = (loaded.data?.projects.length ?? 0) > 0 && !loaded.data?.projects.some((p) => p.plan !== null);
 
   const go = (to: Place, section?: Section) => setView(to === "settings" ? { kind: "settings", section } : { kind: to });
   // Budgetter's chunk told what to open, then opened: the list where it can't be loaded, which its own load boundary then
@@ -934,7 +953,7 @@ export function App() {
           place={place}
           go={go}
           loaded={loaded}
-          toFix={toFix}
+          toFix={noSheets && place !== "toFix" ? null : toFix}
           waits={waits}
           openPalette={() => setGoing(true)}
           warm={warm}
