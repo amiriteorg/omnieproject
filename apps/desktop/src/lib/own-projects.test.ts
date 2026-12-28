@@ -130,7 +130,7 @@ describe("a project budgeted in Omnie alone", () => {
     const got = sold ? await records.get("calculation", sold.id) : null;
     const read = got?.ok ? readCalculation(got.value.body) : null;
     if (!sold || !read?.ok) throw new Error("no sold calculation");
-    const made = budgetFromCalculation(read.calculation, calculate(read.calculation), { id: sold.id, version: sold.version });
+    const made = budgetFromCalculation(read.calculation, calculate(read.calculation), { id: sold.id, version: sold.version }, "Rest");
     if (!made.ok) throw new Error(made.reason);
     expect(await readOwnBudgets(records, [])).toEqual([]);
     const draft = await records.create("budget", { title: "Budget", project: "060", body: made.budget, note: null });

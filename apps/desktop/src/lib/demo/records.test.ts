@@ -161,7 +161,7 @@ describe("the demo's budgets (module 3)", () => {
     if (!head) throw new Error("no sold calculation");
     const read = readCalculation(value(await records.get("calculation", head.id)).body);
     if (!read.ok) throw new Error("unreadable");
-    const made = budgetFromCalculation(read.calculation, calculate(read.calculation), { id: head.id, version: head.version });
+    const made = budgetFromCalculation(read.calculation, calculate(read.calculation), { id: head.id, version: head.version }, "Rest");
     if (!made.ok) throw new Error(made.reason);
     return { head, budget: made.budget };
   }

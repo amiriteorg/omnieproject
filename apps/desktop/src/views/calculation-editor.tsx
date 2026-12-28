@@ -1346,6 +1346,9 @@ function Budget({
     setName("");
     setProblem(null);
   };
+  // A small job is priced without budget lines: its budget has one line for all of it, so nothing is amiss,
+  // and there is nothing to list yet.
+  const plainJob = calc.budgetLines.length === 0;
   const off = !figures.undistributed.isZero();
   // Several lines, and every krone on one of several budget lines: more often forgotten than meant, so it is said.
   const used = calc.budgetLines.filter((_, i) => figures.budget[i] !== undefined && !figures.budget[i].cost.isZero());
@@ -1353,81 +1356,87 @@ function Budget({
   return (
     <Panel aria-labelledby="calc-budget">
       <PanelHead id="calc-budget" title={c.budget} info={c.budgetNote} />
-      <ScrollX className="px-3 pb-2">
-        <table className="w-full min-w-[480px] border-collapse">
-          <thead>
-            <tr>
-              <th className={cn(HEAD, "w-[12%]")}>{c.budgetNumber}</th>
-              <th className={HEAD}>{c.budgetName}</th>
-              <th className={cn(HEAD, "text-right")}>{c.budgetCost}</th>
-              <th className={cn(HEAD, "text-right")}>{c.budgetPrice}</th>
-              {editable ? <th className={HEAD} /> : null}
-            </tr>
-          </thead>
-          <tbody>
-            {calc.budgetLines.map((b, i) => {
-              const f = figures.budget[i];
-              return (
-                <tr key={b.number} className="border-border border-t">
-                  <td className={cn(CELL, "px-2 pt-2 tabular-nums")}>{b.number}</td>
-                  <td className={CELL}>
-                    <NameField
-                      className={QUIET_FIELD}
-                      value={b.name}
-                      label={`${c.budgetName}, ${b.number}`}
-                      max={CALCULATION_TEXT}
-                      disabled={!editable}
-                      onValue={(v) =>
-                        change(
-                          (x) =>
-                            setBudgetLines(
-                              x,
-                              x.budgetLines.map((y) => (y.number === b.number ? { ...y, name: v } : y)),
-                            ),
-                          `budget-name:${b.number}`,
-                        )
-                      }
-                    />
-                  </td>
-                  <td className={cn(CELL, "px-2 pt-2 text-right tabular-nums")}>{f ? amount(lang, f.cost) : "–"}</td>
-                  <td className={cn(CELL, "px-2 pt-2 text-right tabular-nums")}>{f?.price.known ? amount(lang, f.price.value) : "–"}</td>
-                  {editable ? (
-                    <td className={cn(CELL, "w-0")}>
-                      <RowButton
-                        aria-label={fill(c.removeBudgetLine, { number: b.number })}
-                        onClick={() =>
-                          change((x) =>
-                            setBudgetLines(
-                              x,
-                              x.budgetLines.filter((y) => y.number !== b.number),
-                            ),
-                          )
-                        }
-                      >
-                        <Icon name="remove" />
-                      </RowButton>
-                    </td>
-                  ) : null}
+      {plainJob ? null : (
+        <>
+          <ScrollX className="px-3 pb-2">
+            <table className="w-full min-w-[480px] border-collapse">
+              <thead>
+                <tr>
+                  <th className={cn(HEAD, "w-[12%]")}>{c.budgetNumber}</th>
+                  <th className={HEAD}>{c.budgetName}</th>
+                  <th className={cn(HEAD, "text-right")}>{c.budgetCost}</th>
+                  <th className={cn(HEAD, "text-right")}>{c.budgetPrice}</th>
+                  {editable ? <th className={HEAD} /> : null}
                 </tr>
-              );
-            })}
-            <tr className={cn("border-border border-t", off && "text-bad")}>
-              <td className={cn(CELL, "px-2 pt-2 pb-2")} colSpan={2}>
-                {c.undistributed}
-              </td>
-              <td className={cn(CELL, "px-2 pt-2 text-right tabular-nums")}>{amount(lang, figures.undistributed)}</td>
-              <td className={CELL} colSpan={editable ? 2 : 1} />
-            </tr>
-          </tbody>
-        </table>
-      </ScrollX>
-      <p className={cn("m-0 px-5 pb-3 text-body", off ? "text-bad" : "text-ink-3")} role="status">
-        {off
-          ? fill(c.undistributedNote, { amount: amount(lang, figures.undistributed) })
-          : only
-            ? fill(c.distributedOne, { line: `${only.number} ${only.name}`.trim() })
-            : c.distributed}
-      </p>
+              </thead>
+              <tbody>
+                {calc.budgetLines.map((b, i) => {
+                  const f = figures.budget[i];
+                  return (
+                    <tr key={b.number} className="border-border border-t">
+                      <td className={cn(CELL, "px-2 pt-2 tabular-nums")}>{b.number}</td>
+                      <td className={CELL}>
+                        <NameField
+                          className={QUIET_FIELD}
+                          value={b.name}
+                          label={`${c.budgetName}, ${b.number}`}
+                          max={CALCULATION_TEXT}
+                          disabled={!editable}
+                          onValue={(v) =>
+                            change(
+                              (x) =>
+                                setBudgetLines(
+                                  x,
+                                  x.budgetLines.map((y) => (y.number === b.number ? { ...y, name: v } : y)),
+                                ),
+                              `budget-name:${b.number}`,
+                            )
+                          }
+                        />
+                      </td>
+                      <td className={cn(CELL, "px-2 pt-2 text-right tabular-nums")}>{f ? amount(lang, f.cost) : "–"}</td>
+                      <td className={cn(CELL, "px-2 pt-2 text-right tabular-nums")}>
+                        {f?.price.known ? amount(lang, f.price.value) : "–"}
+                      </td>
+                      {editable ? (
+                        <td className={cn(CELL, "w-0")}>
+                          <RowButton
+                            aria-label={fill(c.removeBudgetLine, { number: b.number })}
+                            onClick={() =>
+                              change((x) =>
+                                setBudgetLines(
+                                  x,
+                                  x.budgetLines.filter((y) => y.number !== b.number),
+                                ),
+                              )
+                            }
+                          >
+                            <Icon name="remove" />
+                          </RowButton>
+                        </td>
+                      ) : null}
+                    </tr>
+                  );
+                })}
+                <tr className={cn("border-border border-t", off && "text-bad")}>
+                  <td className={cn(CELL, "px-2 pt-2 pb-2")} colSpan={2}>
+                    {c.undistributed}
+                  </td>
+                  <td className={cn(CELL, "px-2 pt-2 text-right tabular-nums")}>{amount(lang, figures.undistributed)}</td>
+                  <td className={CELL} colSpan={editable ? 2 : 1} />
+                </tr>
+              </tbody>
+            </table>
+          </ScrollX>
+          <p className={cn("m-0 px-5 pb-3 text-body", off ? "text-bad" : "text-ink-3")} role="status">
+            {off
+              ? fill(c.undistributedNote, { amount: amount(lang, figures.undistributed) })
+              : only
+                ? fill(c.distributedOne, { line: `${only.number} ${only.name}`.trim() })
+                : c.distributed}
+          </p>
+        </>
+      )}
       {editable ? (
         <form className="flex flex-wrap items-start gap-2 border-border border-t px-5 py-3" onSubmit={add}>
           <input

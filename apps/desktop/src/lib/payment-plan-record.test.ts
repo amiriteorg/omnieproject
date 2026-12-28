@@ -422,7 +422,7 @@ describe("a calculation sold before its project had a number", () => {
     const body = await records.get("calculation", draft.id);
     const calc = body.ok ? calculationOf(body.value.body) : null;
     if (!calc) throw new Error("calculation");
-    const made = budgetFromCalculation(calc.calculation, calculate(calc.calculation), { id: draft.id, version: draft.version });
+    const made = budgetFromCalculation(calc.calculation, calculate(calc.calculation), { id: draft.id, version: draft.version }, "Rest");
     if (!made.ok) throw new Error(made.reason);
     const budget = await records.create("budget", { title: "Budget, 052", project: "052", body: tidyBudget(made.budget), note: null });
     expect(budget.ok).toBe(true);

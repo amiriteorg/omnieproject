@@ -209,7 +209,12 @@ export function BudgetsView({
     }
     const read = calculationOf(got.value.body);
     const made = read
-      ? budgetFromCalculation(read.calculation, calculate(read.calculation), { id: calculation.id, version: got.value.head.version })
+      ? budgetFromCalculation(
+          read.calculation,
+          calculate(read.calculation),
+          { id: calculation.id, version: got.value.head.version },
+          read.calculation.budgetLines.length === 0 ? b.allCost : b.restCost,
+        )
       : null;
     if (!made?.ok) {
       setRefused({ id: calculation.id, text: b.fromCalculation[made ? made.reason : "unreadable"] });
