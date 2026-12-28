@@ -27,6 +27,11 @@ async function page(data, width = 1280) {
   );
   await pg.goto(process.argv[2]);
   await pg.getByRole("heading", { name: "Projekter" }).waitFor();
+  // The places are drawn before the Budgetarks are read: the count beside this one comes with them.
+  await place(pg)
+    .filter({ hasText: /\d/ })
+    .waitFor({ timeout: 10_000 })
+    .catch(() => {});
   return pg;
 }
 const place = (pg) => pg.locator(".places").getByRole("button", { name: /Fejl i Budgetark/ });

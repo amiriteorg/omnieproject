@@ -230,6 +230,28 @@ async function child(url, fixtures) {
   // "… violates the following Content Security Policy directive …", Firefox's "Content-Security-Policy: …".
   const trying = new Set();
   const REFUSAL = /\bcontent[ -]security[ -]policy\b/i;
+  // Presses what asks before it is done, and answers. The question is a Radix modal: its scroll lock's <style> is refused by
+  // the CSP and the stylesheet's rules hold it (8c). That one alone, as many times as it was added, is let pass here.
+  const questioned = async (pg, press, yes) => {
+    const styles = () => pg.evaluate(() => [...document.querySelectorAll("style")].map((el) => el.textContent ?? ""));
+    const before = await styles();
+    const from = await pg.evaluate(() => window.__violations.length);
+    trying.add(pg);
+    await press();
+    await pg.getByRole("alertdialog").waitFor({ timeout: 10_000 });
+    await pg.waitForTimeout(300);
+    const added = (await styles()).filter((text) => !before.includes(text));
+    const refused = await pg.evaluate((n) => window.__violations.splice(n), from);
+    if (
+      added.length !== 1 ||
+      !/^\s*\.with-scroll-bars-hidden[\s\S]*body\[data-scroll-locked\]/.test(added[0]) ||
+      refused.length !== 1 ||
+      refused[0] !== "style-src-elem inline"
+    )
+      problems.push(`a question under the CSP: ${added.length} <style> added, refused ${JSON.stringify(refused)}`);
+    await answered(pg, yes);
+    trying.delete(pg);
+  };
   // For each watched page, marks the document it shows as one these checks are leaving: by a reload or a goto, or by pressing
   // something that navigates (Log ud).
   const leaving = new WeakMap();
@@ -2258,8 +2280,7 @@ async function child(url, fixtures) {
         "a pairings file that can't be read is said in the web build's words, with a way to start over",
         offered && (await page.locator("main").innerText()).includes("Parringerne i denne browser kan ikke læses"),
       );
-      await page.getByRole("button", { name: "Start parringerne forfra" }).first().click();
-      await answered(page, true);
+      await questioned(page, () => page.getByRole("button", { name: "Start parringerne forfra" }).first().click(), true);
       await toList(page);
       const paired = await page
         .getByText("Invented Unpaired Vej")
@@ -2326,7 +2347,8 @@ async function child(url, fixtures) {
       // the answers asked for here, and are taken off the page's problems below.
       for (const [status, words] of [
         [401, "Du er blevet logget ud"],
-        [409, "ikke forbundet for organisationen"],
+        // Calm: a firm without e-conomic is no fault, so its card in the sidebar says it and nothing asks for anything.
+        [409, "Ikke forbundet"],
       ]) {
         connectionsStatus = status;
         await settle();
@@ -2731,8 +2753,7 @@ async function child(url, fixtures) {
       await shows("e-conomic er forbundet. Listen læses igen."),
       `${portal.polls} polls`,
     );
-    await page.getByRole("button", { name: "Afbryd forbindelsen" }).click();
-    await answered(page, true);
+    await questioned(page, () => page.getByRole("button", { name: "Afbryd forbindelsen" }).click(), true);
     check(
       "disconnecting asks first, deletes the token in the portal, and says to revoke it in Connect",
       (await shows("Forbindelsen er afbrudt")) && portal.deletes === 1,
@@ -2815,8 +2836,7 @@ async function child(url, fixtures) {
         () => true,
         () => false,
       );
-    await page.getByRole("button", { name: "Giv samtykke til gendannelsen for Pia Invented" }).click();
-    await answered(page, true);
+    await questioned(page, () => page.getByRole("button", { name: "Giv samtykke til gendannelsen for Pia Invented" }).click(), true);
     const given = await page
       .getByText("Samtykket er givet.")
       .waitFor({ timeout: 10_000 })
@@ -2918,8 +2938,7 @@ async function child(url, fixtures) {
       `declined ${declinedRole}, said ${roleSaid}, sent ${JSON.stringify(memberChanges)}`,
     );
     // Suspending asks first, and the row then says so and offers to lift it, which asks nothing.
-    await boChoose("Suspendér");
-    await answered(page, true);
+    await questioned(page, () => boChoose("Suspendér"), true);
     const suspendedRow = page.locator(".portal-people .member").filter({ hasText: "Bo Invented" }).filter({ hasText: "Suspenderet" });
     const suspendedShown = await suspendedRow.waitFor({ timeout: 10_000 }).then(
       () => true,
@@ -3018,8 +3037,7 @@ async function child(url, fixtures) {
         () => true,
         () => false,
       );
-    await page.getByRole("button", { name: "Træk tilbage: venter@example.test" }).click();
-    await answered(page, true);
+    await questioned(page, () => page.getByRole("button", { name: "Træk tilbage: venter@example.test" }).click(), true);
     const withdrawnSaid = await page
       .getByText("Invitationen til venter@example.test er trukket tilbage.")
       .waitFor({ timeout: 10_000 })
@@ -3087,18 +3105,16 @@ async function child(url, fixtures) {
         /Adgangsnøgle 1/.test(rowsText[0]) &&
         /oprettet 1\. dec\. 2026/.test(rowsText[0]) &&
         /senest brugt 18\. dec\. 2026/.test(rowsText[0]) &&
-        /synkroniseres mellem dine enheder/.test(rowsText[0]) &&
-        /ikke brugt til at logge ind endnu/.test(rowsText[1]) &&
-        /på én enhed eller sikkerhedsnøgle/.test(rowsText[1]),
+        /· på dine enheder/.test(rowsText[0]) &&
+        /ikke brugt endnu/.test(rowsText[1]) &&
+        /· på én enhed/.test(rowsText[1]),
       JSON.stringify(rowsText),
     );
     const removeSecond = page.getByRole("button", { name: "Fjern adgangsnøgle 2, oprettet 10. dec. 2026", exact: true });
-    await removeSecond.click();
-    await answered(page, false);
+    await questioned(page, () => removeSecond.click(), false);
     await settle();
     const declinedKept = portal.removedPasskeys.length === 0 && (await passkeyRows.count()) === 2;
-    await removeSecond.click();
-    await answered(page, true);
+    await questioned(page, () => removeSecond.click(), true);
     const removedSaid = await page
       .getByText("Adgangsnøglen er fjernet, og du er logget ud alle andre steder end her.")
       .waitFor({ timeout: 10_000 })
@@ -3166,12 +3182,10 @@ async function child(url, fixtures) {
     }
     // Fjern asks first, naming the agent; declined, nothing is sent; accepted, that one goes and the page says so.
     const removeOles = agentsSection.getByRole("button", { name: "Fjern Kodeeditoren", exact: true });
-    await removeOles.click();
-    await answered(page, false);
+    await questioned(page, () => removeOles.click(), false);
     await settle();
     const agentKept = agents.sent.length === 0 && (await agentRows.count()) === 2;
-    await removeOles.click();
-    await answered(page, true);
+    await questioned(page, () => removeOles.click(), true);
     const agentRemovedSaid = await agentsSection
       .getByRole("status")
       .getByText("Kodeeditoren har ikke længere adgang.", { exact: true })
@@ -3189,12 +3203,10 @@ async function child(url, fixtures) {
       `kept ${agentKept}, said ${agentRemovedSaid}, sent ${JSON.stringify(agents.sent)}`,
     );
     // Turning agents off asks first; declined, nothing is sent and the switch stays on; accepted, every agent goes with it.
-    await consentSwitch.click();
-    await answered(page, false);
+    await questioned(page, () => consentSwitch.click(), false);
     await settle();
     const offKept = agents.sent.length === 1 && (await consentSwitch.getAttribute("aria-checked")) === "true";
-    await consentSwitch.click();
-    await answered(page, true);
+    await questioned(page, () => consentSwitch.click(), true);
     const offSaid = await agentsSection
       .getByRole("status")
       .getByText("Agenter er slået fra, og alle agenter har mistet adgangen.", { exact: true })
@@ -3232,8 +3244,7 @@ async function child(url, fixtures) {
       `said ${onRefused}, sent ${JSON.stringify(agents.sent)}`,
     );
     // Log ud på alle enheder asks first; declined, nothing is sent and the person stays.
-    await page.getByRole("button", { name: "Log ud på alle enheder", exact: true }).click();
-    await answered(page, false);
+    await questioned(page, () => page.getByRole("button", { name: "Log ud på alle enheder", exact: true }).click(), false);
     await settle();
     check(
       "Log ud på alle enheder asks first, and declined, sends nothing",

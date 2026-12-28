@@ -13,13 +13,17 @@ import { FRESH, type KeptRecords } from "./kept-records.ts";
 /** Nobody has touched it for this long: it is left be until they do. */
 const IDLE = 180_000;
 
-export function watchRecords(records: KeptRecords, leave: () => void = () => window.location.reload()): () => void {
+export function watchRecords(
+  records: KeptRecords,
+  leave: () => void = () => window.location.reload(),
+  unsaved: () => boolean = anythingUnsaved,
+): () => void {
   let touched = Date.now();
   let asked = Date.now();
   const look = () => {
     asked = Date.now();
     void records.look().then((found) => {
-      if (found === "signed-out" && !anythingUnsaved()) leave();
+      if (found === "signed-out" && !unsaved()) leave();
     });
   };
   const awake = () => document.visibilityState === "visible" && Date.now() - touched < IDLE;

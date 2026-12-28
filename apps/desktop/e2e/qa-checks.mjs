@@ -90,6 +90,13 @@ const FAIL = () => p;
   // (8) English: one project needing attention is "1 needs attention".
   const pg = await page({ lang: "en" });
   await pg.getByRole("heading", { name: "Projects", level: 1 }).waitFor();
+  // The heading stands while the projects are read.
+  await pg
+    .locator("main")
+    .getByText("needs attention")
+    .first()
+    .waitFor({ state: "attached", timeout: 10_000 })
+    .catch(() => {});
   const body = await text(pg.locator("main"));
   check(
     "English says one needs attention, not need",

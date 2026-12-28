@@ -465,8 +465,8 @@ try {
   const about = (await one.page.locator("main").innerText()).replace(/\s+/g, " ");
   check(
     /gemmes på Omnies server i EU|is kept on Omnie's server in the EU/.test(about) &&
-      /Delt med kontoret: sendes aldrig|Shared with the office: never sent/.test(about) &&
-      !/Bliver på denne computer|Stays on this computer|connect\.json/.test(about),
+      /Delt med kontoret\. Aldrig til AI\.|Shared with the office\. Never to an AI\./.test(about) &&
+      !/Kun på denne computer|This computer only|connect\.json/.test(about),
     "signed in, Om Omnie says the office's records are on Omnie's server",
   );
   const removeAnswer = one.page.waitForResponse((r) => r.request().method() === "DELETE" && r.url().includes("/api/passkeys/"));
