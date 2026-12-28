@@ -1021,7 +1021,7 @@ for (const theme of ["light", "dark"]) {
   const shares = await pg.getByLabel(/^Andel af aftalt i alt, /).count();
   check(
     "its editor says Aftalt i alt for the sum, its field and each share",
-    /^Mangler at blive faktureret [\d.,]+ kr\..* Aftalt i alt [\d.,]+ kr\./.test(figures) &&
+    /^Ikke faktureret [\d.,]+ kr\..* Aftalt i alt [\d.,]+ kr\./.test(figures) &&
       !figures.includes("Kontraktsum") &&
       (await pg.getByLabel("Aftalt i alt", { exact: true }).count()) === 1 &&
       shares > 0 &&

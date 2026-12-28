@@ -606,7 +606,7 @@ function monthRows(t: DesktopUi, lang: Lang, finances: Finances, now: string, su
 export function kalkyleSource(t: DesktopUi, k: Kalkyle, step: Step, own: boolean): string {
   const w = t.kalkyle;
   if (step === "sold") return k.soldFrom ? w.from[k.soldFrom] : w.noSold;
-  if (step === "actual") return k.actualFrom === "economic" ? t.project.economic : w.from.sheet;
+  if (step === "actual") return k.ofPlan ? t.source.plan : k.actualFrom === "economic" ? t.project.economic : w.from.sheet;
   return own ? w.from.own : w.from.sheet;
 }
 

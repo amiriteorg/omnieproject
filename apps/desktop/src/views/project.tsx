@@ -24,7 +24,9 @@ import { localToday } from "../lib/phases.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { partOf, SECTIONS_OF, type Shown, WHOLE } from "../lib/project-parts.ts";
 import type { RateSize } from "../lib/rate-track.ts";
+import { mayWrite } from "../lib/records.ts";
 import { useResponsible } from "../lib/responsible.ts";
+import { STADE_KIND } from "../lib/stade-record.ts";
 import { fixesOf, moreText } from "../lib/to-fix.ts";
 import { unsignedNote } from "../lib/unsigned.ts";
 import { cn } from "../lib/utils.ts";
@@ -302,9 +304,12 @@ export function ProjectView({
   const [rate, setRate] = useState<NextRate | null>(null);
   const [plan, setPlan] = useState<readonly RateSize[] | null>(null);
   const [signed, setSigned] = useState<SignedOutside | null>(null);
-  const tellPlan = useCallback((next: NextRate | null, parts: readonly RateSize[] | null) => {
+  /** It has no payment plan, and one can be made. */
+  const [planToMake, setPlanToMake] = useState(false);
+  const tellPlan = useCallback((next: NextRate | null, parts: readonly RateSize[] | null, make: boolean) => {
     setRate(next);
     setPlan(parts);
+    setPlanToMake(make);
   }, []);
   const colour = useMemo(() => projectColours(data.projects.map((p) => p.number)).get(row.number), [data.projects, row.number]);
   /** Two sections side by side, where both are open: a row beside an open section leaves a hole. */
@@ -396,7 +401,14 @@ export function ProjectView({
             <div className={whole ? undefined : cn("grid gap-6", beside && "min-[1280px]:grid-cols-[250px_minmax(0,1fr)]")}>
               {!beside ? null : (
                 <div className="beside-at sticky top-[calc(var(--bar)+8px)] max-h-[calc(100dvh-var(--bar)-24px)] self-start overflow-y-auto [scrollbar-width:none] max-[1280px]:hidden">
-                  <ProjectsBeside t={t} lang={lang} projects={data.projects} current={row.key} open={toProject} />
+                  <ProjectsBeside
+                    t={t}
+                    lang={lang}
+                    projects={data.projects}
+                    current={row.key}
+                    open={toProject}
+                    orgId={budgets?.orgId ?? null}
+                  />
                 </div>
               )}
               <div className="@container/work min-w-0">
@@ -415,6 +427,8 @@ export function ProjectView({
                     fixes={row.plan ? fixes.length + row.plan.moreProblems : 0}
                     today={localToday()}
                     go={toPart}
+                    makePlan={planToMake && toPaymentPlans ? () => toPaymentPlans({ kind: "make", project: row.number }) : null}
+                    makeStade={toStade && budgets && mayWrite(budgets.role, STADE_KIND) ? () => toStade(row.number) : null}
                     toPlan={toPaymentPlans ? (id) => toPaymentPlans({ kind: "plan", id }) : null}
                     budgets={budgets}
                   />

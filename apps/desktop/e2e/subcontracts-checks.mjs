@@ -962,7 +962,7 @@ const nextAfter = async (pg, number) => {
   const text = flat(await panel.innerText());
   check(
     "a project's page: its firms' contracts, work done, invoiced and approved, what waits, and the firms as bars",
-    text.includes("2 firmaer · beløb ekskl. moms") &&
+    text.includes("2 firmaer · ekskl. moms") &&
       text.includes("Kontrakter 534.000,00 kr.") &&
       text.includes("Udført efter stade 488.100,00 kr. Alle firmaer målt") &&
       text.includes("Faktureret 472.000,00 kr. 253.000,00 kr. godkendt") &&

@@ -90,8 +90,8 @@ export function ProjectPaymentPlanPanel({
   invoices?: PlanInvoices | null;
   /** The Budgetark's payment plan, with what to do here in its head; null where the Budgetark has none. */
   sheet: ((actions: ReactNode, beside?: { readonly planned: string; readonly invoiced: string }) => ReactNode) | null;
-  /** Told the next instalment and the whole plan's, as it is read; null where there is none. */
-  onNext?: (next: NextRate | null, parts: readonly RateSize[] | null) => void;
+  /** Told the next instalment and the whole plan's, as it is read; null where there is none, and whether one can be made. */
+  onNext?: (next: NextRate | null, parts: readonly RateSize[] | null, make: boolean) => void;
   /** On the project's Betaling tab: the plan as a picture and its instalments, and the Budgetark's as one line. */
   quiet?: boolean;
 }) {
@@ -124,13 +124,15 @@ export function ProjectPaymentPlanPanel({
   }, [records, project]);
 
   const planned = read.state === "ready" ? (read.kept.find((k) => k.head.project === project) ?? null) : null;
+  const makes = read.state === "ready" && !planned && mayWrite(role, PAYMENT_PLAN_KIND) && soldFor(read.sold, project).length > 0;
   useEffect(() => {
     const m = planned ? nextMilestone(planned.plan, localToday()) : null;
     onNext?.(
       planned && m ? { id: planned.head.id, number: planned.plan.milestones.indexOf(m) + 1, amount: m.amount, due: m.due } : null,
       planned ? sizes(planned.plan) : null,
+      makes,
     );
-  }, [planned, onNext]);
+  }, [planned, makes, onNext]);
 
   // No store of records here (the desktop app): only the Budgetark's.
   if (records === null) return sheet?.(null) ?? null;
@@ -160,15 +162,14 @@ export function ProjectPaymentPlanPanel({
   }
   const plan = planned;
   if (!plan) {
-    const make =
-      mayWrite(role, PAYMENT_PLAN_KIND) && soldFor(read.sold, project).length > 0
-        ? (label: string) => (
-            <Button type="button" size="sm" onClick={() => toPaymentPlans({ kind: "make", project })}>
-              <Icon name="plus" />
-              {label}
-            </Button>
-          )
-        : null;
+    const make = makes
+      ? (label: string) => (
+          <Button type="button" size="sm" onClick={() => toPaymentPlans({ kind: "make", project })}>
+            <Icon name="plus" />
+            {label}
+          </Button>
+        )
+      : null;
     if (sheet) return sheet(make ? <span className="project-payment-plan-make">{make(p.project.makeInOmnie)}</span> : null);
     return (
       <Panel aria-labelledby="project-payment-plan" className="project-payment-plan">

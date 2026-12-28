@@ -159,7 +159,11 @@ for (const [word, place] of [
   check(`${place}: a record opened is in the address, by its id alone`, new RegExp(`^#/${word}/[0-9a-f-]{36}$`).test(at), at);
   await pg.reload();
   await crumb.waitFor({ timeout: 15_000 }).catch(() => {});
-  check(`${place}: …a reload, or the link, opens it`, (await pg.locator("main h1").first().innerText()) === title && (await hash(pg)) === at, title);
+  check(
+    `${place}: …a reload, or the link, opens it`,
+    (await pg.locator("main h1").first().innerText()) === title && (await hash(pg)) === at,
+    title,
+  );
   await crumb.click();
   check(
     `${place}: …and closed, the address is the list's`,

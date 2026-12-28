@@ -85,6 +85,8 @@ export interface Kalkyle {
   readonly dg: Readonly<Record<Exclude<Step, "correction">, string | null>>;
   readonly soldFrom: SoldFrom;
   readonly actualFrom: ActualFrom;
+  /** Nothing is realised but what the project's payment plan in Omnie has marked invoiced. */
+  readonly ofPlan: boolean;
   /** Whether the lines' realised figures are e-conomic's: its cost types were read. Else e-conomic gives the total only, and
    * the lines are the sheet's. */
   readonly byType: boolean;
@@ -343,6 +345,7 @@ export function kalkyle({
     },
     soldFrom,
     actualFrom,
+    ofPlan: actualCost.state === "blank" && invoiced === null && row.invoiced.state === "known" && row.invoiced.source === "plan",
     byType,
   };
 }
