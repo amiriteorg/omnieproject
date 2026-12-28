@@ -201,6 +201,7 @@ export function Sidebar({
   people = false,
   clients = false,
   calculations = false,
+  tasks = false,
   hours = false,
   crew = true,
   history = false,
@@ -236,6 +237,8 @@ export function Sidebar({
   /** Where the organization's records can be had (the portal, signed in; the demo): Kalkulationer is offered. It has no
    * ⌘ number, so the places' numbers stay as they were. */
   calculations?: boolean;
+  /** Whether I dag is offered: to who has something to do there. */
+  tasks?: boolean;
   /** Where the person reads everyone's timesheets (module 7): Timer is offered. */
   hours?: boolean;
   /** False where the person's role doesn't read the crew plan: Bemanding is left out. */
@@ -477,7 +480,7 @@ export function Sidebar({
         )}
       >
         <nav id="places" ref={followPlace} className="places lens lens-place grid gap-0.5 [--lens-r:10px]" aria-label={t.app.name}>
-          {calculations ? (
+          {tasks ? (
             <NavItem
               folded={folded}
               icon="today"

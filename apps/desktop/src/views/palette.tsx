@@ -71,6 +71,7 @@ export function Palette({
   readRecords,
   onRecord,
   calculations = false,
+  tasks = false,
   hours = false,
   crew = true,
   history = false,
@@ -94,6 +95,8 @@ export function Palette({
   onRecord?: (record: PaletteRecord) => void;
   /** Kalkulationer is offered, where the sidebar offers it. */
   calculations?: boolean;
+  /** Whether I dag is offered, as in the menu. */
+  tasks?: boolean;
   /** Timer is offered, where the sidebar offers it (module 7). */
   hours?: boolean;
   /** False where the sidebar leaves Bemanding out. */
@@ -150,7 +153,7 @@ export function Palette({
   }, [open]);
 
   const places: readonly Choice[] = [
-    ...(calculations ? [{ kind: "place", place: "today", label: t.app.today, icon: "today", key: null } as const] : []),
+    ...(tasks ? [{ kind: "place", place: "today", label: t.app.today, icon: "today", key: null } as const] : []),
     ...(calculations ? [{ kind: "place", place: "workbooks", label: t.app.workbooks, icon: "sheet", key: null } as const] : []),
     ...(calculations ? [{ kind: "place", place: "quotes", label: t.app.quotes, icon: "quote", key: null } as const] : []),
     ...(calculations ? [{ kind: "place", place: "calculations", label: t.app.calculations, icon: "calculation", key: null } as const] : []),

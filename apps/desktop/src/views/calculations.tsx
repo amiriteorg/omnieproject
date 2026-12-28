@@ -100,6 +100,7 @@ export function CalculationsView({
   sender,
   waiting = false,
   toBudgets,
+  toCompany,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -112,6 +113,8 @@ export function CalculationsView({
   /** Budgetter, told to make an approved calculation into a budget (the QC of 2026-12-20: it was a way round by the
    * sidebar). */
   toBudgets?: (target: { readonly kind: "make"; readonly calculation: string }) => void;
+  /** Indstillinger, where the organization writes what it is on its offers. */
+  toCompany?: () => void;
   /** Who is signed in isn't known yet: the records are asked for once it is. */
   waiting?: boolean;
 }) {
@@ -277,6 +280,7 @@ export function CalculationsView({
           openNew={(working, copied) => open({ kind: "new", key: newId(), working, copied })}
           sender={sender}
           toBudgets={toBudgets}
+          toCompany={toCompany}
         />
       </div>
     );

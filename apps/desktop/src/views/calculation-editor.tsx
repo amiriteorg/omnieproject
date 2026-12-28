@@ -176,6 +176,7 @@ export function CalculationEditor({
   openNew,
   sender,
   toBudgets,
+  toCompany,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -193,6 +194,8 @@ export function CalculationEditor({
   sender: string;
   /** Budgetter, told to make this calculation, once approved, into a budget. */
   toBudgets?: ((target: { readonly kind: "make"; readonly calculation: string }) => void) | undefined;
+  /** Indstillinger, where the organization writes what it is on its offers. */
+  toCompany?: (() => void) | undefined;
 }) {
   const c = t.calculation;
   // Changes kept from before (the list, another place) are put back over what is read.
@@ -778,6 +781,7 @@ export function CalculationEditor({
           id: head?.id ?? null,
           writes: mayWrite(role),
           erases: holds(role, ["organization-admin"]),
+          toCompany: toCompany && mayWrite(role, "settings") ? toCompany : null,
         }}
         failure={(f) => failureText(t, f)}
         saveFirst={editable && dirty ? () => save() : null}

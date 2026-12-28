@@ -686,25 +686,27 @@ describe("the demo's settings (2026-12-21)", () => {
     note: null,
   });
 
-  it("are none to start with, the organization's one once kept, never approved, and not the fitter's", async () => {
+  it("are the organization's one from the start, with who it is on its paper, never approved, and not the fitter's", async () => {
     let as: DemoPerson = DEMO_PEOPLE[0];
     const records = demoRecords(
       () => NOW,
       () => as,
     );
-    expect(value(await records.list("settings")).records).toEqual([]);
+    const kept = value(await records.list("settings")).records;
+    expect(kept).toHaveLength(1);
+    const id = kept[0]?.id ?? "";
+    expect(value(await records.get("settings", id)).body).toMatchObject({ company: { cvr: "12345678", city: "5000 Odense C" } });
     expect(await records.create("settings", { ...settings("manual"), project: "036" })).toEqual({
       ok: false,
       failure: { code: "bad-input" },
     });
-    const made = value(await records.create("settings", settings("manual")));
     expect(await records.create("settings", settings("economic"))).toEqual({
       ok: false,
       failure: { code: "bad-basis", problem: "settings-exist" },
     });
-    const saved = value(await records.save("settings", made.record.id, 1, settings("economic")));
+    const saved = value(await records.save("settings", id, 1, settings("economic")));
     expect(saved.record.version).toBe(2);
-    expect(await records.approve("settings", made.record.id, 2, "Ok")).toEqual({ ok: false, failure: { code: "forbidden" } });
+    expect(await records.approve("settings", id, 2, "Ok")).toEqual({ ok: false, failure: { code: "forbidden" } });
     as = DEMO_FITTER;
     expect(await records.list("settings")).toEqual({ ok: false, failure: { code: "forbidden" } });
   });

@@ -121,11 +121,14 @@ async function call<T>(
   return { ok: true, value: read(body) };
 }
 
-const json = (method: string, payload: unknown): RequestInit => ({
-  method,
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify(payload),
-});
+/** What a browser sends on after its page is gone: 64 kB of it in all. */
+const KEPT_ALIVE = 60_000;
+const json = (method: string, payload: unknown): RequestInit => {
+  const body = JSON.stringify(payload);
+  // Saved as the page is put away (Mine timer on a phone locked): sent whole, though the page sleeps meanwhile.
+  const away = typeof document !== "undefined" && document.visibilityState === "hidden" && body.length < KEPT_ALIVE;
+  return { method, headers: { "content-type": "application/json" }, body, ...(away ? { keepalive: true } : {}) };
+};
 
 /** A project the person is on, as the portal answers it; anything else is left out. */
 function work(item: unknown): Work[] {

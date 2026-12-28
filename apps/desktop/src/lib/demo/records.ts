@@ -3,8 +3,10 @@ import {
   approvedDayProblem,
   type BasisProblem,
   basisProblem,
+  type Company,
   changeOrderProblem,
   changeOrdersProblem,
+  DEFAULT_SETTINGS,
   EMPTY_CREW_PLAN,
   forgetAway,
   type HoursApproval,
@@ -299,6 +301,15 @@ const PLANS: readonly { readonly project: string; readonly ahead: readonly numbe
   { project: "041", ahead: [] },
   { project: "046", ahead: [-12, 75] },
 ];
+
+/** What the invented firm is on its paper. No firm has this CVR number (its last digit doesn't check). */
+const DEMO_COMPANY: Company = {
+  cvr: "12345678",
+  address: "Eksempelvej 1",
+  city: "5000 Odense C",
+  phone: "",
+  email: "tilbud@eksempel-altaner.example",
+};
 
 /** Whether the demo starts with its payment plans: unless the page set `omnie.demo.plans` to "none" (a check of a first
  * plan). Outside a page (the unit tests), it does. */
@@ -1305,6 +1316,14 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
     await put(
       "responsible",
       { title: "Ansvarlige", project: null, body: { format: 1, projects: RESPONSIBLE, quotes: sellers }, note: null },
+      new Date(now().getTime() - 60 * day).toISOString(),
+      undefined,
+      DEMO_PERSON,
+    );
+    // What the invented firm is on its offers and change orders (docs/plans/org-settings.md), none of it a real one's.
+    await put(
+      "settings",
+      { title: "Arbejdsgang", project: null, body: { ...DEFAULT_SETTINGS, company: DEMO_COMPANY }, note: null },
       new Date(now().getTime() - 60 * day).toISOString(),
       undefined,
       DEMO_PERSON,

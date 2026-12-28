@@ -33,6 +33,7 @@ import {
 import { canPrint, changeOrderDocument } from "../lib/change-order-document.ts";
 import { api, errorCode } from "../lib/ipc.ts";
 import { today } from "../lib/offer-document.ts";
+import { companyOf, readOrgSettings, senderLines } from "../lib/org-settings.ts";
 import { findProjects } from "../lib/palette.ts";
 import { MAC } from "../lib/platform.ts";
 import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
@@ -285,10 +286,12 @@ export function ChangeOrderEditor({
   const print = async () => {
     if (!working || project === null) return;
     const day = (at: string) => today(new Date(at));
+    const company = companyOf(await readOrgSettings(records));
     const { document, name } = changeOrderDocument(e.paper, lang, {
       order: working.order,
       project: { number: project, label: projectLabel(projects, project) },
       sender,
+      senderLines: senderLines(company),
       saved: head !== null && !dirty,
       signedOn: signed && head ? day(head.approvedAt ?? head.updatedAt) : null,
       today: today(),

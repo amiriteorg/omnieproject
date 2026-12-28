@@ -1,7 +1,8 @@
-import type { Calculation, CalculationFigures, OfferText } from "@omnie/finance";
+import type { Calculation, CalculationFigures, Company, OfferText } from "@omnie/finance";
 import { offerTotals } from "@omnie/finance";
 import { type DesktopUi, fill, formatAmount, formatDate, formatMoney, formatPercent, type Lang, TIME_ZONE } from "@omnie/localization";
 import { type DocumentBlock, exportName, type PdfDocument } from "./export.ts";
+import { senderLines } from "./org-settings.ts";
 
 // The offer a calculation makes (module 2): what the customer is sent, as a PDF Rust lays out (omnie_files::pdf_write).
 // It says what each type is, how many, and what it costs the customer: the calculation's prices, never its costs, its
@@ -69,6 +70,8 @@ export interface OfferSource {
   readonly figures: CalculationFigures;
   /** Who it is from: the organization's name. */
   readonly sender: string;
+  /** Its CVR, address and how to reach it, under its name; null where none is given, left out while that isn't known. */
+  readonly company?: Company | null | undefined;
   /** Who it is to, a line each (RECIPIENT_LIMITS): kept on this device, never in the calculation. */
   readonly to: readonly string[];
   /** The saved version it shows, or null for a draft: changes not saved, or never saved. */
@@ -169,10 +172,11 @@ export function offerDocument(c: OfferUi, lang: Lang, source: OfferSource): Offe
   if (offer.terms) blocks.push({ kind: "heading", text: c.terms }, { kind: "text", text: offer.terms });
   blocks.push({ kind: "sign", lines: [c.signCustomer, fill(c.signSender, { sender: source.sender })] });
 
+  const letterhead = senderLines(source.company);
   const document: PdfDocument = {
     title,
     lang,
-    sender: { name: source.sender },
+    sender: { name: source.sender, ...(letterhead.length > 0 ? { lines: letterhead } : {}) },
     ...(number ? {} : { mark: c.draft }),
     blocks,
     footer: { text: reference ? fill(c.footer, { reference }) : c.footerDraft, page: c.page },
@@ -228,6 +232,8 @@ export type OfferFlaw =
   | { readonly code: "high-margin"; readonly level: "check"; readonly ratio: string }
   /** Nobody to send it to. */
   | { readonly code: "no-recipient"; readonly level: "check" }
+  /** Nothing of who it is from but the name: no CVR number, no address. */
+  | { readonly code: "no-company"; readonly level: "check" }
   /** Letters the PDF writes without their accent, or as "?". */
   | { readonly code: "unprintable"; readonly level: "check"; readonly letters: string }
   /** Types counted 0, which the offer leaves out. */
@@ -271,12 +277,14 @@ export function offerFlaws(c: OfferUi, source: OfferSource): OfferFlaw[] {
   else if (figures.ratio.known && figures.ratio.value.gte(HIGH_MARGIN))
     flaws.push({ code: "high-margin", level: "check", ratio: figures.ratio.value.toDecimalPlaces(1).toFixed() });
   if (!source.to.some((line) => line.trim() !== "")) flaws.push({ code: "no-recipient", level: "check" });
+  if (source.company === null) flaws.push({ code: "no-company", level: "check" });
   const texts = [
     offer.title || source.title,
     offer.intro,
     offer.payment,
     offer.terms,
     source.sender,
+    ...senderLines(source.company),
     ...source.to,
     ...counted.flatMap(({ group }) => [group.name, group.description ?? ""]),
   ];

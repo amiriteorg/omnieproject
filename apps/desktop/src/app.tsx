@@ -20,7 +20,7 @@ import { useCompact } from "./lib/compact.ts";
 import { useCostTypes } from "./lib/cost-types.ts";
 import { DEMO_PEOPLE, type DemoPerson } from "./lib/demo-people.ts";
 import { type Guide, GuideContext } from "./lib/guide.ts";
-import { heldRole, holds } from "./lib/held.ts";
+import { heldRole, holds, OFFICE_ROLES } from "./lib/held.ts";
 import { api, capabilities, errorCode, isRecordFile, onExternalChange, type Portfolio } from "./lib/ipc.ts";
 import { useKept } from "./lib/kept.ts";
 import { keyAction } from "./lib/keys.ts";
@@ -31,16 +31,7 @@ import type { PaletteRecord } from "./lib/palette.ts";
 import { localToday } from "./lib/phases.ts";
 import { MAC } from "./lib/platform.ts";
 import { type Shown, WHOLE } from "./lib/project-parts.ts";
-import {
-  AUDIT_READERS,
-  type AuditEvent,
-  actInDemo,
-  CREW_PLAN_ROLES,
-  mayRead,
-  mayWrite,
-  recordsHere,
-  TIMESHEET_READERS,
-} from "./lib/records.ts";
+import { AUDIT_READERS, type AuditEvent, actInDemo, CREW_PLAN_ROLES, mayWrite, recordsHere, TIMESHEET_READERS } from "./lib/records.ts";
 import { recall, remember } from "./lib/remember.ts";
 import { startPlace } from "./lib/start-place.ts";
 import { sheetsToFix } from "./lib/to-fix.ts";
@@ -579,6 +570,8 @@ export function App() {
   // Read again where the place is left that a budget is approved in, so the project is there as the next one opens.
   const budgetedIn = view.kind === "budgets" || view.kind === "calculations";
   const recordsOf = capabilities.demo ? null : (portalSession?.orgId ?? null);
+  // I dag is what waits on a person to do: an auditor or an administrator with no office role would only find it empty.
+  const tasks = calculations && (recordsRole === null || holds(recordsRole, OFFICE_ROLES));
   const office = calculations && recordsRole !== "fitter" && (capabilities.demo || portalAsked);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `round` and `sourceSet` move on when the office's are to be read again.
   useEffect(() => {
@@ -607,9 +600,9 @@ export function App() {
   // any project.
   useEffect(() => {
     if (moved.current || view.kind !== "today") return;
-    const none = portalAsked && !calculations;
+    const none = (portalAsked || capabilities.demo) && !tasks;
     if (none || (loaded.data?.projects.length === 0 && waits === 0)) setView({ kind: "projects" }, true);
-  }, [view, portalAsked, calculations, loaded.data, waits, setView]);
+  }, [view, portalAsked, tasks, loaded.data, waits, setView]);
   // Timer (module 7), for who in the office reads everyone's hours.
   const hours = calculations && holds(recordsRole, TIMESHEET_READERS);
   // Bemanding, but for a role the portal is known to refuse the crew plan (an administrator with no office role, an auditor).
@@ -622,9 +615,8 @@ export function App() {
     if (at === "crew") return !crew;
     if (at === "hours") return !hours;
     if (at === "history") return !trail;
-    return (
-      !calculations && ["workbooks", "quotes", "calculations", "budgets", "paymentPlans", "stade", "subcontracts", "today"].includes(at)
-    );
+    if (at === "today") return !tasks;
+    return !calculations && ["workbooks", "quotes", "calculations", "budgets", "paymentPlans", "stade", "subcontracts"].includes(at);
   };
   /** The person signed in, and what they are here: "Administrator + Ledelse" for who holds both. */
   const me = useMemo(() => {
@@ -795,7 +787,7 @@ export function App() {
   };
   // I dag not opened yet: counted once Omnie is idle, so the menu says it from the start, not only once I dag has been visited
   // (the audit of 2026-12-26). Its code is had first, so a lost connection is only a count that isn't there.
-  const counts = office && waits === null && place !== "today" && loaded.data !== null;
+  const counts = office && tasks && waits === null && place !== "today" && loaded.data !== null;
   const [counting, setCounting] = useState(false);
   useEffect(() => {
     if (!counts) return;
@@ -851,7 +843,7 @@ export function App() {
     setCounting(false);
     setDemoAs(as);
     // I dag is made of the records: who reads none starts at the projects, as they would signed in.
-    go(mayRead(as.role) || as.role === "fitter" ? "today" : "projects");
+    go(holds(as.role, OFFICE_ROLES) || as.role === "fitter" ? "today" : "projects");
   };
   const demoChoice = capabilities.demo ? <DemoAs t={t} as={demoAs} choose={seeDemoAs} /> : null;
   const signOut = () =>
@@ -930,6 +922,7 @@ export function App() {
           people={portalAdmin}
           clients={portalOperator}
           calculations={calculations}
+          tasks={tasks}
           hours={hours}
           crew={crew}
           organizations={otherOrganizations}
@@ -949,7 +942,7 @@ export function App() {
                 go(to);
               }}
               warm={warm}
-              records={calculations}
+              records={tasks}
               waits={waits}
               open={drawer}
               toggle={() => setDrawer((d) => !d)}
@@ -1192,6 +1185,7 @@ export function App() {
                     projects={loaded.data?.projects ?? []}
                     sender={portalSession?.orgName ?? loaded.data?.organizationName ?? ""}
                     toBudgets={toBudgets}
+                    toCompany={() => go("settings", "workflow")}
                   />
                 ) : place === "budgets" ? (
                   <BudgetsView
@@ -1344,6 +1338,7 @@ export function App() {
             go(to);
           }}
           calculations={calculations}
+          tasks={tasks}
           hours={hours}
           crew={crew}
           history={trail}

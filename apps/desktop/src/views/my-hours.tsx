@@ -1,6 +1,7 @@
 import { type Period, readHoursApproval } from "@omnie/finance";
 import { type DesktopUi, fill, type Lang, LOCALES, shortDates, TIME_ZONE } from "@omnie/localization";
 import { type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { MoreMenu } from "../components/more-menu.tsx";
 import { FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { Panel, PanelHead, PanelLoading, QuietButton, useLate } from "../components/panel.tsx";
@@ -473,6 +474,21 @@ export function MyHoursView({
     return () => window.removeEventListener("keydown", press);
   }, []);
 
+  // A phone put away with hours written has them saved: what is still being typed is taken, then sent. The office gives a
+  // reason with each save, so theirs waits for Gem.
+  const self = office === undefined;
+  useEffect(() => {
+    if (!self) return;
+    const away = () => {
+      if (document.visibilityState !== "hidden") return;
+      const at = document.activeElement;
+      if (at instanceof HTMLInputElement) flushSync(() => at.blur());
+      void keys.current.save();
+    };
+    document.addEventListener("visibilitychange", away);
+    return () => document.removeEventListener("visibilitychange", away);
+  }, [self]);
+
   // The month worked in as a spreadsheet, the office's only: a fitter has their hours and no more.
   const [sheetSaid, setSheetSaid] = useState<SheetSaid | null>(null);
   const [shownMonth, setShownMonth] = useState(month);
@@ -713,7 +729,7 @@ function WeekStrip({
               >
                 {/* Named by what it shows, the month and the unit said too: "tirs 15. december 7,5 t". */}
                 <span className="text-note uppercase tracking-[0.04em]">{weekdayShort(lang, d)} </span>
-                <span className={cn("font-semibold text-lead tabular-nums leading-none", d === today && "text-ring")}>
+                <span className={cn("font-semibold text-lead tabular-nums leading-none", d === today && d !== date && "text-ring")}>
                   <span aria-hidden="true">{Number(d.slice(8))}</span>
                   <span className="sr-only">{dayMonth(lang, d)} </span>
                 </span>
@@ -884,8 +900,6 @@ function DayCard({
               </span>
               <span className="text-note text-ink-3 tabular-nums">
                 {offered.map((l) => `${l.project} ${hoursText(t, lang, quarters(l.hours))}`).join(" · ")}
-                {" — "}
-                {m.sameHint}
               </span>
             </span>
           </button>

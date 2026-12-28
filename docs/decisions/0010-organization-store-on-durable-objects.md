@@ -140,6 +140,12 @@
   - **Historik:** the trail (`GET /api/records-audit`) is shown to the roles that already read it. It now says what each record
     is called and its project, but only where the person's role reads that kind of record: a timesheet's line is without its
     name to an administrator. `?before=<seq>` gives the ones before, up to 500 at a time.
+- **Amendment 10, 2026-12-28, who an offer is from:** the organization's `settings` record may hold `company`: its CVR number
+  (eight digits), address, postcode and town, phone and e-mail, written in Indstillinger by who may change the settings and
+  put under the organization's name on its offers and change orders.
+  - **The form is still 1:** the field is left out where nothing is given, so every record kept before reads as it did. A page
+    opened before this was deployed says it can't read a record that has it until it is loaded again.
+  - They are the organization's own details, not a customer's; every version keeps them, as it keeps the rest.
 
 ## Context
 

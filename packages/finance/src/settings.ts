@@ -22,6 +22,21 @@ export interface HoursPeriod {
 /** Whose word counts where e-conomic and a mark made by hand disagree about an instalment's payment. */
 export type PaidFrom = "economic" | "manual";
 
+/** What the organization is on its own paper, its offers and change orders: each empty where it isn't given. */
+export interface Company {
+  /** The CVR number, its eight digits. */
+  readonly cvr: string;
+  readonly address: string;
+  /** Postcode and town. */
+  readonly city: string;
+  readonly phone: string;
+  readonly email: string;
+}
+export const COMPANY_FIELDS = ["cvr", "address", "city", "phone", "email"] as const satisfies readonly (keyof Company)[];
+/** How long each may be. */
+export const COMPANY_MAX: Readonly<Record<keyof Company, number>> = { cvr: 8, address: 120, city: 80, phone: 40, email: 120 };
+export const NO_COMPANY: Company = { cvr: "", address: "", city: "", phone: "", email: "" };
+
 export interface OrganizationSettings {
   readonly format: typeof SETTINGS_FORMAT;
   readonly hours: {
@@ -30,6 +45,8 @@ export interface OrganizationSettings {
     readonly dueDays: number;
   };
   readonly paid: { readonly from: PaidFrom };
+  /** Left out where nothing of it is given, as it was before there was any. */
+  readonly company?: Company;
 }
 
 /** How many of a unit a period may be. */
@@ -63,7 +80,7 @@ const PAID: readonly PaidFrom[] = ["economic", "manual"];
 export function readSettings(body: unknown): ReadSettings {
   const r = new Reader();
   if (!isObject(body)) return { ok: false, problems: [{ path: "", problem: "unknown" }] };
-  r.only(body, ["format", "hours", "paid"], "");
+  r.only(body, ["format", "hours", "paid", "company"], "");
   if (body.format !== SETTINGS_FORMAT) r.fail("format", body.format === undefined ? "missing" : "unknown");
 
   const hours = body.hours;
@@ -107,8 +124,26 @@ export function readSettings(body: unknown): ReadSettings {
     else paidFrom = paid.from as PaidFrom;
   }
 
+  const company = readCompany(r, body.company);
+
   if (r.problems.length > 0 || period === null) return { ok: false, problems: r.problems };
-  return { ok: true, settings: { format: SETTINGS_FORMAT, hours: { period, dueDays }, paid: { from: paidFrom } } };
+  return {
+    ok: true,
+    settings: { format: SETTINGS_FORMAT, hours: { period, dueDays }, paid: { from: paidFrom }, ...(company ? { company } : {}) },
+  };
+}
+
+function readCompany(r: Reader, raw: unknown): Company | null {
+  if (raw === undefined) return null;
+  if (!isObject(raw)) {
+    r.fail("company", "unknown");
+    return null;
+  }
+  r.only(raw, COMPANY_FIELDS, "company.");
+  const company = { ...NO_COMPANY };
+  for (const key of COMPANY_FIELDS) company[key] = r.text(raw, key, "company.", COMPANY_MAX[key], true);
+  if (company.cvr !== "" && !/^\d{8}$/.test(company.cvr)) r.fail("company.cvr", "out-of-range");
+  return COMPANY_FIELDS.some((key) => company[key] !== "") ? company : null;
 }
 
 // ── Days ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
