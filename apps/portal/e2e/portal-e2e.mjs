@@ -470,8 +470,8 @@ try {
     "signed in, Om Omnie says the office's records are on Omnie's server",
   );
   const removeAnswer = one.page.waitForResponse((r) => r.request().method() === "DELETE" && r.url().includes("/api/passkeys/"));
-  one.page.once("dialog", (dialog) => dialog.accept());
   await one.page.getByRole("button", { name: /^(Fjern adgangsnøgle 1|Remove passkey 1),/ }).click();
+  await one.page.getByRole("alertdialog").getByRole("button").last().click();
   check((await removeAnswer).status() === 200, "removing the old device's passkey asks first, then DELETE answers 200");
   const removedText = await saysNext(/er fjernet|is removed/);
   // The list is read again after the answer is said: what is checked is the list once the removed row has gone.
@@ -503,8 +503,8 @@ try {
   check(await appLoaded(two.page), "the added passkey signs in on a second browser");
   check((await session(one.page)).status === 200 && (await session(two.page)).status === 200, "both browsers are signed in");
   const everywhereAnswer = one.page.waitForResponse((r) => r.url() === `${origin}/api/session/signout-everywhere`);
-  one.page.once("dialog", (dialog) => dialog.accept());
   await one.page.getByRole("button", { name: /^(Log ud på alle enheder|Sign out on all devices)$/ }).click();
+  await one.page.getByRole("alertdialog").getByRole("button").last().click();
   check(
     (await everywhereAnswer).status() === 200,
     "Log ud på alle enheder asks first, then POST /api/session/signout-everywhere answers 200",

@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, firefox, webkit } from "playwright-core";
 import { WEB_CSP } from "../web-csp.ts";
-import { ENGINE, launch, leftAs, OUT } from "./browser.mjs";
+import { answered, ENGINE, launch, leftAs, OUT } from "./browser.mjs";
 import { chunkFailureChecks } from "./chunk-failure.mjs";
 import { reloadMidReadChecks } from "./reload-mid-read.mjs";
 
@@ -2258,8 +2258,8 @@ async function child(url, fixtures) {
         "a pairings file that can't be read is said in the web build's words, with a way to start over",
         offered && (await page.locator("main").innerText()).includes("Parringerne i denne browser kan ikke læses"),
       );
-      page.once("dialog", (dialog) => dialog.accept());
       await page.getByRole("button", { name: "Start parringerne forfra" }).first().click();
+      await answered(page, true);
       await toList(page);
       const paired = await page
         .getByText("Invented Unpaired Vej")
@@ -2731,8 +2731,8 @@ async function child(url, fixtures) {
       await shows("e-conomic er forbundet. Listen læses igen."),
       `${portal.polls} polls`,
     );
-    page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Afbryd forbindelsen" }).click();
+    await answered(page, true);
     check(
       "disconnecting asks first, deletes the token in the portal, and says to revoke it in Connect",
       (await shows("Forbindelsen er afbrudt")) && portal.deletes === 1,
@@ -2815,8 +2815,8 @@ async function child(url, fixtures) {
         () => true,
         () => false,
       );
-    page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Giv samtykke til gendannelsen for Pia Invented" }).click();
+    await answered(page, true);
     const given = await page
       .getByText("Samtykket er givet.")
       .waitFor({ timeout: 10_000 })
@@ -2890,9 +2890,9 @@ async function child(url, fixtures) {
         window.__violations.length = 0;
       });
       trying.add(page);
-      page.once("dialog", (dialog) => (answer ? dialog.accept() : dialog.dismiss()));
       await boRole.click();
       await page.getByRole("option", { name, exact: true }).click();
+      await answered(page, answer);
       await page.getByRole("listbox").waitFor({ state: "detached" });
       await page.waitForTimeout(300);
       roleRefusals.push(...(await page.evaluate(() => window.__violations.splice(0))));
@@ -2918,8 +2918,8 @@ async function child(url, fixtures) {
       `declined ${declinedRole}, said ${roleSaid}, sent ${JSON.stringify(memberChanges)}`,
     );
     // Suspending asks first, and the row then says so and offers to lift it, which asks nothing.
-    page.once("dialog", (dialog) => dialog.accept());
     await boChoose("Suspendér");
+    await answered(page, true);
     const suspendedRow = page.locator(".portal-people .member").filter({ hasText: "Bo Invented" }).filter({ hasText: "Suspenderet" });
     const suspendedShown = await suspendedRow.waitFor({ timeout: 10_000 }).then(
       () => true,
@@ -3018,8 +3018,8 @@ async function child(url, fixtures) {
         () => true,
         () => false,
       );
-    page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Træk tilbage: venter@example.test" }).click();
+    await answered(page, true);
     const withdrawnSaid = await page
       .getByText("Invitationen til venter@example.test er trukket tilbage.")
       .waitFor({ timeout: 10_000 })
@@ -3093,12 +3093,12 @@ async function child(url, fixtures) {
       JSON.stringify(rowsText),
     );
     const removeSecond = page.getByRole("button", { name: "Fjern adgangsnøgle 2, oprettet 10. dec. 2026", exact: true });
-    page.once("dialog", (dialog) => dialog.dismiss());
     await removeSecond.click();
+    await answered(page, false);
     await settle();
     const declinedKept = portal.removedPasskeys.length === 0 && (await passkeyRows.count()) === 2;
-    page.once("dialog", (dialog) => dialog.accept());
     await removeSecond.click();
+    await answered(page, true);
     const removedSaid = await page
       .getByText("Adgangsnøglen er fjernet, og du er logget ud alle andre steder end her.")
       .waitFor({ timeout: 10_000 })
@@ -3166,12 +3166,12 @@ async function child(url, fixtures) {
     }
     // Fjern asks first, naming the agent; declined, nothing is sent; accepted, that one goes and the page says so.
     const removeOles = agentsSection.getByRole("button", { name: "Fjern Kodeeditoren", exact: true });
-    page.once("dialog", (dialog) => dialog.dismiss());
     await removeOles.click();
+    await answered(page, false);
     await settle();
     const agentKept = agents.sent.length === 0 && (await agentRows.count()) === 2;
-    page.once("dialog", (dialog) => dialog.accept());
     await removeOles.click();
+    await answered(page, true);
     const agentRemovedSaid = await agentsSection
       .getByRole("status")
       .getByText("Kodeeditoren har ikke længere adgang.", { exact: true })
@@ -3189,12 +3189,12 @@ async function child(url, fixtures) {
       `kept ${agentKept}, said ${agentRemovedSaid}, sent ${JSON.stringify(agents.sent)}`,
     );
     // Turning agents off asks first; declined, nothing is sent and the switch stays on; accepted, every agent goes with it.
-    page.once("dialog", (dialog) => dialog.dismiss());
     await consentSwitch.click();
+    await answered(page, false);
     await settle();
     const offKept = agents.sent.length === 1 && (await consentSwitch.getAttribute("aria-checked")) === "true";
-    page.once("dialog", (dialog) => dialog.accept());
     await consentSwitch.click();
+    await answered(page, true);
     const offSaid = await agentsSection
       .getByRole("status")
       .getByText("Agenter er slået fra, og alle agenter har mistet adgangen.", { exact: true })
@@ -3232,8 +3232,8 @@ async function child(url, fixtures) {
       `said ${onRefused}, sent ${JSON.stringify(agents.sent)}`,
     );
     // Log ud på alle enheder asks first; declined, nothing is sent and the person stays.
-    page.once("dialog", (dialog) => dialog.dismiss());
     await page.getByRole("button", { name: "Log ud på alle enheder", exact: true }).click();
+    await answered(page, false);
     await settle();
     check(
       "Log ud på alle enheder asks first, and declined, sends nothing",

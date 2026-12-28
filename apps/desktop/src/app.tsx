@@ -12,6 +12,7 @@ import { useUpdater } from "./components/update.tsx";
 import { errorText, withoutTryAgain } from "./components.tsx";
 import { addressOf, atAddress } from "./lib/address.ts";
 import { adjustPortfolio } from "./lib/adjust.ts";
+import { type Asking, drawAsks } from "./lib/ask-first.ts";
 import { changedBetween } from "./lib/changed.ts";
 import { keepClearOfBar } from "./lib/clear-of-bar.ts";
 import { canClose } from "./lib/closes.ts";
@@ -364,7 +365,10 @@ export function App() {
       const next = back && KINDS.has(back.kind) ? (back as View) : viewAsked();
       setMissing(next ? null : "");
       if (!next) return;
-      if (!back) history.replaceState(stateOf(next), "", addressHere(next));
+      if (!back) {
+        moved.current = true;
+        history.replaceState(stateOf(next), "", addressHere(next));
+      }
       startTransition(() => setViewNow(next));
     };
     window.addEventListener("popstate", onPop);
@@ -372,6 +376,9 @@ export function App() {
   }, [addressHere]);
   // "Gå til", open or not: ⌘K (Ctrl K off a Mac) opens it, and closes it again.
   const [going, setGoing] = useState(false);
+  // A question asked before something is done (lib/ask-first.ts).
+  const [asking, setAsking] = useState<Asking | null>(null);
+  useEffect(() => drawAsks(setAsking), []);
   // How many choices Gå til has made: each lands on the page's heading (Landed).
   const [landing, setLanding] = useState(0);
   // The app's keys (lib/keys.ts): ⌘K Gå til, ⌘1–⌘6 the places, ⌘, Indstillinger, ⌘F the list's search, or Gå til
@@ -828,11 +835,14 @@ export function App() {
     const row = project === null ? undefined : loaded.data?.projects.find((x) => x.number === project);
     return row ? () => setView({ kind: "project", key: row.key, from: "projects", ...(kind === "crew" ? { part: "crew" } : {}) }) : null;
   };
-  // I dag not opened yet: counted once Omnie is idle, so the menu says it from the start, not only once I dag has been visited
-  // (the audit of 2026-12-26). Its code is had first, so a lost connection is only a count that isn't there.
-  const counts = office && tasks && waits === null && place !== "today" && loaded.data !== null;
+  // Away from I dag, what waits there is counted once Omnie is idle, and again as a colleague writes (its own read hears of
+  // it) or the person goes on to another place: the menu says it from the start, and stays right while they work elsewhere.
+  // Its code is had first, so a lost connection is only a count that isn't there.
+  const counts = office && tasks && place !== "today" && loaded.data !== null;
   const [counting, setCounting] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: counted again for each place gone to.
   useEffect(() => {
+    setCounting(false);
     if (!counts) return;
     const later = setTimeout(() => {
       void import("./views/today.tsx").then(
@@ -841,7 +851,7 @@ export function App() {
       );
     }, 1500);
     return () => clearTimeout(later);
-  }, [counts]);
+  }, [counts, place]);
   const todayWays = {
     toPaymentPlans,
     toBudgets,
@@ -897,6 +907,15 @@ export function App() {
         // Signed out already is what was wanted; anything else must be known, on a computer others use.
         (e: unknown) => (e === "signed-out" ? window.location.assign("/") : window.alert(t.portal.signOutFailed)),
       );
+  const askedFirst = asking ? (
+    <asking.Dialog
+      question={asking.question}
+      answer={(yes) => {
+        setAsking((now) => (now === asking ? null : now));
+        asking.answer(yes);
+      }}
+    />
+  ) : null;
   // A fitter (module 7): their own page, laid out for a phone, in place of the office's places.
   if (recordsRole === "fitter") {
     return (
@@ -921,6 +940,7 @@ export function App() {
             <KeepFocus />
           </Suspense>
         </LoadBoundary>
+        {askedFirst}
       </Above>
     );
   }
@@ -1371,6 +1391,7 @@ export function App() {
             </LoadBoundary>
           </GuideContext.Provider>
         </main>
+        {askedFirst}
         <Palette
           t={t}
           open={going}

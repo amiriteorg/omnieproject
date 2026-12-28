@@ -4,6 +4,7 @@ import { MoreMenu } from "../components/more-menu.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.tsx";
+import { askFirst } from "../lib/ask-first.ts";
 import { heldRole } from "../lib/held.ts";
 import { capabilities } from "../lib/ipc.ts";
 import {
@@ -172,26 +173,28 @@ export function PortalPeople({ t, lang }: { t: DesktopUi; lang: Lang }) {
       return to.length > 1 || !last ? { ok: true, text: fill(t.portal.invitedAll, { count: to.length }) } : last;
     });
   };
-  const newPasskey = (m: Member) => {
-    if (!window.confirm(fill(t.portal.recoverConfirm, { name: m.name }))) return;
+  const newPasskey = async (m: Member) => {
+    if (!(await askFirst({ text: fill(t.portal.recoverConfirm, { name: m.name }), action: t.portal.recoverSend, cancel: t.portal.cancel })))
+      return;
     act(async () => outcome(await recover(session.orgId, m.email, portal), t.portal.recovered, t.portal.recoveredLink, m.email));
   };
   const date = (iso: string) =>
     new Intl.DateTimeFormat(lang === "da" ? "da-DK" : "en-GB", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
   const again = (p: PendingInvitation) =>
     act(async () => outcome(await resendInvitation(session.orgId, p.id, portal), t.portal.resent, t.portal.resentLink, p.email));
-  const withdraw = (p: PendingInvitation) => {
-    if (!window.confirm(fill(t.portal.withdrawConfirm, { email: p.email }))) return;
+  const withdraw = async (p: PendingInvitation) => {
+    if (!(await askFirst({ text: fill(t.portal.withdrawConfirm, { email: p.email }), action: t.portal.withdraw, cancel: t.portal.cancel })))
+      return;
     act(async () => {
       await withdrawInvitation(session.orgId, p.id, portal);
       return { ok: true, text: fill(t.portal.withdrawn, { email: p.email }) };
     });
   };
-  const giveRole = (m: Member, next: HeldRole) => {
+  const giveRole = async (m: Member, next: HeldRole) => {
     if (next === heldRole(m)) return;
     const named = { name: m.name, role: roleName(next), org };
     // Declined, nothing is sent; the menu shows the role the member has, which is still the list's.
-    if (!window.confirm(fill(t.portal.roleConfirm, named))) return;
+    if (!(await askFirst({ text: fill(t.portal.roleConfirm, named), action: t.portal.roleGive, cancel: t.portal.cancel }))) return;
     act(async () => {
       await changeRole(session.orgId, m.id, next, portal);
       // One's own: what the app offers is by the role, so it is opened again with the new one.
@@ -199,8 +202,11 @@ export function PortalPeople({ t, lang }: { t: DesktopUi; lang: Lang }) {
       return { ok: true, text: fill(t.portal.roleChanged, named) };
     });
   };
-  const suspend = (m: Member) => {
-    if (!window.confirm(fill(t.portal.suspendConfirm, { name: m.name, org }))) return;
+  const suspend = async (m: Member) => {
+    if (
+      !(await askFirst({ text: fill(t.portal.suspendConfirm, { name: m.name, org }), action: t.portal.suspend, cancel: t.portal.cancel }))
+    )
+      return;
     act(async () => {
       await suspendMember(session.orgId, m.id, true, portal);
       return { ok: true, text: fill(t.portal.suspendedSaid, { name: m.name, org }) };
@@ -211,8 +217,9 @@ export function PortalPeople({ t, lang }: { t: DesktopUi; lang: Lang }) {
       await suspendMember(session.orgId, m.id, false, portal);
       return { ok: true, text: fill(t.portal.unsuspended, { name: m.name, org }) };
     });
-  const remove = (m: Member) => {
-    if (!window.confirm(fill(t.portal.removeConfirm, { name: m.name, org }))) return;
+  const remove = async (m: Member) => {
+    if (!(await askFirst({ text: fill(t.portal.removeConfirm, { name: m.name, org }), action: t.portal.remove, cancel: t.portal.cancel })))
+      return;
     act(async () => {
       await removeMember(session.orgId, m.id, portal);
       return { ok: true, text: fill(t.portal.removed, { name: m.name, org }) };
@@ -321,7 +328,7 @@ export function PortalPeople({ t, lang }: { t: DesktopUi; lang: Lang }) {
                   variant="outline"
                   disabled={busy}
                   aria-label={fill(t.portal.withdrawFor, { email: p.email })}
-                  onClick={() => withdraw(p)}
+                  onClick={() => void withdraw(p)}
                 >
                   {t.portal.withdraw}
                 </Button>
@@ -352,7 +359,7 @@ export function PortalPeople({ t, lang }: { t: DesktopUi; lang: Lang }) {
                 <Select
                   value={heldRole(m)}
                   disabled={busy || (capabilities.demo && m.id === me)}
-                  onValueChange={(v) => giveRole(m, v as HeldRole)}
+                  onValueChange={(v) => void giveRole(m, v as HeldRole)}
                 >
                   <SelectTrigger
                     className="w-60 max-w-full flex-1 sm:flex-none"
@@ -371,19 +378,19 @@ export function PortalPeople({ t, lang }: { t: DesktopUi; lang: Lang }) {
                 </Select>
                 {m.id === me ? (
                   // The others' menu button's room, so the roles stand under each other.
-                  <span aria-hidden="true" className="w-[28px] pointer-coarse:w-[44px]" />
+                  <span aria-hidden="true" className="w-8 pointer-coarse:w-11" />
                 ) : (
                   <MoreMenu
                     label={fill(t.portal.memberMore, { name: m.name })}
                     actions={[
-                      { icon: "passkey", label: t.portal.recover, run: () => newPasskey(m), disabled: busy },
+                      { icon: "passkey", label: t.portal.recover, run: () => void newPasskey(m), disabled: busy },
                       m.suspended
                         ? { icon: "undo", label: t.portal.unsuspend, run: () => unsuspend(m), disabled: busy }
-                        : { icon: "closed", label: t.portal.suspend, run: () => suspend(m), disabled: busy },
+                        : { icon: "closed", label: t.portal.suspend, run: () => void suspend(m), disabled: busy },
                       {
                         icon: "remove",
                         label: fill(t.portal.removeFor, { name: m.name, org }),
-                        run: () => remove(m),
+                        run: () => void remove(m),
                         disabled: busy,
                         apart: true,
                       },

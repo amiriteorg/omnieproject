@@ -1,6 +1,7 @@
 import { type DesktopUi, fill, type Lang } from "@omnie/localization";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../components/ui/button.tsx";
+import { askFirst } from "../lib/ask-first.ts";
 import { decideRecovery, type PortalSession, portalSession, signOut, type WaitingRecovery, waitingRecoveries } from "../lib/web/portal.ts";
 
 // Recoveries waiting for this organization's consent (ADR-0009 W3c, docs/plans/w3c-recovery-consent.md), for Indstillinger in the
@@ -57,10 +58,17 @@ export function PortalConsents({ t, lang }: { t: DesktopUi; lang: Lang }) {
   if (!session || (list.length === 0 && !said)) return null;
   const date = (iso: string) =>
     new Intl.DateTimeFormat(lang === "da" ? "da-DK" : "en-GB", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
-  const decide = (r: WaitingRecovery, decision: "consent" | "refuse") => {
+  const decide = async (r: WaitingRecovery, decision: "consent" | "refuse") => {
     // Both decisions are asked first: a consent lets the recovery take the person's passkeys, a refusal stops it for good.
     const ask = decision === "consent" ? t.portal.consentGiveConfirm : t.portal.consentRefuseConfirm;
-    if (!window.confirm(fill(ask, { name: r.person }))) return;
+    if (
+      !(await askFirst({
+        text: fill(ask, { name: r.person }),
+        action: decision === "consent" ? t.portal.consentGive : t.portal.consentRefuse,
+        cancel: t.portal.cancel,
+      }))
+    )
+      return;
     setBusy(true);
     setSaid(null);
     setSignInAgain(false);
@@ -101,7 +109,7 @@ export function PortalConsents({ t, lang }: { t: DesktopUi; lang: Lang }) {
                   size="sm"
                   disabled={busy}
                   aria-label={fill(t.portal.consentGiveFor, { name: r.person })}
-                  onClick={() => decide(r, "consent")}
+                  onClick={() => void decide(r, "consent")}
                 >
                   {t.portal.consentGive}
                 </Button>
@@ -111,7 +119,7 @@ export function PortalConsents({ t, lang }: { t: DesktopUi; lang: Lang }) {
                   variant="outline"
                   disabled={busy}
                   aria-label={fill(t.portal.consentRefuseFor, { name: r.person })}
-                  onClick={() => decide(r, "refuse")}
+                  onClick={() => void decide(r, "refuse")}
                 >
                   {t.portal.consentRefuse}
                 </Button>

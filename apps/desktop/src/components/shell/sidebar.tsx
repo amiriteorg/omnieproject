@@ -105,8 +105,14 @@ function NavItem({
       />
       <span className={folded ? "sr-only" : "min-w-0 flex-1 truncate text-left"}>{label}</span>
       {folded && count !== undefined && !plain ? (
-        <span className="absolute top-0.5 right-0.5 min-w-[15px] rounded-full bg-primary px-1 text-center font-semibold text-note text-primary-foreground tabular-nums leading-[15px]">
-          {count}
+        <span
+          className={cn(
+            "absolute top-0.5 min-w-[15px] rounded-full bg-primary text-center font-semibold text-note text-primary-foreground tabular-nums leading-[15px]",
+            // Three signs start further out, beside the icon and not over it.
+            count > 99 ? "-right-1.5 px-0.5" : "right-0.5 px-1",
+          )}
+        >
+          {count > 99 ? "99+" : count}
         </span>
       ) : null}
       {count !== undefined && !folded ? (

@@ -7,7 +7,7 @@
 //   node apps/desktop/e2e/roles-checks.mjs http://127.0.0.1:4810/
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { launch } from "./browser.mjs";
+import { answered, launch } from "./browser.mjs";
 import { seeAs } from "./menu.mjs";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
@@ -225,16 +225,16 @@ const ADDRESS = {
     (await pg.locator(".pending").filter({ hasText: "eksempel.example" }).filter({ hasText: "Montør" }).count()) === 3 &&
       (await field.inputValue()) === "",
   );
-  pg.on("dialog", (d) => void d.accept());
-  const choose = async (name, what) => {
+  const choose = async (name, what, asks = true) => {
     await pg.getByRole("button", { name: `Mere om ${name}`, exact: true }).click();
     await pg.getByRole("menuitem", { name: what }).click();
+    if (asks) await answered(pg, true);
     await pg.waitForTimeout(400);
   };
   await choose("Mette Krogh", "Suspendér");
   const row = pg.locator(".member").filter({ hasText: "Mette Krogh" });
   check("a member suspended is said to be", (await row.innerText()).includes("Suspenderet"), await said());
-  await choose("Mette Krogh", "Ophæv suspendering");
+  await choose("Mette Krogh", "Ophæv suspendering", false);
   check("and lifted, not", !(await row.innerText()).includes("Suspenderet"), await said());
   await choose("Karen Holm", /^Fjern Karen Holm/);
   check(

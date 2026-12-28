@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { AboutButton, AboutText, useAbout } from "../components/panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { errorText } from "../components.tsx";
+import { askFirst } from "../lib/ask-first.ts";
 import { api, errorCode } from "../lib/ipc.ts";
 import {
   addPasskey,
@@ -105,7 +106,8 @@ export function PortalAccount({ t, lang }: { t: DesktopUi; lang: Lang }) {
    * way, so a passkey removed elsewhere meanwhile goes from it too. */
   const remove = async (key: Passkey, n: number) => {
     const named = { n: String(n), date: date(key.createdAt) };
-    if (!window.confirm(fill(t.portal.passkeyRemoveConfirm, named))) return;
+    if (!(await askFirst({ text: fill(t.portal.passkeyRemoveConfirm, named), action: t.portal.passkeyRemove, cancel: t.portal.cancel })))
+      return;
     setRemoving(true);
     setSaid(null);
     setSignInAgain(null);
@@ -130,7 +132,11 @@ export function PortalAccount({ t, lang }: { t: DesktopUi; lang: Lang }) {
    * and the portal's sign-in page shows. Files that couldn't be cleared stop the sign-out, so the person knows. A sign-out that fails is
    * said too, never passed over: on a computer others use, the person must know they are still signed in. */
   const leave = async (everywhere: boolean) => {
-    if (everywhere && !window.confirm(t.portal.signOutEverywhereConfirm)) return;
+    if (
+      everywhere &&
+      !(await askFirst({ text: t.portal.signOutEverywhereConfirm, action: t.portal.signOutEverywhere, cancel: t.portal.cancel }))
+    )
+      return;
     setBusy(true);
     setError(null);
     setSignInAgain(null);

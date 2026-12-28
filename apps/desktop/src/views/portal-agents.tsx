@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Row } from "../components/setting-row.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Switch } from "../components/ui/switch.tsx";
+import { askFirst } from "../lib/ask-first.ts";
 import { type PortalAgent, type PortalAgents, portalAgents, removeAgent, setAgentConsent, signOut } from "../lib/web/portal.ts";
 
 // Indstillinger › Agenter (module 10a, ADR-0011), in the web build the portal serves: the organization's consent to agents, which an
@@ -85,12 +86,12 @@ export function PortalAgentsSettings({ t, lang }: { t: DesktopUi; lang: Lang }) 
 
   const date = (iso: string) =>
     new Intl.DateTimeFormat(lang === "da" ? "da-DK" : "en-GB", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
-  const turn = (on: boolean) => {
-    if (!on && !window.confirm(a.offConfirm)) return;
+  const turn = async (on: boolean) => {
+    if (!on && !(await askFirst({ text: a.offConfirm, action: a.turnOff, cancel: t.portal.cancel }))) return;
     act(() => setAgentConsent(on), on ? a.turnedOn : a.turnedOff);
   };
-  const remove = (agent: PortalAgent) => {
-    if (!window.confirm(fill(a.removeConfirm, { name: agent.name }))) return;
+  const remove = async (agent: PortalAgent) => {
+    if (!(await askFirst({ text: fill(a.removeConfirm, { name: agent.name }), action: a.remove, cancel: t.portal.cancel }))) return;
     act(() => removeAgent(agent.id), fill(a.removed, { name: agent.name }));
   };
   const copy = () => {
@@ -169,7 +170,7 @@ export function PortalAgentsSettings({ t, lang }: { t: DesktopUi; lang: Lang }) 
                     size="sm"
                     disabled={busy}
                     aria-label={fill(a.removeFor, { name: agent.name })}
-                    onClick={() => remove(agent)}
+                    onClick={() => void remove(agent)}
                   >
                     {a.remove}
                   </Button>

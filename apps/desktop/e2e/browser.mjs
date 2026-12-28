@@ -138,3 +138,12 @@ function launchChrome() {
   if (!executablePath) throw new Error("Set OMNIE_E2E_CHROME to a Chrome or Chromium executable.");
   return chromium.launch({ executablePath, headless: true });
 }
+
+/** Omnie's own question before something is done (lib/ask-first.ts), answered: with what it does, or with Annullér. */
+export async function answered(page, yes) {
+  const asked = page.getByRole("alertdialog");
+  await asked.waitFor({ timeout: 10_000 });
+  const buttons = asked.getByRole("button");
+  await (yes ? buttons.last() : buttons.first()).click();
+  await asked.waitFor({ state: "detached" });
+}

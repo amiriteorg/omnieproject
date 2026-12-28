@@ -25,7 +25,7 @@ interface Kept {
 
 export interface KeptRecords extends Records {
   /** Asks whether anything has been written, and tells those listening where it has, by someone else. */
-  look(): Promise<void>;
+  look(): Promise<"signed-out" | null>;
   /** Told when someone else has written: what was read may be old. */
   listen(changed: () => void): () => void;
 }
@@ -242,7 +242,8 @@ export function keptRecords(
     customer: (calculation) => read(`customer/${calculation}`, (portal) => portal.customer(calculation)),
     keepCustomer: (calculation, revision, text) => write((portal) => portal.keepCustomer(calculation, revision, text)),
     async look() {
-      await ask((portal) => portal.mark());
+      const { result } = await ask((portal) => portal.mark());
+      return !result.ok && result.failure.code === "signed-out" ? "signed-out" : null;
     },
     listen(changed) {
       listeners.add(changed);
