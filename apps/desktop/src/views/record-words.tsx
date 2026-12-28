@@ -38,7 +38,7 @@ export function Key({ label, value, note }: { label: string; value: ReactNode | 
 }
 
 /** A record's figures in one row: the one it is opened for, and what explains it at the right, on the same line. */
-export const FIGURES = "kpis record-figures m-0 flex flex-wrap items-baseline gap-x-8 gap-y-4";
+export const FIGURES = "kpis record-figures m-0 flex flex-wrap items-baseline gap-x-8 gap-y-4 @max-[480px]/work:gap-x-5";
 
 /** The one figure a page is opened for: its word small over it, the amount the largest thing there is. */
 export function Answer({ label, value, note }: { label: string; value: ReactNode | null; note: ReactNode }) {
@@ -56,18 +56,32 @@ export function Answer({ label, value, note }: { label: string; value: ReactNode
 /** What stands beside the answer and explains it: small, so it is second. */
 export function Beside({
   label,
+  short,
   value,
   note = null,
   tip,
 }: {
   label: string;
+  /** The trade's own shorthand (DB, DG) where the page is a phone's, so three figures keep to one row. */
+  short?: string;
   value: ReactNode | null;
   note?: ReactNode;
   tip?: string | undefined;
 }) {
   return (
     <div className="kpi min-w-0 pb-1" title={tip}>
-      <dt className="text-ink-3 text-note">{label}</dt>
+      <dt className="text-ink-3 text-note">
+        {short ? (
+          <>
+            <span className="@max-[480px]/work:hidden">{label}</span>
+            <abbr title={label} className="hidden no-underline @max-[480px]/work:inline">
+              {short}
+            </abbr>
+          </>
+        ) : (
+          label
+        )}
+      </dt>
       <dd className="m-0 mt-0.5 whitespace-nowrap font-medium text-title tabular-nums">{value ?? <span className="text-ink-3">–</span>}</dd>
       {note ? <dd className={KPI_NOTE}>{note}</dd> : null}
     </div>

@@ -536,6 +536,17 @@ export function CalculationEditor({
         parent={{ label: backLabel ?? c.back, go: close }}
         className="mb-0"
         title={working.title.trim() || c.newTitle}
+        rename={
+          editable
+            ? {
+                ref: titleField,
+                label: c.titleLabel,
+                value: working.title,
+                maxLength: 200,
+                change: (value) => step((w) => ({ ...w, title: plain(value, 200) }), "title"),
+              }
+            : undefined
+        }
         beside={
           // A saved draft says nothing here: how far its quote has come is said right under it. Nor does a new one: the line
           // under the title says it isn't saved yet.
@@ -647,18 +658,7 @@ export function CalculationEditor({
       <div className="quote-page grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-7 @min-[960px]/work:grid-cols-[minmax(0,1fr)_260px]">
         {/* What the page is opened for, first: its name, the price, and where the price goes. */}
         <div className="min-w-0">
-          <input
-            ref={titleField}
-            type="text"
-            aria-label={c.titleLabel}
-            placeholder={c.titleLabel}
-            className={cn(FIELD, QUIET_FIELD, "-ml-2 h-10 font-semibold text-figure tracking-[-0.018em]")}
-            maxLength={200}
-            disabled={!editable}
-            value={working.title}
-            onChange={(e) => step((w) => ({ ...w, title: plain(e.target.value, 200) }), "title")}
-          />
-          <dl aria-label={c.figures} className={cn(FIGURES, "quote-figures mt-5")}>
+          <dl aria-label={c.figures} className={cn(FIGURES, "quote-figures")}>
             <Answer
               label={c.price}
               value={figures.price.known ? money(lang, figures.price.value) : null}
@@ -673,11 +673,13 @@ export function CalculationEditor({
             <Beside label={c.cost} value={money(lang, figures.cost)} />
             <Beside
               label={c.margin}
+              short="DB"
               value={figures.margin.known ? <Lossy loss={loss}>{money(lang, figures.margin.value)}</Lossy> : null}
               note={loss ? c.loss : why(t, figures.margin)}
             />
             <Beside
               label={c.ratio}
+              short="DG"
               value={
                 figures.ratio.known ? (
                   <Lossy loss={loss}>{formatPercent(lang, figures.ratio.value.toDecimalPlaces(4).toFixed(), 1)}</Lossy>

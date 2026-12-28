@@ -3240,7 +3240,7 @@ async function child(url, fixtures) {
       portal.everywhere === 0 && portal.signedOut === 0 && (await page.getByRole("button", { name: "Log ud", exact: true }).count()) === 1,
       `everywhere ${portal.everywhere}, signed out ${portal.signedOut}`,
     );
-    await page.getByLabel("Ryd mine filer i denne browser", { exact: false }).check();
+    await page.getByRole("checkbox", { name: "Ryd mine filer i denne browser" }).check();
     // Log ud goes to the portal's sign-in (here this origin's /, where the app is again): a navigation these checks start. The app
     // then opens where it was left and puts that in the address, before or after the load event as the engine has it, so the
     // address is watched from before the press, and the load is the new document's.

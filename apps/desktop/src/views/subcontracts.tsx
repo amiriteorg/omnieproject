@@ -1084,12 +1084,6 @@ function DecisionLine({
           ) : null}
         </span>
         {judged ? <span className="sr-only">{[judged, justified].filter(Boolean).join(" · ")}</span> : null}
-        {held ? (
-          <span className="flex items-center gap-1.5 text-body text-ink-2">
-            <Icon name="attention" size={13} className="text-warn" />
-            {fill(u.heldBecause, { reason: bill.body.hold })}
-          </span>
-        ) : null}
         {found.length > 0 ? (
           <ul className="m-0 grid list-none gap-0.5 p-0">
             {found.map(({ text, drawn }) => (
@@ -1101,6 +1095,13 @@ function DecisionLine({
           </ul>
         ) : null}
       </div>
+      {/* Why it is held, in the person's own words: the row's whole width, under the rest, so a sentence keeps to one line. */}
+      {held ? (
+        <span className="order-3 flex basis-full items-start gap-1.5 text-body text-ink-2">
+          <Icon name="attention" size={13} className="mt-[3px] text-warn" />
+          {fill(u.heldBecause, { reason: bill.body.hold })}
+        </span>
+      ) : null}
       <InvoiceBar t={t} lang={lang} d={d} said={[judged, justified, ...found.map((f) => f.text)].filter(Boolean).join("\n")} />
       <div className="grid gap-0.5 @min-[760px]/work:min-w-[9rem] @min-[760px]/work:justify-items-end @min-[760px]/work:text-right">
         <span className="font-semibold text-lead tabular-nums">{amount(lang, parseDecimal(bill.body.amount))}</span>

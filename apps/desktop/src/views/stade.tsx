@@ -1181,17 +1181,21 @@ function StadeEditor({
                     {e.months.month}
                   </th>
                   {stade.parts.map((p) => (
-                    <th key={p.id} scope="col" className={cn(TH, "w-[96px] min-w-[92px] text-right")}>
+                    <th
+                      key={p.id}
+                      scope="col"
+                      className={cn(TH, "w-[96px] min-w-[92px] text-right @max-[900px]/work:w-[76px] @max-[900px]/work:min-w-[76px]")}
+                    >
                       {p.name || "–"}
                     </th>
                   ))}
                   <th scope="col" className={cn(TH, "w-[80px] text-right")}>
                     {e.months.whole}
                   </th>
-                  <th scope="col" className={cn(TH, "w-[120px] text-right")}>
+                  <th scope="col" className={cn(TH, "w-[120px] text-right @max-[900px]/work:w-[92px]")}>
                     {e.months.earned}
                   </th>
-                  <th scope="col" className={cn(TH, "w-[120px] text-right")}>
+                  <th scope="col" className={cn(TH, "w-[120px] text-right @max-[900px]/work:w-[92px]")}>
                     {e.months.invoiced}
                   </th>
                   <th scope="col" className={TH}>
@@ -1210,7 +1214,8 @@ function StadeEditor({
                   return (
                     <tr key={m.month} data-month={m.month}>
                       <th scope="row" className={cn(PINNED, "whitespace-nowrap px-3 py-1.5 pl-5 text-left align-middle font-medium")}>
-                        {monthName}
+                        <span className="@max-[900px]/work:hidden">{monthName}</span>
+                        <span className="hidden @max-[900px]/work:inline">{formatMonth(lang, m.month, "short")}</span>
                       </th>
                       {stade.parts.map((p) => (
                         <td

@@ -1792,6 +1792,12 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     display: none;
   }
 }
+/* A tablet: the fields stand in columns, so the words over them are said once, over the first instalment. */
+@container work (min-width: 600px) and (max-width: 959.98px) {
+  .payment-plan-rows > tbody > tr:not(:first-child) > td[data-label]::before {
+    display: none;
+  }
+}
 @container work (max-width: 599.98px) {
   .payment-plan-rows > tbody > tr:not(.payment-plan-total) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1800,6 +1806,10 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
       "phase due"
       "share amount"
       "invoice actions";
+  }
+  /* Its name needs no word over it. */
+  .payment-plan-rows > tbody > tr > td[data-label]:first-child::before {
+    display: none;
   }
 }
 
@@ -1901,7 +1911,7 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   .budget-lines > tbody > tr {
     display: grid;
     align-items: center;
-    gap: 2px 4px;
+    gap: 4px;
     padding: 8px 0;
   }
   .calc-lines > tbody > tr > *,
@@ -1950,12 +1960,14 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     display: none;
   }
   .budget-lines > tbody > tr {
-    grid-template-columns: 30px minmax(0, 1fr) minmax(0, 7rem) 36px;
+    grid-template-columns: 22px minmax(0, 1fr) minmax(0, 6.5rem) 32px;
     grid-template-areas: "no name cost act";
+    /* A budget's field is 4px wider than its cell at each side, so its words stand under the head's: 12 leaves 4. */
+    column-gap: 12px;
     padding-inline: 8px 0;
   }
   .budget-lines.compared > tbody > tr {
-    grid-template-columns: 30px minmax(0, 1fr) minmax(0, 8.5rem) 36px;
+    grid-template-columns: 22px minmax(0, 1fr) minmax(0, 8rem) 32px;
     grid-template-areas:
       "no name name act"
       ". before cost ."
@@ -1978,6 +1990,14 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   }
   .budget-lines .budget-cost {
     grid-area: cost;
+  }
+  /* As tall as a name on two or three lines beside it. */
+  .budget-lines > tbody > tr:not(.budget-total) > .budget-cost {
+    align-self: stretch;
+  }
+  .budget-lines .budget-cost > span,
+  .budget-lines .budget-cost > span > input {
+    height: 100%;
   }
   .budget-lines .budget-moved {
     grid-area: moved;

@@ -679,9 +679,10 @@ export function BudgetEditor({
       <dl aria-label={e.figures} className={FIGURES}>
         <Answer label={e.revenue} value={money(lang, figures.cost.plus(figures.margin))} note={null} />
         <Beside label={e.cost} value={money(lang, figures.cost)} />
-        <Beside label={e.margin} value={money(lang, figures.margin)} />
+        <Beside label={e.margin} short="DB" value={money(lang, figures.margin)} />
         <Beside
           label={e.ratio}
+          short="DG"
           value={figures.ratio.known ? percent(lang, figures.ratio.value) : null}
           note={
             comparison?.ratio.change && basisKept

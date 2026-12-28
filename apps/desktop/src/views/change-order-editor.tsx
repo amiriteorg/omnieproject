@@ -740,9 +740,10 @@ export function ChangeOrderEditor({
       <dl aria-label={e.figures} className={FIGURES}>
         <Answer label={e.revenue} value={money(lang, figures.cost.plus(figures.margin))} note={null} />
         <Beside label={e.cost} value={money(lang, figures.cost)} />
-        <Beside label={e.margin} value={<Lossy loss={loss}>{money(lang, figures.margin)}</Lossy>} note={loss ? e.loss : null} />
+        <Beside label={e.margin} short="DB" value={<Lossy loss={loss}>{money(lang, figures.margin)}</Lossy>} note={loss ? e.loss : null} />
         <Beside
           label={e.ratio}
+          short="DG"
           value={figures.ratio.known ? <Lossy loss={loss}>{percent(lang, figures.ratio.value)}</Lossy> : null}
           note={figures.ratio.known ? (loss ? e.loss : null) : e.noRatio}
         />

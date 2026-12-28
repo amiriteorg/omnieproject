@@ -18,6 +18,9 @@ export const TrailWord = createContext("");
 /** A page's title, in its bar: large, as the name on a door. */
 export const H1 = "m-0 min-w-0 truncate font-bold text-[22px] leading-[1.25] tracking-[-0.03em] max-[900px]:text-[28px]";
 
+/** A record's name: smaller than a place's, beside the way back. */
+const HEAD_OF_RECORD = "text-[18px] max-[900px]:text-[20px]";
+
 /** How far down a narrow window its strip reaches (index.css's .topbar). */
 const STRIP = 44;
 
@@ -27,6 +30,7 @@ const STRIP = 44;
  * the title has scrolled away, a strip at the top says it. */
 export function PageHead({
   title,
+  rename,
   parent,
   headingRef,
   beside,
@@ -37,6 +41,16 @@ export function PageHead({
   className,
 }: {
   title: ReactNode;
+  /** Where the title is the person's to write, as its own field. */
+  rename?:
+    | {
+        readonly label: string;
+        readonly value: string;
+        readonly maxLength: number;
+        readonly change: (value: string) => void;
+        readonly ref?: Ref<HTMLInputElement>;
+      }
+    | undefined;
   /** What this page was opened from, as a way back: a record's list. */
   parent?: { readonly label: string; readonly go: () => void } | undefined;
   headingRef?: Ref<HTMLHeadingElement>;
@@ -78,6 +92,22 @@ export function PageHead({
       sayInBar(null);
     };
   }, [word, record]);
+  const heading = (
+    <h1
+      ref={headingRef}
+      id={info ? headingId : undefined}
+      tabIndex={-1}
+      data-long={(word !== null && word.length > 13) || undefined}
+      title={typeof title === "string" ? title : undefined}
+      className={cn(
+        H1,
+        parent && HEAD_OF_RECORD,
+        rename ? "min-w-[9ch] whitespace-pre px-2 text-transparent" : parent && "max-[600px]:line-clamp-2 max-[600px]:whitespace-normal",
+      )}
+    >
+      {title}
+    </h1>
+  );
   return (
     <>
       <header ref={head} className={cn("view-head page-bar", parent && "of-record", className)}>
@@ -93,16 +123,28 @@ export function PageHead({
               </span>
             </nav>
           ) : null}
-          <h1
-            ref={headingRef}
-            id={info ? headingId : undefined}
-            tabIndex={-1}
-            data-long={(word !== null && word.length > 13) || undefined}
-            title={typeof title === "string" ? title : undefined}
-            className={cn(H1, parent && "text-[18px] max-[900px]:text-[20px] max-[600px]:line-clamp-2 max-[600px]:whitespace-normal")}
-          >
-            {title}
-          </h1>
+          {rename ? (
+            // The name is where it is written: the heading under it gives the field its width, and its words to a screen reader.
+            <span className="page-rename -ml-2 grid min-w-0 max-[900px]:w-full [&>*]:[grid-area:1/1]">
+              {heading}
+              <input
+                ref={rename.ref}
+                type="text"
+                aria-label={rename.label}
+                placeholder={rename.label}
+                maxLength={rename.maxLength}
+                value={rename.value}
+                onChange={(e) => rename.change(e.target.value)}
+                className={cn(
+                  H1,
+                  HEAD_OF_RECORD,
+                  "w-full rounded-[8px] border-0 bg-transparent px-2 text-ink hover:bg-hover focus:bg-card",
+                )}
+              />
+            </span>
+          ) : (
+            heading
+          )}
           {info ? <AboutButton about={about} of={headingId} /> : null}
           {beside}
           {summary ? (
