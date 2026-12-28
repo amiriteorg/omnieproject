@@ -108,7 +108,7 @@ const browser = await launch();
   await settled(pg);
   check(
     "a project in the row has the whole picture, and the row stays",
-    (await says(pg)) === "Strandvejen 12: Af hver 100 kr. bliver 12 kr. til DB" &&
+    (await says(pg)) === "Strandvejen 12: 12 % bliver til DB" &&
       (await bands(pg)) === 7 &&
       (await picks.count()) === 7 &&
       (await flow(pg).getByRole("button", { name: "Åbn projektet" }).isVisible()),
@@ -150,8 +150,8 @@ const browser = await launch();
   const pg = await open(browser);
   const expected = flat(await pg.locator(".key-figures > .kpi").nth(1).innerText());
   check(
-    "its answer is the page's expected DG, as kroner of every 100",
-    expected.includes("16,3 %") && (await says(pg)) === "Af hver 100 kr. bliver 16 kr. til DB",
+    "its answer is the page's expected DG, as a whole percent",
+    expected.includes("16,3 %") && (await says(pg)) === "16 % bliver til DB",
     `${expected} | ${await says(pg)}`,
   );
   const names = (await flow(pg).locator('.flow-name[data-side="from"] > span:first-child').allInnerTexts()).map(flat);
@@ -201,7 +201,7 @@ const browser = await launch();
   await settled(pg);
   check(
     "a project pressed has the whole picture, and its own answer",
-    (await says(pg)) === "Strandvejen 12: Af hver 100 kr. bliver 12 kr. til DB" && (await bands(pg)) === 7,
+    (await says(pg)) === "Strandvejen 12: 12 % bliver til DB" && (await bands(pg)) === 7,
     `${await says(pg)}, ${await bands(pg)} bands`,
   );
   check("it is said to be chosen", (await from(pg, "Strandvejen 12").getAttribute("aria-pressed")) === "true");
@@ -212,7 +212,7 @@ const browser = await launch();
   await settled(pg);
   check(
     "put back: every project again, and the keyboard is still in the chart",
-    (await bands(pg)) === 47 && (await says(pg)) === "Af hver 100 kr. bliver 16 kr. til DB" && (await focused(pg)) !== "",
+    (await bands(pg)) === 47 && (await says(pg)) === "16 % bliver til DB" && (await focused(pg)) !== "",
     await focused(pg),
   );
 

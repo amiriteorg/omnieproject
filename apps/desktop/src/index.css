@@ -185,7 +185,9 @@
     --ink-3: #62616a;
     /* The one blue: the selection, the caret, what is held and the keyboard's ring. The primary action is ink. */
     --accent: #2563eb;
-    --accent-soft: rgba(37, 99, 235, 0.13);
+    --accent-soft: rgba(37, 99, 235, 0.16);
+    /* Words in the blue on its own tint: a step deeper, 5:1 or more. */
+    --accent-ink: #1d4ed8;
     --action: #17181c;
     --action-ink: #ffffff;
     /* All is well, by its icon or its word: the green of money earned, one good. */
@@ -232,8 +234,8 @@
     --heat-4: 72%;
     /* Chart series: costs grey, invoiced blue, work done ink; never a status colour. Every pair apart, measured
        2026-12-22 (OKLab ΔE ×100): 19.7 or more in normal vision, 13.5 or more for every colour vision. */
-    --series-cost: #a3abbb;
-    --series-invoiced: #3b73f0;
+    --series-cost: #8a92a3;
+    --series-invoiced: #2563eb;
     --series-earned: #1f2126;
     /* The Ordrebogen's dots (views/order-book.tsx): the pile at rest in the bars' solid glass (4.1:1 on white), stepped
        back beside a slice, and quieter still under the slice's rows. The slice itself is deep glass blue: selection. */
@@ -327,6 +329,7 @@
     --ink-3: #989ca7;
     --accent: #82a6ff;
     --accent-soft: rgba(82, 128, 246, 0.28);
+    --accent-ink: #a5bfff;
     --action: #e5e5e6;
     --action-ink: #08090a;
     --good: #4ad295;
@@ -847,20 +850,10 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   .ring-done-says {
     position: absolute;
     inset-inline: 0;
-    top: 68%;
+    top: 66%;
     font-size: var(--type-note);
     line-height: 1;
     font-variant-numeric: tabular-nums;
-  }
-  .ring-done-says::before {
-    content: "";
-    display: inline-block;
-    width: 2px;
-    height: 9px;
-    margin-right: 4px;
-    border-radius: 2px;
-    background: var(--ink);
-    vertical-align: -1px;
   }
   .months-line {
     fill: none;

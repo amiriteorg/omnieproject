@@ -153,7 +153,7 @@ async function signedChangeOrder(pg) {
   check(
     "none yet: the page says so, and the demo's sold calculation waits for a plan with its price",
     empty.includes("Ingen betalingsplaner endnu") &&
-      waiting.includes("Solgt, uden betalingsplan") &&
+      waiting.startsWith("Uden betalingsplan") &&
       waiting.includes("048 Lyngby Hovedgade 22") &&
       /Solgt for [\d.]+/.test(waiting),
     waiting.slice(0, 200),
@@ -255,7 +255,7 @@ async function signedChangeOrder(pg) {
   const card = flat(await pg.locator("dl.kpis .kpi").filter({ hasText: "Planlagt" }).innerText());
   check(
     "the Planlagt card: excl. VAT with the total incl., and how far over the contract, with the icon",
-    /Ekskl\. moms · [\d.,]+ inkl\. /.test(card) &&
+    /^Planlagt [\d.,]+ kr\. [\d.,]+ inkl\. moms /.test(card) &&
       card.endsWith(`${overBy} over kontrakten`) &&
       (await pg.locator(".payment-plan-off svg").count()) === 1,
     card,
@@ -327,8 +327,8 @@ async function signedChangeOrder(pg) {
       row.includes("Opstart") &&
       waits.length > 0 &&
       waits.every((x) => x.includes("Budgetark ·") && !x.includes("048")) &&
-      (await pg.getByRole("heading", { level: 1 }).locator("..").innerText()).includes("1 betalingsplan"),
-    `${row.replace(/\s+/g, " ")} | ${waits.join(" | ")}`,
+      / ikke faktureret$/.test(flat(await pg.locator(".plans-say").innerText())),
+    `${row.replace(/\s+/g, " ")} | ${waits.join(" | ")} | ${await pg.locator(".plans-say").innerText()}`,
   );
 
   // A signed change order: said in the plan, taken in as an instalment of its own in a press.
@@ -493,7 +493,7 @@ async function signedChangeOrder(pg) {
   const rows = await pg.locator("table.payment-plan-rows tbody tr[data-row] select").first().locator("option:checked").innerText();
   check(
     "English, a narrow window: the list and the editor fit, the phases named in English",
-    list.includes("Sold, without a payment plan") && listFits && editorFits && rows === "Sold",
+    list.includes("Without a payment plan") && listFits && editorFits && rows === "Sold",
     `${listFits} ${editorFits} ${rows}`,
   );
   await pg.close();
@@ -515,18 +515,17 @@ for (const theme of ["light", "dark"]) {
   await pg.locator(".save-bar").waitFor({ state: "detached" });
   await toList(pg);
   const say = flat(await pg.locator(".plans-say").innerText());
-  check("the list's one sentence: what is left to invoice", /^[\d,<]+ (mio\. kr\.|t kr\.) mangler at blive faktureret/.test(say), say);
-  // Saved without an invoice while e-conomic has invoiced: the list says so, by the plan and in its summary.
+  check("the list's one sentence: what is left to invoice", /^[\d,<]+ (mio\. kr\.|t kr\.) ikke faktureret$/.test(say), say);
+  // Saved without an invoice while e-conomic has invoiced: the list says so, by the plan.
   const marked = await pg
     .locator(".payment-plan-economic")
     .innerText()
     .catch(() => "");
-  const summary = await pg.getByRole("heading", { level: 1 }).locator("..").innerText();
   // Marked by its icon too, not by its amber alone (the audit of 2026-12-21).
   const icon = await pg.locator(".payment-plan-economic svg").count();
   check(
     `the list: e-conomic's invoicing marked where the plan differs, with the icon (${theme})`,
-    /^e-conomic: [\d.,]+$/.test(marked) && summary.includes("1 stemmer ikke med e-conomic") && icon === 1,
+    /^e-conomic: [\d.,]+$/.test(marked) && (await pg.locator(".payment-plans-table tbody tr").count()) === 1 && icon === 1,
     `${marked} | ${icon} icon`,
   );
   const list = await audit(pg);
@@ -556,16 +555,17 @@ for (const theme of ["light", "dark"]) {
   const fix = pg.locator('[data-flaw="negative-row"]').getByRole("button", { name: "Ret beløbet" });
   if ((await fix.count()) === 1) await fix.click();
   check("its fix puts the person in the amount", await opstart.evaluate((e) => e === document.activeElement).catch(() => false));
-  // Saved so, its rows don't add up to the contract: the list counts it and marks its Planlagt (the audit of 2026-12-20
-  // found only e-conomic's differences counted there).
+  // Saved so, its rows don't add up to the contract: the list marks its Planlagt (the audit of 2026-12-20 found only
+  // e-conomic's differences said there).
   await pg.getByRole("button", { name: "Gem", exact: true }).click();
   await pg.locator(".save-bar").waitFor({ state: "detached", timeout: 10_000 });
   await toList(pg);
-  const listed = flat(await pg.locator(".view-body header p").first().innerText());
-  const marked = await pg.locator(".payment-plan-records tbody tr").first().locator(".plan-off-contract svg").count();
+  const off = pg.locator(".payment-plans-table tbody tr").first().locator(".plan-off-contract");
+  const listed = flat(await off.innerText().catch(() => ""));
+  const marked = await off.locator("svg").count();
   check(
-    "the list counts a plan whose rows don't add up to its contract, and marks its Planlagt with the icon",
-    listed.includes("1 hvor raterne ikke giver det aftalte") && marked === 1,
+    "the list marks the Planlagt of a plan whose rows don't add up to its contract, with the icon and by how much",
+    /[\d.]+ (over|under)/.test(listed) && marked === 1,
     `${listed} | ${marked}`,
   );
   await pg.close();
@@ -661,26 +661,25 @@ for (const theme of ["light", "dark"]) {
   await pg.keyboard.press("Backspace");
   await pg.keyboard.press("Tab");
   dateFieldCheck("cleared, the instalment has no date", (await due.inputValue()) === "", await due.inputValue());
-  // Dated before today and saved: the list says the instalment is overdue, with its icon, and counts the plan.
+  // Dated before today and saved: the list says the instalment is overdue, with its icon, and its sentence what is.
   await due.fill("2026-12-01");
   await pg.getByRole("button", { name: "Gem", exact: true }).click();
   await pg.locator(".save-bar").waitFor({ state: "detached" });
   await toList(pg);
   const row = pg.locator("table tbody tr").filter({ hasText: "048" }).first();
   const next = flat(await row.locator("td").last().innerText());
-  const summary = await pg.getByRole("heading", { level: 1 }).locator("..").innerText();
+  const summary = flat(await pg.locator(".plans-say").innerText());
   check(
     "the list: an instalment overdue is said, its state and date first in the bad colour with its icon, then its name",
-    next === "Forfalden siden 1. december 2026 Solgt" &&
+    next === "Forfaldt 1. december 2026 Solgt" &&
       (await row
         .locator("td")
         .last()
         .evaluate(
-          (td) =>
-            td.querySelector(".text-bad")?.textContent === "Forfalden siden 1. december 2026" && td.querySelectorAll("svg").length === 1,
+          (td) => td.querySelector(".text-bad")?.textContent === "Forfaldt 1. december 2026" && td.querySelectorAll("svg").length === 1,
         )) &&
-      summary.includes("1 med forfalden fakturering"),
-    `${next} | ${flat(summary)}`,
+      /^[\d,]+ mio\. kr\. ikke faktureret · [\d,]+ mio\. kr\. forfaldent$/.test(summary),
+    `${next} | ${summary}`,
   );
   // The audit of 2026-12-20 (M10): at 390 the money columns left "Næste rate" one letter wide, and its words broke letter
   // by letter. On a phone every word is whole.
@@ -718,7 +717,7 @@ for (const theme of ["light", "dark"]) {
   );
   check(
     "on a phone, Næste rate is under each project's name, not a column: its date or state first, three lines at most",
-    phone.column === "none" && phone.shown === phone.rows && phone.most <= 3 && under === "Forfalden siden 1. december 2026 Solgt",
+    phone.column === "none" && phone.shown === phone.rows && phone.most <= 3 && under === "Forfaldt 1. december 2026 Solgt",
     `${JSON.stringify(phone)} | ${under}`,
   );
   await pg.close();
@@ -1012,7 +1011,7 @@ for (const theme of ["light", "dark"]) {
     "a project's plan with a sum stated calls it Aftalt i alt, as the Faktureringsskema does the same figure; no Kontraktsum",
     agreed !== undefined &&
       kroner(agreed) === kroner(sheetAgreed ?? "") &&
-      omnie.includes("Kontrakt + tillæg, ekskl. moms") &&
+      /kr\. Kontrakt \+ tillæg Planlagt [\d.,]+ kr\. Ekskl\. moms /.test(omnie) &&
       !omnie.includes("Kontraktsum"),
     `${omnie.slice(0, 90)} | sheet ${sheetAgreed}`,
   );

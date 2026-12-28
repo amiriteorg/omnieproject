@@ -86,7 +86,8 @@ const audit = async (pg) => {
 // ── The answer first ────────────────────────────────────────────────────────────────────────────────────────────────
 {
   const { pg } = await page();
-  const opening = "Til og med december 2026: 1,6 mio. i omkostninger og 1,2 mio. faktureret";
+  // Everything so far names no period (28 December 2026): that it is up to December, the check after it says.
+  const opening = "1,6 mio. brugt · 1,2 mio. faktureret";
   check("the months lead with their answer: everything up to this month, short", (await says(pg)) === opening, await says(pg));
   // December, the last month that has come, says the same totals to a screen reader, exactly.
   const december = flat((await column(pg, 10).getAttribute("aria-label")) ?? "");
@@ -102,7 +103,7 @@ const audit = async (pg) => {
     spent !== null &&
       billed !== null &&
       (await says(pg)) ===
-        `Til og med december 2026: ${headlineDa(spent, largestOf(spent, billed))} i omkostninger og ${headlineDa(billed, largestOf(spent, billed))} faktureret`,
+        `${headlineDa(spent, largestOf(spent, billed))} brugt · ${headlineDa(billed, largestOf(spent, billed))} faktureret`,
     `${spent} · ${billed}`,
   );
   const look = await pg.locator(".months-says").evaluate((el) => {
@@ -126,14 +127,14 @@ const audit = async (pg) => {
   const invoiced = parts.reduce((s, p) => s + (p.invoiced ?? 0n), 0n);
   check(
     "Shift and the arrows take April to June: the sentence adds them up",
-    sentence === "April–juni 2026: 836 t kr. i omkostninger og 468 t kr. faktureret",
+    sentence === "April–juni 2026: 836 t kr. brugt · 468 t kr. faktureret",
     sentence,
   );
   check(
     "…the three months' own figures, as their columns say them, added up to the øre and said short",
     parts.every((p) => p.cost !== null && p.invoiced !== null) &&
       sentence ===
-        `April–juni 2026: ${headlineDa(cost, largestOf(cost, invoiced))} i omkostninger og ${headlineDa(invoiced, largestOf(cost, invoiced))} faktureret`,
+        `April–juni 2026: ${headlineDa(cost, largestOf(cost, invoiced))} brugt · ${headlineDa(invoiced, largestOf(cost, invoiced))} faktureret`,
     `${kroner(cost)} · ${kroner(invoiced)}`,
   );
   check(
@@ -193,7 +194,7 @@ const audit = async (pg) => {
   await pg.mouse.up();
   check(
     "a drag from July to September takes those months",
-    (await says(pg)) === "Juli–september 2026: 458 t kr. i omkostninger og 364 t kr. faktureret",
+    (await says(pg)) === "Juli–september 2026: 458 t kr. brugt · 364 t kr. faktureret",
     await says(pg),
   );
   check(
@@ -273,7 +274,7 @@ const audit = async (pg) => {
   const { pg } = await page({ data });
   check(
     "a month that can't be read is named, and the invoicing still adds up",
-    (await says(pg)) === "Til og med december 2026: omkostningerne for juni 2026 kendes ikke og 1,2 mio. faktureret",
+    (await says(pg)) === "Omkostningerne for juni 2026 kendes ikke · 1,2 mio. faktureret",
     await says(pg),
   );
   await pg.context().close();
@@ -300,7 +301,7 @@ const audit = async (pg) => {
   const { pg } = await page({ lang: "en", width: 390 });
   check(
     "in English, on a phone",
-    (await says(pg)) === "Through December 2026: 1.6m in costs and 1.2m invoiced" &&
+    (await says(pg)) === "1.6m spent · 1.2m invoiced" &&
       (await pg.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 0,
     await says(pg),
   );

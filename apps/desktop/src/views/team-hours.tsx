@@ -517,7 +517,7 @@ export function TeamHoursView({
 
 /** The grid's heading, led to from a tile. */
 const GRID_ID = "hours-grid";
-/** The heading of what Omnie found, led to from the answer. */
+/** The heading of what Omnie found, right under the grid. */
 const LOOK_ID = "hours-look";
 
 /** What Omnie found in the month, each said with its person and day, and the press that fixes it or shows where. */

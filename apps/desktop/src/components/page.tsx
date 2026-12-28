@@ -108,7 +108,7 @@ export function PageHead({
           {summary ? (
             <p
               className={cn(
-                "subtitle m-0 min-w-0 shrink-[99] truncate text-ink-3 tabular-nums",
+                "subtitle m-0 min-w-0 shrink-[9999] truncate text-ink-3 tabular-nums",
                 // A record's is its version and when it was saved: some of it stays however long the name.
                 // A project's is only its number (`gives-way`): it goes before a letter of the name does.
                 parent && "min-w-[9rem] has-[>.gives-way]:min-w-0 max-[1180px]:has-[>.gives-way]:sr-only",
@@ -160,7 +160,7 @@ export const ANSWER_ROOM = "mb-6 [.grid.gap-4>&]:mb-2";
 /** The answer with what filters the page beside it, under it where there is no room. */
 export const ANSWER_ROW = cn(
   // The controls are taller than the words: they reach out of the row, so the answer stands where it does on every page.
-  "answer-row flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-5 [&>:not(.answer)]:-my-[9px]",
+  "answer-row flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-6 [&>:not(.answer)]:-my-[9px]",
   ANSWER_ROOM,
 );
 

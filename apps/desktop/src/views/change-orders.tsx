@@ -338,6 +338,7 @@ export function ChangeOrdersView({
                 open={open}
                 begun={begun}
                 short={why}
+                left={shown.length === inTab.length && filter !== "unsigned" ? worth("not-invoiced") : null}
                 tools={
                   <>
                     <FilterTabs label={t.filter.label} tabs={tabs} counts={counts} chosen={filter} choose={setChosen} />
@@ -432,6 +433,7 @@ function Sheets({
   begun,
   tools,
   short,
+  left,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -441,6 +443,8 @@ function Sheets({
   tools: ReactNode;
   /** Why what they come to isn't known: a sheet holds more than the list, or can't be reconciled. */
   short: string | null;
+  /** What is left to invoice of all of them, where they are all shown or the tab asks for it; null where it isn't known. */
+  left: Dec | null;
 }) {
   const w = t.changeOrders;
   const picked = usePicked(entries.map(keyOf), begun);
@@ -467,7 +471,7 @@ function Sheets({
           <caption className="sr-only">{w.caption}</caption>
           <thead>
             <tr>
-              <th scope="col" className={cn(TH, PICK_CELL, "change-project w-[26%]")} {...pickCell(picked)}>
+              <th scope="col" className={cn(TH, PICK_CELL, "change-project w-[20%] @min-[1000px]/work:w-[26%]")} {...pickCell(picked)}>
                 {w.project}
               </th>
               <th scope="col" className={cn(TH, "change-head")}>
@@ -476,7 +480,7 @@ function Sheets({
               <th scope="col" className={cn(TH, "w-[136px] text-right")}>
                 {w.amount}
               </th>
-              <th scope="col" className={cn(TH, "w-[116px]")}>
+              <th scope="col" className={cn(TH, "w-[100px] @min-[1000px]/work:w-[116px]")}>
                 {w.signed}
               </th>
               <th scope="col" className={cn(TH, "w-[19%] @min-[900px]/work:w-[13%]")}>
@@ -571,7 +575,9 @@ function Sheets({
                     formatAmount(lang, whole.toFixed()).replace(/^-/, "\u2212")
                   )}
                 </td>
-                <td colSpan={2} />
+                <td colSpan={2} className={cn(TD, "text-ink-3 tabular-nums")}>
+                  {left === null || left.isZero() ? null : `${w.notInvoiced}: ${formatAmount(lang, left.toFixed())}`}
+                </td>
               </tr>
             </tfoot>
           ) : null}

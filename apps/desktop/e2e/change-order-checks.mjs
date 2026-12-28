@@ -62,6 +62,21 @@ const SAVES = new Set(["save_workbook", "save_export"]);
 const readOnly = (asked) => asked.every((c) => READS.has(c) || SAVES.has(c));
 const place = (pg, name = "Tillæg") => pg.locator(".places").getByRole("button", { name: new RegExp(`^${name}`) });
 const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTexts();
+// What the change orders shown come to: the table's last row, how many and their sum (its last cell, under the two states, is empty).
+const totalRow = async (pg) =>
+  flat(await pg.locator("table.change-order-table tfoot").innerText())
+    .trim()
+    .replace(/ \|$/, "");
+// What is said under the figures of an exported workbook: the sheets with no change orders are named there, not on the page.
+const exportNotes = async (pg, { action, item }) => {
+  const before = await pg.evaluate(() => window.__saved.length);
+  await pg.locator(".view-actions").getByRole("button", { name: action }).click();
+  await pg.getByRole("menuitem", { name: item }).click();
+  await pg.waitForFunction((n) => window.__saved.length > n, before);
+  const book = await pg.evaluate(() => window.__saved.at(-1).book);
+  return book.sheets[0].rows.filter((r) => r.look === "note").map((r) => r.cells[0].text);
+};
+const XLSX_DA = { action: "Eksportér", item: "Excel-projektmappe (.xlsx)" };
 
 {
   const pg = await page(p);
@@ -76,37 +91,70 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   await pg.keyboard.press("Meta+5");
   await pg.getByRole("heading", { name: "Tillæg", level: 1 }).waitFor();
   check("⌘5 goes there, and it is the current place", (await place(pg).getAttribute("aria-current")) === "page");
-  const subtitle = flat(await pg.locator(".view-title .subtitle").innerText());
-  check(
-    "the head says how many, in how many projects, and what needs attention",
-    subtitle === "6 tillæg i 4 projekter · 1 ikke underskrevet · 2 ikke markeret, ikke faktureret",
-    subtitle,
-  );
   const say = flat(await pg.locator(".change-orders-say").innerText());
-  check("the list's one sentence: what waits for a signature", say === "1 tillæg på 9.800 kr. venter på underskrift", say);
-  const kpis = flat(await pg.locator(".kpis").innerText());
+  check("the page's one sentence: what waits for a signature, exact to the krone", say === "9.800 kr. uden underskrift", say);
+  // The head says its title alone: how many there are, and what they come to, is the table's last row, and in how many projects
+  // the Projekt filter's choices.
+  const all = await totalRow(pg);
+  check("the last row says how many, and what they come to", all === "6 tillæg | 59.601 | Ikke faktureret: 40.901", all);
+  await pg.locator(".change-order-list").getByRole("button", { name: "Projekt", exact: true }).click();
+  const inProjects = pg
+    .getByRole("dialog")
+    .filter({ hasText: "036 Strandvejen 12" })
+    .or(pg.getByRole("listbox"))
+    .or(pg.getByRole("menu"))
+    .last();
+  const projects = flat(await inProjects.innerText());
   check(
-    "the totals: unsigned, signed not invoiced (what is left of them), and invoicing not known, exact",
-    kpis.includes("Ikke underskrevet | 9.800,00 kr. | 1 tillæg") &&
-      kpis.includes("Ikke markeret, ikke faktureret | 40.900,50 kr. | 2 tillæg | Det, der mangler at blive faktureret af dem") &&
-      kpis.includes("Ikke markeret, faktureret ukendt | 18.900,00 kr. | 1 tillæg"),
-    kpis,
+    "the Projekt filter names the 4 projects they are in, each with how many",
+    projects === "036 Strandvejen 12 | 2 | 038 Østerbrogade 88 | 2 | 039 Amagerbrogade 140 | 1 | 041 Frederiksberg Allé 3, bagbygning | 1",
+    projects,
   );
-  const list = (await rows(pg)).map(flat);
+  await pg.keyboard.press("Escape");
+  // As tiles: what each stage comes to, in short, and how many are in it.
+  await pg.locator(".view-actions").getByRole("button", { name: "Vis som fliser" }).click();
+  await pg.locator(".change-stages").waitFor();
+  const stages = flat(await pg.locator(".change-stages").innerText());
   check(
-    "what needs attention first: unsigned, then not invoiced, then not known, then the rest; each with its project, words, cell, exact amount and status",
+    "as tiles, the totals: unsigned, not invoiced (what is left of them), and invoicing not known, in short",
+    stages.includes("Uden underskrift | 9.800 kr. | 1") &&
+      stages.includes("Ikke faktureret | 41 t kr. | 2") &&
+      stages.includes("Faktureret ukendt | 19 t kr. | 1"),
+    stages,
+  );
+  // As a sheet: the list rounds to whole kroner, and an amount is exact in the bar once its cell is chosen.
+  await pg.locator(".view-actions").getByRole("button", { name: "Vis som ark" }).click();
+  await pg.getByText("12.401", { exact: true }).first().click();
+  const inBar = await pg
+    .getByText("12.400,50", { exact: true })
+    .waitFor({ timeout: 5000 })
+    .then(() => true)
+    .catch(() => false);
+  check("as a sheet, a chosen amount is said to the øre", inBar);
+  await pg.locator(".view-actions").getByRole("button", { name: "Vis som liste" }).click();
+  await pg.locator("table.change-order-table").waitFor();
+  const list = (await rows(pg)).map(flat);
+  const inCell = await pg.locator("table.change-order-table tbody th[scope=row]").evaluateAll((ths) => ths.map((th) => th.title));
+  const signed = (await pg.locator("table.change-order-table tbody .change-signed").allInnerTexts()).map(flat);
+  check(
+    "what needs attention first: unsigned, then not invoiced, then not known, then the rest; each with its project, words, amount and status, its cell a tip on its words",
     list.length === 6 &&
-      list[0] === "036 Strandvejen 12 | Aftaleseddel Nr. 02 Flytning af nedløb (ikke underskrevet) | celle B6 | 9.800,00 kr. | Nej | Nej" &&
-      list[1].startsWith("038 Østerbrogade 88 | Tilvalg 1 Ekstra lysninger | celle B5 | 12.400,50 kr. | Ikke markeret | Nej") &&
+      list[0] === "036 Strandvejen 12 | Aftaleseddel Nr. 02 Flytning af nedløb | 9.800 | Nej | Nej" &&
+      list[1] === "038 Østerbrogade 88 | Tilvalg 1 Ekstra lysninger | 12.401 | Ikke markeret | – | Nej" &&
+      inCell[0] === "celle B6" &&
+      inCell[1] === "celle B5" &&
+      inCell.every((c) => /^celle [A-Z]+\d+$/.test(c)) &&
       list[2].includes("Tillægsaftale nr. 2 Miljøsanering") &&
       list[2].includes("Delvis: 10.000,00 kr. af 38.500,00 kr.") &&
       list[3].includes("Ukendt: arket har intet i Indt. til dato for det") &&
       list[4].startsWith("036 Strandvejen 12 | Tillægsaftale nr. 1 Ekstra gelænder") &&
-      list[5].includes("−64.000,00 kr.") &&
-      list[5].endsWith("| Ikke markeret | Ja") &&
+      list[5].includes("| −64.000 |") &&
+      /\| Ikke markeret \| – \| Ja$/.test(list[5].trim()) &&
       // Never "Ja" for signed: the sheet marks only what isn't signed (the review of #56).
-      list.every((r) => !r.includes("kr. | Ja |")),
-    list.join(" // "),
+      signed.length === 6 &&
+      signed[0].trim() === "Nej" &&
+      signed.slice(1).every((s) => s.startsWith("Ikke markeret")),
+    `${list.join(" // ")} // ${inCell.join(", ")} // ${signed.join(", ")}`,
   );
   // The audit of 2026-12-21 (sales 10): "Ingen dato i arket" on every row. The sheet has no date for a change order: no
   // row says one, and the page's ⓘ says so once (checked below).
@@ -131,10 +179,8 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   );
   const foot = flat(await pg.locator(".view-body > .finance-foot").innerText());
   check(
-    "the sheets with none are said in words, never as 0, with the files that couldn't be read",
-    foot.includes("2 projekter har ingen tillæg i Budgetarket: 044 Nørre Allé 7, 045 Vesterbrogade 21.") &&
-      foot.includes("1 fil kunne ikke bruges. Se Datakilder.") &&
-      !foot.includes("Valby Langgade"),
+    "the files that couldn't be read are said under the list, and nothing of the sheets that simply have none (the export names them)",
+    foot.trim() === "1 fil kunne ikke bruges. Se Datakilder.",
     foot,
   );
   // How the list is read, and that the sheet has no date for a change order, wait behind the page's ⓘ.
@@ -151,26 +197,33 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   await about.click();
   // The filters.
   const tabs = flat(await pg.locator(".change-order-list .tabs").innerText());
-  check("the filter tabs, each with its count", tabs === "Alle | 6 | Ikke underskrevet | 1 | Ikke markeret, ikke faktureret | 2", tabs);
+  check("the filter tabs, each with its count", tabs === "Alle | 6 | Uden underskrift | 1 | Ikke faktureret | 2", tabs);
   await pg
     .locator(".change-order-list .tabs")
-    .getByRole("button", { name: /^Ikke underskrevet/ })
+    .getByRole("button", { name: /^Uden underskrift/ })
     .click();
   const unsigned = (await rows(pg)).map(flat);
   check(
-    "Ikke underskrevet: only the unsigned one",
-    unsigned.length === 1 && unsigned[0].includes("(ikke underskrevet)"),
+    "Uden underskrift: only the unsigned one",
+    unsigned.length === 1 && unsigned[0].includes("Aftaleseddel Nr. 02 Flytning af nedløb") && unsigned[0].trim().endsWith("| Nej | Nej"),
     unsigned.join(" // "),
   );
   await pg
     .locator(".change-order-list .tabs")
-    .getByRole("button", { name: /^Ikke markeret, ikke faktureret/ })
+    .getByRole("button", { name: /^Ikke faktureret/ })
     .click();
   const notInvoiced = (await rows(pg)).map(flat);
   check(
     "Ikke faktureret: the signed ones not invoiced in full",
     notInvoiced.length === 2 && notInvoiced[0].includes("Tilvalg 1") && notInvoiced[1].includes("Miljøsanering"),
     notInvoiced.join(" // "),
+  );
+  // 12.400,50 of the one, and 28.500 of the other, 10.000 of its 38.500 being invoiced: their amounts alone are 50.900,50.
+  const left = flat(await pg.locator(".view-body").innerText());
+  check(
+    "…and what is left to invoice of them, 40.900,50 kr., at least to the krone",
+    left.includes("40.900,50") || left.includes("40.901"),
+    await totalRow(pg),
   );
   // The export, as shown.
   await pg.locator(".view-actions").getByRole("button", { name: "Eksportér" }).click();
@@ -183,14 +236,16 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   const body = sheet.rows.filter((r) => r.look === "plain" && r.cells.length > 0).map(cells);
   const said = sheet.rows.filter((r) => r.look === "note").map((r) => r.cells[0].text);
   check(
-    "its xlsx export: the list as shown, exact amounts, and that it is only some of them",
+    "its xlsx export: the list as shown, exact amounts, that it is only some of them, and the sheets with none",
     sheet.name === "Tillæg" &&
       header.join("|") === "Nr.|Projekt|Tillæg|Celle|Beløb|Note|Underskrevet|Faktureret|Indt. til dato|Dato" &&
       body.length === 2 &&
       body[0][0] === "038" &&
       body[0][4] === "12400.5" &&
       body[1][8] === "10000" &&
-      said.some((n) => n.startsWith("Kun de viste projekter: 2 af 6 (Ikke markeret, ikke faktureret)")),
+      said.some((n) => n.startsWith("Kun de viste projekter: 2 af 6 (Ikke faktureret)")) &&
+      // The sheets with none are said in words, never as 0; a project without a Budgetark isn't one of them.
+      said.some((n) => n === "2 projekter har ingen tillæg i Budgetarket: 044 Nørre Allé 7, 045 Vesterbrogade 21."),
     JSON.stringify({ header, body, said }),
   );
   await pg.locator(".view-actions").getByRole("button", { name: "Eksportér" }).click();
@@ -243,16 +298,19 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   const pg = await page(p, { lang: "en" });
   await place(pg, "Change orders").click();
   await pg.getByRole("heading", { name: "Change orders", level: 1 }).waitFor();
-  const subtitle = flat(await pg.locator(".view-title .subtitle").innerText());
-  const first = flat((await rows(pg))[0] ?? "");
-  const foot = flat(await pg.locator(".view-body > .finance-foot").innerText());
+  const say = flat(await pg.locator(".change-orders-say").innerText());
+  const first = flat((await rows(pg))[0] ?? "").trim();
+  const second = flat((await rows(pg))[1] ?? "").trim();
+  const total = await totalRow(pg);
+  const notes = await exportNotes(pg, { action: "Export", item: "Excel workbook (.xlsx)" });
   check(
     "in English too",
-    subtitle === "6 change orders in 4 projects · 1 not signed · 2 not marked, not invoiced" &&
-      flat((await rows(pg))[1] ?? "").endsWith("| Not marked | No") &&
-      first.endsWith("DKK 9,800.00 | No | No") &&
-      foot.includes("2 projects have no change orders in their Budgetark: 044 Nørre Allé 7, 045 Vesterbrogade 21."),
-    `${subtitle} // ${first} // ${foot}`,
+    say === "DKK 9,800 unsigned" &&
+      total === "6 change orders | 59,601 | Not invoiced: 40,901" &&
+      second.endsWith("| 12,401 | Not marked | – | No") &&
+      first.endsWith("| 9,800 | No | No") &&
+      notes.includes("2 projects have no change orders in their Budgetark: 044 Nørre Allé 7, 045 Vesterbrogade 21."),
+    `${say} // ${total} // ${first} // ${second} // ${notes.join(" / ")}`,
   );
   await pg.close();
 }
@@ -271,23 +329,30 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   const first = flat((await rows(pg))[0] ?? "");
   check(
     "an amount that can't be read says why, never 0",
-    first.includes("Cellen i arket er ikke et tal") && !first.includes("0,00 kr."),
+    first.includes("| Cellen i arket er ikke et tal |") && !/\| 0(,00)?( kr\.)? \|/.test(first),
     first,
   );
-  const kpis = flat(await pg.locator(".kpis").innerText());
+  const total = await totalRow(pg);
+  const say = flat(await pg.locator(".change-orders-say").innerText());
   check(
-    "totals that can't be whole are unknown, with why in words",
-    !kpis.includes("kr.") && kpis.includes("2 tillæg · Et ark kan have flere tillæg, end listen viser. Se noterne under listen"),
-    kpis,
+    "a total that can't be whole is unknown, with why in words, and the sentence says how many alone",
+    total === "6 tillæg | Et ark kan have flere tillæg, end listen viser. Se noterne under listen | –" && say === "1 uden underskrift",
+    `${total} // ${say}`,
   );
   const foot = flat(await pg.locator(".view-body > .finance-foot").innerText());
   check(
     "each sheet that can't be listed in full says so",
     foot.includes("038 Østerbrogade 88: 2 tillæg mere i arket vises ikke og er ikke talt med.") &&
       foot.includes("039 Amagerbrogade 140: en linje under Indtægter kan ikke læses, så et tillæg kan mangle.") &&
-      foot.includes("1 Budgetark er læst, før tillæg blev talt med, så dets kendes ikke. Hent nyeste.") &&
-      foot.includes("1 projekt har ingen tillæg i Budgetarket: 045 Vesterbrogade 21."),
+      foot.includes("1 Budgetark er læst, før tillæg blev talt med, så dets kendes ikke. Hent nyeste."),
     foot,
+  );
+  const notes = await exportNotes(pg, XLSX_DA);
+  check(
+    "…and in the export too, where the one that was read in full and has none is named",
+    notes.includes("1 projekt har ingen tillæg i Budgetarket: 045 Vesterbrogade 21.") &&
+      notes.includes("038 Østerbrogade 88: 2 tillæg mere i arket vises ikke og er ikke talt med."),
+    notes.join(" / "),
   );
   await pg.close();
 }
@@ -301,7 +366,9 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   const body = flat(await pg.locator(".view-body").innerText());
   check(
     "no change orders at all: said in words, no totals and no table",
-    body.includes("Ingen tillæg i Budgetarkene.") && (await pg.locator(".kpis").count()) === 0 && (await pg.locator("table").count()) === 0,
+    body.includes("Ingen tillæg i Budgetarkene.") &&
+      (await pg.locator(".change-orders-say, .change-stages").count()) === 0 &&
+      (await pg.locator("table").count()) === 0,
     body,
   );
   await pg.close();
@@ -317,11 +384,11 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
   const pg = await page(v);
   await place(pg).click();
   await pg.getByRole("heading", { name: "Tillæg", level: 1 }).waitFor();
-  const kpis = flat(await pg.locator(".kpis").innerText());
+  const total = await totalRow(pg);
   check(
-    "a file that couldn't be read leaves the totals unknown, said in words",
-    !kpis.includes("kr.") && kpis.includes("Et Budgetark kunne ikke læses, så dets tillæg mangler. Se Datakilder"),
-    kpis,
+    "a file that couldn't be read leaves the total unknown, said in words",
+    total === "6 tillæg | Et Budgetark kunne ikke læses, så dets tillæg mangler. Se Datakilder | –",
+    total,
   );
   const foot = flat(await pg.locator(".view-body > .finance-foot").innerText());
   check(
@@ -331,9 +398,13 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
     foot,
   );
   const zero = flat((await rows(pg)).find((r) => r.includes("Tilvalg 1 Ekstra lysninger")) ?? "");
-  check("an amount of 0 is nothing to invoice, and not among what isn't invoiced", zero.endsWith("| Intet at fakturere"), zero);
+  check(
+    "an amount of 0 is nothing to invoice, and not among what isn't invoiced",
+    zero.trim().endsWith("| 0 | Ikke markeret | – | Intet at fakturere"),
+    zero,
+  );
   const tabs = flat(await pg.locator(".change-order-list .tabs").innerText());
-  check("so Ikke faktureret counts one", tabs.includes("Ikke markeret, ikke faktureret | 1"), tabs);
+  check("so Ikke faktureret counts one", tabs.includes("Ikke faktureret | 1"), tabs);
   await pg.close();
 }
 {
@@ -385,7 +456,13 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
           const right = box.right - Number.parseFloat(style.paddingRight) + 1;
           for (const el of cell.querySelectorAll("*")) {
             const b = el.getBoundingClientRect();
-            if (b.width > 0 && (b.right > right || b.left < left)) found.push(`${cell.className}`);
+            // A row's tick stands in the cell's own margin, left of its words: whole within the cell, and never over them.
+            if (el.matches("input.pick-box")) {
+              const words = cell.querySelector("button")?.getBoundingClientRect();
+              if (b.width > 0 && (b.left < box.left || !words || b.right > words.left)) found.push("a tick over its row's words");
+              continue;
+            }
+            if (b.width > 0 && (b.right > right || b.left < left)) found.push(`${el.tagName} ${el.className} past its cell`);
           }
         }
         return found;
@@ -398,7 +475,11 @@ const rows = (pg) => pg.locator("table.change-order-table tbody tr").allInnerTex
     }
     await pg.close();
   }
-  check(`the layout holds at ${checked} widths, both languages`, bad === 0, where.slice(0, 4).join(" // "));
+  check(
+    `the layout holds at ${checked} widths, both languages`,
+    bad === 0,
+    `${bad} widths: ${where.slice(0, 4).join(" // ")} … ${where.slice(-2).join(" // ")}`,
+  );
 }
 await browser.close();
 check("no page errors", errors.length === 0, errors.slice(0, 3).join(" | "));

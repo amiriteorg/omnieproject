@@ -324,7 +324,7 @@ export function KeyFiguresView({
     readonly value: Dec | null;
     readonly unit: "kr" | "percent";
     readonly note: string;
-    /** Shorter on the page: its DG and DB are drawn right over it. */
+    /** Shorter on the page: the budgeted DG and DB of what is sold are in the export, and its tooltip. */
     readonly brief?: string;
     readonly shown: ReactNode;
   }[] = [

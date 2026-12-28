@@ -69,18 +69,13 @@ const left = (all, label) => all.find((k) => k.startsWith(label)) ?? "";
   const reasons = await pg.locator("table.list-table .status-reason").count();
   check("and only that one: no other project says anything more under its status", reasons === 1, `${reasons} reasons`);
   check("nothing about it is left in a hover title only", (await row.locator(".status[title]").count()) === 0);
-  // The table rounds to whole kroner while the key figures above it show øre: said under the table (the owner's decision of
-  // 2026-12-13), and on a project's page under its costs and its months.
-  const listNote = await pg.locator(".list .rounded-note").allInnerTexts();
-  check(
-    "the list says its amounts are rounded to whole kroner",
-    listNote.length === 1 && listNote[0] === "Afrundet til hele kr.",
-    listNote.join(" | "),
-  );
+  // The table rounds to whole kroner while the key figures above it show øre: said on a project's page under its costs and
+  // its months, and no longer under the list itself (the redesign of 2026-12-28 took its note away).
+  const listNote = await pg.locator("main .rounded-note").allInnerTexts();
+  check("the list has no note on rounding: a project's page says it", listNote.length === 0, listNote.join(" | "));
   await pg.locator("table.list-table tbody tr", { hasText: "036" }).getByRole("button").first().click();
-  // The project's page: the list (and its note) gone. Its cost table says so; its months, shown as a chart (whose readout is
-  // to the øre), say so only once they are shown as a table.
-  await pg.locator(".list .rounded-note").waitFor({ state: "detached" });
+  // The project's page: its cost table says so; its months, shown as a chart (whose readout is to the øre), say so only once
+  // they are shown as a table.
   await pg.locator(".finance-foot .rounded-note").first().waitFor();
   const asChart = await pg.locator(".rounded-note").count();
   await pg.getByRole("button", { name: "Vis som tabel" }).click();
@@ -88,7 +83,7 @@ const left = (all, label) => all.find((k) => k.startsWith(label)) ?? "";
   const asTable = await pg.locator(".rounded-note").count();
   check(
     "a project's cost table says so, and its months once shown as a table",
-    asChart === 1 && asTable === 2,
+    asChart === 1 && asTable === 2 && (await pg.locator(".rounded-note").allInnerTexts()).every((n) => n === "Afrundet til hele kr."),
     `${asChart} with the chart, ${asTable} with the table`,
   );
   await pg.close();

@@ -40,6 +40,7 @@ async function portfolio(d, { lang = "da", width = 1280, shot } = {}) {
     .evaluateAll((ds) =>
       ds.map((d) => ({
         said: (d.title || d.innerText).replace(/[\u00a0\u202f]/g, " ").trim(),
+        pen: d.querySelector('[aria-hidden="true"] svg') !== null,
         shown: (d.querySelector('[aria-hidden="true"]')?.innerText ?? d.innerText)
           .replace(/[\u00a0\u202f]/g, " ")
           .replace(/\s+/g, " ")
@@ -65,18 +66,16 @@ const said = (r) => r.notes.map((n) => n.said);
 // Its sources are a tip on the figure and said to a screen reader, not a line (the audit of 2026-12-21, shell 7).
 check(
   "the portfolio's Solgt adds up every project's unsigned changes, after what it covers; its sources said with the figure",
-  r.notes.length === 2 &&
-    r.notes[1].said === "Ikke medregnet: 3 ikke underskrevne ændringer på i alt 50.000,50 kr." &&
-    /\d fra Budgetark/.test(r.kpi),
+  r.notes.length === 2 && r.notes[1].said === "+ 50.000,50 kr. uden underskrift (3)" && /\d fra Budgetark/.test(r.kpi),
   `${said(r).join(" | ")} || ${r.kpi}`,
 );
 check(
-  "drawn short: the pen, their count and the amount left out",
-  r.notes[1]?.shown === "3 50.000,50 kr. ikke medregnet",
-  r.notes.map((n) => n.shown).join(" | "),
+  "drawn short: the pen and their count, the amount in its tip",
+  r.notes[1]?.pen === true && r.notes[1].shown === "3",
+  r.notes.map((n) => `${n.pen} ${n.shown}`).join(" | "),
 );
 r = await portfolio(two, { lang: "en" });
-check("in English", r.notes[1]?.said === "Not counted: 3 unsigned changes totalling DKK 50,000.50", said(r).join(" | "));
+check("in English", r.notes[1]?.said === "+ DKK 50,000.50 unsigned (3)", said(r).join(" | "));
 r = await portfolio(
   data((rows) => {
     const [a, b] = budgetark(rows);
@@ -86,11 +85,11 @@ r = await portfolio(
 );
 check(
   "one project's sum unknown: the whole unknown, never short",
-  r.notes[1]?.said === "Ikke medregnet: 2 ikke underskrevne ændringer, beløb ukendt" && r.notes[1]?.shown === "2 ikke medregnet",
+  r.notes[1]?.said === "+ 2 uden underskrift, beløb ukendt" && r.notes[1]?.shown === "2",
   r.notes.map((n) => `${n.said} / ${n.shown}`).join(" | "),
 );
 r = await portfolio(p);
-check("nothing unsigned: no note", !r.kpi.includes("Ikke medregnet") && !r.kpi.includes("ikke medregnet"), r.kpi);
+check("nothing unsigned: no note", r.notes.length === 1 && !r.kpi.includes("underskrift"), r.kpi);
 const dir = process.argv[3];
 for (const [lang, width] of [
   ["da", 900],

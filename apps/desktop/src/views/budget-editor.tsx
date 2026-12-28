@@ -45,6 +45,7 @@ import {
 import type { BudgetFile } from "../lib/budget-file.ts";
 import { budgetNumber, calculate, calculationOf, newId, plain } from "../lib/calculation.ts";
 import type { KeptChangeOrder } from "../lib/change-order.ts";
+import { useHeldHeight } from "../lib/held-height.ts";
 import { MAC } from "../lib/platform.ts";
 import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
 import { shortDay } from "../lib/short-day.ts";
@@ -1176,44 +1177,49 @@ export function Look<F extends { readonly kind: string }>({
 }) {
   const e = words ?? t.budgets.editor;
   const id = useId();
+  const held = useHeldHeight<HTMLDivElement>();
   // Nothing found is one quiet line: no panel, and no heading over an empty one.
-  if (flaws.length === 0)
-    return (
+  const quiet =
+    flaws.length > 0 ? null : (
       <p className={cn(className, "m-0 flex items-center gap-1.5 px-5 text-body text-good")} role="status">
         <Icon name="check" size={15} />
         {ready ? e.readyToApprove : e.ready}
       </p>
     );
   return (
-    <Panel aria-labelledby={id} className={cn(className, "px-5 pt-1 pb-4")}>
-      <PanelHead id={id} className="px-0" title={e.look} />
-      <ul className="m-0 grid list-none gap-1.5 p-0">
-        {flaws.map((f, i) => {
-          const s = said(f);
-          return (
-            <li
-              // biome-ignore lint/suspicious/noArrayIndexKey: the flaws have no ids, and are said again each time.
-              key={`${f.kind}:${i}`}
-              data-flaw={f.kind}
-              className={cn("flex items-start gap-1.5 text-body leading-snug", s.stop ? "text-bad" : s.warn ? "text-warn" : "text-ink")}
-            >
-              <Icon name="attention" size={15} className="mt-[1px] shrink-0" />
-              <span>
-                {s.text}
-                {s.fix ? (
-                  <>
-                    {" "}
-                    <button type="button" className={LINK} onClick={s.fix.run}>
-                      {s.fix.label}
-                    </button>
-                  </>
-                ) : null}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-    </Panel>
+    <div ref={held} className="grid min-w-0 content-start">
+      {quiet ?? (
+        <Panel aria-labelledby={id} className={cn(className, "px-5 pt-1 pb-4")}>
+          <PanelHead id={id} className="px-0" title={e.look} />
+          <ul className="m-0 grid list-none gap-1.5 p-0">
+            {flaws.map((f, i) => {
+              const s = said(f);
+              return (
+                <li
+                  // biome-ignore lint/suspicious/noArrayIndexKey: the flaws have no ids, and are said again each time.
+                  key={`${f.kind}:${i}`}
+                  data-flaw={f.kind}
+                  className={cn("flex items-start gap-1.5 text-body leading-snug", s.stop ? "text-bad" : s.warn ? "text-warn" : "text-ink")}
+                >
+                  <Icon name="attention" size={15} className="mt-[1px] shrink-0" />
+                  <span>
+                    {s.text}
+                    {s.fix ? (
+                      <>
+                        {" "}
+                        <button type="button" className={LINK} onClick={s.fix.run}>
+                          {s.fix.label}
+                        </button>
+                      </>
+                    ) : null}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
+      )}
+    </div>
   );
 }
 

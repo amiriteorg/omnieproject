@@ -73,7 +73,7 @@ const audit = async (pg) => {
   await example(pg);
   check(
     "a workbook opens with every formula held against the file",
-    (await pg.locator(".view-head").innerText()).includes("157 af 157 formler giver samme svar som i filen."),
+    (await pg.locator(".view-head").innerText()).includes("157/157 formler stemmer"),
   );
   await sheet(pg, "Satser");
   await go(pg, "B4");
@@ -245,7 +245,7 @@ const audit = async (pg) => {
   const proof = await pg.locator(".view-head").innerText();
   check(
     "saved and opened again, every formula agrees",
-    /(\d+) af \1 formler/.test(proof) && !proof.includes("157 af"),
+    /(?<!\d)(\d+)\/\1 formler stemmer/.test(proof) && !proof.includes("157/"),
     proof.replace(/\s+/g, " "),
   );
   await sheet(pg, "Satser");
@@ -1058,6 +1058,8 @@ const audit = async (pg) => {
 {
   const pg = await page({ width: 1180, height: 734, hasTouch: true, isMobile: true });
   await example(pg);
+  // Low on the screen, where the keyboard comes: under the last row in sight, so scrolled to first, as a finger does.
+  await pg.locator("#workbook-sheet").evaluate((e) => e.scrollTo({ top: 120 }));
   await cell(pg, "B12").tap();
   await cell(pg, "B12").tap();
   const field = pg.getByLabel("Indhold af B12");

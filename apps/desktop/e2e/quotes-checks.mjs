@@ -64,10 +64,11 @@ const audit = async (pg) => {
 
 {
   const pg = await page();
+  const waits = flat(await stage(pg, "due").locator("header").innerText());
   check(
-    "one sentence says what is out and what waits",
-    (await says(pg)) === "4,2 mio. kr. ude hos kunder · 2 skal følges op",
-    await says(pg),
+    "one sentence says what is out, and the first group how many wait",
+    (await says(pg)) === "4,2 mio. kr. ude" && /^Følg op 2 /.test(waits),
+    `${await says(pg)} | ${waits}`,
   );
   const groups = await pg.locator("[data-stage]").evaluateAll((l) => l.map((e) => e.dataset.stage));
   check("the list puts what to follow up first", groups.join() === "due,sent,draft,won,lost", groups.join());
@@ -80,21 +81,17 @@ const audit = async (pg) => {
   const numbersSay = flat(await pg.locator(".quotes-numbers-say").innerText());
   check(
     "Tal opens with how many were won, and what most was lost on",
-    /^8 af 13 tilbud vundet på et år · størst tab: Pris, 2,8 mio\. kr\.$/.test(numbersSay),
+    /^8 af 13 vundet · Pris kostede 2,8 mio\. kr\.$/.test(numbersSay),
     numbersSay,
   );
   check("what is out with customers, and how many", /^Ude hos kunder 4,2 mio\. 4 tilbud$/.test(await kpi(pg, 0)), await kpi(pg, 0));
-  check("how many to follow up", /^Følg op 2 /.test(await kpi(pg, 1)), await kpi(pg, 1));
-  check(
-    "the hit rate says what it counts",
-    /^Hitrate, 12 mdr\. \d+ % \d+ af \d+ · \d+ % af værdien$/.test(await kpi(pg, 3)),
-    await kpi(pg, 3),
-  );
+  check("how many to follow up", /^Følg op 2$/.test(await kpi(pg, 1)), await kpi(pg, 1));
+  check("the hit rate says what it counts", /^Hitrate, 12 mdr\. \d+ % \d+ af \d+ · \d+ % i kr\.$/.test(await kpi(pg, 3)), await kpi(pg, 3));
   await view(pg, "Liste");
   const first = flat(await stage(pg, "due").locator("[data-quote]").first().innerText());
   check(
     "the one to follow up longest ago stands first, with its number, customer and price",
-    /^Fjordgade 17 2026-013 · Ejerforeningen Fjorden .*Følg op, 2 dage over 1\.450\.400$/.test(first),
+    /^Fjordgade 17 2026-013 · Ejerforeningen Fjorden .*Sendt 15\. nov\. .*2 dage over 1\.450\.400$/.test(first),
     first,
   );
 
@@ -247,7 +244,7 @@ const audit = async (pg) => {
     .locator("#places")
     .getByRole("button", { name: /^I dag/ })
     .click();
-  const task = pg.locator(".today [data-task]").filter({ hasText: "Følg op på tilbuddet" });
+  const task = pg.locator(".today [data-task]").filter({ hasText: "Tilbud uden svar" });
   await task.first().waitFor({ timeout: 20_000 });
   check(
     "a quote to follow up is on I dag",

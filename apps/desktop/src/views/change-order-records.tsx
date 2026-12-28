@@ -528,8 +528,8 @@ export function ChangeOrderRecordsPage({
           className={sheetsOnly ? undefined : "mt-8 [&_.change-orders-say]:text-lead"}
         >
           {records === null ? null : sheetsOnly ? (
-            // The page's own title says what these are; whose they are is said to a screen reader, and by the ⓘ and the foot.
-            <h2 id={sheetsId} className="sr-only">
+            // None is written in Omnie yet: whose these are is said over them, quietly.
+            <h2 id={sheetsId} className="m-0 mb-2 font-medium text-body text-ink-3">
               {r.sheets}
             </h2>
           ) : (

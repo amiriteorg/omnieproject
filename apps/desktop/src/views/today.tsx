@@ -717,7 +717,7 @@ export function TodayView({
                   id="today-decide"
                   title={y.decide.title}
                   info={compact || toDecide.length === 0 ? undefined : <p className="m-0">{y.decide.info}</p>}
-                  className={head}
+                  className={cn(head, "min-h-12")}
                   actions={
                     clean.length > 1 && !compact ? (
                       <Button

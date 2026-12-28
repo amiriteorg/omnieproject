@@ -34,6 +34,7 @@ const go = async (pg, place) => {
   await pg.waitForTimeout(600);
 };
 const said = async (at) => (await at.innerText()).replaceAll("\u00a0", " ");
+const flat = (text) => text.replace(/\s+/g, " ").trim();
 /** Each part on its own: one that can't be done is a failure, not the end of the rest. */
 async function part(name, work) {
   try {
@@ -92,9 +93,19 @@ await part("projects without a payment plan", async () => {
     "the phone and the computer name the same projects",
     three.every((n) => tiles.includes(n) && list.includes(n)),
   );
+  // On a computer the plans it is of are the sheet under it, whose foot counts them, and adds up the same amount.
+  await desk.getByRole("grid", { name: "Betalingsplaner, tabel" }).waitFor();
+  const counted = desk.getByText("4 rækker", { exact: true });
+  await counted.waitFor().catch(() => undefined);
+  const sum = flat(await said(desk.getByRole("row").last()));
+  const says = await said(desk.locator(".plans-say"));
   check(
     "and what is left says how many plans it is of",
-    /4 betalingsplaner/.test(tiles) && /\(4 planer\)/.test(await said(desk.locator(".plans-say"))),
+    /4 betalingsplaner/.test(tiles) &&
+      (await counted.count()) === 1 &&
+      / 1\.996\.400$/.test(sum) &&
+      says === "2,0 mio. kr. ikke faktureret · 0,6 mio. kr. forfaldent",
+    `${sum} | ${says}`,
   );
 });
 

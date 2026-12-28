@@ -154,7 +154,7 @@ export function FirmBars({
           const id = r.firm.head.id;
           const on = chosen === id;
           const grid =
-            "grid grid-cols-[minmax(0,13rem)_minmax(0,1fr)_minmax(0,11rem)] items-center gap-x-4 text-body @max-[700px]/work:grid-cols-[minmax(0,1fr)_minmax(0,9rem)]";
+            "grid grid-cols-[minmax(0,13rem)_minmax(0,1fr)_minmax(0,11rem)] items-center gap-x-4 text-body @max-[400px]/work:gap-x-3 @max-[700px]/work:grid-cols-[minmax(0,1fr)_minmax(0,9rem)]";
           const { left } = r.figures;
           const marks = (
             <>

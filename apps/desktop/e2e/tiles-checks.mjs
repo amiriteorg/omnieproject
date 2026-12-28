@@ -1334,12 +1334,12 @@ for (const theme of ["light", "dark"]) {
     .evaluateAll((l) => l.map((e) => [e.getAttribute("aria-label"), e.querySelectorAll("li").length, e.innerText.replace(/\s+/g, " ")]));
   check(
     "each change order stands under what it needs, with its project and what it is, and says its state once",
-    stands.map(([name, n]) => `${name} ${n}`).join() === "Ikke underskrevet 2,Ikke faktureret 2,Faktureret 4" &&
+    stands.map(([name, n]) => `${name} ${n}`).join() === "Uden underskrift 2,Ikke faktureret 2,Faktureret 4" &&
       /Strandvejen 12 9\.800 Aftaleseddel nr\. 02 Flytning af nedløb/.test(stands[0][2]) &&
       stands.every(([name, , said]) => said.split(name).length === 2),
     JSON.stringify(stands),
   );
-  const unsigned = orders.locator(".stages-lead").getByRole("button", { name: /^Ikke underskrevet/ });
+  const unsigned = orders.locator(".stages-lead").getByRole("button", { name: /^Uden underskrift/ });
   await unsigned.click();
   check("a change order's stage, pressed, is shown alone", (await orders.locator(".change-stages .stage").count()) === 1);
   await unsigned.click();
@@ -1372,7 +1372,12 @@ for (const theme of ["light", "dark"]) {
   const why = await today
     .locator("li[data-task] .text-warn > span")
     .evaluateAll((l) => l.map((e) => [e.textContent, e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1]));
-  check("a reason not to approve is never cut", why.length >= 3 && why.every(([, whole]) => whole), JSON.stringify(why));
+  // An invoice for more than the work can bear says that alone, not also that its firm claims ahead of it.
+  check(
+    "each reason not to approve is said once, and never cut",
+    why.map(([said]) => flat(said)).join("|") === "25.510 kr. over stade|Intet stade" && why.every(([, whole]) => whole),
+    JSON.stringify(why),
+  );
   await today.context().close();
   const crew = await open("bemanding", DESK);
   const jonas = await crew.locator(".crew-row", { hasText: "Jonas Dahl" }).locator(".crew-double-mark").getAttribute("title");
@@ -1511,7 +1516,8 @@ for (const theme of ["light", "dark"]) {
     check(`on ${name}, what is the sheet's own says Excel`, marked.join() === "none,none,Excel", marked.join(", "));
     const green = await pg.evaluate(() => {
       const probe = document.body.appendChild(document.createElement("i"));
-      probe.style.color = "var(--gain)";
+      // A bar's green, clearer than a word's (index.css).
+      probe.style.color = "var(--gain-fill)";
       const { color } = getComputedStyle(probe);
       probe.remove();
       return color;
@@ -1571,7 +1577,13 @@ for (const theme of ["light", "dark"]) {
   await calcs.context().close();
 
   const crew = await open("bemanding", PHONE);
-  check("a phone says what the hatched bars are", /Væk/.test(await crew.locator(".crew-away-key").innerText()));
+  const hatched = await crew.locator(".crew-away-bar").count();
+  const key = (await crew.locator(".crew-away-key:visible").allInnerTexts()).map(flat);
+  check(
+    "a phone says what the hatched bars are",
+    hatched > 0 && key.length === 1 && /Væk/.test(key[0]),
+    `${hatched} hatched, ${key.join("; ") || "no key"}`,
+  );
   await crew.context().close();
   const time = await open("tidslinje", PHONE);
   const drawn = flat(await time.locator(".portfolio-months").innerText());

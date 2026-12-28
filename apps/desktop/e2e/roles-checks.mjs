@@ -48,19 +48,35 @@ const theme = async (pg, to) => {
 
 // ── Each of the office's seven, on a computer ───────────────────────────────────────────────────────────────────────
 const OFFICE = ["Tilbud", "Kalkulationer", "Budgetter", "Betalingsplaner", "Stade", "Underentreprenører", "Regneark"];
+// I dag is for the four office roles, who have something to do there: the others start at Projekter.
 const PEOPLE = [
   { id: "demo", first: "Dorthe", role: "Ledelse", has: [...OFFICE, "I dag", "Bemanding", "Timer", "Historik"], not: ["Brugere"] },
   { id: "demo-ole", first: "Ole", role: "Økonomi", has: [...OFFICE, "I dag", "Bemanding", "Timer", "Historik"], not: ["Brugere"] },
   { id: "demo-line", first: "Line", role: "Projektleder", has: [...OFFICE, "I dag", "Bemanding", "Timer"], not: ["Historik", "Brugere"] },
   { id: "demo-mette", first: "Mette", role: "Salg", has: [...OFFICE, "I dag", "Bemanding"], not: ["Timer", "Historik", "Brugere"] },
-  { id: "demo-rikke", first: "Rikke", role: "Revisor", has: [...OFFICE, "I dag", "Timer", "Historik"], not: ["Bemanding", "Brugere"] },
-  { id: "demo-anna", first: "Anna", role: "Administrator", has: [...OFFICE, "I dag", "Historik", "Brugere"], not: ["Timer", "Bemanding"] },
+  {
+    id: "demo-rikke",
+    first: "Rikke",
+    role: "Revisor",
+    has: [...OFFICE, "Projekter", "Timer", "Historik"],
+    not: ["I dag", "Bemanding", "Brugere"],
+    starts: "Projekter",
+  },
+  {
+    id: "demo-anna",
+    first: "Anna",
+    role: "Administrator",
+    has: [...OFFICE, "Projekter", "Historik", "Brugere"],
+    not: ["I dag", "Timer", "Bemanding"],
+    starts: "Projekter",
+  },
   {
     id: "demo-ivan",
     first: "Ivan",
     role: "Integrationsadministrator",
     has: ["Projekter", "Datakilder"],
     not: [...OFFICE, "I dag", "Bemanding", "Timer", "Historik", "Brugere"],
+    starts: "Projekter",
   },
 ];
 /** Every place of the menu with an address, by its name there. */
@@ -103,11 +119,8 @@ const ADDRESS = {
       missing.length === 0 && extra.length === 0,
       `missing ${missing.join()}, extra ${extra.join()}`,
     );
-    check(
-      `${person.role}: starts at ${person.id === "demo-ivan" ? "Projekter" : "I dag"}`,
-      (await heading(pg)) === (person.id === "demo-ivan" ? "Projekter" : "I dag"),
-      await heading(pg),
-    );
+    const starts = person.starts ?? "I dag";
+    check(`${person.role}: starts at ${starts}`, (await heading(pg)) === starts, await heading(pg));
     // Every place they have opens without being refused anything; every other says it isn't theirs, and asks nothing.
     const wrong = [];
     for (const [name, at] of Object.entries(ADDRESS)) {

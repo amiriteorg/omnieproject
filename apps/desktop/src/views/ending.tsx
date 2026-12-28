@@ -214,9 +214,13 @@ function Pace({
   const measured = stade !== null && typeof stade !== "string";
   const byCost = p
     ? fill(p.state === "under" ? t.project.paceUnder : p.state === "ahead" ? t.project.paceAhead : t.project.paceEven, {
+        amount: kroner(p.amount),
+      })
+    : null;
+  const shares = p
+    ? fill(t.project.paceShares, {
         invoiced: formatPercent(lang, p.invoicedPercent, 0),
         progress: formatPercent(lang, p.progressPercent, 0),
-        amount: kroner(p.amount),
       })
     : null;
   return (
@@ -244,6 +248,7 @@ function Pace({
           <details className={METHOD}>
             <summary>{t.project.howWorked}</summary>
             {measured ? <p className={cn(METHOD_TEXT, "pace-line tabular-nums")}>{byCost}</p> : null}
+            <p className={cn(METHOD_TEXT, "pace-shares tabular-nums")}>{shares}</p>
             <p className={METHOD_TEXT}>{t.project.paceHow}</p>
           </details>
         </>

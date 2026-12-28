@@ -49,7 +49,16 @@ const audit = async (pg) => {
     );
   });
 };
-const summary = (pg) => pg.locator(".view-body header p").first().innerText();
+/** The month shown, as the picker in the page's bar says it. */
+const month = (pg) => pg.locator(".view-body header fieldset [aria-live]").innerText();
+/** Waits for the grid to be a month's ("november 2026"). */
+const monthIn = (pg, name) =>
+  pg
+    .locator(".team-table caption")
+    .filter({ hasText: `Timer i ${name} ` })
+    .waitFor({ timeout: 10_000 });
+/** What the grid says of each person's month: "Godkendt", "Åben", "Ingen timeseddel", or the press that approves it. */
+const states = async (pg) => (await pg.locator(".team-table tbody tr td:last-child").allInnerTexts()).map((s) => s.trim());
 const names = (pg) => pg.locator(".team-table tbody th").allInnerTexts();
 /** A person's hours on a day of the month shown, as the grid writes them ("" for none). */
 const cell = (pg, person, day) =>
@@ -59,7 +68,8 @@ const cell = (pg, person, day) =>
     .locator("td")
     .nth(day - 1)
     .innerText();
-const kpi = (pg, label) => pg.locator(".kpi").filter({ hasText: label }).locator("dd").first().innerText();
+/** The sentence that leads the page, its no-break spaces made plain. */
+const answer = async (pg) => (await pg.locator(".hours-says-text").innerText()).replace(/[\u00a0\u2009\u202f]/g, " ");
 
 const pg = await page();
 await toHours(pg);
@@ -67,26 +77,25 @@ await toHours(pg);
 // ── December, not over ───────────────────────────────────────────────────────────────────────────────────────────────
 check("Timer opens on this month, everyone by name", (await names(pg)).join("|") === PEOPLE.join("|"), (await names(pg)).join("|"));
 check(
-  "the month's people and hours are said under the heading",
-  /^5 personer · [\d,]+ t i december 2026$/.test(await summary(pg)),
-  await summary(pg),
+  "the month is said in the page's bar, and its hours right under it",
+  (await month(pg)) === "December 2026" && /^[\d,]+ t · /.test(await answer(pg)),
+  `${await month(pg)} | ${await answer(pg)}`,
 );
-// A day with no hours is said with its date and the question, never two full stops ("tors. 3. dec.. Glemt …", the QC of
-// 2026-12-20: the short date ends with one of its own).
+// A day with no hours is said with its hours, 0, and its date, never two full stops ("tors. 3. dec.. Glemt …", the QC of
+// 2026-12-20: the short date ends with one of its own), and with the way to the day.
 {
-  const gaps = (await pg.locator(".team-flaws li").allInnerTexts())
-    .map((s) => s.replace(/\s+/g, " "))
-    .filter((s) => s.includes("ingen timer"));
+  const gaps = (await pg.locator(".team-flaws li").allInnerTexts()).map((s) => s.replace(/\s+/g, " ")).filter((s) => /: 0 t /.test(s));
   check(
-    "a day without hours: the date, then · glemt eller fridag?, no double full stop",
-    gaps.length > 0 && gaps.every((s) => s.includes(" · glemt eller fridag?") && !s.includes("..")),
+    "a day without hours: whose, 0 t and the date, no double full stop, and the way to the day",
+    gaps.length > 0 &&
+      gaps.every((s) => /^\S+ \S+: 0 t (man|tirs|ons|tors|fre)\. \d+\. dec\. Vis dagen$/.test(s) && PEOPLE.some((p) => s.startsWith(p))),
     gaps.join(" | "),
   );
 }
 // …and the same days are marked in the grid, outlined in Warning: on the dark card an empty day was 1.1:1, all but gone
 // (the QC of 2026-12-20).
 {
-  const said = (await pg.locator(".team-flaws li").allInnerTexts()).filter((s) => s.includes("ingen timer")).length;
+  const said = (await pg.locator(".team-flaws li").allInnerTexts()).filter((s) => /: 0 t /.test(s)).length;
   const marked = await pg
     .locator(".team-grid td[data-gap]")
     .evaluateAll((cs) => cs.map((c) => ({ outline: getComputedStyle(c).outlineStyle, text: c.innerText.trim() })));
@@ -106,26 +115,21 @@ check(
 check(
   "a month not over can't be approved yet, and says so in sight",
   (await pg.getByRole("button", { name: /^Godkend/ }).count()) === 0 &&
-    // The key figure's note (the sentence above says it too, in its own words).
-    (await pg.getByText("Kan godkendes fra 1. januar, senest 5. januar", { exact: true }).isVisible()),
+    // The days it can be approved in: from the day after the month to the deadline.
+    /^[\d,]+ t · godkendes 1\.–5\. januar$/.test(await answer(pg)),
+  await answer(pg),
 );
 check("the next month can't be chosen", await pg.getByRole("button", { name: "Næste måned" }).isDisabled());
 // The audit of 2026-12-20 (P22): a month not over said "Ikke godkendt" and "Godkendt 0 af 5" before it could be
 // approved, and its export was named "timer-2026-12-2026-12-15", the month and the day of the export run together.
-const status = (
-  await pg
-    .locator(".kpi")
-    .filter({ hasText: "Status" })
-    .innerText({ timeout: 2_000 })
-    .catch(() => "")
-).split("\n");
+const status = await states(pg);
 check(
-  "a month not over is open: its figures and its rows say Åben, not Ikke godkendt",
-  status[1] === "Åben" &&
-    /^Kan godkendes fra 1\. januar/.test(status.at(-1) ?? "") &&
-    !(await pg.locator(".team-grid").innerText()).includes("Ikke godkendt") &&
-    (await pg.locator(".team-table tbody td").getByText("Åben", { exact: true }).count()) >= 4,
-  status.join(" | ") || "no Status",
+  "a month not over is open: its rows say Åben, and neither they nor its answer that it is not approved",
+  !(await pg.locator(".team-grid").innerText()).includes("Ikke godkendt") &&
+    !(await answer(pg)).includes("ikke godkendt") &&
+    status.length === PEOPLE.length &&
+    status.filter((s) => s === "Åben").length >= 4,
+  status.join(" | "),
 );
 {
   await pg.evaluate(() => {
@@ -144,7 +148,7 @@ check(
     download.suggestedFilename(),
   );
 }
-const late = pg.getByRole("note").filter({ hasText: "November 2026 ikke godkendt for Ahmed Rahimi" });
+const late = pg.getByRole("note").filter({ hasText: "November 2026: Ahmed Rahimi mangler godkendelse" });
 check("last month, not approved for one person past the 5th, is said above the page", (await late.count()) === 1);
 check(
   "the page fits its window; the grid scrolls within its panel",
@@ -153,9 +157,13 @@ check(
 
 // ── November: approved from its row ──────────────────────────────────────────────────────────────────────────────────
 await late.getByRole("button", { name: "Vis november 2026" }).click();
-await pg.locator(".view-body header p").filter({ hasText: "november 2026" }).waitFor({ timeout: 10_000 });
-check("the way to November opens it", /i november 2026$/.test(await summary(pg)), await summary(pg));
-check("four of five Novembers are approved", (await kpi(pg, "Godkendt")) === "4 af 5", await kpi(pg, "Godkendt"));
+await monthIn(pg, "november 2026");
+check("the way to November opens it", (await month(pg)) === "November 2026", await month(pg));
+check(
+  "four of five Novembers are approved",
+  (await states(pg)).join("|") === "Godkend|Godkendt|Godkendt|Godkendt|Godkendt",
+  (await states(pg)).join("|"),
+);
 const flawsText = await pg.locator(".team-flaws").innerText();
 check(
   "what Omnie finds is only in the month not approved, with its fix",
@@ -200,14 +208,15 @@ check(
 check(
   "approved: the row says so, five of five, and nothing more is asked about the month",
   (await pg.locator(".team-table tbody tr").first().innerText()).includes("Godkendt") &&
-    (await kpi(pg, "Godkendt")) === "5 af 5" &&
+    (await states(pg)).join("|") === "Godkendt|Godkendt|Godkendt|Godkendt|Godkendt" &&
+    /^[\d,]+ t godkendt$/.test(await answer(pg)) &&
     (await pg.locator(".team-flaws").count()) === 0,
-  await kpi(pg, "Godkendt"),
+  `${(await states(pg)).join("|")} | ${await answer(pg)}`,
 );
 
 // ── October: before anyone registered ────────────────────────────────────────────────────────────────────────────────
 await pg.getByRole("button", { name: "Forrige måned" }).click();
-await pg.locator(".view-body header p").filter({ hasText: "oktober 2026" }).waitFor({ timeout: 10_000 });
+await monthIn(pg, "oktober 2026");
 await pg.locator(".team-flaws").waitFor({ timeout: 10_000 });
 check(
   "a month over with people on a crew and no timesheet says who, with the way to their month",
@@ -218,18 +227,18 @@ check(
 check(
   "another month doesn't say November's approval, and with no timesheets says so, not 0 of 0",
   (await pg.getByRole("status").filter({ hasText: "er godkendt." }).count()) === 0 &&
-    (await kpi(pg, "Godkendt")) === "–" &&
-    (await pg.locator(".kpi").filter({ hasText: "Godkendt" }).innerText()).includes("Ingen timesedler"),
-  `${await kpi(pg, "Godkendt")} | ${await pg.getByRole("status").allInnerTexts()}`,
+    (await answer(pg)) === "Ingen timer" &&
+    (await states(pg)).join("|") === PEOPLE.map(() => "Ingen timeseddel").join("|"),
+  `${await answer(pg)} | ${(await states(pg)).join("|")} | ${await pg.getByRole("status").allInnerTexts()}`,
 );
 
 // ── December again: a person's month corrected by the office ─────────────────────────────────────────────────────────
 await pg.getByRole("button", { name: "Næste måned" }).click();
 await pg.getByRole("button", { name: "Næste måned" }).click();
-await pg.locator(".view-body header p").filter({ hasText: "december 2026" }).waitFor({ timeout: 10_000 });
+await monthIn(pg, "december 2026");
 check(
   "the late month is no longer said once it is approved",
-  (await pg.getByRole("note").filter({ hasText: "ikke godkendt for" }).count()) === 0,
+  (await pg.getByRole("note").filter({ hasText: "mangler godkendelse" }).count()) === 0,
 );
 await pg.getByRole("button", { name: "Mads Kjær", exact: true }).click();
 await pg.getByRole("heading", { name: "Mads Kjær", level: 1 }).waitFor({ timeout: 10_000 });
@@ -380,7 +389,7 @@ await pg.close();
 {
   /** Hours as the grid writes them ("7,5") read back, in quarters so every sum is exact. */
   const q = (text) => (text.trim() === "" || text.trim() === "–" ? 0 : Math.round(Number(text.trim().replace(",", ".")) * 4));
-  const says = async (pg) => (await pg.locator(".hours-says-text").innerText()).replace(/[   ]/g, " ");
+  const says = answer;
   const day = (pg, d) => pg.locator(`.team-grid thead button[data-day="2026-12-${String(d).padStart(2, "0")}"]`);
   const totals = (pg) => pg.locator(".team-table tbody tr td:nth-last-child(2)").allInnerTexts();
   const focusedDay = (pg) => pg.evaluate(() => document.activeElement?.getAttribute("data-day") ?? "");
@@ -392,16 +401,17 @@ await pg.close();
       .locator(`td[data-day="2026-12-${String(d).padStart(2, "0")}"]`);
   const pg = await page();
   await toHours(pg);
-  const opening = "December 2026: 353 t indtil nu, kan godkendes fra 1. januar, senest 5. januar";
+  const opening = "353 t · godkendes 1.–5. januar";
   check(
     "Timer leads with its answer: the period's hours so far, and when it can be approved",
     (await says(pg)) === opening,
     await says(pg),
   );
   check(
-    "…the same hours as the key figure and the grid's total",
-    (await kpi(pg, "Timer i alt")) === "353 t" && (await pg.locator(".team-table tfoot td:nth-last-child(2)").innerText()) === "353",
-    `${await kpi(pg, "Timer i alt")} · ${await pg.locator(".team-table tfoot td:nth-last-child(2)").innerText()}`,
+    "…the same hours as the grid's total, and as the people's added up",
+    (await pg.locator(".team-table tfoot td:nth-last-child(2)").innerText()) === "353" &&
+      (await totals(pg)).reduce((a, x) => a + q(x), 0) === 353 * 4,
+    `${await pg.locator(".team-table tfoot td:nth-last-child(2)").innerText()} · ${(await totals(pg)).join(" + ")}`,
   );
   const look = await pg.locator(".hours-says-text").evaluate((el) => {
     const s = getComputedStyle(el);
@@ -473,26 +483,39 @@ await pg.close();
     JSON.stringify(shades),
   );
   check("…and the drag selects no text", (await pg.evaluate(() => getSelection()?.toString() ?? "")) === "");
-  // The audit of 2026-12-21 (charts 6): the shades and the bars were the selection's blue, as the days taken are.
+  // The audit of 2026-12-21 (charts 6): the shades and the bars were the selection's blue, as the days taken are. The shades
+  // are the hours' own colour now, and each project's bar the colour it has everywhere else, its number beside it.
   const colours = await pg.evaluate(() => {
     const cells = [...document.querySelectorAll(".team-table tbody td[data-day]")].map((td) => td.className);
-    const root = getComputedStyle(document.documentElement);
-    const probe = document.createElement("i");
-    probe.style.color = root.getPropertyValue("--fill").trim();
-    document.body.append(probe);
-    const fill = getComputedStyle(probe).color;
-    probe.remove();
-    const bars = [...document.querySelectorAll(".team-projects li [data-bar]")].map((b) => getComputedStyle(b).backgroundColor);
+    const resolved = (name) => {
+      const probe = document.createElement("i");
+      probe.style.color = `var(${name})`;
+      document.body.append(probe);
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return colour;
+    };
+    // The demo's projects by number, as the app gives them their colours (lib/project-colours.ts).
+    const known = ["036", "038", "039", "041", "044", "046", "048"];
+    const bars = [...document.querySelectorAll(".team-projects li")].map((li) => ({
+      project: li.textContent.slice(0, 3),
+      colour: getComputedStyle(li.querySelector("[data-bar]")).backgroundColor,
+    }));
     return {
-      shadedBySlate: cells.filter((c) => c.includes("var(--fill)")).length,
+      shadedByHours: cells.filter((c) => c.includes("var(--heat)")).length,
       shadedByAccent: cells.filter((c) => c.includes("var(--accent)")).length,
-      bars: [...new Set(bars)],
-      fill,
+      bars,
+      own: bars.map((b) => resolved(`--project-${known.indexOf(b.project) + 1}`)),
+      accent: resolved("--accent"),
     };
   });
   check(
-    "the days' shades and the projects' bars are the data's slate, the blue left to the days taken",
-    colours.shadedBySlate > 0 && colours.shadedByAccent === 0 && colours.bars.length === 1 && colours.bars[0] === colours.fill,
+    "the days' shades are the hours' colour, each project's bar its own, the selection's blue left to the days taken",
+    colours.shadedByHours > 0 &&
+      colours.shadedByAccent === 0 &&
+      colours.bars.length > 1 &&
+      colours.bars.every((b, i) => b.colour === colours.own[i] && b.colour !== colours.accent) &&
+      new Set(colours.bars.map((b) => b.colour)).size === colours.bars.length,
     JSON.stringify(colours),
   );
 
@@ -579,11 +602,11 @@ await pg.close();
 
   // ── Another period: no days taken, and its own answer ──
   await pg.getByRole("button", { name: "Forrige måned" }).click();
-  await pg.locator(".view-body header p").filter({ hasText: "november 2026" }).waitFor({ timeout: 10_000 });
+  await monthIn(pg, "november 2026");
   const rows = await pg.locator(".team-table tbody tr").evaluateAll((trs) =>
     trs.map((tr) => ({
       total: tr.querySelector("td:nth-last-child(2)")?.textContent ?? "",
-      approved: tr.innerText.includes("Godkendt"),
+      approved: tr.querySelector("td:last-child")?.textContent?.trim() === "Godkendt",
     })),
   );
   const approved = rows.filter((r) => r.approved).reduce((a, r) => a + q(r.total), 0);
@@ -591,7 +614,7 @@ await pg.close();
   const words = (quarters) => `${String(quarters / 4).replace(".", ",")} t`;
   check(
     "a period over, its deadline gone: its hours approved and waiting, to the quarter, as its rows have them",
-    (await says(pg)) === `November 2026: ${words(approved)} godkendt og ${words(waiting)} venter, fristen var 5. december` &&
+    (await says(pg)) === `${words(waiting)} ikke godkendt · ${words(approved)} godkendt · fristen var 5. december` &&
       waiting > 0 &&
       approved > 0,
     await says(pg),
@@ -613,11 +636,21 @@ await pg.close();
   const foot = await pg.locator(".team-table tfoot").boundingBox();
   const bar = await pg.locator(".tabbar").boundingBox();
   check("a phone's first screen has the whole crew's days", foot.y + foot.height <= bar.y, `${foot.y + foot.height} | ${bar.y}`);
-  await pg.getByRole("button", { name: "3 ting at se på" }).tap();
-  const led = await pg.evaluate(() => [document.activeElement?.id, document.activeElement?.getBoundingClientRect().top ?? -1]);
-  check("what Omnie found is a press from the answer", led[0] === "hours-look" && led[1] >= 0 && led[1] < 500, led.join());
-  await pg.evaluate(() => scrollTo(0, 0));
-  const says = async () => (await pg.locator(".hours-says-text").innerText()).replace(/[   ]/g, " ");
+  // What was found in them comes right under them, its count in the same first screen: no press to reach it.
+  const found = await pg.evaluate(() => {
+    const title = document.getElementById("hours-look");
+    return {
+      says: title?.innerText.trim() ?? "",
+      foot: title?.getBoundingClientRect().bottom ?? Number.POSITIVE_INFINITY,
+      next: document.querySelector(".team-grid")?.nextElementSibling?.classList.contains("team-flaws") ?? false,
+    };
+  });
+  check(
+    "what Omnie found is right under them, its count in the first screen",
+    found.says === "3 at se på" && found.next && found.foot <= bar.y,
+    `${JSON.stringify(found)} | ${bar.y}`,
+  );
+  const says = () => answer(pg);
   const before = await says();
   // A tap doesn't scroll: the grid brought into sight first.
   // To the middle: at the foot it lay under the bar of places, which took the tap and at times left the page.
@@ -654,8 +687,12 @@ await pg.close();
   const scrolls = await pg.locator(".team-grid .overflow-x-auto").evaluate((e) => e.scrollWidth > e.clientWidth);
   check(
     "English, a narrow window: the page fits and the grid scrolls within its panel",
-    legend.includes("Hours on a day:") && /^5 people · [\d.]+ h in December 2026$/.test(await summary(pg)) && fits && scrolls,
-    `${await summary(pg)} | ${fits} ${scrolls}`,
+    legend.trim().endsWith("no hours") &&
+      (await month(pg)) === "December 2026" &&
+      /^353 h · to approve 1 – 5 January$/.test(await answer(pg)) &&
+      fits &&
+      scrolls,
+    `${await month(pg)} | ${await answer(pg)} | ${legend.trim().slice(-20)} | ${fits} ${scrolls}`,
   );
   await pg.close();
 }
@@ -665,7 +702,7 @@ for (const theme of ["light", "dark"]) {
   const pg = await page();
   if (theme === "dark") await pg.getByRole("button", { name: "Mørk" }).click();
   await toHours(pg);
-  // The review of 2026-12-21: the legend's four shades were hard to tell apart (OKLab lightness 0.047 apart on white).
+  // The review of 2026-12-21: the days' four shades were hard to tell apart (OKLab lightness 0.047 apart on white).
   // Each step is now 0.06 or more from the next, darker as the hours grow, and the hours' ink keeps 4.5:1 on the darkest.
   const heat = await pg.evaluate(() => {
     const ctx = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
@@ -687,20 +724,35 @@ for (const theme of ["light", "dark"]) {
       const [R, G, B] = c.map(lin);
       return 0.2126 * R + 0.7152 * G + 0.0722 * B;
     };
-    const steps = [1, 2, 3, 4].map((i) => rgb(getComputedStyle(document.querySelector(`[data-heat="${i}"]`)).backgroundColor));
+    // The month may not have a day of every shade: each is drawn from the grid's own classes, on the grid's card.
+    const steps = [1, 2, 3, 4].map((i) => {
+      const day = document.createElement("i");
+      day.className = `bg-[color-mix(in_srgb,var(--heat)_var(--heat-${i}),var(--surface))]`;
+      document.querySelector(".team-grid").append(day);
+      const colour = rgb(getComputedStyle(day).backgroundColor);
+      day.remove();
+      return colour;
+    });
+    // …and the days there are wear one of them, a darker one the more hours it has.
+    const worn = [...document.querySelectorAll(".team-table tbody td[data-day]")].flatMap((td) => {
+      const step = /var\(--heat\)_var\(--heat-(\d)\)/.exec(td.className)?.[1];
+      return step ? [{ step: Number(step), hours: Number(td.textContent.trim().replace(",", ".")) }] : [];
+    });
     const ink = rgb(getComputedStyle(document.querySelector(".team-table tbody td[data-day]")).color);
     const [hi, lo] = [lum(ink), lum(steps[3])].sort((a, b) => b - a);
     const L = steps.map(okL);
     return {
       apart: L.slice(1).map((l, i) => Math.abs(l - L[i])),
+      worn: worn.length,
+      byHours: worn.every((a) => worn.every((b) => a.hours <= b.hours || a.step >= b.step)),
       monotone: L.slice(1).every((l, i) => (l - L[i]) * (L[1] - L[0]) > 0),
       contrast: (hi + 0.05) / (lo + 0.05),
     };
   });
   check(
     `Timer's four shades are told apart, each a step on from the last, the hours readable on the darkest (${theme})`,
-    heat.apart.every((d) => d >= 0.06) && heat.monotone && heat.contrast >= 4.5,
-    `ΔL ${heat.apart.map((d) => d.toFixed(3)).join(" ")} · ink ${heat.contrast.toFixed(2)}:1`,
+    heat.apart.every((d) => d >= 0.06) && heat.monotone && heat.worn > 0 && heat.byHours && heat.contrast >= 4.5,
+    `${heat.worn} days · ΔL ${heat.apart.map((d) => d.toFixed(3)).join(" ")} · ink ${heat.contrast.toFixed(2)}:1`,
   );
   const grid = await audit(pg);
   check(`axe, Timer (${theme})`, grid.length === 0, grid.join(", "));
@@ -730,7 +782,7 @@ for (const theme of ["light", "dark"]) {
   const today = await inView("thead th.text-ring");
   check("Timer on a phone opens on today's column", today !== null && today.left >= -1 && today.right >= -1, JSON.stringify(today));
   await pg.getByRole("button", { name: "Forrige måned" }).click();
-  await pg.locator(".view-body header p").filter({ hasText: "november 2026" }).waitFor({ timeout: 10_000 });
+  await monthIn(pg, "november 2026");
   await pg.waitForTimeout(300);
   const total = await inView("thead th:nth-last-child(2)");
   check("…and a month that is over on its totals", total !== null && total.left >= -1 && total.right >= -1, JSON.stringify(total));

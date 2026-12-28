@@ -254,8 +254,12 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: FirstUi; lang: Lang; t
       ? []
       : [
           {
-            // The headline and the tab say it to the eye: here it is only said.
-            shown: "",
+            // The headline has it short: how many, and the exact amount under the pointer.
+            shown: (
+              <Counted icon="over" tone="bad">
+                {overruns.length}
+              </Counted>
+            ),
             said: fill(overruns.length === 1 ? t.kpi.overrunOne : t.kpi.overruns, { count: overruns.length, amount: overAmount }),
           },
         ];
@@ -951,7 +955,7 @@ export function ProjectsView({
                   <caption className="sr-only">{`${t.list.caption} ${t.list.rounded}`}</caption>
                   <thead>
                     <tr>
-                      {head("number", t.columns.number, undefined, "col-number w-[64px] pr-2 pl-5 pointer-fine:@min-[700px]/work:w-[92px]")}
+                      {head("number", t.columns.number, undefined, "col-number w-[64px] pr-2 pl-5")}
                       {head("name", t.columns.name)}
                       {/* Not a sort: the phase is filtered by, beside the tabs. */}
                       <th

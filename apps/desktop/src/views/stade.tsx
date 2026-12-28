@@ -514,14 +514,21 @@ export function StadeView({
                         })}
                       </tbody>
                       {totals && latest.length > 1 ? (
-                        <tfoot className="hidden @min-[900px]/work:table-footer-group">
+                        <tfoot>
                           <tr className="stade-total border-border border-t font-semibold">
                             <th scope="row" colSpan={2} className={cn(TD, "pl-4 text-left font-normal text-ink-3")}>
                               {totals.counted < rows.length ? knownNote : s.figures}
                             </th>
-                            <td className={cn(TD, "text-right tabular-nums")}>{amount(lang, totals.earned)}</td>
-                            <td className={cn(TD, "text-right tabular-nums")}>{amount(lang, totals.invoiced)}</td>
-                            <td />
+                            <td className={cn(TD, "text-right tabular-nums", WIDE_COLUMN)}>{amount(lang, totals.earned)}</td>
+                            <td className={cn(TD, "text-right tabular-nums", WIDE_COLUMN)}>{amount(lang, totals.invoiced)}</td>
+                            {/* Narrow, the two columns give way, not what they come to. */}
+                            <td className={cn(TD, "font-normal text-ink-2 text-note tabular-nums")}>
+                              <span className="@min-[900px]/work:hidden">
+                                {s.columns.earned} {amount(lang, totals.earned)}
+                                <br />
+                                {s.columns.invoiced} {amount(lang, totals.invoiced)}
+                              </span>
+                            </td>
                           </tr>
                         </tfoot>
                       ) : null}

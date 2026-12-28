@@ -177,7 +177,26 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
     rows.some((r) => /Sendt/.test(r)) && rows.some((r) => /Tabt/.test(r)) && rows.filter((r) => /Kladde/.test(r)).length === 1,
     rows.join(" | "),
   );
-  check("its summary counts them", /18 kalkulationer · 1 som kladde/.test(await pg.locator(".view-head").innerText()));
+  // How many there are of each is on Status, over the list; one chosen, the line says how many of them all are shown.
+  const status = pg.locator('[data-facet="state"]');
+  await status.click();
+  const choices = pg.getByRole("dialog", { name: "Status" });
+  await choices.waitFor();
+  const counts = (await choices.locator("label").allInnerTexts()).map((c) => c.replace(/\s+/g, " ").trim());
+  await choices.getByLabel(/^Kladde/).click();
+  await pg.keyboard.press("Escape");
+  const found = await pg.locator(".find-bar [role=status]").innerText();
+  const drafts = await listRows(pg);
+  check(
+    "its filter counts them: 18 calculations, 1 of them a draft, and shows that one alone",
+    counts.includes("Kladde 1") &&
+      counts.reduce((n, c) => n + Number(/ (\d+)$/.exec(c)?.[1]), 0) === 18 &&
+      found === "1 af 18" &&
+      drafts.length === 1 &&
+      /Eksempelvej 7, tilbud/.test(drafts[0]),
+    `${counts.join(", ")} | ${found} | ${drafts.join(" | ")}`,
+  );
+  await pg.locator(".find-bar").getByRole("button", { name: "Ryd" }).click();
 
   // Opened from the keyboard, the calculation takes the focus on its heading: the row that had it is gone.
   await pg.getByRole("button", { name: "Eksempelvej 7, tilbud" }).focus();
@@ -234,7 +253,7 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   await pg.getByText("Gemt som version 2.").waitFor();
   check(
     "⌘S saves it as version 2, and the bar goes",
-    /Version 2, gemt/.test(await pg.locator(".view-head").innerText()) && (await pg.locator(".save-bar").count()) === 0,
+    /Version 2 · 15\. dec\. · Dorthe Dam/.test(await pg.locator(".view-head").innerText()) && (await pg.locator(".save-bar").count()) === 0,
   );
 
   // Typing it fast: Enter goes down a column, and on the last line starts a new one as the one above, the focus in it.
@@ -833,7 +852,7 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
     await pg.getByRole("button", { name: "Lav budget" }).click();
     await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: Oprindeligt budget", level: 1 }).waitFor({ timeout: 10_000 });
     const basis = await pg.locator(".budget-basis").innerText();
-    check("…which makes it in Budgetter, from that calculation", basis.includes("kalkulationen “Lyngby Hovedgade 22, solgt”"), basis);
+    check("…which makes it in Budgetter, from that calculation", basis === "Fra “Lyngby Hovedgade 22, solgt”, version 1", basis);
   }
   await pg.close();
 }

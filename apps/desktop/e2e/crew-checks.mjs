@@ -349,7 +349,15 @@ const focused = (pg) => pg.evaluate(() => `${document.activeElement?.tagName}:${
     },
     { lang: "en", width: 900 },
   );
-  check("in English it is Crew", (await kept(pg)) === "On this computer only" && (await text(pg.locator(".subtitle"))) === "1 on the crew");
+  // The title has no line under it (28 December 2026): the crew is its rows, and the answer says who is free.
+  const answer = await text(pg.locator(".crew-says-text"));
+  check(
+    "in English it is Crew",
+    (await kept(pg)) === "On this computer only" &&
+      answer === "Week 51: Ida Holm is on a project, free from week 52" &&
+      (await pg.locator(".crew-rows > li").count()) === 1,
+    answer,
+  );
   check(
     "a one-week plan is said in the singular",
     (await pg.getByRole("button", { name: "041 Frederiksberg Allé 3, bagbygning: week 51, 1 week. Change" }).count()) === 1,
@@ -965,6 +973,13 @@ for (const [width, named] of [
   const settled = () => pg.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
   const byName = "Alma Eksempel, Bo Prøve, Carl Demo, Ida Testesen";
   const rest = "Uge 51: Alma Eksempel og Carl Demo er ledige";
+  const underlined = () =>
+    pg.evaluate(() =>
+      [...document.querySelectorAll(".crew-head .crew-week")]
+        .filter((w) => getComputedStyle(w).boxShadow.includes("inset"))
+        .map((w) => w.querySelector("button[data-week]")?.getAttribute("data-week"))
+        .join(", "),
+    );
   check("Bemanding leads with its answer: who is free this week, by name", (await says()) === rest, await says());
   check(
     "…the same people the plan has on no project, and as many as Ledige counts",
@@ -1031,13 +1046,16 @@ for (const [width, named] of [
   check("Escape puts the crew back", (await says()) === rest && (await order()) === byName, await says());
   await pg.keyboard.press("Enter");
   const one = await says();
+  const oneWeek = await underlined();
   await pg.keyboard.press("Enter");
   check(
     "Enter takes the week, and again puts the crew back",
     one === "Uge 53: Alma Eksempel, Carl Demo og Ida Testesen er ledige" &&
+      oneWeek === "2026-12-28" &&
+      (await underlined()) === "" &&
       freeHere("2026-12-28", 1).length === 3 &&
       (await says()) === rest,
-    `${one} · ${await says()}`,
+    `${one} · ${oneWeek} · ${await says()}`,
   );
   await settled();
 

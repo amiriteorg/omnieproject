@@ -444,7 +444,7 @@ export function PlanRates({
                 <Roll text={formatDate(lang, held.due)} />
               </span>
               {heldSteps === 0 ? null : (
-                <span className="rate-steps shrink-0 rounded-full bg-highlight px-2 font-medium text-note text-selected leading-[20px]">
+                <span className="rate-steps shrink-0 rounded-full bg-highlight px-2 font-medium text-[var(--accent-ink)] text-note leading-[20px]">
                   <Roll text={fill(heldSteps > 0 ? r.hold.later : r.hold.earlier, { count: Math.abs(heldSteps) })} />
                 </span>
               )}

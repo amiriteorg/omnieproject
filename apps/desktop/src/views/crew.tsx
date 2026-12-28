@@ -760,7 +760,7 @@ export function CrewView({
                     {projectLabel(held.now.project, held.now.projectName)} · <Roll text={weeksOf(held.now)} />
                   </span>
                   {moves ? (
-                    <span className="rounded-full bg-highlight px-2 font-medium text-note text-selected leading-[20px] tracking-normal">
+                    <span className="rounded-full bg-highlight px-2 font-medium text-[var(--accent-ink)] text-note leading-[20px] tracking-normal">
                       <Roll text={moves} />
                     </span>
                   ) : null}
@@ -1002,6 +1002,16 @@ export function CrewView({
                     );
                   })}
                 </ul>
+                {/* On a phone a bar has no room for its word: what the hatched ones are. */}
+                {(plan?.away ?? []).some((a) => a.to >= start) ? (
+                  <p className="crew-away-key m-0 hidden items-center justify-end gap-1.5 pt-1 text-note text-ink-3 @max-[600px]/work:flex">
+                    <span
+                      aria-hidden="true"
+                      className="inline-block h-[10px] w-[16px] rounded-[3px] border border-line-strong bg-[repeating-linear-gradient(135deg,color-mix(in_srgb,var(--ink)_14%,var(--surface))_0_2px,var(--surface)_2px_4px)]"
+                    />
+                    {t.crew.away.title}
+                  </p>
+                ) : null}
                 {/* What is wrong with the plan, right under it and before the money (the review of 2026-12-26 found it last on
                     the page). Never over it: it comes and goes as a bar is carried, and the rows would move under the pointer. */}
                 {doubles.length > 0 ? (

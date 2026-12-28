@@ -66,11 +66,11 @@ import { EditedAmount, EditedNote, EditForm, EditStatus, lineLabel, UnplacedEdit
 // should agree don't, the page names both rather than let one be read for the other. A cell holding an error
 // is a question mark with its reason, never zero.
 
-// The tables' cells: 9px rows (a compact table), 16px sides (10px where the work area is under 820px), parted by
+// The tables' cells: 9px rows (a compact table), 12px sides (8px where the work area is under 820px), parted by
 // hairlines; a block's first row and the total over a strong hairline. Heads are 12.5px/500 Ink 3, parted by vertical
 // hairlines. Amounts are right-aligned and tabular.
 export const CELL =
-  "px-3 py-[9px] text-left align-middle whitespace-nowrap [tr+tr>&]:border-border [tr+tr>&]:border-t [tbody+tbody>tr:first-child>&]:border-line-strong [tbody+tbody>tr:first-child>&]:border-t [tfoot_&]:border-line-strong [tfoot_&]:border-t";
+  "px-3 @max-[820px]/work:px-2 py-[9px] text-left align-middle whitespace-nowrap [tr+tr>&]:border-border [tr+tr>&]:border-t [tbody+tbody>tr:first-child>&]:border-line-strong [tbody+tbody>tr:first-child>&]:border-t [tfoot_&]:border-line-strong [tfoot_&]:border-t";
 export const HEAD = cn(CELL, "py-2.5 border-border border-b font-medium text-note text-ink-3");
 export const NUM = "num text-right";
 export const TABLE = "w-full border-collapse tabular-nums [&_tbody_tr]:hover:bg-hover";

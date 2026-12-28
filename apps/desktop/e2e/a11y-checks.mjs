@@ -36,7 +36,7 @@ await pg.getByRole("heading", { name: "Projekter" }).waitFor();
   check("Enter on it puts the keyboard on the page's heading", at === "H1:Projekter", at);
 }
 // The first tab, focused from the keyboard: its ring is drawn inside it, so the strip's scrolling doesn't cut it.
-await pg.getByRole("button", { name: /^Alle projekter/ }).focus();
+await pg.getByRole("button", { name: /^Alle\s*\d+$/ }).focus();
 await pg.keyboard.press(SHIFT_TAB);
 await pg.keyboard.press(TAB);
 const ring = await pg.evaluate(() => {
@@ -46,7 +46,7 @@ const ring = await pg.evaluate(() => {
 });
 check(
   "a tab's focus ring is drawn inside it",
-  ring.text?.startsWith("Alle projekter") && ring.offset === "-3px" && ring.style === "solid" && ring.width === "2px",
+  /^Alle\s*\d+$/.test(ring.text ?? "") && ring.offset === "-3px" && ring.style === "solid" && ring.width === "2px",
   JSON.stringify(ring),
 );
 // WCAG 1.4.12 text spacing on a project's month chart: no month label is cut.

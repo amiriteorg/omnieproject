@@ -84,11 +84,25 @@ const line = (pg, file) => pg.getByTestId("file-list").locator(`li[data-file="${
     named.includes("e-conomic 41") && named.includes("· Frederiksberg Allé 3"),
     named,
   );
-  const rows = await lines(pg).evaluateAll((els) => els.slice(0, 4).map((el) => Math.round(el.getBoundingClientRect().height)));
+  // As tall as its button and the room round it (32 + 20 + the line between two: the 4px step of 28 December 2026), its
+  // name, its e-conomic project and its button side by side, and no word on a second line.
+  const rows = await lines(pg).evaluateAll((els) =>
+    els.slice(0, 4).map((el) => {
+      const parts = [...el.firstElementChild.children].map((c) => c.getBoundingClientRect());
+      const beside = parts.slice(1).every((c, i) => c.left >= parts[i].right && c.top < parts[i].bottom && c.bottom > parts[i].top);
+      const words = [...el.querySelectorAll("span:not(.sr-only)")].filter((s) => s.children.length === 0);
+      const single = words.every((s) => {
+        const range = document.createRange();
+        range.selectNodeContents(s);
+        return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size === 1;
+      });
+      return { height: Math.round(el.getBoundingClientRect().height), parts: parts.length, beside, single };
+    }),
+  );
   check(
     "a paired file's line is one line at 1280 px",
-    rows.every((h) => h <= 48),
-    rows.join(", "),
+    rows.length === 4 && rows.every((r) => r.height <= 53 && r.parts === 3 && r.beside && r.single),
+    JSON.stringify(rows),
   );
   const unpaired = line(pg, "044 - Nørre Allé 7.xlsx").locator(".not-paired");
   check(

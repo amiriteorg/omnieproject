@@ -74,7 +74,7 @@ const toList = async (pg) => {
   const ready = await pg.locator(".budgets-ready").innerText();
   check(
     "the sold calculation waits for a budget, with its project; the page says so first, and never that there is nothing",
-    /Lyngby Hovedgade 22, solgt\s*048 Lyngby Hovedgade 22/.test(ready) &&
+    /Lyngby Hovedgade 22, solgt\s*048\s/.test(ready) &&
       (await pg.getByText("Ingen budgetter endnu").count()) === 0 &&
       /^\d+ solgte? kalkulation(er)? mangler et budget$/.test(await pg.locator(".budgets-says").innerText()) &&
       !ready.includes("Eksempelvej 7"),
@@ -156,7 +156,7 @@ const toList = async (pg) => {
   );
   check(
     "it says what it is made from, and has nothing to look at",
-    (await pg.locator(".budget-basis").innerText()).includes("kalkulationen “Lyngby Hovedgade 22, solgt”, version 1") &&
+    (await pg.locator(".budget-basis").innerText()) === "Fra “Lyngby Hovedgade 22, solgt”, version 1" &&
       (await pg.getByText("Intet at se på.").count()) === 1,
   );
 
@@ -733,7 +733,17 @@ for (const theme of ["light", "dark"]) {
   await pg.locator(".budgets-ready li", { hasText: "Nørre Alle 23" }).getByRole("button", { name: "Lav budget" }).click();
   await pg.getByRole("combobox", { name: "Projekt" }).selectOption({ label: "Nyt projektnummer…" });
   await pg.keyboard.insertText("060");
-  await save(pg);
+  // One press, straight from the number: the page may not move under it as the number is taken.
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  const saved = await pg
+    .locator(".save-bar")
+    .waitFor({ state: "detached", timeout: 5_000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  check("a new project number written, one press on Gem saves the budget", saved);
+  if (!saved) await save(pg);
   await approve(pg, "Overdraget");
   await toPlace(pg, /^Projekter/);
   const listed = pg.locator("main tbody tr", { hasText: "Nørre Alle 23" });

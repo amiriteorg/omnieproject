@@ -353,7 +353,7 @@ export function ProjectView({
               }
               summary={
                 !whole ? undefined : (
-                  <span className="gives-way">
+                  <span className="gives-way block truncate">
                     {t.columns.number} {row.number}
                     {row.economic
                       ? ` · ${fill(t.project.economicProject, { number: row.economic.number, company: row.economic.connectionName })}`

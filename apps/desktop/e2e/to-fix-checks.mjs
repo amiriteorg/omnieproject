@@ -40,7 +40,12 @@ const place = (pg) => pg.locator(".places").getByRole("button", { name: /Fejl i 
   await place(pg).click();
   await pg.getByRole("heading", { name: "Fejl i Budgetark", level: 1 }).waitFor();
   const subtitle = await pg.locator(".to-fix-says").innerText();
-  check("it says how much there is, in how many sheets", subtitle === "1 ting at rette i 1 Budgetark", subtitle);
+  // One thing says no sheet: the one panel under it is the sheet (28 December 2026).
+  check(
+    "it says how much there is, in how many sheets",
+    subtitle === "1 at rette" && (await pg.locator(".to-fix").count()) === 1,
+    `${subtitle}, ${await pg.locator(".to-fix").count()} sheets`,
+  );
   const panel = await pg.locator(".to-fix").first().innerText();
   check(
     "each sheet: its project, its problems with their cells (each named once), its file",
@@ -97,7 +102,7 @@ const place = (pg) => pg.locator(".places").getByRole("button", { name: /Fejl i 
   await place(pg).click();
   await pg.getByRole("heading", { name: "Fejl i Budgetark", level: 1 }).waitFor();
   const subtitle = await pg.locator(".to-fix-says").innerText();
-  check("what a Plan leaves out is counted too", subtitle === "4 ting at rette i 2 Budgetark", subtitle);
+  check("what a Plan leaves out is counted too", subtitle === "4 at rette i 2 Budgetark", subtitle);
   const all = await pg.locator(".view-body").innerText();
   check(
     "figures in a month column without a month are said",

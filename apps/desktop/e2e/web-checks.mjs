@@ -633,9 +633,13 @@ async function child(url, fixtures) {
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
   const shows = async (pg, label) => {
     // The page writes "4.500,00 kr." with a non-breaking space.
-    const body = (await pg.locator("main").innerText()).replace(/[^\S\n]+/g, " ");
+    const lines = await pg
+      .locator("table.list-table tbody tr")
+      .evaluateAll((l) =>
+        l.map((tr) => ({ number: tr.querySelector("td.number").innerText.trim(), said: tr.innerText.replace(/\s+/g, " ") })),
+      );
     for (const row of rows.projects) {
-      const line = body.split("\n\n").find((block) => block.startsWith(row.number)) ?? "";
+      const line = lines.find((l) => l.number === row.number)?.said ?? "";
       const figures = [row.name, whole(row.revenue.amount), whole(row.costToDate.amount), whole(row.costBudget.amount)];
       const missing = figures.filter((f) => !line.includes(f));
       check(
@@ -650,7 +654,7 @@ async function child(url, fixtures) {
     // The rows, and the Alle tab's count (the head says its title alone since Projekter's answer came first, place 3).
     const listed = await pg.locator("table.list-table tbody tr").count();
     const all = (await pg.locator(".tabs .tab").first().innerText()).replace(/\s+/g, " ").trim();
-    check(`${label}: exactly the three projects are listed`, listed === 3 && /^Alle projekter 3$/.test(all), `${listed} rows · ${all}`);
+    check(`${label}: exactly the three projects are listed`, listed === 3 && /^Alle 3$/.test(all), `${listed} rows · ${all}`);
   };
   await shows(page, "after adding");
 
@@ -694,7 +698,7 @@ async function child(url, fixtures) {
   }
 
   // Tillæg, from the browser's Budgetarks through the WebAssembly reader: each change order as the native reader gives
-  // it (portfolio.plans.json), and the sheets without any said in words.
+  // it (portfolio.plans.json), in whole kroner; and in its export, exact, with the sheets without any said in words.
   const expectedOrders = rows.projects.flatMap((r) => (r.plan?.changeOrders?.items ?? []).map((o) => ({ row: r, o })));
   await page
     .locator(".places")
@@ -702,17 +706,37 @@ async function child(url, fixtures) {
     .click();
   await page.getByRole("heading", { name: "Tillæg", level: 1 }).waitFor({ timeout: 15_000 });
   const ordersListed = (await page.locator("table.change-order-table tbody tr").allTextContents()).map((s) => s.replace(/\s+/g, " "));
-  const ordersFoot = (await page.locator(".view-body > .finance-foot").innerText()).replace(/\s+/g, " ");
+  await page.evaluate(() => {
+    window.showSaveFilePicker = undefined;
+  });
+  const [ordersFile] = await Promise.all([
+    page.waitForEvent("download", { timeout: 15_000 }),
+    (async () => {
+      await page.getByRole("button", { name: "Eksportér" }).click();
+      await page.getByRole("menuitem", { name: "CSV-fil (.csv)" }).click();
+    })(),
+  ]);
+  const ordersCsv = readFileSync(await ordersFile.path(), "utf8");
+  // "(ikke underskrevet)" after its words is said by the Underskrevet column.
+  const orderWords = (o) => o.label.replace(/\s*\([^()]*underskr[^()]*\)\s*$/iu, "");
   const withNone = rows.projects.filter((r) => r.plan?.changeOrders && r.plan.changeOrders.items.length === 0).length;
   check(
     "Tillæg lists the change orders the browser's Budgetarks hold, as the native reader reads them",
     expectedOrders.length > 0 &&
       ordersListed.length === expectedOrders.length &&
       expectedOrders.every(({ row, o }) =>
-        ordersListed.some((l) => l.includes(row.number) && l.includes(o.label) && l.includes(money(o.amount.amount))),
-      ) &&
-      ordersFoot.includes(`${withNone} projekter har ingen tillæg i Budgetarket`),
-    `${ordersListed.join(" // ")} || ${ordersFoot}`,
+        ordersListed.some((l) => l.includes(row.number) && l.includes(`${orderWords(o)}${whole(o.amount.amount)}`)),
+      ),
+    ordersListed.join(" // "),
+  );
+  check(
+    "and its export has them exact, and says which sheets have none",
+    expectedOrders.every(({ row, o }) =>
+      ordersCsv
+        .split(/\r?\n/)
+        .some((l) => l.includes(row.number) && l.includes(o.label) && l.includes(`;${String(Number(o.amount.amount)).replace(".", ",")};`)),
+    ) && ordersCsv.includes(`${withNone} projekter har ingen tillæg i Budgetarket`),
+    JSON.stringify(ordersCsv),
   );
   // The web build keeps the crew plan too (`capabilities.editing`), so its places are numbered as the desktop's: Bemanding ⌘4,
   // Tillæg ⌘5, Datakilder ⌘6, and Tillæg's key goes there.
@@ -2563,8 +2587,12 @@ async function child(url, fixtures) {
       }
       // Arbejdsgang reads the organization's settings: none saved yet, so the defaults.
       if (path === "/api/quotes") return route.fulfill({ json: { quotes: [], cut: false, names: {} } });
+      // Who a project's manager or salesperson may be.
+      if (path === "/api/office") return route.fulfill({ json: { people: [] } });
       if (path === "/api/crew-plan") portal.plans++;
       if (path === "/api/records/settings" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
+      // Whether anyone has written since the page read (lib/web/kept-records.ts): no one has.
+      if (path === "/api/records-mark") return route.fulfill({ json: { ok: true } });
       // Every other kind of record, asked for when the page is idle (I dag's count in the menu): none kept.
       if (path.startsWith("/api/records/") && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
       return route.fulfill({ status: 404, json: { error: "not_found" } });
@@ -3324,6 +3352,8 @@ async function child(url, fixtures) {
       if (path === "/api/agents") return route.fulfill({ json: { consent: null, administrator: true, agents: [] } });
       // Arbejdsgang reads the organization's settings: none saved yet, so the defaults.
       if (path === "/api/records/settings" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
+      // Whether anyone has written since the page read (lib/web/kept-records.ts): no one has.
+      if (path === "/api/records-mark") return route.fulfill({ json: { ok: true } });
       // Every other kind of record: the list asks which jobs were budgeted in Omnie (the audit of 2026-12-22, U1), and I dag's count the rest.
       if (path.startsWith("/api/records/") && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
       unanswered.push(`${request.method()} ${path}`);
@@ -3429,6 +3459,8 @@ async function child(url, fixtures) {
         asked.lists.push(where.search);
         return route.fulfill({ json: { records: [], names: {} } });
       }
+      // Whether anyone has written since the page read (lib/web/kept-records.ts): no one has.
+      if (path === "/api/records-mark") return route.fulfill({ json: { ok: true } });
       // Mine timer reads the periods approved for the fitter, to freeze their days: none approved yet.
       if (path === "/api/records/hours-approval" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
       if (path === "/api/records/timesheet" && request.method() === "POST") {
@@ -3595,6 +3627,8 @@ async function child(url, fixtures) {
         store.set(at, { head, body: draft.body });
         return route.fulfill({ status: id ? 200 : 201, json: { record: head, names: people } });
       }
+      // Whether anyone has written since the page read (lib/web/kept-records.ts): no one has.
+      if (where.pathname === "/api/records-mark") return route.fulfill({ json: { ok: true } });
       if (where.pathname === "/api/quotes") return route.fulfill({ json: { quotes: [], cut: false, names: {} } });
       if (area === "records" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
       if (where.pathname === "/api/passkeys") return route.fulfill({ json: { passkeys: [] } });
@@ -3888,6 +3922,9 @@ async function child(url, fixtures) {
   }
 
   // A view's chunk that can't be loaded: said where the view goes, the shell alive, another place opens (e2e/chunk-failure.mjs).
+  // It finds the view's file by reading the page's scripts, and Playwright has no body for one the browser had already (304):
+  // with a route, every script is asked for whole.
+  await context.route(`${url}assets/*.js`, (route) => route.continue().catch(() => {}));
   await chunkFailureChecks(context, url, check, { languageChunk: true });
 
   await context.close();
