@@ -1511,7 +1511,9 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     max-width: 100%;
   }
   /* A long name a step smaller, so its buttons stay beside it (Underentreprenører). */
-  .page-bar > .view-title > h1[data-long] {
+  .page-bar > .view-title > h1[data-long],
+  .page-bar.of-record > .view-title > h1,
+  .page-bar.of-record > .view-title > .page-rename > * {
     font-size: 22px;
   }
   /* Where its records are kept is behind the ⓘ beside it here; a screen reader is still told on the spot. */
@@ -1743,7 +1745,6 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   }
   .payment-plan-rows > tbody > tr > :nth-child(4) {
     grid-area: share;
-    text-align: left;
   }
   .payment-plan-rows > tbody > tr > :nth-child(5) {
     grid-area: amount;

@@ -1353,7 +1353,7 @@ function StadeEditor({
               <th scope="row" className="px-3 py-2.5 pl-5 text-left font-semibold">
                 {e.parts.total}
               </th>
-              <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{amount(lang, value)}</td>
+              <td className="py-2.5 pr-[21px] pl-3 text-right font-semibold tabular-nums">{amount(lang, value)}</td>
               {editable ? <td /> : null}
             </tr>
           </tfoot>

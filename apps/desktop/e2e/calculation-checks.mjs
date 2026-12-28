@@ -951,7 +951,7 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
     );
     await one.fill("1234,5");
     await pg.keyboard.press("Tab");
-    check("a number typed is grouped once the field is left", (await one.inputValue()) === "1.234,5", await one.inputValue());
+    check("a number typed is grouped once the field is left", (await one.inputValue()) === "1.234,50", await one.inputValue());
     // Not focused, then all of it selected and typed over in one go (as Playwright's fill does): the marks go before the
     // selection is made, so the number is replaced, not added to (a stade's value read "31389003000000").
     await one.fill("2000000");

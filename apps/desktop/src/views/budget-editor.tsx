@@ -987,7 +987,7 @@ function Lines({
                   {comparison.cost.before ? amount(lang, comparison.cost.before) : "–"}
                 </td>
               ) : null}
-              <td className={cn(CELL, "budget-cost pt-3 pr-3 text-right tabular-nums")}>{amount(lang, total)}</td>
+              <td className={cn(CELL, "budget-cost pt-3 pr-[9px] text-right tabular-nums")}>{amount(lang, total)}</td>
               {comparison ? (
                 <td className={cn(CELL, "budget-moved pt-3 text-right tabular-nums")}>{changeCell(comparison.cost.change)}</td>
               ) : null}

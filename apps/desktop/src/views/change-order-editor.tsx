@@ -936,7 +936,7 @@ function Lines({
               <td className={cn(CELL, "pt-3")} colSpan={2}>
                 {e.total}
               </td>
-              <td className={cn(CELL, "pt-3 pr-3 text-right tabular-nums")}>{amount(lang, total)}</td>
+              <td className={cn(CELL, "pt-3 pr-[9px] text-right tabular-nums")}>{amount(lang, total)}</td>
               {editable ? <td className={CELL} /> : null}
             </tr>
           </tbody>
