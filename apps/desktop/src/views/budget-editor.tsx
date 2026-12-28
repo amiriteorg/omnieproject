@@ -51,20 +51,9 @@ import { useUndoKey } from "../lib/undo-key.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { SAME, SheetMessage, type SheetSaid, useKeepNext, useRecordSheet } from "./as-sheet.tsx";
-import {
-  Answer,
-  Approve,
-  amount,
-  Beside,
-  KIND as CALCULATION,
-  FailureBanner,
-  FIGURES,
-  failureText,
-  History,
-  money,
-  RowButton,
-} from "./calculation-editor.tsx";
+import { Approve, History, RowButton } from "./calculation-editor.tsx";
 import { fieldInError, NARROW, NameField, NumberField, TextArea } from "./calculation-fields.tsx";
+import { Answer, amount, Beside, KIND as CALCULATION, FailureBanner, FIGURES, failureText, money } from "./record-words.tsx";
 
 // One project budget (module 3): its revenue and the cost of each budget line, with DB and DG worked out by
 // @omnie/finance as the portal does on saving. An original is made from the sold calculation; once approved it is frozen,

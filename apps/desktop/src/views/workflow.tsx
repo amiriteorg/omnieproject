@@ -21,7 +21,7 @@ import { localToday } from "../lib/phases.ts";
 import { MAC } from "../lib/platform.ts";
 import { mayWrite, type Records } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
-import { failureText } from "./calculation-editor.tsx";
+import { failureText } from "./record-words.tsx";
 
 // Indstillinger › Arbejdsgang (docs/plans/org-settings.md): how the organization works, for everyone in it, kept by its
 // administrator and management; the office sees it as it is.

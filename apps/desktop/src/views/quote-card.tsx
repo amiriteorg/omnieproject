@@ -19,8 +19,9 @@ import { Icon, type IconName } from "../icons.tsx";
 import { localToday } from "../lib/phases.ts";
 import { keepQuote, movedTo, QUOTE_KIND, readSales, type Sale, saleOf } from "../lib/quotes.ts";
 import type { Records, RecordsFailure } from "../lib/records.ts";
+import { useRecordsNews } from "../lib/records-news.ts";
 import { cn } from "../lib/utils.ts";
-import { failureText } from "./calculation-editor.tsx";
+import { failureText } from "./record-words.tsx";
 
 // A quote and what is done to it: sent, won, lost, or back, each one press, drawn at once and kept behind it, with a way
 // back that stays until the next thing is done. Tilbud's board and a calculation's own page do it the same way.
@@ -74,16 +75,23 @@ export function useSales(t: DesktopUi, lang: Lang, records: Records | null) {
     now.current = sales;
     setRead({ state: "ready", sales, cut: cut.current });
   }, []);
-  const load = useCallback(async () => {
-    if (!records) return;
-    const got = await readSales(records, localToday());
-    if (got.state === "failed") return setRead(got);
-    cut.current = got.cut;
-    draw(got.sales);
-  }, [records, draw]);
+  const load = useCallback(
+    async (quiet = false) => {
+      if (!records) return;
+      const got = await readSales(records, localToday());
+      if (got.state === "failed") return quiet ? undefined : setRead(got);
+      cut.current = got.cut;
+      draw(got.sales);
+    },
+    [records, draw],
+  );
   const put = useCallback((id: string, next: (s: Sale) => Sale) => draw(now.current.map((s) => (s.head.id === id ? next(s) : s))), [draw]);
   // One at a time, each from the version the one before it made.
   const line = useRef<Promise<unknown>>(Promise.resolve());
+  // A colleague's change, once this page's own are kept.
+  useRecordsNews(() => {
+    line.current = line.current.then(() => load(true));
+  });
   const change = useCallback(
     (id: string, quote: Quote, said: string | null, undoable = true) => {
       const was = now.current.find((s) => s.head.id === id);

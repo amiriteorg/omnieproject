@@ -55,6 +55,7 @@
 @source "./views/quote-card.tsx";
 @source "./views/calculations.tsx";
 @source "./views/calculation-editor.tsx";
+@source "./views/record-words.tsx";
 @source "./views/calculation-file-actions.tsx";
 @source "./views/as-sheet.tsx";
 @source "./views/calculation-fields.tsx";
@@ -605,6 +606,13 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   --animate-rows-in: rows-in 240ms cubic-bezier(0.16, 1, 0.3, 1) 280ms both;
   /* The time left to take something back (views/subcontracts.tsx): a line that runs out; its duration is the clock's. */
   --animate-run-out: run-out linear both;
+  /* A note that something is being read, seen only where it takes longer than a blink (components/panel.tsx). */
+  --animate-late: late 1ms linear 180ms both;
+  @keyframes late {
+    from {
+      opacity: 0;
+    }
+  }
   @keyframes run-out {
     to {
       transform: scaleX(0);

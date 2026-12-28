@@ -39,24 +39,12 @@ import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type R
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { Look, projectLabel } from "./budget-editor.tsx";
-import {
-  Answer,
-  Approve,
-  type ApproveWords,
-  amount,
-  Beside,
-  FailureBanner,
-  FIGURES,
-  failureText,
-  History,
-  Lossy,
-  money,
-  RowButton,
-} from "./calculation-editor.tsx";
+import { Approve, type ApproveWords, History, RowButton } from "./calculation-editor.tsx";
 import { fieldInError, NARROW, NameField, NumberField, TextArea } from "./calculation-fields.tsx";
 import type { NamedLine } from "./change-order-records.tsx";
 // A type only, gone from the built page: Budgetter's chunk loads when it is opened.
 import type { ToBudgets } from "./project-budget.tsx";
+import { Answer, amount, Beside, FailureBanner, FIGURES, failureText, Lossy, money } from "./record-words.tsx";
 
 // One change order (module 4): its number, where it stands, what the customer pays for it and what it costs on each of the
 // project's budget lines, with DB and DG worked out by @omnie/finance as the portal does on saving. Signing it is

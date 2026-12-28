@@ -22,7 +22,7 @@ import {
   stadeRows,
 } from "../lib/stade-record.ts";
 import { cn } from "../lib/utils.ts";
-import { Key, money } from "./calculation-editor.tsx";
+import { Key, money } from "./record-words.tsx";
 import { ProgressChart } from "./stade-chart.tsx";
 
 // The project's stade on its page (module 6): its newest month's completion, the work done and what is invoiced, under or

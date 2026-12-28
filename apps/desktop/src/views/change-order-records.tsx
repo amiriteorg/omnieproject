@@ -27,11 +27,12 @@ import { headlineMoney } from "../lib/finances.ts";
 import type { Look } from "../lib/look.ts";
 import { useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
+import { useRecordsNews } from "../lib/records-news.ts";
 import { cn } from "../lib/utils.ts";
-import { amount, failureText, Key, money } from "./calculation-editor.tsx";
 import { ChangeOrderEditor, changeOrderDraftKey, keptChangeOrderDrafts, type OpenedChangeOrder } from "./change-order-editor.tsx";
 // A type only, gone from the built page: Budgetter's chunk loads when it is opened.
 import type { ToBudgets } from "./project-budget.tsx";
+import { amount, failureText, Key, money } from "./record-words.tsx";
 import { retryable } from "./retryable.ts";
 
 /** The grid, loaded when it is shown: a phone never asks for it. */
@@ -183,6 +184,7 @@ export function ChangeOrderRecordsPage({
   useEffect(() => {
     void read();
   }, [read]);
+  useRecordsNews(() => read(true));
 
   const open = (at: OpenedChangeOrder) => setOpened({ at, n: (opened?.n ?? 0) + 1 });
   // Back in the browser closes an open one too, to the list (lib/record-history.ts).

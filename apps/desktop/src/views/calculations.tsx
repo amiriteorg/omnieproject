@@ -19,9 +19,11 @@ import { projectColours } from "../lib/project-colours.ts";
 import { readSales, type Sale, underWay } from "../lib/quotes.ts";
 import { useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
+import { useRecordsNews } from "../lib/records-news.ts";
 import { cn } from "../lib/utils.ts";
-import { amount, CalculationEditor, failureText, KIND, keptDrafts, type Opened, type Working } from "./calculation-editor.tsx";
+import { CalculationEditor, keptDrafts, type Opened, type Working } from "./calculation-editor.tsx";
 import { ImportButton, readCalculationFile } from "./calculation-file-actions.tsx";
+import { amount, failureText, KIND } from "./record-words.tsx";
 import { retryable } from "./retryable.ts";
 
 /** The grid, loaded when it is shown: a phone never asks for it. */
@@ -118,25 +120,30 @@ export function CalculationsView({
     };
   }, [orgId, waiting]);
 
-  const read = useCallback(async () => {
-    if (!records) return;
-    setList({ state: "loading" });
-    const [got, priced] = await Promise.all([records.list(KIND), readSales(records, localToday())]);
-    setList(
-      got.ok
-        ? {
-            state: "ready",
-            records: got.value.records,
-            names: got.value.names,
-            sales: new Map(priced.state === "ready" ? priced.sales.map((s) => [s.head.id, s]) : []),
-            cut: priced.state === "ready" && priced.cut,
-          }
-        : { state: "failed", failure: got.failure },
-    );
-  }, [records]);
+  const read = useCallback(
+    async (quiet = false) => {
+      if (!records) return;
+      if (!quiet) setList({ state: "loading" });
+      const [got, priced] = await Promise.all([records.list(KIND), readSales(records, localToday())]);
+      if (!got.ok && quiet) return;
+      setList(
+        got.ok
+          ? {
+              state: "ready",
+              records: got.value.records,
+              names: got.value.names,
+              sales: new Map(priced.state === "ready" ? priced.sales.map((s) => [s.head.id, s]) : []),
+              cut: priced.state === "ready" && priced.cut,
+            }
+          : { state: "failed", failure: got.failure },
+      );
+    },
+    [records],
+  );
   useEffect(() => {
     if (!opened) void read();
   }, [read, opened]);
+  useRecordsNews(() => read(true));
 
   const open = (at: Opened) => setOpened({ at, n: (opened?.n ?? 0) + 1 });
   // Back in the browser closes an open one too, to the list (lib/record-history.ts). One come to from elsewhere has no step

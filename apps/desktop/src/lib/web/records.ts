@@ -36,7 +36,18 @@ import type {
 // organization the page shows; if another tab has switched the session since, the portal refuses it before anything is read
 // or written ("organization-changed"), and an answer for another organization is not taken. Nothing is kept here.
 
-type Fetch = (url: string, init: RequestInit) => Promise<Response>;
+export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
+
+/** The portal's records, and what lib/web/kept-records.ts asks of it for the pages' sake. */
+export interface PortalRecords extends Records {
+  /** These records whole, by ID; one that isn't there, or isn't the person's to see, is left out. `cut`: ask again for the
+   * rest. At most `AT_ONCE`. */
+  many(kind: string, ids: readonly string[]): Promise<Result<{ readonly records: readonly StoredRecord[]; readonly cut: boolean }>>;
+  /** Asks whether anything has been written: the answer is its mark (`omnie-mark`), and nothing else. */
+  mark(): Promise<Result<true>>;
+}
+/** As many records as the portal gives by ID at once. */
+export const AT_ONCE = 100;
 
 const base: RequestInit = { credentials: "same-origin", cache: "no-store", redirect: "error" };
 const KIND = /^[a-z-]{1,40}$/;
@@ -217,7 +228,7 @@ const written = (body: Record<string, unknown>): Written => ({ record: body.reco
 
 /** The portal's records for the page showing organization `orgId`. A kind or ID the portal wouldn't take is refused here,
  * before any request. */
-export function webRecords(orgId: string, fetcher: Fetch = (url, init) => fetch(url, init)): Records {
+export function webRecords(orgId: string, fetcher: Fetch = (url, init) => fetch(url, init)): PortalRecords {
   const path = (kind: string, id?: string, action?: string) => {
     if (!KIND.test(kind) || (id !== undefined && !ID.test(id))) return null;
     return `/api/records/${kind}${id ? `/${id}` : ""}${action ? `/${action}` : ""}`;
@@ -266,6 +277,17 @@ export function webRecords(orgId: string, fetcher: Fetch = (url, init) => fetch(
         body: b.body,
         names: names(b),
       })) as Promise<Result<StoredRecord>>;
+    },
+    many(kind, ids) {
+      const at = path(kind);
+      if (!at || ids.length === 0 || ids.length > AT_ONCE || !ids.every((id) => ID.test(id))) return Promise.resolve(refused());
+      return call(fetcher, orgId, `${at}?ids=${ids.join(",")}`, {}, (b) => ({
+        records: (Array.isArray(b.records) ? b.records : []).map((r) => ({ ...(r as StoredRecord), names: names(b) })),
+        cut: b.cut === true,
+      }));
+    },
+    mark() {
+      return call(fetcher, orgId, "/api/records-mark", {}, () => true as const);
     },
     history(kind, id) {
       const at = path(kind, id, "history");

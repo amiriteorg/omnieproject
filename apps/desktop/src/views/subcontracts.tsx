@@ -30,6 +30,7 @@ import { type Look, useLook } from "../lib/look.ts";
 import { copenhagenDay } from "../lib/my-hours.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { mayApprove, mayWrite, type Records, recordsHere } from "../lib/records.ts";
+import { useRecordsNews } from "../lib/records-news.ts";
 import {
   addDays,
   type Decision,
@@ -49,7 +50,7 @@ import { perProject } from "../lib/tile-sums.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { approvalNote, type Going, kr, onceAPress, pct, TakeBack, useApprovals } from "./approving.tsx";
-import { amount, failureText, Key, money } from "./calculation-editor.tsx";
+import { amount, failureText, Key, money } from "./record-words.tsx";
 import { retryable } from "./retryable.ts";
 import { ContractBar, DONE_MARK, FirmBars, OPEN_PART } from "./subcontracts-chart.tsx";
 
@@ -261,6 +262,7 @@ export function SubcontractsView({
   useEffect(() => {
     void reread();
   }, [reread]);
+  useRecordsNews(() => reread(true));
 
   const ready = read.state === "ready" ? read : null;
   useEffect(() => {

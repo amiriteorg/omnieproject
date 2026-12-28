@@ -59,13 +59,13 @@ import { lateMonths, latePeriods, monthPeriod, readTeam } from "../lib/team-hour
 import { perProject } from "../lib/tile-sums.ts";
 import { cn } from "../lib/utils.ts";
 import { AccuracyPanel } from "./accuracy.tsx";
-import { failureText, Key, money } from "./calculation-editor.tsx";
 import { MonthsPanel } from "./finances.tsx";
 import { InOutPanel } from "./key-figures-chart.tsx";
 import { KeyFiguresTiles } from "./key-figures-tiles.tsx";
 import { kindName, MoneyFlowPanel } from "./money-flow.tsx";
 import { OrderBook } from "./order-book.tsx";
 import type { PlansTarget } from "./payment-plans.tsx";
+import { failureText, Key, money } from "./record-words.tsx";
 import { MoneyPanel } from "./stade-chart.tsx";
 import { portfolioAbout, portfolioWarnings } from "./timeline.tsx";
 

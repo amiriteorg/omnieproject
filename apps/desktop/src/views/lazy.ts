@@ -66,19 +66,42 @@ export function warm(what: Place | "project"): void {
   if (what !== "projects") void loaders[what]().catch(() => {});
 }
 
-/** After the first screen is drawn, every place's chunk, one per idle callback and the page most often opened next first, so
- * ⌘2–⌘6 and ⌘, find their view already loaded. */
+/** Long enough for the page opened first to have what it needs: on a phone the chunks of the others were half of what it
+ * waited for (measured 2026-12-28). */
+const AFTER_FIRST = 2500;
+
+/** Once the first page stands, every place's chunk, one per idle callback and the page most often opened next first, so
+ * a place opens with its view already loaded, by a press as by a key. */
 export function warmWhenIdle(): void {
-  const order = ["project", "timeline", "toFix", "changeOrders", "sources", "settings", "crew"] as const;
+  const order = [
+    "today",
+    "project",
+    "quotes",
+    "calculations",
+    "budgets",
+    "paymentPlans",
+    "stade",
+    "hours",
+    "crew",
+    "timeline",
+    "keyFigures",
+    "subcontracts",
+    "changeOrders",
+    "toFix",
+    "workbooks",
+    "sources",
+    "settings",
+  ] as const;
   const idle = (run: () => void) =>
-    typeof requestIdleCallback === "function" ? requestIdleCallback(run, { timeout: 4000 }) : setTimeout(run, 1000);
+    typeof requestIdleCallback === "function" ? requestIdleCallback(run, { timeout: 4000 }) : setTimeout(run, 300);
   const next = (i: number) => {
     const what = order[i];
     if (!what) return;
-    idle(() => {
-      warm(what);
-      next(i + 1);
-    });
+    idle(() =>
+      loaders[what]()
+        .catch(() => {})
+        .finally(() => next(i + 1)),
+    );
   };
-  next(0);
+  setTimeout(() => next(0), AFTER_FIRST);
 }

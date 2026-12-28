@@ -36,6 +36,7 @@ import { useLook } from "../lib/look.ts";
 import { copenhagenDay, weekday } from "../lib/my-hours.ts";
 import { periodSpan, hoursOf as settingsHours, useOrgSettings } from "../lib/org-settings.ts";
 import { mayApprove, mayWrite, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
+import { useRecordsNews } from "../lib/records-news.ts";
 import { type Finger, sideways } from "../lib/sideways.ts";
 import {
   approvalOf,
@@ -56,9 +57,9 @@ import {
   workOf,
 } from "../lib/team-hours.ts";
 import { cn } from "../lib/utils.ts";
-import { failureText, Key } from "./calculation-editor.tsx";
 import { HourRatesPanel } from "./hour-rates.tsx";
 import { MyHoursView, officeUnsaved } from "./my-hours.tsx";
+import { failureText, Key } from "./record-words.tsx";
 import { TeamHoursTiles } from "./team-hours-tiles.tsx";
 
 // Timer (module 7): everyone's hours in a period, for who runs the projects: the period the organization approves hours
@@ -181,6 +182,7 @@ export function TeamHoursView({
   useEffect(() => {
     void reread();
   }, [reread]);
+  useRecordsNews(() => reread(true));
 
   const [opened, setOpened] = useState<Opened | null>(() => inSheet);
   useEffect(() => {

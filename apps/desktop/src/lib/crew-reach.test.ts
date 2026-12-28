@@ -62,7 +62,9 @@ describe("the crew plan in the webview", () => {
     const stores = files.filter((f) => /(?:from|import\s*\()\s*["'][^"']*\bcrew-store(?:\.ts)?["']/.test(f.text)).map((f) => f.file);
     expect(stores).toEqual(["views/crew.tsx"]);
     const readers = files.filter((f) => /\.\s*(crewPlan|keepCrewPlan)\s*\(/.test(f.text)).map((f) => f.file);
-    expect(readers).toEqual(["lib/crew-store.ts", "lib/team-hours.ts"]);
+    // The portal's client in the page's memory passes the ask on, as every other of the records' (lib/web/kept-records.ts):
+    // no page of its own, and it hands the plan to nobody but who asked.
+    expect(readers).toEqual(["lib/crew-store.ts", "lib/team-hours.ts", "lib/web/kept-records.ts"]);
   });
 
   it("has its helpers used by Bemanding's page alone", () => {

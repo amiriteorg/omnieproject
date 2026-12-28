@@ -6,7 +6,7 @@ import { Icon } from "../icons.tsx";
 import type { Records } from "../lib/records.ts";
 import type { Decision } from "../lib/subcontracts.ts";
 import { cn } from "../lib/utils.ts";
-import { failureText } from "./calculation-editor.tsx";
+import { failureText } from "./record-words.tsx";
 
 // Done in one press, with a few seconds to take it back (the owner's decision 12 of 2026-12-21), shared by the places that
 // offer it: Underentreprenører and I dag.

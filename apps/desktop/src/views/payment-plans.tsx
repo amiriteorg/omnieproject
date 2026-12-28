@@ -37,12 +37,13 @@ import { localToday, phaseName } from "../lib/phases.ts";
 import { overdueSum, plansSay } from "../lib/plans-say.ts";
 import { useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
+import { useRecordsNews } from "../lib/records-news.ts";
 import { cn } from "../lib/utils.ts";
-import { amount, failureText, Key, money } from "./calculation-editor.tsx";
 import { Owed } from "./owed.tsx";
 import { keptPlanDrafts, type OpenedPlan, PaymentPlanEditor, planDraftKey } from "./payment-plan-editor.tsx";
 import { PaymentPlansTiles } from "./payment-plans-tiles.tsx";
 import { PlanRates } from "./plan-rates.tsx";
+import { amount, failureText, Key, money } from "./record-words.tsx";
 import { retryable } from "./retryable.ts";
 
 /** The grid, loaded when it is shown: a phone never asks for it. */
@@ -196,6 +197,7 @@ export function PaymentPlansView({
   useEffect(() => {
     void read();
   }, [read]);
+  useRecordsNews(() => read(true));
 
   const open = (at: OpenedPlan) => setOpened({ at, n: (opened?.n ?? 0) + 1 });
   // Back in the browser closes an open one too, to the list (lib/record-history.ts).

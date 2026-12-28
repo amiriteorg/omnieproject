@@ -252,7 +252,8 @@ export function QuietButton({ className, size = "sm", ...props }: ComponentProps
 /** What is being read, said in words with the hook turning beside it (still under reduced motion). */
 export function Reading({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <p role="status" className={cn("m-0 flex items-center gap-2 text-body text-ink-3", className)}>
+    // Not seen for the first moment: most reads are over by then, and a word that flashes past is only noise.
+    <p role="status" className={cn("animate-late m-0 flex items-center gap-2 text-body text-ink-3", className)}>
       <Ring className="size-4 motion-safe:animate-spin" />
       {children}
     </p>

@@ -6,8 +6,8 @@ import { position, type Scale, scaleFor } from "../lib/chart.ts";
 import { type InOutSum, inOutSays, type Span, spanBounds, sumInOut } from "../lib/in-out-span.ts";
 import type { InOutMonth } from "../lib/key-figures.ts";
 import { cn } from "../lib/utils.ts";
-import { amount } from "./calculation-editor.tsx";
 import { CELL, HEAD, NUM, TABLE } from "./finances.tsx";
+import { amount } from "./record-words.tsx";
 import {
   BOTTOM,
   barPath,

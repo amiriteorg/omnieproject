@@ -21,8 +21,8 @@ import { datesAgainstPhases, overdueOn } from "../lib/payment-plan-record.ts";
 import { dueIn, type RateMark, type RateMonth, type RateState, ROOM, rateState, ratesOf, withDue } from "../lib/plan-rates.ts";
 import { LABEL_ROOM, monthAt, monthIndex, monthLabels, spaced } from "../lib/timeline.ts";
 import { cn } from "../lib/utils.ts";
-import { amount } from "./calculation-editor.tsx";
 import { CELL, HEAD, NUM, TABLE } from "./finances.tsx";
+import { amount } from "./record-words.tsx";
 import { ChartOrTable } from "./stade-chart.tsx";
 import { OPEN_PART } from "./subcontracts-chart.tsx";
 

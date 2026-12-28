@@ -15,6 +15,7 @@ import {
 import type { Placing } from "./kalkyle.ts";
 import type { Phase, Phases } from "./phases.ts";
 import { type RecordKind, recordsHere } from "./records.ts";
+import { onRecordsNews } from "./records-news.ts";
 
 // Where Disponeret, the phases, the monthly closes and the budgets revised in Omnie are kept. For someone signed in, and in the demo, they are the
 // organization's (ADR-0010 amendments 7 and 8, lib/shared-kept.ts): the whole office sees the same, and who changed it. The desktop
@@ -154,7 +155,12 @@ export function useKept(who: {
       setBack((n) => n + 1);
     };
     document.addEventListener("visibilitychange", seen);
-    return () => document.removeEventListener("visibilitychange", seen);
+    // A colleague's order, phase or closing, while the page is looked at.
+    const unhear = onRecordsNews(() => setBack((n) => n + 1));
+    return () => {
+      unhear();
+      document.removeEventListener("visibilitychange", seen);
+    };
   }, [shared]);
   return { kept, round: shared ? asked + back : 0 };
 }

@@ -391,6 +391,18 @@ export async function recordsHere(orgId: string | null): Promise<Records | null>
     );
     return demo;
   }
-  if (capabilities.browserStorage && orgId !== null) return (await import("./web/records.ts")).webRecords(orgId);
+  if (capabilities.browserStorage && orgId !== null) {
+    const [{ keptRecords }, { watchRecords }] = await Promise.all([import("./web/kept-records.ts"), import("./web/watch-records.ts")]);
+    // One for the page, so what one place read the next has; another organization's, and the one before is let go of.
+    if (portal?.orgId !== orgId) {
+      portal?.stop();
+      const records = keptRecords(orgId);
+      portal = { orgId, records, stop: watchRecords(records) };
+    }
+    return portal.records;
+  }
+  portal?.stop();
+  portal = null;
   return null;
 }
+let portal: { readonly orgId: string; readonly records: Records; readonly stop: () => void } | null = null;

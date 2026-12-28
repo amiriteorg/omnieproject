@@ -65,6 +65,9 @@ export class OrgStore extends DurableObject<Env> implements OrgRecords {
   newest(kind: string, of?: NewestOf): Promise<Newest> {
     return this.#store.newest(kind, of);
   }
+  mark(): Promise<string> {
+    return this.#store.mark();
+  }
   projects(kinds: readonly string[]): Promise<{ readonly numbers: string[]; readonly cut: boolean }> {
     return this.#store.projects(kinds);
   }

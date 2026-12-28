@@ -35,6 +35,7 @@ import { rateState } from "../lib/plan-rates.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { inStage, readSales, type Sale } from "../lib/quotes.ts";
 import { mayApprove, mayWrite, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
+import { useRecordsNews } from "../lib/records-news.ts";
 import { type KeptStade, readStades, sheetInvoiced, stadeFlaws, stadeRows } from "../lib/stade-record.ts";
 import { type Decision, type FirmRow, readSubcontracts, withMade } from "../lib/subcontracts.ts";
 import { lateMonths, latePeriods, monthPeriod, readTeam } from "../lib/team-hours.ts";
@@ -43,10 +44,10 @@ import { byMonth, type OrderDue, ordersDue, type ToInvoice, toDecideNow, todaySa
 import { cn } from "../lib/utils.ts";
 import { type Going, kr, onceAPress, TAKE_BACK, TakeBack, useApprovals } from "./approving.tsx";
 import type { BudgetsTarget } from "./budgets.tsx";
-import { amount, failureText } from "./calculation-editor.tsx";
 import type { Committing } from "./commitments.tsx";
 import type { PlansTarget } from "./payment-plans.tsx";
 import { PlanBeside } from "./rate-track.tsx";
+import { amount, failureText } from "./record-words.tsx";
 import { dueText, flawText } from "./subcontracts.tsx";
 
 // I dag: the first place in the morning (the owner, 2026-12-21: a premier, fast and functional tool for the small and
@@ -205,6 +206,7 @@ export function TodayView({
   useEffect(() => {
     void load();
   }, [load]);
+  useRecordsNews(load);
 
   const ready = read.state === "ready" ? read : null;
   /** The plans as last read, for a save made before the page has drawn the read after the one before it. */

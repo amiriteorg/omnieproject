@@ -26,9 +26,10 @@ import { headlineMoney } from "../lib/finances.ts";
 import { withSoldJobs } from "../lib/job-names.ts";
 import { useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type RecordHead, type Records, recordsHere } from "../lib/records.ts";
+import { useRecordsNews } from "../lib/records-news.ts";
 import { cn } from "../lib/utils.ts";
 import { BudgetEditor, budgetDraftKey, keptBudgetDrafts, type OpenedBudget, projectLabel } from "./budget-editor.tsx";
-import { amount, KIND as CALCULATION, failureText } from "./calculation-editor.tsx";
+import { amount, KIND as CALCULATION, failureText } from "./record-words.tsx";
 
 // Budgetter (module 3): each project's budget, the original made from its sold calculation and each revision of it, with
 // the one in force and what is in progress; and the sold calculations still waiting for a budget, each made into one in a
@@ -159,6 +160,7 @@ export function BudgetsView({
   useEffect(() => {
     void read();
   }, [read]);
+  useRecordsNews(() => read(true));
   // An approved calculation is a sold job.
   const projects = useMemo(
     () =>

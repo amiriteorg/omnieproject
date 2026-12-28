@@ -73,8 +73,9 @@ import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { SAME, SheetMessage, type SheetSaid, useKeepNext, useRecordSheet } from "./as-sheet.tsx";
 import { Look, projectLabel, type Said } from "./budget-editor.tsx";
-import { Answer, amount, Beside, FailureBanner, FIGURES, failureText, History, money, RowButton } from "./calculation-editor.tsx";
+import { History, RowButton } from "./calculation-editor.tsx";
 import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
+import { Answer, amount, Beside, FailureBanner, FIGURES, failureText, money } from "./record-words.tsx";
 
 // One project's payment plan (module 5): what it invoices (the sold calculation, or a sum agreed outside Omnie), and its
 // instalments, each due as a phase of the project is reached or on a date, as a share of the contract or an amount, and

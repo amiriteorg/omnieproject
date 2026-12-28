@@ -30,10 +30,10 @@ import { rateState } from "../lib/plan-rates.ts";
 import type { RateSize } from "../lib/rate-track.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
-import { amount, Key, money } from "./calculation-editor.tsx";
 // A type only, gone from the built page: Betalingsplaner's chunk loads when it is opened, not with the project's.
 import type { PlansTarget } from "./payment-plans.tsx";
 import { RateTrack } from "./rate-track.tsx";
+import { amount, Key, money } from "./record-words.tsx";
 
 // The project's payment plan kept in Omnie, on its page (module 5): its contract sum, what is planned, invoiced and left
 // to invoice, and the next instalment, with the way to it in Betalingsplaner; or, without one, the way to make it. Beside

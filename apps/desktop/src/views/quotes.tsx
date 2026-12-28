@@ -22,8 +22,9 @@ import { localToday } from "../lib/phases.ts";
 import { figuresOf, inStage, monthsOf, quotesReport, reasonsOf, type Sale, type SalesMonth, sourcesOf, totalOf } from "../lib/quotes.ts";
 import { mayApprove, mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
-import { amount, draftKey, failureText, keptDrafts } from "./calculation-editor.tsx";
+import { draftKey, keptDrafts } from "./calculation-editor.tsx";
 import { QuoteActs, QuoteFields, QuoteLine, QuoteTo, type SalesHand, StageMark, useSales, WhyLost } from "./quote-card.tsx";
+import { amount, failureText } from "./record-words.tsx";
 import { retryable } from "./retryable.ts";
 import {
   BOTTOM,

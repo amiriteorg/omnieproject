@@ -97,6 +97,7 @@ import {
 import { hint, MAC } from "../lib/platform.ts";
 import { plannedColours } from "../lib/project-colours.ts";
 import { recordsHere } from "../lib/records.ts";
+import { onRecordsNews } from "../lib/records-news.ts";
 import { type Finger, sideways } from "../lib/sideways.ts";
 import { cn } from "../lib/utils.ts";
 
@@ -290,7 +291,9 @@ function useCrew({ orgId, waiting, role }: CrewOf, busy: boolean) {
     };
     window.addEventListener("focus", back);
     document.addEventListener("visibilitychange", back);
+    const unhear = onRecordsNews(back);
     return () => {
+      unhear();
       window.removeEventListener("focus", back);
       document.removeEventListener("visibilitychange", back);
     };

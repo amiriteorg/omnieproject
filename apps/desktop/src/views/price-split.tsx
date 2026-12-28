@@ -1,6 +1,6 @@
 import type { Calculation, CalculationFigures, Dec } from "@omnie/finance";
 import { type DesktopUi, fill, formatPercent, type Lang } from "@omnie/localization";
-import { amount } from "./calculation-editor.tsx";
+import { amount } from "./record-words.tsx";
 
 // Where a quote's price goes, in one bar under it: its three largest costs, the rest of them as one, and what is earned, in
 // the one green. Shares, so it is read at a glance; each part's exact amount is its tip, and the figures beside the price

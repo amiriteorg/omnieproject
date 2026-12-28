@@ -20,6 +20,7 @@ import { localToday } from "../lib/phases.ts";
 import { MAC } from "../lib/platform.ts";
 import { useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
+import { useRecordsNews } from "../lib/records-news.ts";
 import type { StadeFile } from "../lib/stade-file.ts";
 import {
   addMonth,
@@ -54,9 +55,9 @@ import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { SAME, SheetMessage, type SheetSaid, useKeepNext, useRecordSheet } from "./as-sheet.tsx";
 import { Look, projectLabel, type Said } from "./budget-editor.tsx";
-import { amount, FailureBanner, failureText, Key, money } from "./calculation-editor.tsx";
 import { fieldInError, NARROW, NumberField, TextField } from "./calculation-fields.tsx";
 import type { PlansTarget } from "./payment-plans.tsx";
+import { amount, FailureBanner, failureText, Key, money } from "./record-words.tsx";
 import { retryable } from "./retryable.ts";
 import { MoneyPanel, ProgressChart } from "./stade-chart.tsx";
 import { StadeTiles } from "./stade-tiles.tsx";
@@ -178,6 +179,7 @@ export function StadeView({
   useEffect(() => {
     void read();
   }, [read]);
+  useRecordsNews(() => read(true));
 
   const open = (at: Opened) => setOpened({ at, n: (opened?.n ?? 0) + 1 });
   // Back in the browser closes an open one too, to the list (lib/record-history.ts).
