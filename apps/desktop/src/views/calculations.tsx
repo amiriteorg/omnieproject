@@ -8,7 +8,7 @@ import { DropHint, useFileDrop } from "../components/file-pick.tsx";
 import { FindBar } from "../components/find-bar.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
 import { LookPicker } from "../components/look-button.tsx";
-import { Answer, EMPTY, LINK, PAGE_BODY, PageHead, ROW_LINK, TD, TH } from "../components/page.tsx";
+import { ANSWER_ROW, Answer, EMPTY, LINK, PAGE_BODY, PageHead, ROW_LINK, TD, TH } from "../components/page.tsx";
 import { Panel, Reading } from "../components/panel.tsx";
 import { PICK_AT, PICK_CELL, PickBar, PickBox, pickCell, pickedRow } from "../components/pick.tsx";
 import { Short } from "../components/short.tsx";
@@ -348,23 +348,24 @@ export function CalculationsView({
         </Panel>
       ) : (
         <>
-          {progress?.value.gt(0) ? (
-            <Answer className={cn("calculations-says", tiles && "sr-only")}>
-              {fill(c.says, { amount: headlineMoney(lang, progress.value) })}
-            </Answer>
-          ) : null}
-          {all.length > 0 ? (
-            <FindBar
-              t={t}
-              rows={all}
-              shown={shown.length}
-              inside={inside}
-              find={find}
-              set={setFind}
-              pick={tiles || grid ? undefined : begun}
-              className="mb-3"
-            />
-          ) : null}
+          <div className={ANSWER_ROW}>
+            {progress?.value.gt(0) ? (
+              <Answer flush className={cn("calculations-says", tiles && "sr-only")}>
+                {fill(c.says, { amount: headlineMoney(lang, progress.value) })}
+              </Answer>
+            ) : null}
+            {all.length > 0 ? (
+              <FindBar
+                t={t}
+                rows={all}
+                shown={shown.length}
+                inside={inside}
+                find={find}
+                set={setFind}
+                pick={tiles || grid ? undefined : begun}
+              />
+            ) : null}
+          </div>
           {tiles ? (
             <Stages
               chosen={stage}

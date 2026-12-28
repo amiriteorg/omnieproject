@@ -867,7 +867,7 @@ export function ProjectsView({
                     <LoadBoundary t={t} resetKey="phase-filter" compact>
                       {/* As large as the filter, so nothing moves when it comes: a row of its own, it put Afslut måned on a
                           second line and the list jumped 40px under the pointer. */}
-                      <Suspense fallback={<div className="phase-filter h-[33px] w-[180px] @min-[1080px]/work:w-[146px]" />}>
+                      <Suspense fallback={<div className="phase-filter h-8 w-[169px] pointer-coarse:h-11 @min-[1080px]/work:w-[135px]" />}>
                         <PhaseFilterSelect
                           t={t}
                           lang={lang}
@@ -879,7 +879,7 @@ export function ProjectsView({
                     </LoadBoundary>
                   ) : phasing.problem === null ? (
                     // The phases are still being read: their filter's place, so the list doesn't move when they come.
-                    <div aria-hidden="true" className="h-[33px] w-[180px] @min-[1080px]/work:w-[146px]" />
+                    <div aria-hidden="true" className="h-8 w-[169px] pointer-coarse:h-11 @min-[1080px]/work:w-[135px]" />
                   ) : null}
                   {closeOffered ? closeAMonth : null}
                 </div>
@@ -951,12 +951,7 @@ export function ProjectsView({
                   <caption className="sr-only">{`${t.list.caption} ${t.list.rounded}`}</caption>
                   <thead>
                     <tr>
-                      {head(
-                        "number",
-                        t.columns.number,
-                        undefined,
-                        "col-number w-[64px] pr-2 pl-5 pointer-fine:@min-[700px]/work:w-[92px] pointer-fine:@min-[700px]/work:pl-[44px]",
-                      )}
+                      {head("number", t.columns.number, undefined, "col-number w-[64px] pr-2 pl-5 pointer-fine:@min-[700px]/work:w-[92px]")}
                       {head("name", t.columns.name)}
                       {/* Not a sort: the phase is filtered by, beside the tabs. */}
                       <th
@@ -999,13 +994,13 @@ export function ProjectsView({
                           pickedRow(picked, p.key),
                         )}
                       >
-                        <td className="number w-auto whitespace-nowrap py-3 pr-3 pl-5 align-middle text-ink-3 tabular-nums pointer-fine:@min-[700px]/work:pl-[44px]">
+                        <td className="number w-auto whitespace-nowrap py-3 pr-3 pl-5 align-middle text-ink-3 tabular-nums">
                           <PickBox
                             t={pickWord}
                             picked={picked}
                             id={p.key}
                             name={p.name || p.number}
-                            className="absolute top-1/2 left-4 -translate-y-1/2 pointer-coarse:hidden @max-[699px]/work:hidden"
+                            className="absolute top-1/2 left-[3px] -translate-y-1/2 pointer-coarse:hidden @max-[699px]/work:hidden"
                           />
                           {p.number}
                         </td>

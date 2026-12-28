@@ -5,7 +5,7 @@ import { DoneBar } from "../components/done-bar.tsx";
 import { EmptyForRole, EmptyPlace } from "../components/empty-place.tsx";
 import { FindBar } from "../components/find-bar.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
-import { Answer, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { ANSWER_ROW, Answer, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { ChartKey, KpiStrip, Panel, PanelHead, QuietButton, Reading, Readout } from "../components/panel.tsx";
 import { type PickAction, PickBar, PickBox } from "../components/pick.tsx";
 import { PieceRing } from "../components/piece-ring.tsx";
@@ -241,7 +241,20 @@ export function QuotesView({
       ) : (
         <>
           {read.cut ? <p className="banner note">{q.cut}</p> : null}
-          {view === "figures" ? null : <Says t={t} lang={lang} sales={sales} today={today} quiet={view === "tiles"} />}
+          <div className={ANSWER_ROW}>
+            {view === "figures" ? null : <Says t={t} lang={lang} sales={sales} today={today} quiet={view === "tiles"} />}
+            {all.length > 0 ? (
+              <FindBar
+                t={t}
+                rows={all}
+                shown={sales.length}
+                inside={inside}
+                find={find}
+                set={setFind}
+                pick={view === "list" || view === "tiles" ? begun : undefined}
+              />
+            ) : null}
+          </div>
           {fresh.length > 0 ? (
             <ul className="quotes-unsaved m-0 mb-4 grid list-none gap-1 p-0 text-body">
               {fresh.map((d) => (
@@ -253,18 +266,6 @@ export function QuotesView({
                 </li>
               ))}
             </ul>
-          ) : null}
-          {all.length > 0 ? (
-            <FindBar
-              t={t}
-              rows={all}
-              shown={sales.length}
-              inside={inside}
-              find={find}
-              set={setFind}
-              pick={view === "list" || view === "tiles" ? begun : undefined}
-              className="mb-3"
-            />
           ) : null}
           {all.length > 0 && sales.length === 0 ? (
             <Panel>
@@ -461,7 +462,7 @@ function Says({
   const w = t.quotes.says;
   const f = figuresOf(sales, today);
   return (
-    <Answer className={cn("quotes-says", quiet && "sr-only")}>
+    <Answer flush className={cn("quotes-says", quiet && "sr-only")}>
       {f.out.count === 0 ? w.none : fill(w.out, { amount: headlineMoney(lang, f.out.value) })}
     </Answer>
   );

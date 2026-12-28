@@ -5,7 +5,7 @@ import { EmptyForRole, EmptyPlace } from "../components/empty-place.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
 import { LookPicker } from "../components/look-button.tsx";
 import { MoreMenu } from "../components/more-menu.tsx";
-import { Answer, EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT_PILL, TD, TH } from "../components/page.tsx";
+import { ANSWER_ROW, Answer, EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT_PILL, TD, TH } from "../components/page.tsx";
 import { Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { ProjectField } from "../components/project-field.tsx";
 import { PINNED, ScrollX } from "../components/scroll-x.tsx";
@@ -377,39 +377,39 @@ export function StadeView({
             <>
               {/* The answer first (DESIGN.md, place 5): what was done and invoiced, and so what is left to invoice; a project
                   chosen, its own, from the portfolio's. */}
-              <div className={cn("stade-says mb-2 grid min-w-0 grid-cols-1 gap-2", tiles && "sr-only")}>
+              <div className={cn("stade-says", ANSWER_ROW, tiles && "sr-only")}>
                 <Answer live flush className="stade-says-text">
                   {stadeSays(t, lang, totals, counted.length)}
                 </Answer>
+                {latest.length > 1 && !tiles && !grid ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label htmlFor={showId} className="sr-only">
+                      {s.show}
+                    </label>
+                    <select
+                      id={showId}
+                      className={cn(SELECT_PILL, "stade-show")}
+                      value={picked?.kept.head.id ?? ""}
+                      onChange={(e) => setChosen(e.target.value === "" ? null : e.target.value)}
+                      onKeyDown={(e) => {
+                        // Escape puts every project back (the Same Marks Rule).
+                        if (e.key === "Escape" && picked) {
+                          e.preventDefault();
+                          setChosen(null);
+                        }
+                      }}
+                    >
+                      <option value="">{s.allProjects}</option>
+                      {latest.map((r) => (
+                        <option key={r.kept.head.id} value={r.kept.head.id}>
+                          {r.kept.head.project === null ? s.wholeProject : projectLabel(projects, r.kept.head.project)}
+                        </option>
+                      ))}
+                    </select>
+                    {picked ? <QuietButton onClick={putBack}>{s.putBack}</QuietButton> : null}
+                  </div>
+                ) : null}
               </div>
-              {latest.length > 1 && !tiles && !grid ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <label htmlFor={showId} className="sr-only">
-                    {s.show}
-                  </label>
-                  <select
-                    id={showId}
-                    className={cn(SELECT_PILL, "stade-show")}
-                    value={picked?.kept.head.id ?? ""}
-                    onChange={(e) => setChosen(e.target.value === "" ? null : e.target.value)}
-                    onKeyDown={(e) => {
-                      // Escape puts every project back (the Same Marks Rule).
-                      if (e.key === "Escape" && picked) {
-                        e.preventDefault();
-                        setChosen(null);
-                      }
-                    }}
-                  >
-                    <option value="">{s.allProjects}</option>
-                    {latest.map((r) => (
-                      <option key={r.kept.head.id} value={r.kept.head.id}>
-                        {r.kept.head.project === null ? s.wholeProject : projectLabel(projects, r.kept.head.project)}
-                      </option>
-                    ))}
-                  </select>
-                  {picked ? <QuietButton onClick={putBack}>{s.putBack}</QuietButton> : null}
-                </div>
-              ) : null}
               {tiles ? (
                 <StadeTiles
                   t={t}

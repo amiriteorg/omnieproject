@@ -157,6 +157,13 @@ export function Answer({ live = false, flush = false, className, ...props }: Com
 /** The room under the answer: 21px to what follows, in a grid that already gives 14px of it, too. */
 export const ANSWER_ROOM = "mb-6 [.grid.gap-4>&]:mb-2";
 
+/** The answer with what filters the page beside it, under it where there is no room. */
+export const ANSWER_ROW = cn(
+  // The controls are taller than the words: they reach out of the row, so the answer stands where it does on every page.
+  "answer-row flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-5 [&>:not(.answer)]:-my-[9px]",
+  ANSWER_ROOM,
+);
+
 /** A part of a section, under its h2: 13px semibold in ink. */
 export const H3 = "m-0 font-semibold text-body text-ink";
 

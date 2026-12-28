@@ -6,7 +6,7 @@ import { DoneBar } from "../components/done-bar.tsx";
 import { EmptyForRole, EmptyPlace } from "../components/empty-place.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
 import { LookPicker } from "../components/look-button.tsx";
-import { Answer, FIELD, FIELD_LABEL, H3, LINK, PAGE_BODY, PageHead, SELECT, SELECT_PILL, TD, TH } from "../components/page.tsx";
+import { ANSWER_ROW, Answer, FIELD, FIELD_LABEL, H3, LINK, PAGE_BODY, PageHead, SELECT, SELECT_PILL, TD, TH } from "../components/page.tsx";
 import { ChartKey, KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { PICK_AT, PickBar, PickBox } from "../components/pick.tsx";
 import { ProjectField } from "../components/project-field.tsx";
@@ -648,9 +648,12 @@ export function SubcontractsView({
           {/* The answer first (DESIGN.md, place 6): the invoices waiting for a decision, their sum and how many are
               overdue; a firm chosen, its own. */}
           {rows.length > 0 ? (
-            <Answer live className={cn("ue-says-text", tiles && "sr-only")}>
-              {subcontractsSays(t, lang, sums)}
-            </Answer>
+            <div className={cn(ANSWER_ROW, tiles && "contents")}>
+              <Answer live flush className={cn("ue-says-text", tiles && "sr-only")}>
+                {subcontractsSays(t, lang, sums)}
+              </Answer>
+              {tiles ? null : filter}
+            </div>
           ) : null}
           {said ? (
             <p className={cn("banner m-0", said.bad ? "critical" : "note")} role={said.bad ? "alert" : "status"}>
@@ -749,9 +752,7 @@ export function SubcontractsView({
                     {headlineMoney(lang, sums.retained)}
                   </CountTile>
                 </div>
-              ) : (
-                filter
-              )}
+              ) : null}
               <Panel aria-labelledby="ue-decisions" className="ue-decisions overflow-clip">
                 <PanelHead id="ue-decisions" title={u.decisions.title} className="sr-only" />
                 {/* A press in the list is said here, not in a line over it: nothing may move under the next press. */}
@@ -788,7 +789,7 @@ export function SubcontractsView({
                         />
                       ) : null}
                       {ticks.picking || !writes ? null : (
-                        <QuietButton size="sm" className="ml-auto h-11 flex-none pointer-fine:hidden" onClick={ticks.begin}>
+                        <QuietButton size="sm" className="-my-3 ml-auto h-11 flex-none pointer-fine:hidden" onClick={ticks.begin}>
                           {t.find.pick}
                         </QuietButton>
                       )}
@@ -800,9 +801,7 @@ export function SubcontractsView({
                 )}
                 {heldNow.length > 0 ? (
                   <>
-                    <h3 className={cn(H3, "ue-held-title mt-4 px-5", writes && "@min-[700px]/work:pointer-fine:pl-[44px]")}>
-                      {fill(u.decisions.held, { count: heldNow.length })}
-                    </h3>
+                    <h3 className={cn(H3, "ue-held-title mt-4 px-5")}>{fill(u.decisions.held, { count: heldNow.length })}</h3>
                     <ul className="ue-held m-0 mt-1 grid list-none gap-0 p-0">{heldNow.map(line)}</ul>
                   </>
                 ) : null}
@@ -1040,7 +1039,6 @@ function DecisionLine({
       className={cn(
         "decision group/pick relative flex flex-wrap items-start gap-x-5 gap-y-2 border-border border-t px-5 py-3.5 motion-safe:transition-colors motion-safe:duration-200",
         // A held one stands under the rest.
-        writes && "@min-[700px]/work:pointer-fine:pl-[44px]",
         ticks?.picking && "@max-[699px]/work:pl-[48px] pointer-coarse:pl-[48px]",
         ticks?.has(bill.head.id) && "bg-[var(--accent-soft)]",
         going && (going.state === "frozen" ? "made bg-good-soft" : "going bg-good-soft"),

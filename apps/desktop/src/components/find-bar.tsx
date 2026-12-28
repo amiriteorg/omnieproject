@@ -76,7 +76,7 @@ export function FindBar<R>({
             <Icon name="close" size={15} />
           </QuietButton>
         ) : null}
-        <span role="status" className="flex-none px-1 text-note text-ink-3 tabular-nums">
+        <span role="status" className="flex-none px-1 text-note text-ink-3 tabular-nums empty:-ml-1 empty:px-0">
           {on ? fill(w.of, { shown, all: rows.length }) : ""}
         </span>
       </div>

@@ -415,7 +415,8 @@ export function Sidebar({
             <Mark className="size-[24px]" />
             {/* The mark stands for the word, which only a screen reader is given. */}
             <span className="sr-only">Omnie</span>
-            <span className={folded ? "sr-only" : "grid min-w-0 flex-1"}>
+            {/* As high with the person under it as before they are known, so the menu stays where it is. */}
+            <span className={folded ? "sr-only" : "grid min-h-[35px] min-w-0 flex-1 content-center"}>
               <span className="truncate font-semibold text-body tracking-[-0.012em]" title={org ?? undefined}>
                 <span aria-hidden="true">{org ? shortName(org) : null}</span>
                 <span className="sr-only">{org}</span>

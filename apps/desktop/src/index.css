@@ -1603,15 +1603,9 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   }
 }
 
-/* Where a table's rows can be picked: room for a tick before the name, there from the start where it is wide, so nothing
-   moves when one comes out; narrow, or by finger, once Vælg is pressed (components/pick.tsx). */
-@container work (min-width: 700px) {
-  @media (pointer: fine) {
-    :is(.panel > table, .panel > .scroll-x > table, .table-edge table) > * > tr > .pick-cell:first-child {
-      padding-left: 44px;
-    }
-  }
-}
+/* Where a table's rows can be picked: with a mouse the tick stands in the tile's own margin, so the words are as far in as
+   every other table's and nothing moves when it comes out; narrow, or by finger, the row moves aside for it once Vælg is
+   pressed (components/pick.tsx). */
 @container work (max-width: 699.98px) {
   :is(.panel > table, .panel > .scroll-x > table, .table-edge table) > * > tr > .pick-cell[data-out]:first-child {
     padding-left: 48px;

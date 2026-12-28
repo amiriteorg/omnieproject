@@ -36,7 +36,7 @@ export function PickBox({
       }}
       aria-label={fill(t.find.pickRow, { name })}
       className={cn(
-        "pick-box relative z-[2] m-0 size-4 cursor-pointer accent-selected transition-opacity",
+        "pick-box relative z-[2] m-0 size-3.5 cursor-pointer accent-selected transition-opacity",
         picked.picking
           ? "opacity-100"
           : "opacity-0 focus-visible:opacity-100 group-hover/pick:opacity-100 pointer-coarse:pointer-events-none pointer-coarse:hidden",
@@ -51,7 +51,8 @@ export function PickBox({
 export const pickCell = (picked: Picked) => ({ "data-out": picked.picking || undefined });
 export const PICK_CELL = "pick-cell relative";
 /** Where the tick stands in it. */
-export const PICK_AT = "absolute top-3.5 left-4 pointer-coarse:top-2.5";
+export const PICK_AT =
+  "absolute top-[15px] left-[3px] @max-[699px]/work:top-3.5 @max-[699px]/work:left-4 pointer-coarse:top-2.5 pointer-coarse:left-4";
 /** A row that is picked, in the colour of a chosen one. */
 export const pickedRow = (picked: Picked, id: string): string =>
   cn("group/pick", picked.has(id) ? "bg-[var(--accent-soft)]" : "hover:bg-hover");

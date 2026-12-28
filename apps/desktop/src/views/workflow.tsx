@@ -43,7 +43,7 @@ type Preset = "week" | "twoWeeks" | "month";
 const PRESETS: readonly Preset[] = ["week", "twoWeeks", "month"];
 
 /** While it is read: about as tall as what comes, so the sections under it stay where they are. */
-export const WORKFLOW_PLACE = "min-h-[251px] items-start";
+export const WORKFLOW_PLACE = "min-h-[731px] items-start sm:min-h-[504px] lg:min-h-[462px]";
 
 /** Which of the common choices a period is, or null where it is the organization's own. */
 function presetOf(p: HoursPeriod): Preset | null {
