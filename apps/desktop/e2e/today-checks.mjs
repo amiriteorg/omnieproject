@@ -64,7 +64,7 @@ const FOCUSED_NEXT = "Godkend 60.000,00 kr. af faktura KF-131 fra Fugemester Nor
   await toToday(pg);
   check(
     "it leads with what it is worth to act, and what waits",
-    (await says(pg)) === "592 t kr. kan faktureres, og 5 fakturaer venter på dig",
+    (await says(pg)) === "592 t kr. kan faktureres, og 6 godkendelser venter på dig",
     await says(pg),
   );
   const due = flat(await task(pg, VALBY).first().innerText());
@@ -85,7 +85,7 @@ const FOCUSED_NEXT = "Godkend 60.000,00 kr. af faktura KF-131 fra Fugemester Nor
   await pg.getByText("Faktureret · 2052").waitFor();
   check(
     "the number and Enter mark it invoiced, with Fortryd; the sentence follows at once",
-    (await says(pg)) === "5 fakturaer venter på dig" &&
+    (await says(pg)) === "6 godkendelser venter på dig" &&
       (await task(pg, VALBY)
         .first()
         .getByRole("button", { name: /^Fortryd/ })
@@ -152,7 +152,7 @@ const FOCUSED_NEXT = "Godkend 60.000,00 kr. af faktura KF-131 fra Fugemester Nor
   await pg.waitForFunction(() => document.activeElement?.getAttribute("aria-label")?.startsWith("Godkend 169.490"));
   check(
     "Enter, Enter: two approved, each with its Fortryd, the sentence counting down",
-    (await pg.locator(".today-decide [data-done]").count()) === 2 && (await says(pg)).endsWith("3 fakturaer venter på dig"),
+    (await pg.locator(".today-decide [data-done]").count()) === 2 && (await says(pg)).endsWith("4 godkendelser venter på dig"),
     await says(pg),
   );
   check("…and nothing has moved", JSON.stringify(await tops(pg)) === JSON.stringify(were));
@@ -205,6 +205,44 @@ const FOCUSED_NEXT = "Godkend 60.000,00 kr. af faktura KF-131 fra Fugemester Nor
   await pg.close();
 }
 
+// ── The job handed on ──
+// The walk through a job, 2026-12-28: a won quote waited for its approval, and management's I dag said all was decided.
+{
+  const pg = await page();
+  await toToday(pg);
+  const quote = task(pg, "Parkvej 60");
+  check(
+    "a won quote waits to be approved, with whose it is and what it is worth",
+    flat(await quote.innerText()) === "Parkvej 60 Vundet tilbud · Andelsforeningen Parken 1.164.800 Se og godkend",
+    flat(await quote.innerText()),
+  );
+  check(
+    "many jobs sold without a budget are one thing to do, not a list of them",
+    (await task(pg, "6 solgte job uden budget").count()) === 1 && (await task(pg, "Solgt uden budget").count()) === 0,
+  );
+  await task(pg, "6 solgte job uden budget").getByRole("button", { name: "Åbn Budgetter" }).click();
+  await pg.locator(".budgets-ready").waitFor();
+  check("…and lead to Budgetter", (await pg.evaluate(() => location.hash)) === "#/budgetter");
+  await toToday(pg);
+  await quote.getByRole("button", { name: "Se og godkend: Vundet tilbud, Parkvej 60" }).click();
+  await pg.locator(".calculation-editor").waitFor();
+  await pg
+    .getByRole("button", { name: /^Godkend/ })
+    .first()
+    .click();
+  const dialog = pg.getByRole("alertdialog");
+  await dialog.getByRole("textbox", { name: "Hvorfor den godkendes" }).fill("Kunden har sagt ja");
+  await dialog.getByRole("button", { name: /^Godkend/ }).click();
+  await dialog.waitFor({ state: "detached" });
+  await toToday(pg);
+  check(
+    "approved, it no longer waits, and is a job to budget",
+    (await task(pg, "Parkvej 60").count()) === 0 && (await task(pg, "7 solgte job uden budget").count()) === 1,
+    await says(pg),
+  );
+  await pg.close();
+}
+
 // ── A key held down ──
 // The review of 2026-12-22: holding Enter for a second approved four invoices, 278.490 kr.
 {
@@ -246,7 +284,8 @@ const FOCUSED_NEXT = "Godkend 60.000,00 kr. af faktura KF-131 fra Fugemester Nor
       (await pg.evaluate(() => scrollY)) === 0,
     await lists(),
   );
-  const five = pg.locator(".today-decide [data-task]");
+  // The invoices, below the quote that waits.
+  const five = pg.locator(".today-decide [data-task]").filter({ hasNot: pg.getByRole("button", { name: /^Se og godkend/ }) });
   await five
     .first()
     .getByRole("button", { name: /^Godkend/ })
@@ -260,7 +299,7 @@ const FOCUSED_NEXT = "Godkend 60.000,00 kr. af faktura KF-131 fra Fugemester Nor
     (await five.count()) === 5 && (await pg.locator(".today-decide [data-done]").count()) === 0,
   );
   await tile("Følg op").click();
-  check("…and what to follow up", (await lists()) === "today-follow" && (await pg.locator(".today-follow [data-task]").count()) === 5);
+  check("…and what to follow up", (await lists()) === "today-follow" && (await pg.locator(".today-follow [data-task]").count()) === 6);
   await tile("Fakturér").click();
   const number = pg.locator(".today-invoice input").first();
   await number.fill("2052");

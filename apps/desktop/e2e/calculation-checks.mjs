@@ -891,7 +891,7 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   check("sold with its project on it", (await project.inputValue()) === "052" && (await project.isDisabled()), await project.inputValue());
   await pg.getByRole("button", { name: "Lav budget" }).click();
   const made = await pg
-    .getByRole("heading", { name: "052: Oprindeligt budget", level: 1 })
+    .getByRole("heading", { name: "052 Eksempelvej 7, tilbud: Oprindeligt budget", level: 1 })
     .waitFor({ timeout: 10_000 })
     .then(
       () => true,

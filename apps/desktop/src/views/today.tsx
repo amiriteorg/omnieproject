@@ -13,9 +13,11 @@ import { Button } from "../components/ui/button.tsx";
 import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import type { addressOf } from "../lib/address.ts";
+import { readBudgetsAlone } from "../lib/budget.ts";
 import { usePhone } from "../lib/compact.ts";
 import { currentMonth, headlineMoney } from "../lib/finances.ts";
 import { glide } from "../lib/glide.ts";
+import { type Handover, type HandoverRecords, handovers, isApproval } from "../lib/handovers.ts";
 import type { Commitment } from "../lib/ipc.ts";
 import { hoursOf, periodSpan, readOrgSettings } from "../lib/org-settings.ts";
 import {
@@ -40,6 +42,7 @@ import { perProject } from "../lib/tile-sums.ts";
 import { byMonth, type OrderDue, ordersDue, type ToInvoice, toDecideNow, todaySays, toInvoiceNow } from "../lib/today.ts";
 import { cn } from "../lib/utils.ts";
 import { type Going, kr, onceAPress, TAKE_BACK, TakeBack, useApprovals } from "./approving.tsx";
+import type { BudgetsTarget } from "./budgets.tsx";
 import { amount, failureText } from "./calculation-editor.tsx";
 import type { Committing } from "./commitments.tsx";
 import type { PlansTarget } from "./payment-plans.tsx";
@@ -55,6 +58,7 @@ import { dueText, flawText } from "./subcontracts.tsx";
 /** The ways from I dag to where a thing is written. */
 export interface TodayWays {
   readonly toPaymentPlans: (target: PlansTarget | null) => void;
+  readonly toBudgets: (target: BudgetsTarget | null) => void;
   readonly toStade: (project: string) => void;
   readonly toSubcontracts: (project: string) => void;
   /** To Timer, at the period with the day given. */
@@ -81,6 +85,8 @@ type Read =
       readonly late: readonly LateHours[];
       /** Quotes whose day to ask the customer again has come. */
       readonly quotes: readonly Sale[];
+      /** What is handed on from one role to the next (lib/handovers.ts), but the plans, which are read again here. */
+      readonly handed: Omit<HandoverRecords, "plans" | "sold">;
     };
 /** An instalment marked invoiced here a moment ago. */
 type Sent = { readonly number: string; readonly timer: number /** Past its Fortryd. */; readonly kept: boolean };
@@ -131,6 +137,7 @@ export function TodayView({
   const mayInvoice = mayWrite(role, PAYMENT_PLAN_KIND);
   const mayQuote = mayWrite(role, "quote");
   const mayDecide = mayApprove(role, "subcontract-invoice");
+  const mayBudget = mayWrite(role, "budget");
   const withHours = ways.toHours !== null && mayApprove(role, "timesheet");
 
   useEffect(() => {
@@ -150,17 +157,18 @@ export function TodayView({
     const month = currentMonth(new Date());
     const hours = withHours ? hoursOf(await readOrgSettings(records)) : null;
     const months = hours === null || isCalendarMonths(hours.period);
-    const [plans, firms, stades, sales, team] = await Promise.all([
+    const [plans, firms, stades, sales, budgets, team] = await Promise.all([
       readPaymentPlans(records),
       readSubcontracts(records, day),
       readStades(records),
       mayQuote ? readSales(records, day) : null,
+      mayBudget ? readBudgetsAlone(records) : null,
       hours ? readTeam(records, months ? monthPeriod(month) : periodOf(hours.period, day)) : null,
     ]);
-    for (const part of [plans, firms, stades, sales, team])
+    for (const part of [plans, firms, stades, sales, budgets, team])
       if (part?.state === "failed") return setRead({ state: "failed", failure: part.failure });
     if (plans.state === "failed" || firms.state === "failed" || stades.state === "failed") return;
-    if (sales?.state === "failed" || team?.state === "failed") return;
+    if (sales?.state === "failed" || budgets?.state === "failed" || team?.state === "failed") return;
     setRead({
       state: "ready",
       plans: plans.kept,
@@ -168,6 +176,12 @@ export function TodayView({
       firms: firms.firms,
       stades: stades.kept,
       quotes: sales ? inStage(sales.sales, "sent").filter((s) => s.due) : [],
+      handed: {
+        sales: sales?.sales ?? [],
+        budgets: budgets?.kept ?? [],
+        calculations: budgets?.calculations ?? [],
+        changeOrders: plans.changeOrders,
+      },
       late:
         team && hours
           ? months
@@ -187,7 +201,7 @@ export function TodayView({
               }))
           : [],
     });
-  }, [records, withHours, mayQuote, lang]);
+  }, [records, withHours, mayQuote, mayBudget, lang]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -242,10 +256,37 @@ export function TodayView({
         : [],
     [ready, mayDecide, approvals.going],
   );
+  const handed = useMemo(
+    () => (ready ? handovers({ ...ready.handed, plans: ready.plans, sold: ready.sold }, role, projects ?? []) : []),
+    [ready, role, projects],
+  );
+  const toSee = handed.filter(isApproval);
+  // A job not among the projects yet is called what its quote or budget is.
+  const jobOf = useCallback(
+    (project: string | null, title: string) =>
+      project === null ? title || "–" : projects?.some((p) => p.number === project) ? nameOf(project) : `${project} ${title}`.trim(),
+    [projects, nameOf],
+  );
   const follow = useMemo(() => {
     if (!ready) return [];
     const f = y.follow;
-    const items: { key: string; what: string; about: string; way: string; go: () => void }[] = [];
+    const items: { key: string; what: string; about: string; way: string; go: () => void; sum?: Dec; project?: string | null }[] = [];
+    // More than a couple sold with no budget are one thing to do, in Budgetter, not a list of them here.
+    const unbudgeted = handed.filter((h) => h.kind === "make-budget");
+    const together = unbudgeted.length > 2;
+    if (together)
+      items.push({
+        key: "budgets",
+        what: "",
+        about: fill(f.budgets, { count: unbudgeted.length }),
+        way: f.budgetsWay,
+        go: () => ways.toBudgets(null),
+      });
+    for (const h of handed) {
+      if (together && h.kind === "make-budget") continue;
+      const it = handedRow(h);
+      if (it) items.push(it);
+    }
     if (mayWrite(role, "stade"))
       for (const kept of ready.stades) {
         const number = kept.head.project;
@@ -258,6 +299,7 @@ export function TodayView({
               key: `stade/${number}`,
               what: fill(f.stade, { month: formatMonth(lang, flaw.month) }),
               about: nameOf(number),
+              project: number,
               way: f.stadeWay,
               go: () => ways.toStade(number),
             });
@@ -288,13 +330,48 @@ export function TodayView({
         items.push({
           key: `plan/${s.head.id}`,
           what: f.plan,
-          about: nameOf(number),
+          about: jobOf(number, s.head.title),
+          project: number,
+          ...(s.price && s.currency === "DKK" ? { sum: s.price } : {}),
           way: f.planWay,
           go: () => ways.toPaymentPlans({ kind: "make", project: number }),
         });
       }
     return items;
-  }, [ready, y, role, projects, today, lang, nameOf, ways, mayInvoice]);
+    function handedRow(h: Handover) {
+      if (h.kind === "make-budget")
+        return {
+          key: `budget/${h.sold.id}`,
+          what: f.budget,
+          about: jobOf(h.sold.project, h.sold.title),
+          project: h.sold.project,
+          ...(h.price ? { sum: h.price } : {}),
+          way: f.budgetWay,
+          go: () => ways.toBudgets({ kind: "make", calculation: h.sold.id }),
+        };
+      if (h.kind === "orders-in-budget")
+        return {
+          key: `orders-in-budget/${h.project}`,
+          what: ordersIn(h.orders, f.orderInBudget, f.ordersInBudget),
+          about: nameOf(h.project),
+          project: h.project,
+          sum: h.cost,
+          way: f.orderInWay,
+          go: () => ways.toBudgets({ kind: "revise", project: h.project }),
+        };
+      if (h.kind === "orders-in-plan")
+        return {
+          key: `orders-in-plan/${h.plan.head.id}`,
+          what: ordersIn(h.orders, f.orderInPlan, f.ordersInPlan),
+          about: nameOf(h.plan.head.project),
+          project: h.plan.head.project,
+          sum: h.price,
+          way: f.orderInWay,
+          go: () => ways.toPaymentPlans({ kind: "plan", id: h.plan.head.id }),
+        };
+      return null;
+    }
+  }, [ready, handed, y, role, projects, today, lang, nameOf, jobOf, ways, mayInvoice]);
 
   // ── An order whose invoice is booked by now ──
   const [settled, setSettled] = useState<ReadonlyMap<string, OrderDue & { readonly at: number; readonly kept: boolean }>>(new Map());
@@ -453,9 +530,10 @@ export function TodayView({
     dueCount: now.length,
     next: toInvoice.find((x) => x.days > 0 && !sent.has(x.key))?.milestone.due ?? null,
     decide: decideNow.length,
+    approve: toSee.length,
     follow: follow.length + openOrders.length,
   });
-  const waitingNow = ready === null ? null : now.length + decideNow.length + follow.length + openOrders.length;
+  const waitingNow = ready === null ? null : now.length + toSee.length + decideNow.length + follow.length + openOrders.length;
   // biome-ignore lint/correctness/useExhaustiveDependencies: told when the count changes, whoever listens.
   useEffect(() => {
     if (waitingNow !== null) counted?.(waitingNow);
@@ -468,7 +546,7 @@ export function TodayView({
   const [chosen, setChosen] = useState<ListId | null>(null);
   const has: Readonly<Record<ListId, boolean>> = {
     "today-invoice": toInvoice.length > 0,
-    "today-decide": toDecide.length > 0,
+    "today-decide": toSee.length + toDecide.length > 0,
     "today-follow": follow.length + orders.length > 0,
   };
   const open = chosen !== null && has[chosen] ? chosen : (["today-invoice", "today-decide", "today-follow"] as const).find((id) => has[id]);
@@ -482,7 +560,7 @@ export function TodayView({
   // Its tile says its name on a phone; the heading is there for a screen reader.
   const head = compact ? "sr-only" : "";
   if (countOnly) return null;
-  const empty = ready !== null && toInvoice.length + toDecide.length + follow.length + orders.length === 0;
+  const empty = ready !== null && toInvoice.length + toSee.length + toDecide.length + follow.length + orders.length === 0;
 
   const dayName = new Intl.DateTimeFormat(lang === "da" ? "da-DK" : "en-GB", { weekday: "long", timeZone: "UTC" }).format(
     new Date(`${today}T00:00:00Z`),
@@ -541,16 +619,16 @@ export function TodayView({
                   {now.length > 0 && !due.isZero() ? headlineMoney(lang, due) : String(toInvoice.length - sent.size)}
                 </CountTile>
               ) : null}
-              {toDecide.length > 0 ? (
+              {has["today-decide"] ? (
                 <CountTile
                   name={y.decide.title}
                   icon="check"
                   tone="out"
                   className="today-tile"
                   {...tile("today-decide")}
-                  marks={decideNow.map((d) => colours.get(d.row.firm.head.project ?? ""))}
+                  marks={[...toSee.map(projectOf), ...decideNow.map((d) => d.row.firm.head.project)].map((n) => colours.get(n ?? ""))}
                 >
-                  {String(decideNow.length)}
+                  {String(toSee.length + decideNow.length)}
                 </CountTile>
               ) : null}
               {has["today-follow"] ? (
@@ -614,10 +692,44 @@ export function TodayView({
                 <PanelHead
                   id="today-decide"
                   title={y.decide.title}
-                  info={compact ? undefined : <p className="m-0">{y.decide.info}</p>}
+                  info={compact || toDecide.length === 0 ? undefined : <p className="m-0">{y.decide.info}</p>}
                   className={head}
                 />
                 <ul className={cn("m-0 list-none p-0", compact ? "[&>li:first-child]:border-t-0" : "mt-3")}>
+                  {toSee.map((h) => {
+                    const { head } = h.kind === "approve-quote" ? h.sale : h.budget;
+                    const project = jobOf(projectOf(h), h.kind === "approve-quote" ? head.title : h.title);
+                    const what =
+                      h.kind === "approve-quote"
+                        ? y.decide.quote
+                        : h.budget.budget.stage === "revision"
+                          ? y.decide.revision
+                          : y.decide.budget;
+                    const sum = h.kind === "approve-quote" ? h.sale.value : h.budget.figures.cost;
+                    return (
+                      <li key={head.id} data-task={`approve/${head.id}`} className={ROW}>
+                        <Said
+                          colour={colours.get(projectOf(h) ?? "")}
+                          title={project}
+                          sub={[what, h.kind === "approve-quote" ? h.sale.customer : null].filter(Boolean).join(" · ")}
+                        />
+                        <Sum lang={lang} of={sum} />
+                        <div className={ACTIONS}>
+                          <Button
+                            size="sm"
+                            variant="row"
+                            aria-label={fill(y.decide.seeLabel, { what, project })}
+                            onClick={() =>
+                              h.kind === "approve-quote" ? ways.toQuote(head.id) : ways.toBudgets({ kind: "budget", id: head.id })
+                            }
+                          >
+                            {y.decide.see}
+                            <Icon name="forward" size={14} />
+                          </Button>
+                        </div>
+                      </li>
+                    );
+                  })}
                   {toDecide.map((d) => (
                     <DecideRow
                       key={d.bill.head.id}
@@ -647,7 +759,7 @@ export function TodayView({
             {shows("today-follow") ? (
               <Panel
                 aria-labelledby="today-follow"
-                className={cn("today-follow @container/work overflow-clip", toDecide.length > 0 && "@min-[1000px]/work:col-start-1")}
+                className={cn("today-follow @container/work overflow-clip", has["today-decide"] && "@min-[1000px]/work:col-start-1")}
               >
                 <PanelHead id="today-follow" title={y.follow.title} className={head} />
                 <ul className={cn("m-0 list-none p-0", compact ? "[&>li:first-child]:border-t-0" : "mt-3")}>
@@ -657,8 +769,8 @@ export function TodayView({
                       data-task={f.key}
                       className={cn(ROW, "@max-[600px]/work:grid-cols-[minmax(0,1fr)_auto_auto] @max-[600px]/work:items-center")}
                     >
-                      <Said title={f.about || f.what} sub={f.about ? f.what : null} />
-                      <span />
+                      <Said colour={colours.get(f.project ?? "")} title={f.about || f.what} sub={f.about ? f.what : null} />
+                      <Sum lang={lang} of={f.sum ?? null} />
                       <div className={cn(ACTIONS, "@max-[600px]/work:col-span-1")}>
                         <QuietButton onClick={f.go}>
                           <span className="@max-[600px]/work:sr-only">{f.way}</span>
@@ -691,6 +803,23 @@ export function TodayView({
         </div>
       )}
     </div>
+  );
+}
+
+/** Signed change orders waiting to be taken in: the one by its number, several by how many. */
+const ordersIn = (orders: Extract<Handover, { kind: "orders-in-budget" }>["orders"], one: string, more: string): string =>
+  orders[0] && orders.length === 1 ? fill(one, { number: orders[0].order.number }) : fill(more, { count: orders.length });
+
+const projectOf = (h: Extract<Handover, { kind: "approve-quote" | "approve-budget" }>): string | null =>
+  h.kind === "approve-quote" ? h.sale.head.project : h.budget.head.project;
+
+/** What a row is worth, in its own column; nothing where it has no amount. */
+function Sum({ lang, of }: { lang: Lang; of: Dec | string | null }) {
+  if (of === null) return <span />;
+  return (
+    <span className="whitespace-nowrap pt-0.5 text-right font-semibold text-lead tabular-nums">
+      {amount(lang, typeof of === "string" ? parseDecimal(of) : of)}
+    </span>
   );
 }
 

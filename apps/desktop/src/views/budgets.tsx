@@ -23,6 +23,7 @@ import {
 } from "../lib/budget.ts";
 import { calculate, calculationOf, newId } from "../lib/calculation.ts";
 import { headlineMoney } from "../lib/finances.ts";
+import { withSoldJobs } from "../lib/job-names.ts";
 import { useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type RecordHead, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
@@ -103,7 +104,7 @@ export function BudgetsView({
   lang,
   orgId,
   role,
-  projects,
+  projects: listed,
   waiting = false,
 }: {
   t: DesktopUi;
@@ -158,6 +159,18 @@ export function BudgetsView({
   useEffect(() => {
     void read();
   }, [read]);
+  // An approved calculation is a sold job.
+  const projects = useMemo(
+    () =>
+      list.state === "ready"
+        ? withSoldJobs(
+            listed,
+            list.calculations.filter((c) => c.state === "approved"),
+            list.kept,
+          )
+        : listed,
+    [listed, list],
+  );
   const waitingFor = useMemo(() => (list.state === "ready" ? readyForBudget(list.calculations, list.kept) : []), [list]);
 
   const open = (at: OpenedBudget) => setOpened({ at, n: (opened?.n ?? 0) + 1 });
@@ -480,6 +493,9 @@ export function BudgetsView({
                 <tbody>
                   {chains.map((chain) => {
                     const current = chain.current;
+                    // Nothing approved yet: what the draft says, quieter, so the row says more than its number.
+                    const says = current ?? chain.drafts.find((d) => !d.stale) ?? null;
+                    const quiet = current ? null : "text-ink-3";
                     const waiting = waitingOf(chain.project, current?.budget ?? null);
                     const newRevision = fresh.find((d) => d.working.project === chain.project && d.working.budget.stage === "revision");
                     const draft = chain.drafts.find((d) => !d.stale) ?? chain.drafts[0];
@@ -547,16 +563,14 @@ export function BudgetsView({
                             </span>
                           ) : null}
                         </td>
-                        <td className={cn(TD, "whitespace-nowrap text-right tabular-nums")}>
-                          {current ? amount(lang, current.figures.cost.plus(current.figures.margin)) : "–"}
+                        <td className={cn(TD, "whitespace-nowrap text-right tabular-nums", quiet)}>
+                          {says ? amount(lang, says.figures.cost.plus(says.figures.margin)) : "–"}
                         </td>
-                        <td className={cn(TD, "hidden text-right tabular-nums @min-[700px]/work:table-cell")}>
-                          {current ? amount(lang, current.figures.cost) : "–"}
+                        <td className={cn(TD, "hidden text-right tabular-nums @min-[700px]/work:table-cell", quiet)}>
+                          {says ? amount(lang, says.figures.cost) : "–"}
                         </td>
-                        <td className={cn(TD, "whitespace-nowrap text-right tabular-nums")}>
-                          {current?.figures.ratio.known
-                            ? formatPercent(lang, current.figures.ratio.value.toDecimalPlaces(4).toFixed(), 1)
-                            : "–"}
+                        <td className={cn(TD, "whitespace-nowrap text-right tabular-nums", quiet)}>
+                          {says?.figures.ratio.known ? formatPercent(lang, says.figures.ratio.value.toDecimalPlaces(4).toFixed(), 1) : "–"}
                         </td>
                         <td className={cn(TD, "hidden text-ink-2 @min-[700px]/work:table-cell")}>
                           {next}

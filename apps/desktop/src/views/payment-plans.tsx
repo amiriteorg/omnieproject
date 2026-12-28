@@ -10,6 +10,7 @@ import { Button } from "../components/ui/button.tsx";
 import { ExportButton, Meter } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { newId } from "../lib/calculation.ts";
+import { withSoldJobs } from "../lib/job-names.ts";
 import { useLook } from "../lib/look.ts";
 import {
   cardInvoiced,
@@ -126,7 +127,7 @@ export function PaymentPlansView({
   lang,
   orgId,
   role,
-  projects,
+  projects: listed,
   connections = [],
   readAt = null,
   toPayment,
@@ -159,6 +160,17 @@ export function PaymentPlansView({
     lastOpened = next?.at ?? null;
     setOpenedNow(next);
   };
+
+  const projects: readonly PlanProject[] = useMemo(
+    () =>
+      list.state === "ready"
+        ? withSoldJobs(
+            listed,
+            list.sold.map((s) => s.head),
+          )
+        : listed,
+    [listed, list],
+  );
 
   useEffect(() => {
     if (waiting) return;

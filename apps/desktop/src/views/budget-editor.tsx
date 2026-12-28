@@ -449,6 +449,9 @@ export function BudgetEditor({
 
   // ── Drawing ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
+  // Kept, it waits for who approves: said to who can't do it.
+  const writes = mayWrite(role, "budget");
+  const approves = mayApprove(role, "budget");
   const nameOf = (person: string | null) => (person ? (names[person] ?? c.someone) : c.someone);
   const roleName = (r: string | null) => (r ? (t.portal.roles[r as keyof DesktopUi["portal"]["roles"]] ?? r) : "");
   const leave = (
@@ -518,7 +521,15 @@ export function BudgetEditor({
             className={cn("budget-state inline-flex items-center gap-1.5 font-medium text-body", approved ? "text-good" : "text-ink-2")}
           >
             {approved ? <Icon name="check" size={15} /> : null}
-            {approved ? (isCurrent ? e.current : c.state.approved) : dirty && head ? c.unsaved : c.state.draft}
+            {approved
+              ? isCurrent
+                ? e.current
+                : c.state.approved
+              : dirty && head
+                ? c.unsaved
+                : head && writes && !approves
+                  ? e.waits
+                  : c.state.draft}
           </span>
         }
         summary={
@@ -564,7 +575,7 @@ export function BudgetEditor({
                 </Button>
               )
             ) : null}
-            {head && !approved && viewing === null && mayApprove(role, "budget") ? (
+            {head && !approved && viewing === null && approves ? (
               <Approve
                 t={t}
                 records={records}

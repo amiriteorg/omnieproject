@@ -124,6 +124,17 @@ export type BudgetsRead =
     };
 
 export async function readBudgets(records: Records, project?: string): Promise<BudgetsRead> {
+  const [read, changeOrders] = await Promise.all([readBudgetsAlone(records, project), readChangeOrders(records, project)]);
+  if (read.state === "failed") return read;
+  if (changeOrders.state === "failed") return { state: "failed", failure: changeOrders.failure };
+  return { ...read, changeOrders: changeOrders.kept };
+}
+
+/** The same without the change orders, for who has read those already. */
+export async function readBudgetsAlone(
+  records: Records,
+  project?: string,
+): Promise<Extract<BudgetsRead, { state: "failed" }> | Omit<Extract<BudgetsRead, { state: "ready" }>, "changeOrders">> {
   const heads = await records.list(BUDGET_KIND, project);
   if (!heads.ok) return { state: "failed", failure: heads.failure };
   const got = await keptBudgets(records, heads.value.records);
@@ -131,9 +142,7 @@ export async function readBudgets(records: Records, project?: string): Promise<B
   const { kept, unreadable } = got;
   const calculations = await records.list("calculation" satisfies RecordKind, project);
   if (!calculations.ok) return { state: "failed", failure: calculations.failure };
-  const changeOrders = await readChangeOrders(records, project);
-  if (changeOrders.state === "failed") return { state: "failed", failure: changeOrders.failure };
-  return { state: "ready", kept, calculations: calculations.value.records, changeOrders: changeOrders.kept, unreadable };
+  return { state: "ready", kept, calculations: calculations.value.records, unreadable };
 }
 
 /** These budgets read whole; one whose body can't be read counted, not kept. */

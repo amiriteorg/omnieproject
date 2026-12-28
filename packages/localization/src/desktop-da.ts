@@ -2704,6 +2704,7 @@ export const desktopDa: DesktopUi = {
     editor: {
       heading: "{project}: {stage}",
       recordTitle: "{project}, {stage}",
+      waits: "Venter på Ledelse eller Økonomi",
       current: "Gældende",
       fromCalculation: "Lavet ud fra kalkulationen “{title}”, version {version}.",
       fromBudget: "En revision af {stage}, godkendt {when}.",
@@ -3007,6 +3008,9 @@ export const desktopDa: DesktopUi = {
       sendOne: "1 rate kan faktureres",
       decide: "{count} fakturaer venter på dig",
       decideOne: "1 faktura venter på dig",
+      // Not invoices alone: quotes and budgets too.
+      approve: "{count} godkendelser venter på dig",
+      approveOne: "1 godkendelse venter på dig",
       follow: "{count} ting at følge op på",
       followOne: "1 ting at følge op på",
       next: "Intet haster. Næste rate er den {date}",
@@ -3038,6 +3042,12 @@ export const desktopDa: DesktopUi = {
       more: "Åbn faktura {number} fra {firm} i Underentreprenører",
       look: "Se på den",
       lookLabel: "Se på den: faktura {number} fra {firm}, i Underentreprenører",
+      // What another role made, waiting for this one's yes.
+      quote: "Vundet tilbud",
+      budget: "Budget",
+      revision: "Budgetrevision",
+      see: "Se og godkend",
+      seeLabel: "Se og godkend: {what}, {project}",
     },
     follow: {
       title: "Følg op",
@@ -3050,6 +3060,15 @@ export const desktopDa: DesktopUi = {
       hoursWay: "Åbn Timer",
       plan: "Solgt uden betalingsplan",
       planWay: "Lav betalingsplan",
+      budget: "Solgt uden budget",
+      budgetWay: "Lav budget",
+      budgets: "{count} solgte job uden budget",
+      budgetsWay: "Åbn Budgetter",
+      orderInBudget: "Aftaleseddel {number} mangler i budgettet",
+      ordersInBudget: "{count} aftalesedler mangler i budgettet",
+      orderInPlan: "Aftaleseddel {number} mangler i betalingsplanen",
+      ordersInPlan: "{count} aftalesedler mangler i betalingsplanen",
+      orderInWay: "Tag med",
       quote: "Følg op på tilbuddet",
       quoteWay: "Se tilbud",
       // An order (Disponeret) whose invoice should be booked by now.

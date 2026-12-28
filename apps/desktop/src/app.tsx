@@ -591,13 +591,16 @@ export function App() {
       gone = true;
     };
   }, [office, budgetedIn, recordsOf, read.data, kept, round, sourceSet]);
-  // Opened on I dag by itself, where it turns out there is none (no records for this person, or no projects yet, where Kom i
-  // gang is what is needed): Projekter instead, as it always was.
+  // How many things wait on I dag, once it has been read: beside it in the menu.
+  const [waits, setWaits] = useState<number | null>(null);
+  // Opened on I dag by itself, where it turns out there is none (no records for this person, or no projects yet and nothing
+  // waiting, where Kom i gang is what is needed): Projekter instead. A first quote can wait for its approval before there is
+  // any project.
   useEffect(() => {
     if (moved.current || view.kind !== "today") return;
     const none = portalAsked && !calculations;
-    if (none || loaded.data?.projects.length === 0) setView({ kind: "projects" }, true);
-  }, [view, portalAsked, calculations, loaded.data, setView]);
+    if (none || (loaded.data?.projects.length === 0 && waits === 0)) setView({ kind: "projects" }, true);
+  }, [view, portalAsked, calculations, loaded.data, waits, setView]);
   // Timer (module 7), for who in the office reads everyone's hours.
   const hours = calculations && holds(recordsRole, TIMESHEET_READERS);
   // Bemanding, but for a role the portal is known to refuse the crew plan (an administrator with no office role, an auditor).
@@ -741,11 +744,9 @@ export function App() {
         go(kind === "person" ? "crew" : "subcontracts");
       });
   };
-  // How many things wait on I dag, once it has been read: beside it in the menu.
-  const [waits, setWaits] = useState<number | null>(null);
-  // Not opened yet: counted once Omnie is idle, so the menu says it from the start, not only once I dag has been visited
+  // I dag not opened yet: counted once Omnie is idle, so the menu says it from the start, not only once I dag has been visited
   // (the audit of 2026-12-26). Its code is had first, so a lost connection is only a count that isn't there.
-  const counts = office && waits === null && place !== "today" && (loaded.data?.projects.length ?? 0) > 0;
+  const counts = office && waits === null && place !== "today" && loaded.data !== null;
   const [counting, setCounting] = useState(false);
   useEffect(() => {
     if (!counts) return;
@@ -759,6 +760,7 @@ export function App() {
   }, [counts]);
   const todayWays = {
     toPaymentPlans,
+    toBudgets,
     toStade,
     toSubcontracts,
     toHours: hours
