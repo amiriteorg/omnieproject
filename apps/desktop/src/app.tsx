@@ -895,6 +895,8 @@ export function App() {
     setWaits(null);
     setCounting(false);
     setDemoAs(as);
+    // What one person looked for isn't the next one's.
+    void import("./lib/use-find.ts").then((m) => m.forgetFinds());
     // I dag is made of the records: who reads none starts at the projects, as they would signed in.
     go(holds(as.role, OFFICE_ROLES) || as.role === "fitter" ? "today" : "projects");
   };

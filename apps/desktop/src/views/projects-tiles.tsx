@@ -165,11 +165,12 @@ export function ProjectsTiles({
                       </>
                     )}
                   </span>
-                  <Done t={t} lang={lang} done={used === null ? undefined : done?.get(p.number)} />
+                  <DoneMark done={used === null ? undefined : done?.get(p.number)} />
                 </Ring>
                 <span className="line-clamp-2 shrink-0 font-semibold text-body whole-name hyphens-none break-words max-[420px]:line-clamp-3 leading-[1.3] [text-wrap:balance]">
                   {p.name || p.number}
                 </span>
+                <DoneSays t={t} lang={lang} done={used === null ? undefined : done?.get(p.number)} />
                 {/* What is spent the ring has said. */}
                 <span className="sr-only">, {t.status[p.status]}</span>
               </button>
@@ -190,16 +191,29 @@ export function ProjectsTiles({
 }
 
 /** The work done, as a mark across the ring: past it, the project spends faster than it builds. */
-function Done({ t, lang, done }: { t: FirstUi; lang: Lang; done: WorkDone | undefined }) {
+function DoneMark({ done }: { done: WorkDone | undefined }) {
   return done ? (
-    <>
-      <svg viewBox="0 0 100 100" aria-hidden="true" className="ring-done absolute inset-0 size-full">
-        <rect x="48.8" y="-1" width="2.4" height="14" transform={`rotate(${Number(done.percent) * 3.6} 50 50)`} />
-      </svg>
-      <span className={cn("ring-done-says", done.behind ? "font-semibold text-warn" : "text-ink-2")}>
-        {/* A phone's ring has room for the word; the mark says how much. */}
-        <span className="@max-[860px]/work:sr-only">{formatPercent(lang, done.percent, 0)}</span> {t.tiles.ofDone}
+    <svg viewBox="0 0 100 100" aria-hidden="true" className="ring-done absolute inset-0 size-full">
+      <rect x="48.8" y="-1" width="2.4" height="14" transform={`rotate(${Number(done.percent) * 3.6} 50 50)`} />
+    </svg>
+  ) : null;
+}
+
+/** What the mark says, under the name with the same mark beside it: in the ring it read as the ring's own figure ("103 % brugt
+ * udført"). */
+function DoneSays({ t, lang, done }: { t: FirstUi; lang: Lang; done: WorkDone | undefined }) {
+  return done ? (
+    <span
+      className={cn(
+        "ring-done-says -mt-2 inline-flex items-center gap-1.5 text-note tabular-nums",
+        done.behind ? "font-semibold text-warn" : "text-ink-2",
+      )}
+    >
+      <span aria-hidden="true" className="h-[11px] w-[2.5px] flex-none bg-ink" />
+      <span>
+        <span className="sr-only">, </span>
+        {formatPercent(lang, done.percent, 0)} {t.tiles.ofDone}
       </span>
-    </>
+    </span>
   ) : null;
 }

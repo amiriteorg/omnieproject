@@ -847,14 +847,6 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     stroke-width: 2.6;
     paint-order: stroke;
   }
-  .ring-done-says {
-    position: absolute;
-    inset-inline: 0;
-    top: 66%;
-    font-size: var(--type-note);
-    line-height: 1;
-    font-variant-numeric: tabular-nums;
-  }
   .months-line {
     fill: none;
     stroke-width: 3px;

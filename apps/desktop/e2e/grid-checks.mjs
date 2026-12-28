@@ -477,6 +477,41 @@ for (const [name, says] of [
   await pg.context().close();
 }
 
+// ── A word, or what the rows have in common, over the sheet: only those are left, and none of it is the next person's ───────
+{
+  const pg = await open("betalingsplaner");
+  const all = (await names(pg)).length;
+  await pg.locator('[data-facet="state"]').click();
+  await pg.getByRole("checkbox", { name: /^Forfalden/ }).check();
+  await pg.keyboard.press("Escape");
+  check("Betalingsplaner shows only what is overdue, and says how many", all === 4 && (await names(pg)).length === 1);
+  check("…with 1 af 4 beside it", flat(await pg.locator(".find-bar [role=status]").innerText()) === "1 af 4");
+  await pg.evaluate(() => {
+    location.hash = "#/stade";
+  });
+  await pg.locator("[data-grid=stade]").waitFor();
+  await pg.locator(".find-words").fill(">200 t");
+  await pg.waitForTimeout(150);
+  check(
+    "Stade finds an amount: over 200.000 kr. apart",
+    (await names(pg)).length === 1 && (await foot(pg)).startsWith("1 "),
+    await foot(pg),
+  );
+  await pg.evaluate(() => {
+    location.hash = "#/betalingsplaner";
+  });
+  await pg.locator("[data-grid=payment-plans]").waitFor();
+  check("come back to, it is still found", (await names(pg)).length === 1);
+  await pg.locator(".demo-as").selectOption({ index: 1 });
+  await pg.waitForTimeout(500);
+  await pg.evaluate(() => {
+    location.hash = "#/betalingsplaner";
+  });
+  await pg.locator("[data-grid=payment-plans]").waitFor();
+  check("…and seen as someone else, every plan is there", (await names(pg)).length === 4);
+  await pg.context().close();
+}
+
 check("no page errors", errors.length === 0, errors.join(" | "));
 console.log(results.join("\n"));
 await browser.close();

@@ -103,7 +103,7 @@ for (const [name, options] of [
   await pg.context().close();
 }
 
-// The work done, marked on each ring where the project has a stade: at the percent Stade itself says, and inside the ring.
+// The work done, marked on each ring where the project has a stade: at the percent Stade itself says, and said under the name, clear of the ring and inside the tile.
 for (const [name, options] of [
   ["a desktop", DESK],
   ["a tablet", { ...PHONE, viewport: { width: 820, height: 1180 } }],
@@ -120,13 +120,10 @@ for (const [name, options] of [
       const range = document.createRange();
       range.selectNodeContents(words);
       const said = range.getBoundingClientRect();
-      // The corner of the words furthest from the middle is inside the ring's inner edge (39 of its 50).
-      const [x, y] = [ring.x + ring.width / 2, ring.y + ring.height / 2];
-      const reach = Math.max(Math.hypot(said.left - x, said.bottom - y), Math.hypot(said.right - x, said.bottom - y)) / ring.width;
+      const tile = li.getBoundingClientRect();
+      const clear = said.top >= ring.bottom && said.left >= tile.left && said.right <= tile.right && said.bottom <= tile.bottom;
       const turn = Number(/rotate\(([\d.]+)/.exec(mark.querySelector("rect").getAttribute("transform"))[1]);
-      return [
-        { name: li.innerText.replace(/\s+/g, " "), at: Math.round(turn / 3.6), text: words.textContent, reach: Math.round(reach * 100) },
-      ];
+      return [{ name: li.innerText.replace(/\s+/g, " "), at: Math.round(turn / 3.6), text: words.textContent, clear }];
     }),
   );
   const stade = await open("stade", DESK);
@@ -140,7 +137,7 @@ for (const [name, options] of [
     marks.length === 4 &&
       marks.every((m) => {
         const of = Object.entries(done).find(([project]) => m.name.includes(project));
-        return of && Math.abs(of[1] - m.at) <= 1 && m.text.includes(`${of[1]}`) && m.reach <= 40;
+        return of && Math.abs(of[1] - m.at) <= 1 && m.text.includes(`${of[1]}`) && m.clear;
       }),
     JSON.stringify([marks, done]),
   );
@@ -1672,7 +1669,7 @@ for (const [name, options] of [
   }
   check(
     `on ${name}, every tab says how far the Budgetark is behind e-conomic`,
-    said.every((s) => s === (name === "a phone" ? "−24.320" : "Excel 24 t kr. bagud")),
+    said.every((s) => s === (name === "a phone" ? "Excel −24.320" : "Excel 24 t kr. bagud")),
     said.join(" | "),
   );
   const label = flat((await note.getAttribute("aria-label")) ?? "");

@@ -32,5 +32,5 @@ export function useFind<R>(
   return { find, set: setFind, shown };
 }
 
-/** Another person's lists begin as nobody's (the demo seen as someone else, another organization). */
+/** Another person's lists begin as nobody's (the demo seen as someone else; another organization is another page load). */
 export const forgetFinds = (): void => kept.clear();

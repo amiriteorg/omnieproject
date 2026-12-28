@@ -1,11 +1,14 @@
 import type { Dec } from "@omnie/finance";
 import { type DesktopUi, formatPercent, type Lang } from "@omnie/localization";
 import { useMemo } from "react";
+import { FindBar } from "../components/find-bar.tsx";
 import { Grid, type GridColumn } from "../components/grid.tsx";
 import { ShareCell } from "../components/share-cell.tsx";
 import { StateChip } from "../components/state-chip.tsx";
+import type { FindIn } from "../lib/find.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import type { StadeRow } from "../lib/stade-record.ts";
+import { useFind } from "../lib/use-find.ts";
 import { projectColumns } from "./grid-columns.tsx";
 
 // Stade on a computer (components/grid.tsx): each project's completion as a bar in its colour, the work done beside what was
@@ -22,6 +25,7 @@ export interface StadeLine {
   readonly open: () => void;
 }
 const STATES = ["under", "over", "even", "unknown"] as const;
+const stateOf = (r: StadeLine): (typeof STATES)[number] | null => (r.last === null ? null : (r.last.billing?.state ?? "unknown"));
 
 export function StadeGrid({
   t,
@@ -38,7 +42,6 @@ export function StadeGrid({
     const w = t.grid.stade;
     const s = t.stade;
     const colours = projectColours(numbers);
-    const stateOf = (r: StadeLine): (typeof STATES)[number] | null => (r.last === null ? null : (r.last.billing?.state ?? "unknown"));
     const money = (key: string, name: string, pick: (r: StadeLine) => Dec | null): GridColumn<StadeLine> => ({
       key,
       name,
@@ -106,6 +109,15 @@ export function StadeGrid({
       },
     ];
   }, [t, lang, numbers]);
+  const inside = useMemo((): FindIn<StadeLine> => {
+    const w = t.grid.stade;
+    return {
+      text: (r) => [r.project, r.name],
+      amount: (r) => r.last?.billing?.difference.abs().toNumber() ?? null,
+      facets: [{ key: "state", label: w.state, of: stateOf, name: (v) => w[v as (typeof STATES)[number]], order: STATES }],
+    };
+  }, [t]);
+  const { find, set, shown } = useFind("stade", stades, inside, (r) => r.key);
   return (
     <Grid
       t={t}
@@ -114,7 +126,8 @@ export function StadeGrid({
       label={t.app.stade}
       columns={columns}
       kept={2}
-      rows={stades}
+      rows={shown}
+      tools={<FindBar t={t} rows={stades} shown={shown.length} inside={inside} find={find} set={set} />}
       rowKey={(r) => r.key}
       rowName={(r) => r.name}
       open={(r) => r.open()}
