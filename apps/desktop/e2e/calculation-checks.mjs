@@ -372,7 +372,7 @@ const pick = (pg, name, buffer) => pg.locator('input[type="file"]').setInputFile
   const approved = await pg.locator(".calc-approved").innerText();
   check(
     "approved: who, in which role, and why; nothing can be changed any more",
-    /af Demo som Ledelse: “Accepteret af kunden”/.test(approved) &&
+    /af Dorthe Dam som Ledelse: “Accepteret af kunden”/.test(approved) &&
       (await field(pg, "Antal, Type A").isDisabled()) &&
       (await pg.getByRole("button", { name: "Godkend" }).count()) === 0 &&
       (await pg.getByRole("button", { name: "Fortryd" }).count()) === 0,

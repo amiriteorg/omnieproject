@@ -11,6 +11,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { launch } from "./browser.mjs";
+import { seeAs } from "./menu.mjs";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const url = process.argv[2] ?? "http://127.0.0.1:4798/";
@@ -187,21 +188,19 @@ for (const theme of ["light", "dark"]) {
 await pg.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
 
 // ── Mine timer, seen as Mads Kjær ───────────────────────────────────────────────────────────────────────────────────
-await pg
-  .getByRole("button", { name: /^Omnie/ })
-  .first()
-  .click();
-await pg.getByRole("menuitem", { name: "Se som montør" }).click();
+await seeAs(pg, "demo-fitter");
 await pg.getByRole("heading", { name: "Mine timer", exact: true }).waitFor({ timeout: 15_000 });
 await pg.setViewportSize({ width: 390, height: 844 });
 const day = pg.locator(".day-card");
 await day.waitFor();
+// On the day, off who the demo is seen as: there the arrows go on to the next person.
+await day.locator("h2").click();
 for (let i = 0; i < 5; i += 1) await pg.keyboard.press("ArrowLeft");
 await day.getByRole("heading", { name: "Torsdag 10. december" }).waitFor();
 const fields = () => day.locator("input").evaluateAll((es) => es.map((e) => e.disabled || e.readOnly));
 check(
   "a day in the approved week: frozen, with who approved it and when",
-  flat(await day.innerText()).includes("Godkendt af Demo 15. december. Er noget forkert, så tal med kontoret.") &&
+  flat(await day.innerText()).includes("Godkendt af Dorthe Dam 15. december. Er noget forkert, så tal med kontoret.") &&
     (await fields()).length > 0 &&
     (await fields()).every(Boolean),
   flat(await day.innerText()),
@@ -213,9 +212,7 @@ check(
   !flat(await day.innerText()).includes("Godkendt") && (await fields()).length > 0 && !(await fields()).some(Boolean),
 );
 await pg.setViewportSize({ width: 1280, height: 900 });
-await pg.getByRole("button", { name: "Tilbage til kontoret" }).first().click();
-// Back where the office was: Timer.
-await pg.locator(".team-grid").waitFor({ timeout: 15_000 });
+await seeAs(pg, "demo");
 
 // ── Monthly again: Timer is the month, as before ────────────────────────────────────────────────────────────────────
 await toWorkflow(pg);
@@ -245,7 +242,7 @@ for (let i = 0; i < 5; i += 1) await officeDay.getByRole("button", { name: "Forr
 await officeDay.getByRole("heading", { name: "Torsdag 10. december" }).waitFor();
 check(
   "…and his Thursday 10 December, opened by the office, says which week is approved",
-  flat(await officeDay.innerText()).includes("7.–13. dec. er godkendt af Demo 15. december og kan ikke rettes."),
+  flat(await officeDay.innerText()).includes("7.–13. dec. er godkendt af Dorthe Dam 15. december og kan ikke rettes."),
   flat(await officeDay.innerText()).slice(0, 200),
 );
 await pg.close();

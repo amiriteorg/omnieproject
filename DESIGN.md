@@ -1108,6 +1108,13 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
 - **The setting:** Generelt's third row, "Søg automatisk efter opdateringer", a Switch, on by default, remembered as
   the language and the theme are. On, the app checks once at launch, at most once a day; off, only when asked.
 
+#### Who is here (2026-12-28)
+- **Signed in:** under the company's name, 12.5px Ink 3, first name and role ("Dorthe · Ledelse"), the whole name in the phone's sheet and as the menu opens, whose last line is Log ud.
+- **A place that isn't the role's:** never offered in the menu or Gå til. Come to by a link, it is the place's icon on its disc, "Din rolle har ikke adgang til Budgetter." and whose it is ("Kun for kontoret og revisorer."). Nothing is asked of the portal, and nothing is red: nothing went wrong.
+- **Historik:** a Panel by day, newest first. A line is one press to its record: the kind's icon on a 32px disc, what it is called in 500, then kind · what was done · who, and the time at the right. An approval alone has colour: a green tick and a green word. Alt | Godkendt, one person, and a search stand over it.
+- **Brugere:** one field takes one address or a pasted column of them, a role, and under it, in one line, what that role may. A member is a row: name over address, the role as a select, and ⋯ for a new passkey, suspending and removing. "Suspenderet" is amber, before the address.
+- **The demo** is seen as one of eight people, one for each role: a pill in the line over every page, the system's own list. The keyboard stays on it, so the arrows go on to the next.
+
 #### Disclosures
 - **Style:** (index.css's base) a summary in Secondary Ink, weight 500, with the drawn 16px chevron before it, turned -90° when closed and pointing down when open. No browser marker. A toggle drawn as a button (Indstillinger's "Opsætning til agenter") takes the same look: 14px, 500, Ink 2, a 16px chevron 6px before it.
 

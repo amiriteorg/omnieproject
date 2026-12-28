@@ -21,6 +21,7 @@ const WORDS: Readonly<Record<Place, string>> = {
   stade: "stade",
   hours: "timer",
   subcontracts: "underentreprenoerer",
+  history: "historik",
   sources: "datakilder",
   settings: "indstillinger",
 };

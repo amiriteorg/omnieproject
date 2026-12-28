@@ -58,7 +58,7 @@ describe("what the office shares", () => {
     // From a list read before that: put into the newest, and not over it.
     const after = await theirs.commitmentsSave("plan:036", [...(before.projects["plan:036"] ?? []), order("theirs")], 0);
     expect(after.projects["plan:036"]?.map((c) => c.id).slice(1)).toEqual(["mine", "theirs"]);
-    expect(after.by?.["plan:036"]).toEqual({ name: "Demo", at: NOW.toISOString() });
+    expect(after.by?.["plan:036"]).toEqual({ name: "Dorthe Dam", at: NOW.toISOString() });
     // And of a project with none yet, both the first.
     await mine.commitmentsSave("plan:041", [order("x")], 0);
     expect((await theirs.commitmentsSave("plan:041", [order("y")], 0)).projects["plan:041"]?.map((c) => c.id)).toEqual(["x", "y"]);
@@ -95,7 +95,7 @@ describe("what the office shares", () => {
     await theirs.edits();
     const made = await mine.editSet(who, glass, "250000", "Aftalt", "201628", null);
     expect(made.edits).toEqual([{ ...who, line: glass, amount: "250000", note: "Aftalt", sheet: "201628", at: "2026-12-14T10:00:00Z" }]);
-    expect(made.by).toEqual({ "036": { name: "Demo", at: NOW.toISOString() } });
+    expect(made.by).toEqual({ "036": { name: "Dorthe Dam", at: NOW.toISOString() } });
     // From a list read before that: beside it.
     const both = await theirs.editSet(who, steel, "9", "", null, "2026-12-01T08:00:00Z");
     expect(both.edits.map((e) => [e.line.name, e.amount, e.at])).toEqual([
@@ -116,7 +116,7 @@ describe("what the office shares", () => {
     const [mine, theirs] = two();
     const close = (id: string, restates: string | null): NewClose => ({ id, period: "2026-11", calculation: 1, restates, projects: [] });
     const made = await mine.closesSave(close("c1", null), 0);
-    expect(made.closes[0]).toMatchObject({ id: "c1", madeBy: "Demo", madeAt: "2026-12-14T10:00:00Z" });
+    expect(made.closes[0]).toMatchObject({ id: "c1", madeBy: "Dorthe Dam", madeAt: "2026-12-14T10:00:00Z" });
     await expect(theirs.closesSave(close("c2", null), 0)).rejects.toBe("close-not-newest");
     // Asked twice, its first answer lost: the one there is.
     expect((await mine.closesSave(close("c1", null), 0)).closes[0]?.id).toBe("c1");

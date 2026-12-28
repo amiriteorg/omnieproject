@@ -326,7 +326,7 @@ check(
 );
 await pg.keyboard.press("Escape");
 await pg.keyboard.press(`${MOD}+k`);
-await pg.getByRole("combobox").fill("timer");
+await pg.getByRole("dialog").getByRole("combobox").fill("timer");
 check("Gå til finds Timer", (await pg.getByRole("option", { name: "Timer" }).count()) === 1);
 await pg.keyboard.press("Escape");
 await pg.close();

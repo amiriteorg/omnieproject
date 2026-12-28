@@ -40,6 +40,7 @@ export type Place =
   | "stade"
   | "hours"
   | "subcontracts"
+  | "history"
   | "sources"
   | "settings";
 export type Theme = "dark" | "light";
@@ -202,8 +203,10 @@ export function Sidebar({
   calculations = false,
   hours = false,
   crew = true,
+  history = false,
   organizations = [],
-  seeAsFitter,
+  me = null,
+  signOut,
   at,
 }: {
   t: FirstUi;
@@ -239,8 +242,12 @@ export function Sidebar({
   crew?: boolean;
   /** On the portal, the person's other organizations: the menu offers to switch to each, which loads the page again for it. */
   organizations?: readonly { readonly id: string; readonly name: string }[];
-  /** The demo: the menu offers to see it as one of its fitters, whose page is Mine timer (module 7). */
-  seeAsFitter?: (() => void) | undefined;
+  /** Where the person reads what has been done to the records: Historik is offered. */
+  history?: boolean;
+  /** Who is signed in, under the company's name: theirs, and what they are here. */
+  me?: { readonly name: string; readonly role: string } | null;
+  /** Ends the session, where there is one to end. */
+  signOut?: (() => void) | undefined;
   /** The section of Indstillinger shown, if it is shown. */
   at?: Section | undefined;
 }) {
@@ -405,12 +412,17 @@ export function Sidebar({
             <Mark className="size-[24px]" />
             {/* The mark stands for the word, which only a screen reader is given. */}
             <span className="sr-only">Omnie</span>
-            <span
-              className={folded ? "sr-only" : "min-w-0 flex-1 truncate font-semibold text-body tracking-[-0.012em]"}
-              title={org ?? undefined}
-            >
-              <span aria-hidden="true">{org ? shortName(org) : null}</span>
-              <span className="sr-only">{org}</span>
+            <span className={folded ? "sr-only" : "grid min-w-0 flex-1"}>
+              <span className="truncate font-semibold text-body tracking-[-0.012em]" title={org ?? undefined}>
+                <span aria-hidden="true">{org ? shortName(org) : null}</span>
+                <span className="sr-only">{org}</span>
+              </span>
+              {me ? (
+                <span className="signed-in truncate font-normal text-ink-3 text-note leading-[1.3]" title={`${me.name} · ${me.role}`}>
+                  <span className="sr-only">, </span>
+                  {drawer ? me.name : me.name.split(" ")[0]} · {me.role}
+                </span>
+              ) : null}
             </span>
             {/* Only where there is room for the company's name too. */}
             {drawer ? <Icon name="sortBoth" size={14} className="text-ink-3" /> : null}
@@ -431,7 +443,8 @@ export function Sidebar({
               reading={loaded.loading}
               read={() => void loaded.reload()}
               organizations={organizations}
-              seeAsFitter={seeAsFitter}
+              me={me}
+              signOut={signOut}
             />
           ) : null}
         </div>
@@ -636,6 +649,16 @@ export function Sidebar({
               onClick={() => go("sources")}
               warm={() => warm("sources")}
             />
+            {history ? (
+              <NavItem
+                folded={folded}
+                icon="history"
+                label={t.app.history}
+                current={place === "history"}
+                onClick={() => go("history")}
+                warm={() => warm("history")}
+              />
+            ) : null}
             {people ? (
               <NavItem
                 folded={folded}

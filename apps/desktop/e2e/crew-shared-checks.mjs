@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { launch } from "./browser.mjs";
-import { fromMenu } from "./menu.mjs";
+import { fromMenu, seeAs } from "./menu.mjs";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const url = process.argv[2] ?? "http://127.0.0.1:4810/";
@@ -137,11 +137,7 @@ const DAY = (n) => `2026-12-${n}`;
   await dialog.locator('input[type="date"]').nth(1).fill(DAY(18));
   await pg.keyboard.press("Enter");
   await bars(pg, "Mads Kjær").first().waitFor();
-  await pg
-    .locator("aside")
-    .getByRole("button", { name: /^Omnie/ })
-    .click();
-  await pg.getByRole("menuitem", { name: "Se som montør" }).click();
+  await seeAs(pg, "demo-fitter");
   await pg.locator(".week .day-away").first().waitFor({ timeout: 15_000 });
   const own = await pg.locator(".week .day-away").allInnerTexts();
   check("the fitter sees their own two days, and only those", own.length === 2 && own.every((d) => d === "Ferie"), own.join());

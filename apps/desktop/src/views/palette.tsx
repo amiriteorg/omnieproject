@@ -32,6 +32,7 @@ export type PalettePlace =
   | "stade"
   | "hours"
   | "subcontracts"
+  | "history"
   | "sources"
   | "settings";
 
@@ -72,6 +73,7 @@ export function Palette({
   calculations = false,
   hours = false,
   crew = true,
+  history = false,
 }: {
   t: FirstUi;
   open: boolean;
@@ -96,6 +98,8 @@ export function Palette({
   hours?: boolean;
   /** False where the sidebar leaves Bemanding out. */
   crew?: boolean;
+  /** Historik is offered, where the sidebar offers it. */
+  history?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -168,6 +172,7 @@ export function Palette({
     ...(calculations ? [{ kind: "place", place: "paymentPlans", label: t.app.paymentPlans, icon: "paymentPlan", key: null } as const] : []),
     { kind: "place", place: "toFix", label: t.app.toFix, icon: "attention", key: hint(3) },
     { kind: "place", place: "sources", label: t.app.sources, icon: "sources", key: hint(capabilities.editing ? 6 : 5) },
+    ...(history ? [{ kind: "place", place: "history", label: t.app.history, icon: "history", key: null } as const] : []),
     { kind: "place", place: "settings", label: t.app.settings, icon: "settings", key: SETTINGS_HINT },
     ...(onNewCalculation ? [{ kind: "newCalculation", label: t.calculation.newEstimate } as const] : []),
     ...(onNewChangeOrder ? [{ kind: "newChangeOrder", label: t.palette.newChangeOrder } as const] : []),

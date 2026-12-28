@@ -41,7 +41,7 @@ type FirstOf = {
     | "monthSpent"
     | "without"
     | "withoutMany";
-  readonly portal: "consentsWaitingOne" | "consentsWaiting" | "consentsWaitingOpen";
+  readonly portal: "consentsWaitingOne" | "consentsWaiting" | "consentsWaitingOpen" | "roles" | "signOut" | "signOutFailed";
   readonly project:
     | "economic"
     | "moreProblemsOne"
@@ -52,7 +52,6 @@ type FirstOf = {
     | "unsignedMany"
     | "overBudgetBy"
     | "budgetLeftIs";
-  readonly myHours: "asFitter";
   readonly settings: "about";
   readonly adjust: "otherProjectNote" | "unnamed" | "projectsOne" | "projects" | "tag" | "both";
   readonly calculation: "newEstimate";

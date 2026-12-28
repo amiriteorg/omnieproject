@@ -38,6 +38,7 @@
 @source "./views/project.tsx";
 @source "./views/documents.tsx";
 @source "./views/to-fix.tsx";
+@source "./views/history.tsx";
 @source "./views/change-orders.tsx";
 @source "./views/change-order-records.tsx";
 @source "./views/change-order-editor.tsx";
@@ -869,6 +870,29 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     color: var(--ink-3);
     font-size: var(--type-note);
     text-align: center;
+  }
+  .demo-as {
+    max-width: 100%;
+    margin-left: 8px;
+    padding: 2px 24px 2px 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface) var(--chevron) right 8px center / 12px no-repeat;
+    color: var(--ink);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+    appearance: none;
+    field-sizing: content;
+  }
+  .demo-as:hover {
+    border-color: var(--line-strong);
+  }
+  @media (pointer: coarse) {
+    .demo-as {
+      min-height: 36px;
+      font-size: 16px;
+    }
   }
   .crumb {
     flex: none;

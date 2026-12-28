@@ -70,6 +70,9 @@ export interface AuditEvent {
   readonly action: "create" | "save" | "approve";
   readonly kind: string;
   readonly id: string;
+  /** What the record is called now, and its project. */
+  readonly title: string;
+  readonly project: string | null;
   readonly version: number;
   /** For an approval: the role it was made in. */
   readonly role: string | null;
@@ -142,7 +145,8 @@ export interface OrgRecords extends OrgWorkbooks, OrgDocuments {
   create(input: CreateInput): Promise<Written>;
   save(input: SaveInput): Promise<Written>;
   approve(input: ApproveInput): Promise<Written>;
-  audit(limit: number): Promise<AuditEvent[]>;
+  /** What has been done, newest first; `before` a `seq`, what was done before it. */
+  audit(limit: number, before?: number): Promise<AuditEvent[]>;
   /** The customer beside a record; null where there is no such record. */
   customer(kind: string, id: string): Promise<Customer | null>;
   keepCustomer(input: CustomerInput): Promise<CustomerWritten>;
@@ -515,10 +519,12 @@ export class RecordStore extends DocumentStore implements OrgRecords {
     });
   }
 
-  async audit(limit: number): Promise<AuditEvent[]> {
+  async audit(limit: number, before = Number.MAX_SAFE_INTEGER): Promise<AuditEvent[]> {
     return this.#sql
       .all(
-        "SELECT seq, at, actor, actor_name, action, kind, id, version, role, note FROM audit_event ORDER BY seq DESC LIMIT ?",
+        `SELECT e.seq, e.at, e.actor, e.actor_name, e.action, e.kind, e.id, e.version, e.role, e.note, r.title, r.project
+           FROM audit_event e JOIN record r ON r.kind = e.kind AND r.id = e.id WHERE e.seq < ? ORDER BY e.seq DESC LIMIT ?`,
+        Math.trunc(before),
         Math.max(1, Math.min(500, Math.trunc(limit))),
       )
       .map((r) => ({
@@ -529,6 +535,8 @@ export class RecordStore extends DocumentStore implements OrgRecords {
         action: r.action as AuditEvent["action"],
         kind: String(r.kind),
         id: String(r.id),
+        title: String(r.title),
+        project: r.project === null ? null : String(r.project),
         version: Number(r.version),
         role: r.role === null ? null : String(r.role),
         note: r.note === null ? null : String(r.note),

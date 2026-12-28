@@ -35,8 +35,8 @@ export function EmptyPlace({
 }
 
 /** Who a page's records are made by: whoever sells (`sell`) or whoever runs the projects (`run`); or, for a page a role
- * can't open at all, who it is for (`plan`, `hours`). */
-export type Makers = "sell" | "run" | "plan" | "hours";
+ * can't open at all, who it is for (`plan`, `hours`, `history`, `office`). */
+export type Makers = "sell" | "run" | "plan" | "hours" | "history" | "office";
 
 /** The same for someone whose role only looks on: who makes them, and for an administrator the way to invite one. */
 export function EmptyForRole({ t, icon, says, who }: { t: DesktopUi; icon: IconName; says: string; who: Makers }) {

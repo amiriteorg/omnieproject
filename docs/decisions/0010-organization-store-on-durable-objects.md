@@ -137,6 +137,9 @@
   - **A colleague's change** is heard the same way while the page is looked at, and the open page reads again by itself.
   - **Lists give 10,000 heads, not 500:** the oldest were left out without a word, which a firm's subcontractors' invoices
     would have passed within a couple of years.
+  - **Historik:** the trail (`GET /api/records-audit`) is shown to the roles that already read it. It now says what each record
+    is called and its project, but only where the person's role reads that kind of record: a timesheet's line is without its
+    name to an administrator. `?before=<seq>` gives the ones before, up to 500 at a time.
 
 ## Context
 

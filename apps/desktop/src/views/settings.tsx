@@ -374,7 +374,7 @@ export function SettingsView({
             <SettingsSection section="people" title={title.people} intro={t.settings.peopleIntro} headingRef={keep("people")}>
               <div className="grid gap-5">
                 <PortalPeople t={t} lang={lang} />
-                <PortalConsents t={t} lang={lang} />
+                {capabilities.demo ? null : <PortalConsents t={t} lang={lang} />}
               </div>
             </SettingsSection>
           ) : null}

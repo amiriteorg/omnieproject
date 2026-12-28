@@ -962,7 +962,7 @@ function HoursRow({
       <div className="flex items-center gap-3">
         <span className={cn("size-2.5 shrink-0 rounded-full", colour)} aria-hidden="true" />
         <div className="grid min-w-0 flex-1 justify-items-start gap-0.5">
-          <span className="max-w-full truncate font-medium text-title">{label}</span>
+          <span className="line-clamp-2 max-w-full break-words font-medium text-title leading-snug">{label}</span>
           {line && !notOn && !locked && !noting && !line.note ? (
             <button type="button" className={cn(LINK, "text-note text-ink-3")} onClick={() => setNoting(true)}>
               {m.addNote}
@@ -1444,8 +1444,8 @@ export function FitterApp({
   orgId: string | null;
   waiting: boolean;
   person: { readonly id: string; readonly name: string };
-  /** The demo: going back to the office's view. */
-  demo: { readonly toOffice: () => void } | null;
+  /** The demo: who it is seen as, chosen. */
+  demo: ReactNode;
 }) {
   const m = t.myHours;
   const [failed, setFailed] = useState(false);
@@ -1483,25 +1483,19 @@ export function FitterApp({
                 <DropdownMenuRadioItem value="dark">{t.app.dark}</DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>
               <DropdownMenuSeparator />
-              {demo ? (
-                <DropdownMenuItem onSelect={demo.toOffice}>
-                  <Icon name="back" />
-                  {m.toOffice}
-                </DropdownMenuItem>
-              ) : (
-                <DropdownMenuItem onSelect={signOut}>{m.signOut}</DropdownMenuItem>
-              )}
+              <DropdownMenuLabel className="truncate font-normal text-ink-3 text-note">
+                {person.name} · {t.portal.roles.fitter}
+              </DropdownMenuLabel>
+              {demo ? null : <DropdownMenuItem onSelect={signOut}>{m.signOut}</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </header>
       <main className="main mx-auto max-w-[680px] px-[18px] pt-4 pb-[max(40px,env(safe-area-inset-bottom))]">
         {demo ? (
-          <p className="banner note demo-banner" role="note">
-            {fill(m.demo, { name: person.name })}{" "}
-            <button type="button" className={cn(LINK, "whitespace-nowrap")} onClick={demo.toOffice}>
-              {m.toOffice}
-            </button>
+          <p className="demo-banner m-0" role="note">
+            {t.app.demoBanner}
+            {demo}
           </p>
         ) : null}
         {failed ? (

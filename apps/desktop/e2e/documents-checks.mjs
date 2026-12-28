@@ -9,6 +9,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { ENGINE, launch } from "./browser.mjs";
+import { seeAs } from "./menu.mjs";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const url = process.argv[2] ?? "http://127.0.0.1:4810/";
@@ -53,12 +54,7 @@ const audit = async (pg, where) => {
 };
 const give = (pg, files) => pg.locator(".documents input[type=file]").setInputFiles(files);
 const asFitter = async (pg) => {
-  await pg
-    .getByRole("button", { name: /^Omnie/ })
-    .first()
-    .click();
-  await pg.getByRole("menuitem", { name: "Se som montør" }).click();
-  await pg.locator(".fitter-app").waitFor();
+  await seeAs(pg, "demo-fitter");
 };
 
 const browser = await launch();

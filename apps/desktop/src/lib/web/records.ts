@@ -11,6 +11,7 @@ import {
   SUBCONTRACT_PROBLEMS,
 } from "@omnie/finance";
 import type {
+  AuditEvent,
   AwayDays,
   Customer,
   Draft,
@@ -30,6 +31,7 @@ import type {
   Work,
   Written,
 } from "../records.ts";
+import { AUDIT_AT_ONCE } from "../records.ts";
 
 // The organization's records on the portal (ADR-0010), from the web build's page: /api/records, same origin, with the
 // session's cookie. The browser adds the portal's Origin to every write, which the portal requires. Every request names the
@@ -223,6 +225,34 @@ function quoteRow(item: unknown): QuoteRow[] {
   ];
 }
 
+const ACTIONS: ReadonlySet<unknown> = new Set(["create", "save", "approve"]);
+/** Something done to a record as the portal answers it; anything else is left out. */
+function auditEvent(item: unknown): AuditEvent[] {
+  const e = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+  const text = (v: unknown) => (typeof v === "string" ? v : null);
+  return Number.isSafeInteger(e.seq) &&
+    Number.isInteger(e.version) &&
+    ACTIONS.has(e.action) &&
+    [e.at, e.actor, e.actorName, e.kind, e.id].every((v) => typeof v === "string")
+    ? [
+        {
+          seq: e.seq as number,
+          at: e.at as string,
+          actor: e.actor as string,
+          actorName: e.actorName as string,
+          action: e.action as AuditEvent["action"],
+          kind: e.kind as string,
+          id: e.id as string,
+          title: text(e.title),
+          project: text(e.project),
+          version: e.version as number,
+          role: text(e.role),
+          note: text(e.note),
+        },
+      ]
+    : [];
+}
+
 const names = (body: Record<string, unknown>): Names => (typeof body.names === "object" && body.names ? (body.names as Names) : {});
 const written = (body: Record<string, unknown>): Written => ({ record: body.record as RecordHead, names: names(body) });
 
@@ -358,6 +388,10 @@ export function webRecords(orgId: string, fetcher: Fetch = (url, init) => fetch(
         cut: b.cut === true,
         names: names(b),
       }));
+    },
+    audit(before) {
+      const query = `limit=${AUDIT_AT_ONCE}${before === undefined ? "" : `&before=${before}`}`;
+      return call(fetcher, orgId, `/api/records-audit?${query}`, {}, (b) => (Array.isArray(b.events) ? b.events.flatMap(auditEvent) : []));
     },
     async offerNumber(calculation) {
       if (!ID.test(calculation)) return refused();

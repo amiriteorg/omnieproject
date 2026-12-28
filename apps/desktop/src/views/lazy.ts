@@ -1,4 +1,6 @@
+import { loadDesktopUi } from "@omnie/localization";
 import type { Place } from "../components/shell/sidebar.tsx";
+import { storedLang } from "../lib/lang.ts";
 import type { Records } from "../lib/records.ts";
 import { worded } from "./worded.ts";
 
@@ -23,6 +25,7 @@ const loaders = {
   myHours: () => import("./my-hours.tsx"),
   hours: () => import("./team-hours.tsx"),
   subcontracts: () => import("./subcontracts.tsx"),
+  history: () => import("./history.tsx"),
   sources: () => import("./sources.tsx"),
   settings: () => import("./settings.tsx"),
 };
@@ -41,7 +44,8 @@ export const BudgetsView = worded(() => loaders.budgets().then((m) => m.BudgetsV
 export const PaymentPlansView = worded(() => loaders.paymentPlans().then((m) => m.PaymentPlansView));
 export const StadeView = worded(() => loaders.stade().then((m) => m.StadeView));
 export const TeamHoursView = worded(() => loaders.hours().then((m) => m.TeamHoursView));
-/** Bemanding or Timer, for a role that doesn't read it. */
+export const HistoryView = worded(() => loaders.history().then((m) => m.HistoryView));
+/** A place, for a role that doesn't read what it shows. */
 export const NotForRole = worded(() => import("./not-for-role.tsx").then((m) => m.NotForRole));
 export const SubcontractsView = worded(() => loaders.subcontracts().then((m) => m.SubcontractsView));
 /** The crew's names, for Gå til, and the person it opens Bemanding on: all the rest of the app takes from the plan
@@ -89,6 +93,7 @@ export function warmWhenIdle(): void {
     "changeOrders",
     "toFix",
     "workbooks",
+    "history",
     "sources",
     "settings",
   ] as const;
@@ -103,5 +108,9 @@ export function warmWhenIdle(): void {
         .finally(() => next(i + 1)),
     );
   };
-  setTimeout(() => next(0), AFTER_FIRST);
+  setTimeout(() => {
+    // The words they are said in, too.
+    loadDesktopUi(storedLang()).catch(() => {});
+    next(0);
+  }, AFTER_FIRST);
 }

@@ -11,6 +11,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { launch } from "./browser.mjs";
+import { seeAs } from "./menu.mjs";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const url = process.argv[2] ?? "http://127.0.0.1:4810/";
@@ -55,21 +56,18 @@ const bar = () =>
     .catch(() => "");
 const nbsp = (text) => text.replace(/[  ]/g, " ");
 
-// The demo, seen as its fitter: from the Omnie menu at the top left, then on a phone.
+// The demo, seen as its fitter: chosen in the line over the page, then on a phone.
 const asFitter = async () => {
-  await pg
-    .getByRole("button", { name: /^Omnie/ })
-    .first()
-    .click();
-  await pg.getByRole("menuitem", { name: "Se som montør" }).click();
+  await seeAs(pg, "demo-fitter");
   await pg.getByRole("heading", { name: "Mine timer", exact: true }).waitFor({ timeout: 15_000 });
 };
 await asFitter();
-// The audit of 2026-12-21 (people 6): the menu's button gone, the keyboard was on the page itself.
+// The audit of 2026-12-21 (people 6): what was pressed gone, the keyboard was on the page itself. The choice is on this page
+// too, and the keyboard is still on it.
 await pg.waitForTimeout(150);
 check(
-  "switched to the fitter, the keyboard is on Mine timer's heading",
-  await pg.evaluate(() => document.activeElement?.tagName === "H1" && document.activeElement.textContent?.trim() === "Mine timer"),
+  "switched to the fitter, the keyboard is still on who the demo is seen as",
+  await pg.evaluate(() => document.activeElement?.matches(".fitter-app .demo-as") && document.activeElement.value === "demo-fitter"),
   await pg.evaluate(() => `${document.activeElement?.tagName}:${document.activeElement?.textContent?.trim().slice(0, 30)}`),
 );
 await pg.setViewportSize({ width: 390, height: 844 });
@@ -78,7 +76,7 @@ check(
   "the demo seen as a fitter is Mine timer and none of the office's places",
   (await pg.locator(".sidebar, aside").count()) === 0 &&
     (await pg.getByRole("button", { name: "Projekter", exact: true }).count()) === 0 &&
-    (await pg.getByText("du ser Omnie som montøren Mads Kjær").count()) === 1,
+    (await pg.locator(".demo-as").inputValue()) === "demo-fitter",
 );
 check("it opens on today", (await dayHeading()) === "Tirsdag 15. december" && (await dayTotal()).startsWith("I dag"), await dayHeading());
 const pressed = await pg.locator(".week li [aria-pressed=true]").innerText();
@@ -182,8 +180,8 @@ check("⌘S saves the day, said as a time", /^Gemt kl\. \d{2}\.\d{2}/.test(await
 const monthAfter = await pg.locator(".month p").first().innerText();
 check("the month's hours count the day", nbsp(monthBefore) === "76 t" && nbsp(monthAfter) === "83,5 t", `${monthBefore} → ${monthAfter}`);
 await pg.setViewportSize({ width: 1280, height: 900 });
-await pg.getByRole("button", { name: "Tilbage til kontoret" }).first().click();
-await pg.getByRole("heading", { name: "Projekter", exact: true }).waitFor({ timeout: 15_000 });
+await seeAs(pg, "demo");
+await pg.getByRole("heading", { level: 1 }).first().waitFor({ timeout: 15_000 });
 check(
   "the way back to the office is the office's page again",
   (await pg.locator(".fitter-app").count()) === 0 && (await pg.getByRole("navigation").count()) > 0,
@@ -211,7 +209,7 @@ await pg.getByRole("button", { name: "Forrige måned" }).click();
 check(
   "last month opens on its last day, approved and frozen",
   (await dayHeading()) === "Mandag 30. november" &&
-    (await pg.getByRole("note").filter({ hasText: "Godkendt af Demo" }).count()) === 1 &&
+    (await pg.getByRole("note").filter({ hasText: "Godkendt af Line Brandt" }).count()) === 1 &&
     (await pg.locator(".day-card input").evaluateAll((els) => els.every((e) => e.disabled))) &&
     (await pg.getByRole("button", { name: /^Samme som/ }).count()) === 0,
 );
@@ -220,11 +218,11 @@ check(
 const approvedOn = (
   await pg
     .getByRole("note")
-    .filter({ hasText: "Godkendt af Demo" })
+    .filter({ hasText: "Godkendt af Line Brandt" })
     .innerText()
     .catch(() => "")
 ).replace(/\s+/g, " ");
-check("approved once the month was over: in December, not November", /Godkendt af Demo \d+\. december/.test(approvedOn), approvedOn);
+check("approved once the month was over: in December, not November", /Godkendt af Line Brandt \d+\. december/.test(approvedOn), approvedOn);
 check("the month's chart says its hours by project in words", (await pg.locator(".month li").count()) >= 2);
 check("axe: Mine timer on a phone, light", (await audit(pg)).length === 0, (await audit(pg)).join(" | "));
 await pg.getByRole("button", { name: "Næste måned" }).click();

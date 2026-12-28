@@ -236,6 +236,7 @@ export function keptRecords(
         );
       return got;
     },
+    audit: (before) => read(`audit/${before ?? ""}`, (portal) => portal.audit(before)),
     offerNumber: (calculation) => read(`offer-number/${calculation}`, (portal) => portal.offerNumber(calculation)),
     giveOfferNumber: (calculation) => write((portal) => portal.giveOfferNumber(calculation)),
     customer: (calculation) => read(`customer/${calculation}`, (portal) => portal.customer(calculation)),

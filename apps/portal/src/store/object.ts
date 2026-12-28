@@ -83,8 +83,8 @@ export class OrgStore extends DurableObject<Env> implements OrgRecords {
   approve(input: ApproveInput): Promise<Written> {
     return this.#store.approve(input);
   }
-  audit(limit: number): Promise<AuditEvent[]> {
-    return this.#store.audit(limit);
+  audit(limit: number, before?: number): Promise<AuditEvent[]> {
+    return this.#store.audit(limit, before);
   }
   customer(kind: string, id: string): Promise<Customer | null> {
     return this.#store.customer(kind, id);

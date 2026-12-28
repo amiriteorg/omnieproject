@@ -1,3 +1,4 @@
+import { demoPerson } from "../records.ts";
 import { holdsUnsaved } from "../unsaved.ts";
 import {
   type ErasedBook,
@@ -10,7 +11,6 @@ import {
   type SharedVersion,
   sha256Of,
 } from "../workbooks/shared.ts";
-import { DEMO_PERSON } from "./records.ts";
 
 // The demo's shared workbooks (ADR-0012 step 3): kept in the page's memory, with the portal's rules as to versions. Nothing
 // is sent, and all of it is gone when the page is.
@@ -27,10 +27,7 @@ interface Book {
 }
 
 /** `who` is who asks: the demo's office, or in a test a colleague of theirs. */
-export function demoSharedBooks(
-  now: () => Date,
-  who: () => { readonly id: string; readonly name: string } = () => DEMO_PERSON,
-): SharedBooks {
+export function demoSharedBooks(now: () => Date, who: () => { readonly id: string; readonly name: string } = demoPerson): SharedBooks {
   const books = new Map<string, Book>();
   const erased: ErasedBook[] = [];
   holdsUnsaved(() => books.size > 0);

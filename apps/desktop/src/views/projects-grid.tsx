@@ -18,6 +18,7 @@ import { monthPoints, percentOf } from "../lib/pictures.ts";
 import { portfolioMonths, withoutMonths } from "../lib/portfolio-months.ts";
 import { problemText } from "../lib/problems.ts";
 import { projectColours } from "../lib/project-colours.ts";
+import { demoPerson } from "../lib/records.ts";
 import { useResponsible } from "../lib/responsible.ts";
 import { STATUS_ORDER } from "../lib/sort.ts";
 import type { PortalSession } from "../lib/web/portal.ts";
@@ -70,7 +71,7 @@ export function ProjectsGrid({
   }, [projects]);
   const { hand, say } = useDone();
   const who = useResponsible(
-    { orgId: session?.orgId ?? null, role: session ? heldRole(session) : capabilities.demo ? "management" : null },
+    { orgId: session?.orgId ?? null, role: session ? heldRole(session) : capabilities.demo ? demoPerson().role : null },
     t.responsible.title,
   );
   const responsible = useRef(who);

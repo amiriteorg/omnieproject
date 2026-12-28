@@ -2824,12 +2824,33 @@ async function child(url, fixtures) {
         () => true,
         () => false,
       );
+    // What can be done with a member is behind one press, "Mere om Bo Invented".
+    const boMore = page.getByRole("button", { name: "Mere om Bo Invented", exact: true });
+    const boActions = async () => {
+      trying.add(page);
+      await boMore.click();
+      const offered = (await page.getByRole("menuitem").allInnerTexts()).map((x) => x.trim());
+      await page.keyboard.press("Escape");
+      await page.getByRole("menu").waitFor({ state: "detached" });
+      await page.evaluate(() => window.__violations.splice(0));
+      trying.delete(page);
+      return offered;
+    };
+    const boChoose = async (name) => {
+      trying.add(page);
+      await boMore.click();
+      await page.getByRole("menuitem", { name, exact: true }).click();
+      await page.getByRole("menu").waitFor({ state: "detached" });
+      await page.evaluate(() => window.__violations.splice(0));
+      trying.delete(page);
+    };
+    const offeredForBo = bo ? await boActions() : [];
     check(
-      "an administrator sees the organization's members, with a new passkey and removing offered for others but not themselves",
-      bo &&
-        (await page.getByRole("button", { name: "Fjern Bo Invented fra Testorg" }).count()) === 1 &&
-        (await page.getByRole("button", { name: "Fjern Test fra Testorg" }).count()) === 0 &&
+      "an administrator sees the organization's members, with a new passkey, suspending and removing offered for others but not themselves",
+      JSON.stringify(offeredForBo) === JSON.stringify(["Ny adgangsnøgle", "Suspendér", "Fjern Bo Invented fra Testorg"]) &&
+        (await page.getByRole("button", { name: "Mere om Test", exact: true }).count()) === 0 &&
         (await page.getByText("Test (dig)").count()) === 1,
+      JSON.stringify(offeredForBo),
     );
     // A role (W7): the member's menu asks first; declined, nothing is sent and the menu still shows the role he has.
     const boRole = page.getByRole("combobox", { name: "Rolle for Bo Invented", exact: true });
@@ -2870,16 +2891,14 @@ async function child(url, fixtures) {
     );
     // Suspending asks first, and the row then says so and offers to lift it, which asks nothing.
     page.once("dialog", (dialog) => dialog.accept());
-    await page.getByRole("button", { name: "Suspendér Bo Invented i Testorg", exact: true }).click();
-    const lift = page.getByRole("button", { name: "Ophæv suspenderingen af Bo Invented i Testorg", exact: true });
-    const suspendedShown = await lift.waitFor({ timeout: 10_000 }).then(
+    await boChoose("Suspendér");
+    const suspendedRow = page.locator(".portal-people .member").filter({ hasText: "Bo Invented" }).filter({ hasText: "Suspenderet" });
+    const suspendedShown = await suspendedRow.waitFor({ timeout: 10_000 }).then(
       () => true,
       () => false,
     );
-    const rowSays = suspendedShown
-      ? (await page.locator(".portal-people .member").filter({ hasText: "Bo Invented" }).innerText()).replace(/\s+/g, " ")
-      : "";
-    await lift.click();
+    const liftOffered = suspendedShown ? await boActions() : [];
+    await boChoose("Ophæv suspendering");
     const liftedSaid = await page
       .getByText("Bo Invented kan logge ind i Testorg igen.")
       .waitFor({ timeout: 10_000 })
@@ -2888,21 +2907,20 @@ async function child(url, fixtures) {
         () => false,
       );
     // The row is read again after the message: waited for, not looked at once (Firefox drew it a moment later).
-    const offeredAgain = await page
-      .getByRole("button", { name: "Suspendér Bo Invented i Testorg", exact: true })
-      .waitFor({ timeout: 10_000 })
-      .then(
+    const offeredAgain =
+      (await suspendedRow.waitFor({ state: "detached", timeout: 10_000 }).then(
         () => true,
         () => false,
-      );
+      )) && (await boActions()).includes("Suspendér");
     check(
       "suspending asks first, the row then says suspended and offers to lift it, and lifting it is sent and said",
       suspendedShown &&
-        rowSays.includes("Salg, suspenderet") &&
+        liftOffered.includes("Ophæv suspendering") &&
+        !liftOffered.includes("Suspendér") &&
         liftedSaid &&
         JSON.stringify(memberChanges.slice(1)) === JSON.stringify(["suspend", "unsuspend"]) &&
         offeredAgain,
-      `shown ${suspendedShown}, row ${rowSays}, said ${liftedSaid}, offered again ${offeredAgain}, sent ${JSON.stringify(memberChanges)}`,
+      `shown ${suspendedShown}, offered ${JSON.stringify(liftOffered)}, said ${liftedSaid}, offered again ${offeredAgain}, sent ${JSON.stringify(memberChanges)}`,
     );
     check(
       "the only thing the CSP refused while the role menu was open is the select's run-time style elements, as in 8c",
@@ -2913,7 +2931,8 @@ async function child(url, fixtures) {
     await pickRole("Administrator + Projektleder", true);
     const boRow = page.locator(".portal-people .member").filter({ hasText: "Bo Invented" });
     const bothSaid = await boRow
-      .getByText("bo@example.test · Administrator + Projektleder", { exact: true })
+      .getByRole("combobox")
+      .filter({ hasText: "Administrator + Projektleder" })
       .waitFor({ timeout: 10_000 })
       .then(
         () => true,
@@ -2942,7 +2961,7 @@ async function child(url, fixtures) {
           "Administrator + Økonomi",
           "Administrator + Projektleder",
           "Administrator + Salg",
-        ]) && (await page.getByRole("button", { name: "Suspendér Test i Testorg", exact: true }).count()) === 0,
+        ]) && (await page.getByRole("button", { name: "Mere om Test", exact: true }).count()) === 0,
       JSON.stringify(ownRoles),
     );
     await page.getByLabel("E-mailadresse").fill("Ny@Example.Test");
@@ -2972,7 +2991,7 @@ async function child(url, fixtures) {
         () => false,
       );
     page.once("dialog", (dialog) => dialog.accept());
-    await page.getByRole("button", { name: "Træk invitationen til venter@example.test tilbage" }).click();
+    await page.getByRole("button", { name: "Træk tilbage: venter@example.test" }).click();
     const withdrawnSaid = await page
       .getByText("Invitationen til venter@example.test er trukket tilbage.")
       .waitFor({ timeout: 10_000 })

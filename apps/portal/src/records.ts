@@ -7,7 +7,7 @@
 //   PUT  /api/records/<kind>/<id>                      a save: { version, title, project, body, note? }; 409 if not from the head
 //   GET  /api/records/<kind>/<id>/history              its versions, newest first
 //   POST /api/records/<kind>/<id>/approve              { version, note }: freezes it at that version, saying why
-//   GET  /api/records-audit[?limit=<n>]                the organization's audit trail, newest first
+//   GET  /api/records-audit[?limit=<n>&before=<seq>]   the organization's audit trail, newest first
 //   GET  /api/my-work                                  the projects whose crew names the signed-in person (module 7)
 //   GET  /api/crew-plan                                the organization's one crew plan, and its revision
 //   PUT  /api/crew-plan                                {revision, plan}; 409 with a colleague's where one saved since
@@ -898,8 +898,13 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
     if (method !== "GET") return notFound();
     if (!holds(session, AUDIT_READERS)) return forbidden();
     const limit = Number(ctx.url.searchParams.get("limit") ?? "100");
-    const events = await store.audit(Number.isFinite(limit) ? limit : 100);
-    return json({ events });
+    const asked = ctx.url.searchParams.get("before");
+    const before = asked === null ? undefined : Number(asked);
+    if (before !== undefined && !(Number.isSafeInteger(before) && before > 0)) return badRequest("bad_before");
+    const events = await store.audit(Number.isFinite(limit) ? limit : 100, before);
+    // What a record is called and its project, only to who reads that kind: a timesheet's names its person and month.
+    const reads = (kind: string) => holds(session, KINDS[kind]?.read ?? []);
+    return json({ events: events.map((e) => (reads(e.kind) ? e : { ...e, title: null, project: null, note: null })) });
   }
 
   // Whether anything has been written since the page read: its mark is in the answer's header, for any role.

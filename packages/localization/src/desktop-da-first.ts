@@ -38,6 +38,7 @@ export const desktopDaFirst: FirstUi = {
     keyFigures: "Nøgletal",
     sources: "Datakilder",
     settings: "Indstillinger",
+    history: "Historik",
     people: "Brugere",
     clients: "Kunder",
     organizations: "Organisationer",
@@ -173,6 +174,7 @@ export const desktopDaFirst: FirstUi = {
     tryAgain: "Prøv igen",
     // The demo build: an invented company, said on every place in a line, so no figure is taken for a real one.
     demoBanner: "Demo · opdigtet firma · intet gemmes",
+    seeAs: "Se demoen som",
     skipToContent: "Gå til indhold",
     // The top bar's menu button on a narrow screen, which opens and closes the places (components/shell/topbar.tsx).
     openMenu: "Åbn menuen",
@@ -409,6 +411,7 @@ export const desktopDaFirst: FirstUi = {
       hours: "timeseddel, timesedler, tid",
       subcontracts: "ny faktura, ue, leverandører, fakturaer",
       sources: "e-conomic, excel, import, forbindelser",
+      history: "ændringer, log, hvem, revision, godkendelser",
       settings: "sprog, tema, mørk, konto, agenter, mcp, ai",
       closeMonth: "månedsafslutning, luk måned",
       newCalculation: "nyt tilbud, opret, start",
@@ -552,12 +555,21 @@ export const desktopDaFirst: FirstUi = {
     consentsWaitingOne: "En gendannelse af et af jeres medlemmer venter på jeres samtykke.",
     consentsWaiting: "{count} gendannelser af jeres medlemmer venter på jeres samtykke.",
     consentsWaitingOpen: "Åbn i Indstillinger",
+    signOut: "Log ud",
+    signOutFailed: "Du blev ikke logget ud: portalen kunne ikke nås. Du er stadig logget ind. Prøv igen.",
+    roles: {
+      "organization-admin": "Administrator",
+      management: "Ledelse",
+      finance: "Økonomi",
+      "project-manager": "Projektleder",
+      sales: "Salg",
+      auditor: "Revisor",
+      "integration-admin": "Integrationsadministrator",
+      fitter: "Montør",
+    },
   },
   calculation: {
     newEstimate: "Ny kalkulation",
-  },
-  myHours: {
-    asFitter: "Se som montør",
   },
   liveProblem: {
     "not-configured":
