@@ -1035,6 +1035,18 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
   kinds as pressed or unpressed buttons in its head; dragged it moves, by its corner it grows, and with the keys: arrows read it, Alt and
   an arrow moves it, with Shift it grows, F2 names it, Delete takes it off, Escape goes back to the cells. A chart another program made
   is moved and deleted here but not remade, as that would lose what was done to it.
+- **Fremhæv (marks):** one icon button; each kind is drawn small in the menu beside its name: Bjælker, Farveskala, lights (high is good,
+  low is good), below zero, the three largest, the three smallest, the same twice. One cell chosen means its whole column of the
+  list, without heads and totals. They are Excel's own conditional formatting, so they are there in Excel too. Never on by itself.
+- **Læs:** the sheet drawn to be read: no tools, letters, numbers or empty cells; heads, totals and columns get the look "Gør pæn" would
+  give them where nobody has styled them. It is drawn, never written in the file. A figure can still be typed: for the one who only
+  has a few numbers to put in, this is the whole tool.
+- **Size:** − 100 % + at the foot, right; the figure itself fits the sheet to the width. Ctrl or ⌘ and the wheel, or two fingers,
+  do the same. The paper grows, not the page. The browser remembers it.
+- **The row one stands in** is lit in the selection's blue at 6% (14% by night), so a figure's name is found across a wide sheet. Not
+  the column: two bands over each other were noise.
+- **Notes** have a small corner in their cell; pointed at or stood in, the note is read on a card beside it.
+- **Phone:** a line keeps the sheet's bars, lights and colours, and its notes under it.
 - **Sheets:** tabs at the foot, the open one bold on the paper with an ink line under it, then +, then ⋯. A name is written
   over in place (press twice, or F2); its tab is as wide as the field meanwhile. Slet stands apart, last.
 - **What changed elsewhere** is one line above the sheet naming the first three cells, not a dialog. A refusal is one line too.

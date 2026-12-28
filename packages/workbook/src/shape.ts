@@ -1,5 +1,6 @@
 import { ANCHOR, anchorAt, type ChartSpot, chartIn, chartXml, type MadeChart, NO_DRAWING, withAnchor } from "./chart.ts";
 import { cellName, copied, MAX_COLUMNS, MAX_ROWS, type Reference, rewritten, tokens } from "./formula.ts";
+import { type Marking, marked, withLook } from "./marks.ts";
 import { type Block, blockOf, placeOf, type Relation, relations, relationsPart, type Texts } from "./parts.ts";
 import { attribute, element, elementPattern, elements, escaped, numberAttribute, unescaped } from "./xml.ts";
 
@@ -16,7 +17,8 @@ export type Shape =
   | { readonly kind: "rename-sheet"; readonly sheet: number; readonly name: string }
   | { readonly kind: "remove-sheet"; readonly sheet: number }
   | { readonly kind: "move-sheet"; readonly sheet: number; readonly to: number }
-  | Charts;
+  | Charts
+  | Marking;
 /** A chart put on a sheet, or one of its charts (by its number there) moved, written anew or taken off. */
 export type Charts =
   | ({ readonly kind: "add-chart"; readonly sheet: number; readonly chart: MadeChart } & ChartSpot)
@@ -929,7 +931,7 @@ async function tableAnew(it: Shaping, xml: string, rename: (formula: string) => 
   );
 }
 
-async function sheetsShaped(it: Shaping, op: Exclude<Shape, Lines | Charts>): Promise<void> {
+async function sheetsShaped(it: Shaping, op: Exclude<Shape, Lines | Charts | Marking>): Promise<void> {
   if ("name" in op) {
     const own = op.kind === "rename-sheet" ? op.sheet : -1;
     if (!isSheetName(op.name) || it.sheets.some((s, i) => i !== own && s.name.toLowerCase() === op.name.toLowerCase()))
@@ -1125,11 +1127,20 @@ async function chartsShaped(it: Shaping, op: Charts): Promise<void> {
   await it.change(TYPES, (xml) => each(xml, "Override", (a) => (gone.some((p) => attribute(a, "PartName") === `/${p}`) ? null : a)));
 }
 
+/** A mark put on cells, or taken off, and what it changes of a cell's look put among the styles. */
+async function markShaped(it: Shaping, op: Marking): Promise<void> {
+  const styles = [...it.related.values()].find((r) => r.type === "styles")?.part;
+  const { xml, look } = withLook(styles === undefined ? "" : await it.text(styles), op.off ? null : op.mark);
+  if (styles !== undefined) await it.change(styles, () => xml);
+  await it.change(it.sheet(op.sheet).part, (sheet) => marked(sheet, op, look));
+}
+
 /** The parts of the file that are otherwise once this is done to it; null for one that is gone. */
 export async function shaped(from: Texts, top: string, op: Shape, hints: Hints): Promise<Map<string, string | null>> {
   const it = await new Shaping(from, top).read();
   if ("axis" in op) await linesShaped(it, op, hints);
   else if (isCharts(op)) await chartsShaped(it, op);
+  else if (op.kind === "mark") await markShaped(it, op);
   else await sheetsShaped(it, op);
   return it.done();
 }

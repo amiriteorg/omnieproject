@@ -1,11 +1,13 @@
-import { type Cell, columnName, type Edge, isError, type Look, SIDES } from "@omnie/workbook";
+import { type Cell, cellName, columnName, type Edge, isError, type Look, SIDES } from "@omnie/workbook";
 import { type ComponentProps, type CSSProperties, Fragment, memo, type ReactNode } from "react";
 import { Icon } from "../icons.tsx";
 import "../icons-sheet.ts";
 import { cn } from "../lib/utils.ts";
 import type { Block, Desk } from "../lib/workbooks/desk.ts";
-import { type Geometry, HEAD_HEIGHT, HEAD_WIDTH, mergeAt } from "../lib/workbooks/geometry.ts";
+import { type Geometry, mergeAt } from "../lib/workbooks/geometry.ts";
 import { nightFill, nightInk, nightLine } from "../lib/workbooks/night.ts";
+import { dressedAs, type Reading, saidAs, spot } from "../lib/workbooks/reading.ts";
+import { Sign } from "./workbook-marks.tsx";
 
 // A sheet as Excel draws it: only the cells in sight, in four layers, so the frozen rows and columns and the heads stay where
 // they are while the rest moves under them.
@@ -52,7 +54,7 @@ const WEIGHT = { thin: 1, dotted: 1, dashed: 1, medium: 2, double: 3, thick: 3 }
 /** The file's own colours, and what each is on a dark page (lib/workbooks/night.ts). */
 const COLORED = "bg-[var(--fill-behind)] dark:bg-[var(--fill-night)]";
 const INKED = "text-[var(--ink-own)] dark:text-[var(--ink-night)]";
-const own = (look: Look) => ({
+const colored = (look: Look) => ({
   ...(look.fill ? { "--fill-behind": look.fill, "--fill-night": nightFill(look.fill) } : {}),
   ...(look.color ? { "--ink-own": look.color, "--ink-night": nightInk(look.color, look.fill) } : {}),
 });
@@ -66,6 +68,8 @@ const Cells = memo(function Cells({
   sight,
   chosen,
   measure,
+  reading,
+  plain,
 }: {
   desk: Desk;
   sheet: number;
@@ -73,25 +77,29 @@ const Cells = memo(function Cells({
   sight: Sight;
   chosen: { readonly row: number; readonly column: number };
   measure: (text: string, bold: boolean) => number;
+  /** What is drawn over the file's own looks, where the sheet is only read. */
+  reading: Reading | null;
+  /** No lines between the cells but the file's own. */
+  plain: boolean;
   /** Changes with every change to the workbook, so what is drawn does too. */
   version: number;
 }) {
   const { x, y } = g;
-  const leftOf = (c: number) => HEAD_WIDTH + (x[c] ?? 0);
-  const topOf = (r: number) => HEAD_HEIGHT + (y[r] ?? 0);
+  const leftOf = (c: number) => g.head.width + (x[c] ?? 0);
+  const topOf = (r: number) => g.head.height + (y[r] ?? 0);
   if (sight.toRow < sight.fromRow || sight.toColumn < sight.fromColumn) return null;
   const left = leftOf(sight.fromColumn);
   const right = leftOf(sight.toColumn + 1);
   const top = topOf(sight.fromRow);
   const bottom = topOf(sight.toRow + 1);
   const lines: ReactNode[] = [];
-  if (desk.sheets[sheet]?.gridlines !== false) {
+  if (!plain && desk.sheets[sheet]?.gridlines !== false) {
     for (let c = sight.fromColumn; c <= sight.toColumn; c += 1)
       lines.push(<i key={`c${c}`} className={LINE} style={{ left: leftOf(c + 1) - 1, top, width: 1, height: bottom - top }} />);
     for (let r = sight.fromRow; r <= sight.toRow; r += 1)
       lines.push(<i key={`r${r}`} className={LINE} style={{ left, top: topOf(r + 1) - 1, width: right - left, height: 1 }} />);
   }
-  const text = (cell: Cell | null) => desk.shows(cell);
+  const text = (cell: Cell | null) => saidAs(desk, reading, cell);
   const filters = desk.sheets[sheet]?.filters ?? [];
   /** The button on a filtered list's heads, as Excel has it: filled where its column hides rows. */
   const button = (row: number, column: number): "idle" | "on" | null => {
@@ -99,22 +107,25 @@ const Cells = memo(function Cells({
     return f ? (f.columns.some((c) => c.column === column) ? "on" : "idle") : null;
   };
   const at = (row: number, column: number) => desk.file.book.cell(sheet, row, column);
+  const notes = desk.sheets[sheet]?.notes;
   /** `ghost`: words from a frozen column, drawn again where they run on past it; no cell of their own. */
   const draw = (row: number, column: number, merge: Block | null, ghost = false) => {
     const cell = at(row, column);
     const here = !ghost && chosen.row === row && chosen.column === column;
-    if (!cell && !here) return null;
-    const { look, bar } = desk.appears(cell);
+    const note = ghost ? undefined : notes?.get(cellName(row, column));
+    if (!cell && !here && note === undefined) return null;
+    const { look: own, bar, icon } = desk.appears(cell);
+    const look = dressedAs(own, reading?.dressed.get(spot(row, column)));
     const said = text(cell);
     const lined = SIDES.some((s) => look.edges[s]);
-    if (said === "" && !look.filled && !lined && !merge && !here) return null;
+    if (said === "" && !look.filled && !lined && !merge && !here && note === undefined) return null;
     const number = typeof cell?.value === "number";
     const wraps = look.wraps || (merge !== null && !number && merge.toRow > merge.fromRow);
     const across = look.across ?? (number || typeof cell?.value === "boolean" ? "right" : "left");
     let last = merge?.toColumn ?? column;
     // Words run on over the empty cells beside them, as in Excel.
     if (!number && !wraps && across === "left" && !merge && said !== "") {
-      const needs = (measure(said, look.bold) * pixels(look.size)) / 13 + 14;
+      const needs = ((measure(said, look.bold) * pixels(look.size)) / 13) * g.scale + 14;
       while (
         last + 1 < g.columns &&
         leftOf(last + 1) - leftOf(column) < needs &&
@@ -164,6 +175,7 @@ const Cells = memo(function Cells({
         column={column}
         ghost={ghost}
         aria-selected={here || undefined}
+        title={note}
         className={cn(
           "absolute flex overflow-hidden whitespace-pre px-1.5 text-ink",
           look.down === "center" ? "items-center" : look.down === "top" ? "items-start pt-[2px]" : "items-end pb-[3px]",
@@ -174,7 +186,11 @@ const Cells = memo(function Cells({
           look.italic && "italic",
           look.underline && "underline underline-offset-2",
           look.struck && "line-through",
-          look.fill ? COLORED : (last > column || merge) && said !== "" && "bg-surface",
+          look.fill
+            ? COLORED
+            : (last > column || merge) &&
+                said !== "" &&
+                (row === chosen.row ? "bg-[color-mix(in_srgb,var(--selected)_6%,var(--surface))]" : "bg-surface"),
           cell?.formula && cell.value === 0 && !look.color && "text-ink-3",
           look.color && INKED,
           isError(cell?.value) && "text-bad",
@@ -189,9 +205,9 @@ const Cells = memo(function Cells({
           height: look.fill ? height : height - 1,
           // A filled cell is a pixel taller, down over its line: its words stand on the same line as the ones beside it.
           ...(look.fill && look.down !== "center" && look.down !== "top" ? { paddingBottom: 4 } : {}),
-          ...(look.indent > 0 ? { paddingLeft: 6 + look.indent * 9 } : {}),
-          ...own(look),
-          ...(pixels(look.size) === 13 ? {} : { fontSize: pixels(look.size), ...(wraps ? {} : { lineHeight: 1.2 }) }),
+          ...(look.indent > 0 ? { paddingLeft: 6 + look.indent * 9 * g.scale } : {}),
+          ...colored(look),
+          ...(pixels(look.size) === 13 ? {} : { fontSize: pixels(look.size) * g.scale, ...(wraps ? {} : { lineHeight: 1.2 }) }),
           ...(USUAL.test(look.font) ? {} : { fontFamily: `"${look.font.replaceAll('"', "")}", system-ui, sans-serif` }),
         }}
       >
@@ -212,7 +228,21 @@ const Cells = memo(function Cells({
             }
           />
         ) : null}
-        <span className="relative min-w-0 overflow-hidden">{said}</span>
+        {icon ? (
+          <Sign
+            sign={icon}
+            size={Math.round(12 * g.scale)}
+            className={cn("absolute top-1/2 -translate-y-1/2", icon.alone ? "left-1/2 -translate-x-1/2" : "left-1.5")}
+          />
+        ) : null}
+        <span className={cn("relative min-w-0 overflow-hidden", icon?.alone && "sr-only")}>{said}</span>
+        {note === undefined ? null : (
+          <i
+            aria-hidden="true"
+            data-note=""
+            className="absolute top-0 right-0 border-t-[7px] border-t-selected border-l-[7px] border-l-transparent"
+          />
+        )}
         {filter ? (
           <span
             aria-hidden="true"
@@ -283,9 +313,24 @@ const Cells = memo(function Cells({
   );
 });
 
+/** The row of the cell chosen, quietly lit, so the eye finds its name across a wide sheet. Under the cells: a colour somebody chose
+ * stands. */
+function Lit({ g, chosen, last }: { g: Geometry; chosen: Block | null; last: { readonly row: number; readonly column: number } }) {
+  if (!chosen || chosen.fromRow > last.row || chosen.fromColumn > last.column) return null;
+  const [top, foot] = [g.y[chosen.fromRow] ?? 0, g.y[chosen.toRow + 1] ?? 0];
+  return (
+    <i
+      aria-hidden="true"
+      data-lit=""
+      className="pointer-events-none absolute bg-selected/[0.06] dark:bg-selected/[0.14]"
+      style={{ left: g.head.width, top: g.head.height + top, width: g.x[last.column + 1] ?? 0, height: foot - top - 1 }}
+    />
+  );
+}
+
 function Frames({ g, sight, frames, handle }: { g: Geometry; sight: Sight; frames: readonly Frame[]; handle: boolean }) {
-  const leftOf = (c: number) => HEAD_WIDTH + (g.x[Math.min(c, g.columns)] ?? 0);
-  const topOf = (r: number) => HEAD_HEIGHT + (g.y[Math.min(r, g.rows)] ?? 0);
+  const leftOf = (c: number) => g.head.width + (g.x[Math.min(c, g.columns)] ?? 0);
+  const topOf = (r: number) => g.head.height + (g.y[Math.min(r, g.rows)] ?? 0);
   return (
     <div aria-hidden="true">
       {frames.map((f, i) => {
@@ -343,6 +388,8 @@ export function SheetGrid({
   frames,
   handle,
   measure,
+  reading,
+  plain,
   children,
 }: {
   desk: Desk;
@@ -354,17 +401,25 @@ export function SheetGrid({
   frames: readonly Frame[];
   handle: boolean;
   measure: (text: string, bold: boolean) => number;
+  reading: Reading | null;
+  plain: boolean;
   /** What is typed in, over the cell. */
   children?: ReactNode;
 }) {
-  const width = HEAD_WIDTH + (g.x[g.columns] ?? 0);
-  const height = HEAD_HEIGHT + (g.y[g.rows] ?? 0);
-  const still = { width: HEAD_WIDTH + (g.x[g.frozenColumns] ?? 0), height: HEAD_HEIGHT + (g.y[g.frozenRows] ?? 0) };
+  const width = g.head.width + (g.x[g.columns] ?? 0);
+  const height = g.head.height + (g.y[g.rows] ?? 0);
+  const still = { width: g.head.width + (g.x[g.frozenColumns] ?? 0), height: g.head.height + (g.y[g.frozenRows] ?? 0) };
   const top: Sight = { ...sight, fromRow: 0, toRow: g.frozenRows - 1 };
   const side: Sight = { ...sight, fromColumn: 0, toColumn: g.frozenColumns - 1 };
   const corner: Sight = { fromRow: 0, toRow: g.frozenRows - 1, fromColumn: 0, toColumn: g.frozenColumns - 1 };
-  const shared = { desk, sheet, g, chosen, measure, version: desk.version };
+  const shared = { desk, sheet, g, chosen, measure, reading, plain, version: desk.version };
+  // One cell, or a merged one, not a block somebody is choosing: that has a frame and a colour of its own.
+  const merge = mergeAt(g, chosen.row, chosen.column);
+  const [one] = frames;
+  const lit = one?.kind === "chosen" ? (merge ?? one) : null;
+  const light = <Lit g={g} chosen={lit} last={desk.file.book.sheet(sheet).used} />;
   const letters = (from: number, to: number) => {
+    if (plain) return null;
     const heads: ReactNode[] = [];
     for (let c = from; c <= to; c += 1) {
       const w = (g.x[c + 1] ?? 0) - (g.x[c] ?? 0);
@@ -374,7 +429,7 @@ export function SheetGrid({
             key={c}
             data-column={c}
             className={cn(HEAD, c >= block.fromColumn && c <= block.toColumn && "bg-line font-semibold text-ink")}
-            style={{ left: HEAD_WIDTH + (g.x[c] ?? 0), top: 0, width: w, height: HEAD_HEIGHT }}
+            style={{ left: g.head.width + (g.x[c] ?? 0), top: 0, width: w, height: g.head.height }}
           >
             {columnName(c)}
             <i
@@ -387,6 +442,7 @@ export function SheetGrid({
     return <div aria-hidden="true">{heads}</div>;
   };
   const numbers = (from: number, to: number) => {
+    if (plain) return null;
     const heads: ReactNode[] = [];
     for (let r = from; r <= to; r += 1) {
       const h = (g.y[r + 1] ?? 0) - (g.y[r] ?? 0);
@@ -396,7 +452,7 @@ export function SheetGrid({
             key={r}
             data-row={r}
             className={cn(HEAD, r >= block.fromRow && r <= block.toRow && "bg-line font-semibold text-ink")}
-            style={{ left: 0, top: HEAD_HEIGHT + (g.y[r] ?? 0), width: HEAD_WIDTH, height: h }}
+            style={{ left: 0, top: g.head.height + (g.y[r] ?? 0), width: g.head.width, height: h }}
           >
             {r + 1}
           </div>,
@@ -416,11 +472,14 @@ export function SheetGrid({
           boxShadow: `${g.frozenColumns ? "1px 0 0 var(--line-strong)" : "0 0"}, ${g.frozenRows ? "0 1px 0 var(--line-strong)" : "0 0"}`,
         }}
       >
+        {light}
         <Cells {...shared} sight={corner} />
         <Frames g={g} sight={corner} frames={frames} handle={handle} />
         {letters(0, g.frozenColumns - 1)}
         {numbers(0, g.frozenRows - 1)}
-        <div aria-hidden="true" data-corner="" className={HEAD} style={{ left: 0, top: 0, width: HEAD_WIDTH, height: HEAD_HEIGHT }} />
+        {plain ? null : (
+          <div aria-hidden="true" data-corner="" className={HEAD} style={{ left: 0, top: 0, width: g.head.width, height: g.head.height }} />
+        )}
       </Group>
       <Group
         className="sticky top-0 z-[4] overflow-hidden bg-surface"
@@ -431,6 +490,7 @@ export function SheetGrid({
           boxShadow: g.frozenRows ? "0 1px 0 var(--line-strong)" : undefined,
         }}
       >
+        {light}
         <Cells {...shared} sight={top} />
         <Frames g={g} sight={top} frames={frames} handle={handle} />
         {letters(sight.fromColumn, sight.toColumn)}
@@ -439,11 +499,13 @@ export function SheetGrid({
         className="sticky left-0 z-[3] overflow-hidden bg-surface"
         style={{ width: still.width, height, marginBottom: -height, boxShadow: g.frozenColumns ? "1px 0 0 var(--line-strong)" : undefined }}
       >
+        {light}
         <Cells {...shared} sight={side} />
         <Frames g={g} sight={side} frames={frames} handle={handle} />
         {numbers(sight.fromRow, sight.toRow)}
       </Group>
       <Group className="absolute inset-0">
+        {light}
         <Cells {...shared} sight={sight} />
         <Frames g={g} sight={sight} frames={frames} handle={handle} />
       </Group>

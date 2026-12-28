@@ -1171,6 +1171,133 @@ for (const [name, options] of [
   await pg.close();
 }
 
+// ── Read before it is read: figures marked, a sheet drawn to be read, and as large as one likes ──────────────────────
+{
+  const pg = await page();
+  await example(pg);
+  await sheet(pg, "Materialer");
+  const marked = async (at, name) => {
+    await go(pg, at);
+    await pg.getByRole("button", { name: "Fremhæv" }).click();
+    await pg.getByRole("menuitem", { name }).click();
+  };
+  const share = (name) => cell(pg, name).locator("[data-bar]").first();
+  await marked("F6", "Bjælker");
+  await share("F4").waitFor();
+  check(
+    "one cell chosen, the whole column has bars, from zero, but for its total",
+    (await share("F4").getAttribute("data-bar")) === "100" &&
+      (await share("F5").getAttribute("data-bar")) === "20" &&
+      (await share("F14").count()) === 0,
+    `${await share("F5").getAttribute("data-bar")}`,
+  );
+  // Two asked for right after one another: neither is lost.
+  await marked("B6", "Lys: høj er god");
+  await marked("E6", "De 3 største");
+  await cell(pg, "B4").locator("[data-sign]").first().waitFor();
+  await pg.waitForFunction(() => Number(getComputedStyle(document.querySelector("#wb-12-4")).fontWeight) > 600);
+  check(
+    "a light beside each figure, and the three largest picked out",
+    (await cell(pg, "B4").locator("[data-sign]").first().getAttribute("data-sign")) === "2/3" &&
+      (await cell(pg, "B13").locator("[data-sign]").first().getAttribute("data-sign")) === "0/3" &&
+      (await cell(pg, "E4").evaluate((e) => getComputedStyle(e).fontWeight)) === "400",
+  );
+  await go(pg, "F6");
+  await pg.getByRole("button", { name: "Fremhæv" }).click();
+  const on = pg.getByRole("menuitem", { name: /^Bjælker/ });
+  check("the menu says which are on", (await on.innerText()).includes("slået til"));
+  await on.click();
+  await share("F4").waitFor({ state: "detached" });
+  await pg.keyboard.press(`${MOD}+z`);
+  await share("F4").waitFor();
+  check("pressed again it is off, and ⌘Z puts it back", true);
+
+  await pg.getByRole("button", { name: "Gem som Excel" }).click();
+  await pg.waitForFunction(() => window.__saved.length === 1);
+  const bytes = await pg.evaluate(() => window.__saved[0]);
+
+  // The row of the cell chosen is lit, so its name is found across the sheet.
+  await go(pg, "F6");
+  const lit = await pg.locator("[data-lit]").last().boundingBox();
+  const own = await cell(pg, "F6").boundingBox();
+  check("the chosen cell's row is lit", Math.abs(lit.y - own.y) < 2 && lit.width > 600, JSON.stringify(lit));
+
+  // Read: nothing round the sheet, and the same figures.
+  const read = pg.getByRole("button", { name: "Læs", exact: true });
+  await read.click();
+  check(
+    "Læs shows the sheet alone: no tools, no letters, no numbers",
+    (await pg.getByRole("toolbar", { name: "Udseende" }).count()) === 0 &&
+      !(await address(pg).isVisible()) &&
+      (await pg.locator("[data-column], [data-row]").count()) === 0 &&
+      (await says(pg, "F14")) === "264.522",
+  );
+  // A figure can still be typed: who only fills in needs nothing else.
+  await cell(pg, "B4").click();
+  await pg.keyboard.type("9300");
+  await pg.keyboard.press("Enter");
+  check("a figure typed there is kept, and the sum follows", (await says(pg, "B4")) === "9.300" && (await says(pg, "F14")) !== "264.522");
+  await pg.keyboard.press(`${MOD}+z`);
+
+  const zoom = pg.getByRole("group", { name: "Størrelse på skærmen" });
+  const wide = async (name) => (await cell(pg, name).boundingBox()).width;
+  const was = await wide("B4");
+  await zoom.getByRole("button", { name: "Større" }).click();
+  await zoom.getByRole("button", { name: "Større" }).click();
+  const large = await cell(pg, "B4").evaluate((e) => Number.parseFloat(getComputedStyle(e).fontSize));
+  check(
+    "drawn larger, its columns and its writing with it",
+    Math.abs((await wide("B4")) / was - 1.25) < 0.03 && Math.abs(large - 16.25) < 0.1,
+    `${(await wide("B4")) / was} ${large}`,
+  );
+  await zoom.getByRole("button", { name: /Tilpas til bredden/ }).click();
+  const box = await pg.locator("#workbook-sheet").boundingBox();
+  const last = await cell(pg, "G4").boundingBox();
+  check(
+    "fitted, the last column ends at the edge",
+    last.x + last.width <= box.x + box.width + 1 && last.x + last.width > box.x + box.width - 90,
+    JSON.stringify([last, box]),
+  );
+  // Pressed where it is drawn, whatever its size.
+  await cell(pg, "D9").click();
+  await read.click();
+  check("a press finds its cell at any size, and the tools come back", (await address(pg).inputValue()) === "D9");
+  await zoom.getByRole("button", { name: /Tilbage til 100/ }).click();
+  await pg.locator("#workbook-sheet").hover();
+  await pg.keyboard.down("Control");
+  await pg.mouse.wheel(0, -40);
+  await pg.keyboard.up("Control");
+  await pg.waitForFunction(() => !document.querySelector(".workbook-zoom")?.textContent?.includes("100"));
+  check("Ctrl and the wheel make it larger, not the page", (await pg.evaluate(() => window.devicePixelRatio)) === 1);
+
+  // The marks are in the file, for Excel too.
+  await pg.getByRole("button", { name: "Alle regneark" }).click();
+  await pg
+    .locator('input[type="file"]')
+    .setInputFiles({ name: "Fremhævet.xlsx", mimeType: "application/octet-stream", buffer: Buffer.from(bytes) });
+  await pg.getByRole("heading", { level: 1, name: "Fremhævet.xlsx" }).waitFor();
+  await sheet(pg, "Materialer");
+  check(
+    "saved in the file and read back",
+    (await share("F4").getAttribute("data-bar")) === "100" && (await cell(pg, "B4").locator("[data-sign]").count()) > 0,
+  );
+  await pg.close();
+
+  const phone = await page({ width: 390, height: 844, hasTouch: true, isMobile: true });
+  await phone
+    .getByRole("button", { name: "Alle regneark" })
+    .waitFor({ timeout: 500 })
+    .catch(() => {});
+  await phone
+    .locator('input[type="file"]')
+    .setInputFiles({ name: "Fremhævet.xlsx", mimeType: "application/octet-stream", buffer: Buffer.from(bytes) });
+  await phone.getByRole("heading", { level: 1, name: "Fremhævet.xlsx" }).waitFor();
+  await sheet(phone, "Materialer");
+  await phone.getByRole("button", { name: "I alt", exact: true }).click();
+  check("on a phone the bar lies under its line", (await phone.locator("#workbook-sheet [data-bar]").count()) === 10);
+  await phone.close();
+}
+
 for (const theme of ["light", "dark"]) {
   const pg = await page({ theme });
   const none = await audit(pg);
@@ -1180,6 +1307,9 @@ for (const theme of ["light", "dark"]) {
   await go(pg, "D12");
   const open = await audit(pg);
   check(`axe, a workbook open (${theme})`, open.length === 0, open.join(", "));
+  await pg.getByRole("button", { name: "Læs", exact: true }).click();
+  const read = await audit(pg);
+  check(`axe, a workbook read (${theme})`, read.length === 0, read.join(", "));
   await pg.close();
 }
 
