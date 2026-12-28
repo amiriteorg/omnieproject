@@ -122,7 +122,7 @@ const line = (pg, file) => pg.getByTestId("file-list").locator(`li[data-file="${
     (await pg
       .getByTestId("file-list")
       .getByRole("button", { name: /^Fjern/ })
-      .count()) === 0 && (await list.innerText()).includes("flyt en fil ud af mappen"),
+      .count()) === 0 && (await list.innerText()).includes("Flyt en fil ud af mappen"),
   );
   const pairButton = pg.getByRole("button", { name: "Par 044 - Nørre Allé 7.xlsx", exact: true });
   check("each button is named with its file", (await pairButton.count()) === 1);

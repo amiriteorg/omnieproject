@@ -139,9 +139,7 @@ function CompareCosts({
   const c = compareCosts(finances, lines);
   return (
     <>
-      <p className="economic-note m-0 mb-[6px] text-ink-3">
-        {c.matched === 0 && lines.length > 0 ? t.economic.noneMatch : t.economic.compareNote}
-      </p>
+      {c.matched === 0 && lines.length > 0 ? <p className="economic-note m-0 mb-[6px] text-ink-3">{t.economic.noneMatch}</p> : null}
       {/* Relative: the cells' screen-reader text is placed absolutely, and so stays inside the scroll, not past the page. */}
       <ScrollX className="relative">
         <table className="economic-compare mb-[10px] w-full border-collapse tabular-nums @max-md/work:text-body">
@@ -217,8 +215,7 @@ function CompareCosts({
       {c.economicOnly.length > 0 ? (
         <table className="economic-only mb-[10px] w-full border-collapse tabular-nums">
           <caption className="caption-top pb-[6px] text-left text-body text-ink-2">
-            <span className="font-medium">{t.economic.onlyEconomic}.</span>{" "}
-            <span className="text-ink-3">{t.economic.onlyEconomicNote}</span>
+            <span className="font-medium">{t.economic.onlyEconomic}</span>
           </caption>
           <tbody>
             {c.economicOnly.map((l, i) => (
@@ -347,6 +344,7 @@ export function EconomicCosts({
       </div>
       <AboutText about={about} className="economic-note mb-[10px]">
         <p>{intro}</p>
+        {finances ? <p>{t.economic.compareNote}</p> : null}
       </AboutText>
       {!read && !reading ? (
         <p className="economic-ask m-0 text-body text-ink-3">

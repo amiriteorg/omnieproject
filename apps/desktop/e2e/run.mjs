@@ -77,6 +77,8 @@ const WEB_BUILD_ONLY = [
   "everyday-checks.mjs",
   // Several rows at once: the demo's projects, quotes and invoices.
   "picking-checks.mjs",
+  // How much there is to read: the demo's pages.
+  "words-checks.mjs",
 ];
 const OTHERS = ["list-sweep2.mjs", "axe-audit.mjs", "axe-unsigned.mjs", "axe-to-sign.mjs", "axe-payments.mjs"];
 const suites = readdirSync(dir)

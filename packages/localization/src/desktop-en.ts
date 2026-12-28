@@ -1503,7 +1503,7 @@ const EN = {
     invoicedNone: "Nothing invoiced yet.",
     readAt: "Read {ago}, up to {to}.",
     done: "Read from e-conomic: {total} booked in all.",
-    cardSame: "The same as e-conomic's project card (read {ago}).",
+    cardSame: "As e-conomic's project card · read {ago}",
     cardLess: "e-conomic's project card (read {ago}) says {card}, {diff} less than booked.",
     cardMore: "e-conomic's project card (read {ago}) says {card}, {diff} more than booked.",
     cardInvoicedLess: "e-conomic's project card (read {ago}) says invoiced {card}, {diff} less than the invoices.",
@@ -1525,11 +1525,10 @@ const EN = {
     overBudget: "over budget",
     sheetTotal: "Total",
     onlyEconomic: "Only in e-conomic",
-    onlyEconomicNote: "Cost types with no line of the same number in the Budgetark.",
     noneMatch:
       "None of e-conomic's cost types has the number of a line in the Budgetark, so they are listed apart. Give them the same numbers to compare them line by line.",
-    ofContract: "That is {percent} of the contract sum of {contract}, and {left} is still to be invoiced.",
-    overContract: "That is {percent} of the contract sum of {contract}: {over} more.",
+    ofContract: "{percent} of {contract} · {left} left",
+    overContract: "{percent} of {contract} · {over} more",
   },
   payments: {
     title: "Payment plan",
@@ -2317,7 +2316,7 @@ const EN = {
   },
   files: {
     title: "The files",
-    intro: "Each Budgetark and its e-conomic project. Pair or change it here.",
+    intro: "Each Budgetark and its e-conomic project.",
     project: "Project {number} {name}",
     paired: "e-conomic project {number} {name}",
     notPaired: "Not paired with an e-conomic project",
@@ -2332,7 +2331,7 @@ const EN = {
     removeBody:
       "Omnie's copy in this browser is removed. Your own file isn't touched, and you can add it again. Its pairing and what you recorded for the project stay until you remove them.",
     removed: "{file} was removed.",
-    folderNote: "These are read from the folder: to take a file out of Omnie, move it out of the folder.",
+    folderNote: "Move a file out of the folder to remove it.",
     none: "No files yet.",
     notUsed: "Not used: {reason}",
   },
@@ -3336,7 +3335,7 @@ const EN = {
       failed: "The project's budget can't be read just now.",
       none: "The project has no budget in Omnie yet.",
       fromSheet: "The cost budget above is the Budgetark's.",
-      noneHow: "A budget is made in Budgets, from the sold estimate.",
+      noneHow: "Make one in Budgets, from the estimate.",
       waiting: "The estimate “{title}” is sold and waiting to become the project's budget.",
       /** The same, on its row while it is folded. */
       noneSays: "None yet",

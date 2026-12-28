@@ -1041,7 +1041,7 @@ export const desktopDa: DesktopUi = {
     invoicedNone: "Intet faktureret endnu.",
     readAt: "Hentet {ago}, til {to}.",
     done: "Hentet fra e-conomic: {total} bogført i alt.",
-    cardSame: "Det samme som e-conomics projektkort (hentet {ago}).",
+    cardSame: "Som e-conomics projektkort · hentet {ago}",
     cardLess: "e-conomics projektkort (hentet {ago}) siger {card}, {diff} mindre end det bogførte.",
     cardMore: "e-conomics projektkort (hentet {ago}) siger {card}, {diff} mere end det bogførte.",
     cardInvoicedLess: "e-conomics projektkort (hentet {ago}) siger faktureret {card}, {diff} mindre end fakturaerne.",
@@ -1063,11 +1063,10 @@ export const desktopDa: DesktopUi = {
     overBudget: "over budget",
     sheetTotal: "I alt",
     onlyEconomic: "Kun i e-conomic",
-    onlyEconomicNote: "Omkostningstyper uden en linje med samme nummer i Budgetarket.",
     noneMatch:
       "Ingen af e-conomics omkostningstyper har samme nummer som en linje i Budgetarket, så de står for sig. Giv dem samme numre, så sammenlignes de linje for linje.",
-    ofContract: "Det er {percent} af kontraktsummen på {contract}, og {left} mangler at blive faktureret.",
-    overContract: "Det er {percent} af kontraktsummen på {contract}: {over} mere.",
+    ofContract: "{percent} af {contract} · {left} mangler",
+    overContract: "{percent} af {contract} · {over} mere",
   },
   payments: {
     title: "Betalingsplan",
@@ -1787,7 +1786,7 @@ export const desktopDa: DesktopUi = {
   },
   files: {
     title: "Filerne",
-    intro: "Hvert Budgetark og dets e-conomic-projekt. Par eller skift det her.",
+    intro: "Hvert Budgetark og dets e-conomic-projekt.",
     project: "Projekt {number} {name}",
     paired: "e-conomic-projekt {number} {name}",
     notPaired: "Ikke parret med et e-conomic-projekt",
@@ -1802,7 +1801,7 @@ export const desktopDa: DesktopUi = {
     removeBody:
       "Omnies kopi i denne browser fjernes. Din egen fil røres ikke, og du kan tilføje den igen. Parringen og det, du har registreret på projektet, bliver liggende, til du fjerner det.",
     removed: "{file} er fjernet.",
-    folderNote: "Filerne læses fra mappen: flyt en fil ud af mappen for at tage den ud af Omnie.",
+    folderNote: "Flyt en fil ud af mappen for at fjerne den.",
     none: "Ingen filer endnu.",
     notUsed: "Bruges ikke: {reason}",
   },
@@ -2813,7 +2812,7 @@ export const desktopDa: DesktopUi = {
       failed: "Projektets budget kan ikke læses lige nu.",
       none: "Projektet har intet budget i Omnie endnu.",
       fromSheet: "Omkostningsbudgettet ovenfor er Budgetarkets.",
-      noneHow: "Et budget laves i Budgetter, ud fra den solgte kalkulation.",
+      noneHow: "Lav et i Budgetter, ud fra kalkulationen.",
       waiting: "Kalkulationen “{title}” er solgt og venter på at blive projektets budget.",
       /** The same, on its row while it is folded. */
       noneSays: "Ingen endnu",
