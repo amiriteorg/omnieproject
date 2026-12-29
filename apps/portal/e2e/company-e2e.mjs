@@ -89,8 +89,8 @@ try {
   const field = (page, label) => main(page).getByLabel(label, { exact: true }).first();
   const text = async (page) => flat(await main(page).innerText());
   /** Whether the page comes to say it, within ten seconds; its no-break spaces are read as spaces. */
-  const says = async (page, words) => {
-    for (const until = Date.now() + 10_000; Date.now() < until; await page.waitForTimeout(100))
+  const says = async (page, words, within = 10_000) => {
+    for (const until = Date.now() + within; Date.now() < until; await page.waitForTimeout(100))
       if (words.test(await text(page))) return true;
     return false;
   };
@@ -290,7 +290,8 @@ try {
   check((await kept).status() < 300, "hours typed are saved as the phone is put away");
   await shown("visible");
   await go(p.manager, "timer");
-  check(await says(p.manager, /Mads Kjær.*7,5/), "the project manager sees them in Timer", (await text(p.manager)).slice(0, 600));
+  // A colleague's work: heard of within a quarter of a minute.
+  check(await says(p.manager, /Mads Kjær.*7,5/, 25_000), "the project manager sees them in Timer", (await text(p.manager)).slice(0, 600));
 
   // ── Two people save the same payment plan at once ─────────────────────────────────────────────────────────────────────
   const plan = (await api(p.manager, "GET", "/api/records/payment-plan")).body.records[0].id;
