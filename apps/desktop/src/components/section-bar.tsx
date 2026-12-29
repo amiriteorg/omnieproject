@@ -120,7 +120,7 @@ export function SectionsBar({
     // One row at every width, which scrolls sideways where it is too long: never two or three rows held over the page.
     <nav
       ref={watch}
-      className="section-bar sticky top-[var(--bar)] z-[3] -mx-2.5 -mt-4 mb-4 flex gap-0.5 overflow-x-auto bg-background py-2 [scrollbar-width:none]"
+      className="section-bar sticky top-[var(--bar)] z-[3] -mx-2 -mt-4 mb-4 flex pointer-coarse:-mx-2.5 gap-0.5 overflow-x-auto bg-background py-2 [scrollbar-width:none]"
       aria-label={label}
     >
       {sections
@@ -134,7 +134,7 @@ export function SectionsBar({
             type="button"
             variant="ghost"
             size="sm"
-            className="section-link h-7 shrink-0 rounded-full px-2.5 font-normal text-body text-ink-3 hover:bg-hover hover:text-ink aria-[current]:bg-hover aria-[current]:text-ink pointer-coarse:border-transparent pointer-coarse:border-x-0 pointer-coarse:border-y-[7px] pointer-coarse:bg-clip-padding dark:hover:bg-hover"
+            className="section-link h-7 shrink-0 rounded-full px-2 font-normal text-body text-ink-3 pointer-coarse:px-2.5 hover:bg-hover hover:text-ink aria-[current]:bg-hover aria-[current]:text-ink pointer-coarse:border-transparent pointer-coarse:border-x-0 pointer-coarse:border-y-[7px] pointer-coarse:bg-clip-padding dark:hover:bg-hover"
             data-section={id}
             aria-current={at === id ? "location" : undefined}
             onClick={() => {
