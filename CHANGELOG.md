@@ -6,6 +6,8 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Gå til waits for what isn't read yet.** Typed straight after Omnie opened, a project's number was answered with "Intet passer". It now says Indlæser…
+  and finds the project as it comes in.
 - **A new company's administrator gets in.** Alone, that role opens little more than Projekter, and nothing said so. Kom i gang now begins with Vælg din
   rolle, every page the role can't open offers it, and one press opens the choice. Giving oneself a role no longer ends the session. With no project yet,
   Nøgletal says so instead of showing dashes.

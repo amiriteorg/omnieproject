@@ -7,18 +7,24 @@ const results = [];
 const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
 const errors = [];
 const out = OUT;
-async function page(width = 1280, data = p) {
+async function page(width = 1280, data = p, late = 0) {
   const pg = await browser.newPage({ viewport: { width, height: 820 } });
   pg.on("pageerror", (e) => errors.push(String(e)));
   await pg.addInitScript(
-    ([pf, s, a]) => {
-      const answers = { portfolio: () => pf, settings: () => s, ai_settings: () => a };
+    ([pf, s, a, ms]) => {
+      const answers = {
+        portfolio: () => (ms ? new Promise((r) => setTimeout(() => r(pf), ms)) : pf),
+        settings: () => s,
+        ai_settings: () => a,
+      };
       window.__TAURI_INTERNALS__ = { invoke: async (cmd) => (answers[cmd] ? answers[cmd]() : null), transformCallback: () => 0 };
     },
-    [data, settings, ai],
+    [data, settings, ai, late],
   );
   await pg.goto(process.argv[2]);
   await pg.getByRole("heading", { name: "Projekter" }).waitFor();
+  // The heading stands before the projects are read: on a slow computer Gå til was asked for projects not in yet.
+  if (!late) await pg.getByText(data.projects[0].name).first().waitFor();
   return pg;
 }
 const dialog = (pg) => pg.getByRole("dialog", { name: "Gå til et projekt eller et sted" });
@@ -291,6 +297,23 @@ const active = (pg) =>
   await pg.keyboard.press("Meta+k");
   await dialog(pg).waitFor();
   check("reopened, the list is at the top", (await pg.locator(".palette-list").evaluate((el) => el.scrollTop)) === 0);
+  await pg.close();
+}
+{
+  // Asked before the projects are in: it says it is still reading, not that nothing fits, and finds them as they come.
+  const pg = await page(1280, p, 3000);
+  await pg.keyboard.press("Meta+k");
+  await pg.keyboard.type("036");
+  const status = dialog(pg).getByRole("status");
+  const early = await status.innerText();
+  await dialog(pg).getByRole("option").first().waitFor();
+  const then = await options(pg);
+  const after = await status.innerText();
+  check(
+    "before the projects are in: Indlæser…, then what fits",
+    early.trim() === "Indlæser…" && then.length === 1 && then[0].startsWith("036") && !after.includes("Indlæser"),
+    `${early.trim()} / ${then.join(" / ").replaceAll("\n", " ")} / ${after.trim()}`,
+  );
   await pg.close();
 }
 for (const [w, theme] of [
