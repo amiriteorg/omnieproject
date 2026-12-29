@@ -1277,6 +1277,21 @@ for (const theme of ["light", "dark"]) {
   await pg.close();
 }
 
+// 2026-12-29: names longer than their fields were cut: every instalment on a laptop.
+for (const width of [320, 390, 1280]) {
+  const pg = await browser.newPage({ viewport: { width, height: 900 } });
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  await pg.goto(`${url}#/betalingsplaner`);
+  await pg.locator("main .row-link").first().click();
+  await pg.locator("main tr[data-row] :is(input[type=text], textarea)").first().waitFor();
+  const got = await pg.locator("main tr[data-row] :is(input[type=text], textarea)").evaluateAll((all) => ({
+    named: all.filter((e) => e.value !== "" && !/^[\d.,]+$/.test(e.value)).length,
+    cut: all.filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1).map((e) => e.value),
+  }));
+  check(`every name and figure is read whole (${width})`, got.named >= 3 && got.cut.length === 0, JSON.stringify(got));
+  await pg.close();
+}
+
 check("no errors in the page", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log(results.join("\n"));

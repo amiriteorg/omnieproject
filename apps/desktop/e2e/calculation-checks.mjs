@@ -1164,6 +1164,41 @@ for (const width of [320, 390]) {
   await pg.close();
 }
 
+// 2026-12-29: a line's name longer than its field was cut, five of them in one estimate at 1280 px.
+for (const width of [320, 390, 1280]) {
+  const pg = await page(width);
+  await pg.evaluate(() => {
+    location.hash = "#/kalkulationer";
+  });
+  await openDraft(pg);
+  const name = pg.locator(".calc-lines .line-text input").first();
+  const long = "Stålkonstruktion, galvaniseret og pulverlakeret i RAL 7016";
+  await name.fill(long);
+  await name.blur();
+  const read = () =>
+    name.evaluate((input) => {
+      const words = input.nextElementSibling;
+      const row = input.closest("tr").querySelector(".line-text").getBoundingClientRect();
+      const box = words?.getBoundingClientRect();
+      return {
+        words: words?.textContent,
+        seen: words ? getComputedStyle(words).visibility === "visible" : false,
+        whole: words ? words.scrollWidth <= words.clientWidth + 1 && box.top >= row.top - 1 && box.bottom <= row.bottom + 1 : false,
+        own: getComputedStyle(input).webkitTextFillColor !== "rgba(0, 0, 0, 0)",
+        height: Math.round(row.height),
+      };
+    });
+  const still = await read();
+  await name.focus();
+  const written = await read();
+  check(
+    `a long name is read whole, and written in its own field (${width})`,
+    still.words === long && still.seen && still.whole && !still.own && !written.seen && written.own && written.height === still.height,
+    JSON.stringify({ still, written }),
+  );
+  await pg.close();
+}
+
 check("no errors in the page", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log(results.join("\n"));

@@ -75,7 +75,7 @@ import { cn } from "../lib/utils.ts";
 import { SAME, SheetMessage, type SheetSaid, useKeepNext, useRecordSheet } from "./as-sheet.tsx";
 import { Look, projectLabel, type Said } from "./budget-editor.tsx";
 import { History, RowButton } from "./calculation-editor.tsx";
-import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
+import { fieldInError, NARROW, NameField, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
 import { Answer, amount, Beside, FailureBanner, FIGURES, failureText, money } from "./record-words.tsx";
 
 // One project's payment plan (module 5): what it invoices (the sold calculation, or a sum agreed outside Omnie), and its
@@ -836,7 +836,7 @@ export function PaymentPlanEditor({
               id={projectId}
               data-fix="project"
               type="text"
-              className={FIELD}
+              className={cn(FIELD, "text-ellipsis")}
               disabled
               value={project === null ? "" : projectLabel(projects, project)}
             />
@@ -1339,7 +1339,7 @@ function Rows({
               return (
                 <tr key={m.id} className="border-border border-t" data-row={m.id} data-invoiced={m.invoice === null ? undefined : ""}>
                   <td className={CELL} data-fix={`name-${m.id}`} data-label={e.columns.name}>
-                    <TextField
+                    <NameField
                       value={m.name}
                       label={`${e.columns.name}, ${fill(e.rowLabel, { n: i + 1 })}`}
                       max={PAYMENT_PLAN_LIMITS.name}

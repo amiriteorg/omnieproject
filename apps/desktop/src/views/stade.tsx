@@ -58,7 +58,7 @@ import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { SAME, SheetMessage, type SheetSaid, useKeepNext, useRecordSheet } from "./as-sheet.tsx";
 import { Look, projectLabel, type Said } from "./budget-editor.tsx";
-import { fieldInError, NARROW, NumberField, TextField } from "./calculation-fields.tsx";
+import { fieldInError, NameField, NumberField, TextField } from "./calculation-fields.tsx";
 import type { PlansTarget } from "./payment-plans.tsx";
 import { amount, FailureBanner, failureText } from "./record-words.tsx";
 import { retryable } from "./retryable.ts";
@@ -781,7 +781,7 @@ function StadeEditor({
     if (field && !(field as HTMLInputElement).disabled) {
       field.focus();
       // Its figure selected, so what is typed replaces it rather than joining it ("98" over 95 made "9598").
-      if (field instanceof HTMLInputElement) field.select();
+      if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.select();
     }
   };
   const today = localToday();
@@ -1252,13 +1252,12 @@ function StadeEditor({
                         {row ? <Difference t={t} lang={lang} row={row} /> : null}
                       </td>
                       <td className="px-2 py-1.5">
-                        <TextField
+                        <NameField
                           value={m.note}
                           label={fill(e.months.noteLabel, { month: monthName })}
                           max={STADE_LIMITS.note}
                           disabled={!editable}
                           onValue={(v) => change((x) => setMonthNote(x, m.month, v), `note:${m.month}`)}
-                          className={NARROW}
                         />
                       </td>
                       {editable ? (
@@ -1304,7 +1303,7 @@ function StadeEditor({
               <th scope="col" className={cn(TH, "pl-5")}>
                 {e.parts.name}
               </th>
-              <th scope="col" className={cn(TH, "w-[180px] text-right")}>
+              <th scope="col" className={cn(TH, "w-[180px] text-right @max-[620px]/work:w-[142px]")}>
                 {e.parts.value}
               </th>
               {editable ? <th scope="col" className={cn(TH, "w-[48px]")} aria-label={e.parts.remove} /> : null}
@@ -1314,13 +1313,12 @@ function StadeEditor({
             {stade.parts.map((p, i) => (
               <tr key={p.id}>
                 <td className="px-2 py-1.5 pl-4" data-fix={`part-${p.id}`}>
-                  <TextField
+                  <NameField
                     value={p.name}
                     label={fill(e.parts.nameLabel, { n: i + 1 })}
                     max={STADE_LIMITS.name}
                     disabled={!editable}
                     onValue={(v) => change((x) => setPart(x, p.id, { name: v }), `part-name:${p.id}`)}
-                    className={NARROW}
                   />
                 </td>
                 <td className="px-2 py-1.5">

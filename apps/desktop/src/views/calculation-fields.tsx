@@ -185,6 +185,22 @@ export function TextField({
   );
 }
 
+/** A line's name, read whole on as many lines as it needs, in a field of one line: only such a field offers what has been typed
+ * before (a datalist). The words laid over it give the row its height; while the field is written in, its own are seen. */
+export function LineName(props: Parameters<typeof TextField>[0]) {
+  return (
+    <span className="line-name grid min-w-0 *:[grid-area:1/1]">
+      <TextField {...props} className={cn(props.className, "h-auto min-h-8 pointer-coarse:min-h-11")} />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none invisible self-center whitespace-pre-wrap border border-transparent px-2 py-[5px] text-body leading-[20px] pointer-coarse:text-[16px] pointer-coarse:leading-[22px] [overflow-wrap:anywhere]"
+      >
+        {props.value}
+      </span>
+    </span>
+  );
+}
+
 /** A name in a narrow cell, a line's on a phone: one line of text, as TextField's, but where the cell is narrower than the name it
  * takes another line rather than cut it (the audit of 2026-12-26, V20). Enter adds none. */
 export function NameField({

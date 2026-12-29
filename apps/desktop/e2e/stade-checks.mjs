@@ -732,7 +732,7 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   await pg.locator("[data-flaw=value-differs]").waitFor();
   const differs = await pg.locator("[data-flaw=value-differs]").innerText();
   await pg.getByRole("button", { name: "Tilføj en del på 138.900" }).click();
-  const parts = await pg.locator(".stade-parts-table tbody input").evaluateAll((els) => els.map((e) => e.value));
+  const parts = await pg.locator(".stade-parts-table tbody :is(input, textarea)").evaluateAll((els) => els.map((e) => e.value));
   check(
     "parts worth less than the project are said, and the rest added as a part in a press",
     differs.startsWith("Delene er 138.900 mindre værd") &&
@@ -975,6 +975,21 @@ for (const theme of ["light", "dark"]) {
     .locator(".stade-months-table td[data-fix] input")
     .evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.value));
   check("on a phone every percent is shown whole", cut.length === 0, cut.join(", "));
+  await pg.close();
+}
+
+// 2026-12-29: names longer than their fields were cut: the parts on a phone.
+for (const width of [320, 390, 1280]) {
+  const pg = await browser.newPage({ viewport: { width, height: 900 } });
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  await pg.goto(`${url}#/stade`);
+  await pg.locator("main .row-link").first().click();
+  await pg.locator(".stade-parts-table :is(input, textarea)").first().waitFor();
+  const got = await pg.locator(".stade-parts-table :is(input, textarea)").evaluateAll((all) => ({
+    named: all.filter((e) => e.value !== "" && !/^[\d.,]+$/.test(e.value)).length,
+    cut: all.filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1).map((e) => e.value),
+  }));
+  check(`every name and figure is read whole (${width})`, got.named >= 3 && got.cut.length === 0, JSON.stringify(got));
   await pg.close();
 }
 
