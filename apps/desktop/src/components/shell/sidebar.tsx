@@ -69,8 +69,8 @@ function NavItem({
   plain?: boolean;
   /** The menu is folded to its icons: the name is the icon's tip, and still what a screen reader says. */
   folded?: boolean;
-  /** A name too long for half the narrowest phone (index.css). */
-  long?: boolean;
+  /** A name too long for half a phone, or for half the narrowest one (index.css). */
+  long?: boolean | "narrowest";
   onClick: () => void;
   /** Loads the place ahead of its being opened (views/lazy.ts). */
   warm: () => void;
@@ -88,7 +88,7 @@ function NavItem({
       className={cn(
         // Ink and fill change at once, as the mark itself does: the place left is never seen chosen beside the one gone to.
         folded ? "h-[38px] justify-center px-0" : "h-[34px] justify-start px-2.5",
-        long && "place-long",
+        long && (long === "narrowest" ? "place-long-narrowest" : "place-long"),
         "group/nav relative w-full gap-2.5 rounded-[12px] font-normal text-ink-2 transition-none hover:bg-hover hover:text-ink dark:hover:bg-hover",
         // Where you are: in ink, 500, under the places' glass lens (index.css's .lens-place: a pane of clear glass on the
         // frosted sidebar, white in the light theme, ringed in a strong hairline with the panels' light and fall),
@@ -102,7 +102,16 @@ function NavItem({
         size={folded ? 18 : 15}
         className={cn(folded ? "size-[18px]" : "size-[15px]", "text-ink-3 group-aria-[current=page]/nav:text-primary-foreground")}
       />
-      <span className={folded ? "sr-only" : "min-w-0 flex-1 truncate text-left"}>{label}</span>
+      <span
+        className={
+          folded
+            ? "sr-only"
+            : // In the phone's sheet a name of two words takes two lines before it is cut.
+              "min-w-0 flex-1 truncate text-left in-[.drawer]:whitespace-normal in-[.drawer]:leading-[18px]"
+        }
+      >
+        {label}
+      </span>
       {folded && count !== undefined && !plain ? (
         <span
           className={cn(
@@ -631,6 +640,7 @@ export function Sidebar({
               <NavItem
                 folded={folded}
                 icon="paymentPlan"
+                long="narrowest"
                 label={t.app.paymentPlans}
                 current={place === "paymentPlans"}
                 onClick={() => go("paymentPlans")}
@@ -641,6 +651,7 @@ export function Sidebar({
               <NavItem
                 folded={folded}
                 icon="attention"
+                long="narrowest"
                 label={t.app.toFix}
                 current={place === "toFix"}
                 keys={shortcut(3)}

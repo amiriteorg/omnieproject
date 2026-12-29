@@ -879,7 +879,7 @@ function Pricing({
         >
           {(["margin", "markup", "fixed"] as const).map((r) => (
             <option key={r} value={r}>
-              {c.rules[r]}
+              {c.rulesShort[r]}
             </option>
           ))}
         </select>

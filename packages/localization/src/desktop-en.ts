@@ -2927,6 +2927,8 @@ const EN = {
     pricingNote: "Each type's unit price is rounded; the price is the unit prices times the counts.",
     rule: "Price by",
     rules: { markup: "Markup factor", margin: "Contribution ratio (DG)", fixed: "Agreed price" },
+    /** As chosen in the estimate, where the field below says Factor or DG %. */
+    rulesShort: { markup: "Markup factor", margin: "Contribution ratio", fixed: "Agreed price" },
     ruleValue: { markup: "Factor", margin: "DG %", fixed: "Price, DKK" },
     roundTo: "Round to",
     steps: { "0.01": "DKK 0.01", "1": "DKK 1", "10": "DKK 10", "100": "DKK 100", "1000": "DKK 1,000" },

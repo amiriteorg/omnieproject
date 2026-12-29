@@ -1209,9 +1209,14 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   .drawer .places > [data-slot="button"][aria-current="page"] {
     background-color: transparent;
   }
-  /* The one name too long for half the narrowest phone has the row. */
-  @media (max-width: 360px) {
+  /* The one word too long for half a phone has the row. */
+  @media (max-width: 420px) {
     .drawer .places > [data-slot="button"].place-long {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (max-width: 360px) {
+    .drawer .places > [data-slot="button"].place-long-narrowest {
       grid-column: 1 / -1;
     }
   }
