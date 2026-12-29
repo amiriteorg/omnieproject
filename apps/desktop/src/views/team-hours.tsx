@@ -759,8 +759,8 @@ function Grid({
         >
           <caption className="sr-only">{fill(w.grid.caption, { month: name })}</caption>
           <colgroup>
-            {/* Narrow enough that each weekday has room for a total such as 37,5 at 1280 (the audit of 2026-12-20); names
-                that don't fit are cut short with an ellipsis, as before. */}
+            {/* Narrow enough that each weekday has room for a total such as 37,5 at 1280 (the audit of 2026-12-20); a name
+                that doesn't fit takes another line. */}
             <col className="w-[98px] @min-[1080px]/work:w-[132px]" />
             {days.map((d) => (
               <col key={d} className={narrow(d) ? "w-[5px]" : undefined} />
@@ -834,7 +834,7 @@ function Grid({
                   >
                     <button
                       type="button"
-                      className="row-link w-full cursor-pointer truncate border-0 bg-transparent p-0 py-1.5 text-left font-medium text-body text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
+                      className="row-link w-full cursor-pointer border-0 bg-transparent p-0 py-1.5 text-left font-medium text-body text-ink leading-[17px] [overflow-wrap:anywhere] decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
                       onClick={() => open(p)}
                     >
                       {p.name}

@@ -871,14 +871,14 @@ function Row({
           type="button"
           onClick={pressRow(picked, head.id, () => open(head.id))}
           onKeyDown={keys}
-          className="quote-name min-h-[24px] min-w-0 @max-[700px]/work:col-span-2 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-medium text-ink after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring focus-visible:after:-outline-offset-2"
+          className="quote-name min-h-[24px] min-w-0 @max-[700px]/work:col-span-2 cursor-pointer truncate @max-[700px]/work:whitespace-normal [overflow-wrap:anywhere] border-0 bg-transparent p-0 text-left font-medium text-ink after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring focus-visible:after:-outline-offset-2"
         >
           {head.title}
         </button>
-        <span className="truncate text-ink-3 @max-[700px]/work:col-start-1 @max-[700px]/work:row-start-2 @max-[700px]/work:text-note">
+        <span className="truncate text-ink-3 @max-[700px]/work:whitespace-normal @max-[700px]/work:col-start-1 @max-[700px]/work:row-start-2 @max-[700px]/work:text-note @max-[345px]/work:col-span-3">
           <QuoteTo sale={sale} row />
         </span>
-        <span className="flex flex-wrap items-center justify-end gap-x-3 text-right text-ink-3 text-note tabular-nums @max-[700px]/work:col-span-2 @max-[700px]/work:col-start-2 @max-[700px]/work:row-start-2">
+        <span className="flex flex-wrap items-center justify-end gap-x-3 text-right text-ink-3 text-note tabular-nums @max-[700px]/work:col-span-2 @max-[700px]/work:col-start-2 @max-[700px]/work:row-start-2 @max-[345px]/work:row-start-3">
           {may ? (
             <span className="relative z-[1] flex items-center gap-1 opacity-0 focus-within:opacity-100 group-hover/quote:opacity-100 @max-[900px]/work:hidden pointer-coarse:hidden">
               <QuoteActs t={t} sale={sale} hand={hand} />
@@ -908,7 +908,7 @@ function Row({
             aria-controls={fields}
             aria-label={fill(q.act.more, { title: head.title })}
             onClick={() => setMore(!more)}
-            className="relative z-[1] grid size-7 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-ink-3 hover:bg-hover hover:text-ink pointer-coarse:size-[44px] @max-[700px]/work:col-start-4 @max-[700px]/work:row-span-2 @max-[700px]/work:row-start-1"
+            className="relative z-[1] grid size-7 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-ink-3 hover:bg-hover hover:text-ink pointer-coarse:size-[44px] @max-[700px]/work:col-start-4 @max-[700px]/work:row-span-2 @max-[700px]/work:row-start-1 @max-[345px]/work:row-span-3"
           >
             <Icon name={more ? "up" : "down"} size={15} />
           </button>

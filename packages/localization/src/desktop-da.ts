@@ -2401,6 +2401,7 @@ export const desktopDa: DesktopUi = {
     pricingNote: "Hver types enhedspris rundes af; prisen er enhedspriserne gange antallene.",
     rule: "Pris ud fra",
     rules: { markup: "Gearing (faktor)", margin: "Dækningsgrad (DG)", fixed: "Aftalt pris" },
+    rulesShort: { markup: "Gearing", margin: "Dækningsgrad", fixed: "Aftalt pris" },
     ruleValue: { markup: "Faktor", margin: "DG %", fixed: "Pris, kr." },
     roundTo: "Afrund til",
     steps: { "0.01": "øre", "1": "1 kr.", "10": "10 kr.", "100": "100 kr.", "1000": "1.000 kr." },

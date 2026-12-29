@@ -266,6 +266,67 @@ for (const width of [320, 640]) {
   await pg.close();
 }
 
+// The sweep of 2026-12-29: names cut short with room beside them. A project's in Alt on a laptop, the menu's on a phone, an
+// offer's and its customer's, a person's in Timer, and how an estimate is priced.
+{
+  /** Every name `all` finds is whole, once at least `least` of them are drawn. */
+  const whole = async (name, all, least) => {
+    await all.first().waitFor();
+    await all.nth(least - 1).waitFor({ state: "attached" });
+    const got = await all.evaluateAll((els) => ({
+      seen: els.length,
+      cut: els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent.trim()),
+    }));
+    check(name, got.seen >= least && got.cut.length === 0, JSON.stringify(got));
+  };
+  const open = async (width, hash, title) => {
+    const pg = await page(width, 860);
+    await pg.evaluate((to) => {
+      location.hash = to;
+    }, hash);
+    // Until it is there, the place before it is what would be measured.
+    await pg.locator("main h1", { hasText: title }).waitFor();
+    return pg;
+  };
+  for (const width of [1200, 1280, 1366, 1440]) {
+    const pg = await open(width, "#/projekter", "Projekter");
+    await pg.locator("main").getByText("Frederiksberg Allé 3, bagbygning").first().click();
+    await pg.locator("main").getByText("Alt", { exact: true }).first().click();
+    await pg.locator(".folds-all").waitFor();
+    await whole(`a project's name is whole in Alt (${width})`, pg.locator("main h1"), 1);
+    await pg.close();
+  }
+  for (const width of [320, 390]) {
+    const pg = await open(width, "#/tilbud", "Tilbud");
+    await pg.locator(".quote-name").first().waitFor();
+    await whole(`offers and their customers are whole (${width})`, pg.locator(".quote-name, .quote-name + span"), 10);
+    await pg.getByRole("button", { name: "Åbn menuen" }).first().click();
+    await pg.locator(".drawer .places").first().waitFor();
+    await whole(`the menu's places are whole (${width})`, pg.locator('.drawer .places > [data-slot="button"] > span'), 15);
+    await pg.close();
+  }
+  for (const width of [390, 1280]) {
+    const pg = await open(width, "#/timer", "Timer");
+    await pg.locator("main th .row-link").first().waitFor();
+    await whole(`people are whole in Timer (${width})`, pg.locator("main th .row-link"), 5);
+    await pg.close();
+  }
+  const pg = await open(1280, "#/kalkulationer", "Kalkulationer");
+  await pg.locator("main").getByText("Bakkevej 33").first().click();
+  const rule = pg.getByLabel("Pris ud fra");
+  await rule.waitFor();
+  const room = await rule.evaluate((el) => {
+    const s = getComputedStyle(el);
+    const pen = document.createElement("canvas").getContext("2d");
+    pen.font = s.font;
+    const words = [...el.options].map((o) => o.text);
+    const has = el.getBoundingClientRect().width - Number.parseFloat(s.paddingLeft) - Number.parseFloat(s.paddingRight);
+    return { has, words, widest: Math.max(...words.map((w) => pen.measureText(w).width)) };
+  });
+  check("how an estimate is priced is whole", room.widest <= room.has, JSON.stringify(room));
+  await pg.close();
+}
+
 check("no errors in the page", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log(results.join("\n"));

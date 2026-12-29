@@ -7,7 +7,8 @@ repository on GitHub starts its own numbering.
 ## Unreleased
 
 - **Long names are read whole.** A line in an estimate, an instalment in a payment plan and a part in a stade take the lines they need instead of being cut
-  off; on a laptop every instalment's name was. On the smallest phones a part's name has a row of its own.
+  off; on a laptop every instalment's name was. On the smallest phones a part's name has a row of its own. So do a project's name in Alt, the phone menu's
+  places, an offer and its customer on a phone, and people in Timer.
 - **Gå til waits for what isn't read yet.** Typed straight after Omnie opened, a project's number was answered with "Intet passer". It now says Indlæser…
   and finds the project as it comes in.
 - **A new company's administrator gets in.** Alone, that role opens little more than Projekter, and nothing said so. Kom i gang now begins with Vælg din

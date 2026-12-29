@@ -289,7 +289,8 @@ export function ProjectView({
   const told = scale !== null && !odd && farOf(row) !== null;
   // Who is responsible stands beside its name where there is room, and under it where there isn't: on a phone, whose first
   // screen is pictures, with who else is on it (Hold).
-  const whoAt = cn("min-[1180px]:hidden", !whole && part !== "crew" && "max-[620px]:hidden");
+  // Alt says its status and phase beside the name too: there they take a laptop's width, and the name was cut for them.
+  const whoAt = cn(whole ? "min-[1440px]:hidden" : "min-[1280px]:hidden", !whole && part !== "crew" && "max-[620px]:hidden");
   const tiles = asked === null && look === "tiles";
   // Kalkyle is as wide as its sheet: the other projects step aside for it.
   const beside = !whole && part !== "costs";
@@ -353,7 +354,14 @@ export function ProjectView({
                   ) : (
                     <SheetApartNote t={t} lang={lang} row={row} go={() => toPart("costs")} />
                   )}
-                  {who ? <ResponsibleChips t={t} who={who} project={row.number} className="max-[1180px]:hidden" /> : null}
+                  {who ? (
+                    <ResponsibleChips
+                      t={t}
+                      who={who}
+                      project={row.number}
+                      className={whole ? "max-[1440px]:hidden" : "max-[1280px]:hidden"}
+                    />
+                  ) : null}
                 </>
               }
               summary={
