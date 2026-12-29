@@ -2,12 +2,15 @@ import type { Dec, PaymentMilestone } from "@omnie/finance";
 import { type DesktopUi, fill, formatDateShort, formatPercent, type Lang } from "@omnie/localization";
 import { useMemo, useRef } from "react";
 import { DoneBar } from "../components/done-bar.tsx";
+import { FindBar } from "../components/find-bar.tsx";
 import { Grid, type GridColumn } from "../components/grid.tsx";
 import { ShareCell } from "../components/share-cell.tsx";
 import { StateChip } from "../components/state-chip.tsx";
 import { useDone } from "../components/use-done.ts";
+import type { FindIn } from "../lib/find.ts";
 import { nextParts, overdueOn } from "../lib/payment-plan-record.ts";
 import { projectColours } from "../lib/project-colours.ts";
+import { useFind } from "../lib/use-find.ts";
 import { projectColumns } from "./grid-columns.tsx";
 
 // Betalingsplaner on a computer (components/grid.tsx): each plan a row, how much of it is invoiced as a bar in its project's
@@ -29,6 +32,8 @@ export interface PlanRow {
   readonly open: () => void;
 }
 const STATES = ["late", "coming", "done"] as const;
+const stateOf = (r: PlanRow, today: string): (typeof STATES)[number] =>
+  r.next === null ? "done" : overdueOn(r.next, today) ? "late" : "coming";
 
 export function PaymentPlansGrid({
   t,
@@ -53,7 +58,6 @@ export function PaymentPlansGrid({
     const w = t.grid.plans;
     const c = t.paymentPlans.columns;
     const colours = projectColours(numbers);
-    const stateOf = (r: PlanRow): (typeof STATES)[number] => (r.next === null ? "done" : overdueOn(r.next, today) ? "late" : "coming");
     const money = (key: string, name: string, pick: (r: PlanRow) => Dec | null): GridColumn<PlanRow> => ({
       key,
       name,
@@ -70,9 +74,9 @@ export function PaymentPlansGrid({
         kind: "choice",
         width: 122,
         options: STATES.map((key) => ({ key, name: w[key] })),
-        value: stateOf,
+        value: (r) => stateOf(r, today),
         cell: (r) => {
-          const state = stateOf(r);
+          const state = stateOf(r, today);
           return (
             <StateChip
               tone={state === "late" ? "bad" : state === "done" ? "good" : "plain"}
@@ -145,6 +149,15 @@ export function PaymentPlansGrid({
       },
     ];
   }, [t, lang, numbers, today, say]);
+  const inside = useMemo((): FindIn<PlanRow> => {
+    const w = t.grid.plans;
+    return {
+      text: (r) => [r.project, r.name, r.next?.name],
+      amount: (r) => r.toInvoice.toNumber(),
+      facets: [{ key: "state", label: w.state, of: (r) => stateOf(r, today), name: (v) => w[v as (typeof STATES)[number]], order: STATES }],
+    };
+  }, [t, today]);
+  const { find, set, shown } = useFind("payment-plans", plans, inside, (r) => r.key);
   return (
     <>
       <Grid
@@ -154,7 +167,8 @@ export function PaymentPlansGrid({
         label={t.app.paymentPlans}
         columns={columns}
         kept={2}
-        rows={plans}
+        rows={shown}
+        tools={<FindBar t={t} rows={plans} shown={shown.length} inside={inside} find={find} set={set} />}
         rowKey={(r) => r.key}
         rowName={(r) => r.name}
         open={(r) => r.open()}

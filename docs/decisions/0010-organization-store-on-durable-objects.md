@@ -121,6 +121,31 @@
   - ADR-0003: the customer hosts nothing.
   - FIN-002 (an approval records who, when, the version, the role and why), FIN-013 (a stale save or approval is refused,
     never merged) and FIN-014 (no integration or agent ever approves).
+- **Amendment 9, 2026-12-28, how the page reads (the owner's request that day: speed and feel):** no change to what is kept,
+  who sees it or the store's schema.
+  - **Why:** with an invented firm of 60 projects, I dag asked the portal 1,054 times, one record at a time, and stood ready
+    after 46 s on a phone (60 ms away, 9 Mbit/s, a quarter of a laptop's speed).
+  - **Many at once:** `GET /api/records/<kind>?ids=` gives up to 100 records whole in one answer, by the same rules as each
+    on its own. One that isn't there, or isn't the person's to see, is left out.
+  - **A mark:** every answer to a read has `omnie-mark`, which is another after each write in the organization (records,
+    customers, the crew plan, offer numbers). `GET /api/records-mark` gives it alone. It says that something was written, to
+    anyone signed in to the organization, and nothing of what, by whom or where.
+  - **The page's memory:** what a page read is kept in its memory, never in the browser's storage, and used again only while
+    the mark is what it was. The mark is asked for again when it is more than 15 seconds old, so nothing older is shown; a
+    save is still made from a version. All of it is let go of when the person is signed out, changes organization or loses a
+    role's access.
+  - **A colleague's change** is heard the same way while the page is looked at, and the open page reads again by itself.
+  - **Lists give 10,000 heads, not 500:** the oldest were left out without a word, which a firm's subcontractors' invoices
+    would have passed within a couple of years.
+  - **Historik:** the trail (`GET /api/records-audit`) is shown to the roles that already read it. It now says what each record
+    is called and its project, but only where the person's role reads that kind of record: a timesheet's line is without its
+    name to an administrator. `?before=<seq>` gives the ones before, up to 500 at a time.
+- **Amendment 10, 2026-12-28, who an offer is from:** the organization's `settings` record may hold `company`: its CVR number
+  (eight digits), address, postcode and town, phone and e-mail, written in Indstillinger by who may change the settings and
+  put under the organization's name on its offers and change orders.
+  - **The form is still 1:** the field is left out where nothing is given, so every record kept before reads as it did. A page
+    opened before this was deployed says it can't read a record that has it until it is loaded again.
+  - They are the organization's own details, not a customer's; every version keeps them, as it keeps the rest.
 
 ## Context
 

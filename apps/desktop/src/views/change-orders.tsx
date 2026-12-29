@@ -1,34 +1,43 @@
 import { type Dec, parseDecimal } from "@omnie/finance";
-import { type DesktopUi, fill, formatAmount, formatMoney, type Lang } from "@omnie/localization";
-import { Suspense, useMemo, useState } from "react";
+import { type DesktopUi, fill, formatAmount, type Lang } from "@omnie/localization";
+import { type ReactNode, Suspense, useMemo, useState } from "react";
 import type { Loaded } from "../app.tsx";
+import { DoneBar } from "../components/done-bar.tsx";
 import { AddFiles, EmptyPlace } from "../components/empty-place.tsx";
 import { FilterTabs } from "../components/filter-tabs.tsx";
+import { FindBar } from "../components/find-bar.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
 import { LookPicker } from "../components/look-button.tsx";
 import { Answer, EMPTY, PAGE_BODY, PageHead, TD, TH } from "../components/page.tsx";
-import { KpiStrip, PANEL_FOOT, Panel, Reading } from "../components/panel.tsx";
+import { PANEL_FOOT, Panel, Reading } from "../components/panel.tsx";
+import { PICK_AT, PICK_CELL, PickBar, PickBox, pickCell, pickedRow } from "../components/pick.tsx";
+import { Short } from "../components/short.tsx";
 import { OUTLINE, type StageOf, Stages } from "../components/stages.tsx";
-import { ExportButton, Kpi, Money } from "../components.tsx";
+import { useDone } from "../components/use-done.ts";
+import { ExportButton } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import {
   changeOrdersSay,
+  type Entry,
   type Filter,
   gather,
   inFilter,
   invoicedText,
+  labelOf,
   type Need,
   type Register,
   readInFull,
   sheetNumbers,
   signedText,
-  type Total,
   totals,
 } from "../lib/change-orders.ts";
-import { headlineMoney } from "../lib/finances.ts";
+import { headlineAmount, headlineMoney } from "../lib/finances.ts";
+import type { FindIn } from "../lib/find.ts";
 import type { SheetValue } from "../lib/ipc.ts";
 import { useLook } from "../lib/look.ts";
+import { type Begun, pressRow, usePicked } from "../lib/picked.ts";
 import { projectColours } from "../lib/project-colours.ts";
+import { useFind } from "../lib/use-find.ts";
 import { cn } from "../lib/utils.ts";
 // A type only: the project's page's way to Budgetter.
 import type { ToBudgets } from "./project-budget.tsx";
@@ -88,39 +97,6 @@ export function registerNotes(t: DesktopUi, register: Register, files: number): 
   ];
 }
 
-function Figures({ t, lang, total }: { t: DesktopUi; lang: Lang; total: ReturnType<typeof totals> }) {
-  // A total not known says why in the register's own words, with how many it would count.
-  const kpi = (label: string, figure: Total, notes: readonly string[]) =>
-    figure.amount.state === "known" ? (
-      <Kpi
-        t={t}
-        lang={lang}
-        label={label}
-        figure={{ state: "known", amount: figure.amount.amount, source: "budgetark" }}
-        notes={[counted(t, figure.count), ...notes]}
-      />
-    ) : (
-      <Kpi
-        t={t}
-        lang={lang}
-        label={label}
-        figure={{ state: "missing", reason: "incomplete" }}
-        notes={[]}
-        missingWhy={`${counted(t, figure.count)} · ${t.changeOrders.totalWhy[figure.amount.why]}`}
-      />
-    );
-  return (
-    <KpiStrip label={t.changeOrders.figures} className="mt-6 grid-cols-3 @max-[900px]/work:grid-cols-3 @max-[560px]/work:grid-cols-1">
-      {kpi(t.changeOrders.unsignedTotal, total.unsigned, [])}
-      {kpi(t.changeOrders.notInvoicedTotal, total.notInvoiced, [t.changeOrders.notInvoicedIs])}
-      {/* Only where there is one: nought of them is nothing to look at. */}
-      {total.invoicedUnknown.count === 0 && total.invoicedUnknown.amount.state === "known"
-        ? null
-        : kpi(t.changeOrders.invoicedUnknownTotal, total.invoicedUnknown, [])}
-    </KpiStrip>
-  );
-}
-
 const STAGES = ["unsigned", "not-invoiced", "invoiced-unknown", "settled"] as const satisfies readonly Need[];
 /** How each stage looks, in the colours a payment plan has (views/rate-track.tsx). */
 const STAGE: Readonly<Record<Need, Pick<StageOf<Need>, "icon" | "tone" | "bar">>> = {
@@ -130,8 +106,11 @@ const STAGE: Readonly<Record<Need, Pick<StageOf<Need>, "icon" | "tone" | "bar">>
   settled: { icon: "check", tone: "out", bar: "bg-series-invoiced" },
 };
 
+/** A change order's own: the sheet it is in, and its cell. */
+const keyOf = (e: Entry) => `${e.row.key} ${e.order.cell}`;
+
 /** Whether it is invoiced, in a word or two: the list's own column says it in full. */
-function invoicedShort(t: DesktopUi, lang: Lang, e: Register["entries"][number]): string {
+function invoicedShort(t: DesktopUi, lang: Lang, e: Entry): string {
   const w = t.changeOrders.tiles;
   const { state } = e.invoiced;
   return state === "yes" ? w.invoiced : state === "no" ? w.notInvoiced : state === "unknown" ? w.unknown : invoicedText(t, lang, e);
@@ -169,8 +148,11 @@ export function ChangeOrdersView({
   const register = useMemo(() => gather(projects ?? [], problems ?? []), [projects, problems]);
   const total = useMemo(() => totals(register), [register]);
   const says = changeOrdersSay(t, lang, total);
+  const unknown = [total.unsigned, total.notInvoiced, total.invoicedUnknown].map((x) => x.amount).find((x) => x.state === "unknown");
+  const why = unknown?.state === "unknown" ? t.changeOrders.totalWhy[unknown.why] : null;
   const files = loaded.data?.files.problems.length ?? 0;
-  const notes = registerNotes(t, register, files);
+  // What couldn't be read is said under the list; that a sheet simply has none, only in the export.
+  const notes = registerNotes(t, { ...register, none: [] }, files);
   const [chosen, setChosen] = useState<Filter>("all");
   const [look, setLook] = useLook("change-orders", true);
   const colours = useMemo(() => projectColours((projects ?? []).map((p) => p.number)), [projects]);
@@ -180,7 +162,24 @@ export function ChangeOrdersView({
   }, [register]);
   // A filter nothing is in any longer (after reading again) falls back to all.
   const filter: Filter = counts[chosen] > 0 ? chosen : "all";
-  const shown = register.entries.filter((e) => inFilter(filter, e));
+  const inside = useMemo(
+    (): FindIn<Entry> => ({
+      text: (e) => [e.order.label, invoicedShort(t, lang, e)],
+      amount: (e) => (e.order.amount.state === "amount" ? Number(e.order.amount.amount) : null),
+      facets: [
+        {
+          key: "project",
+          label: t.changeOrders.project,
+          of: (e) => e.row.number,
+          name: (n) => `${n} ${(projects ?? []).find((p) => p.number === n)?.name ?? ""}`.trim(),
+        },
+      ],
+    }),
+    [t, lang, projects],
+  );
+  const inTab = useMemo(() => register.entries.filter((e) => inFilter(filter, e)), [register, filter]);
+  const { find, set: setFind, shown } = useFind("change-orders", inTab, inside, keyOf);
+  const begun = useState(false);
   const tabs = [
     { key: "all", label: t.changeOrders.all },
     { key: "unsigned", label: t.changeOrders.unsigned, title: t.changeOrders.unsignedTitle, icon: "signature", tone: "text-ink-2" },
@@ -200,20 +199,7 @@ export function ChangeOrdersView({
       parseDecimal("0"),
     );
   };
-  const inProjects = new Set(register.entries.map((e) => e.row.key)).size;
   const all = register.entries.length;
-  const summary =
-    all === 0
-      ? null
-      : [
-          all === 1
-            ? t.changeOrders.summaryOne
-            : fill(inProjects === 1 ? t.changeOrders.summaryOneProject : t.changeOrders.summary, { count: all, projects: inProjects }),
-          counts.unsigned > 0 ? fill(t.changeOrders.summaryUnsigned, { count: counts.unsigned }) : null,
-          counts["not-invoiced"] > 0 ? fill(t.changeOrders.summaryNotInvoiced, { count: counts["not-invoiced"] }) : null,
-        ]
-          .filter((part) => part !== null)
-          .join(" · ");
   const numbers = useMemo(
     () => new Map((projects ?? []).map((p) => [p.number, sheetNumbers((p.plan?.changeOrders?.items ?? []).map((o) => o.label))])),
     [projects],
@@ -252,8 +238,12 @@ export function ChangeOrdersView({
             all,
           });
           const { leftIn, saidLeft } = await import("../lib/grid-left.ts");
-          const rows = leftIn("change-orders", shown, (e) => `${e.row.key} ${e.order.cell}`);
-          return saidLeft(t, "change-orders", changeOrdersReport(t, lang, rows, [...only, ...notes, t.changeOrders.note]));
+          const rows = leftIn("change-orders", shown, keyOf);
+          return saidLeft(
+            t,
+            "change-orders",
+            changeOrdersReport(t, lang, rows, [...only, ...registerNotes(t, register, files), t.changeOrders.note]),
+          );
         }}
       />
     ) : null;
@@ -293,14 +283,14 @@ export function ChangeOrdersView({
                   dark: at === "unsigned" && items.length > 0,
                   name: { unsigned: w.unsigned, "not-invoiced": w.notInvoiced, "invoiced-unknown": w.unknown, settled: w.invoiced }[at],
                   // Where one amount isn't known, how many they are: never a sum short of what the sheets hold.
-                  value: sum === null ? items.length : headlineMoney(lang, sum),
+                  value: sum === null ? items.length : headlineAmount(lang, sum, sum),
                   items: items.map((e) => {
                     const why = amountWhy(t, e.order.amount);
                     const of = e.order.amount.state === "amount" ? e.order.amount.amount : null;
                     // Its stage says how it stands: only what that leaves out is said.
                     const partly = at === "not-invoiced" && e.invoiced.state === "partly";
                     return {
-                      key: `${e.row.key} ${e.order.cell}`,
+                      key: keyOf(e),
                       name: e.row.name || e.row.number,
                       colour: colours.get(e.row.number),
                       marked: true,
@@ -316,7 +306,7 @@ export function ChangeOrdersView({
                         ),
                       size: of === null ? null : Number(of),
                       // The stage says it is unsigned: not twice.
-                      what: at === "unsigned" ? e.order.label.replace(/\s*\([^()]*underskr[^()]*\)\s*$/iu, "") : e.order.label,
+                      what: labelOf(e),
                       warn: why !== null,
                       note: why ?? (partly ? invoicedShort(t, lang, e) : null),
                       go: () => open(e.row.key),
@@ -341,94 +331,30 @@ export function ChangeOrdersView({
             </Suspense>
           ) : (
             <>
-              <Panel as="div" className="change-order-list overflow-clip">
-                <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b py-2 pr-2 pl-[16px]">
-                  <FilterTabs label={t.filter.label} tabs={tabs} counts={counts} chosen={filter} choose={setChosen} />
-                </div>
-                {/* A fixed layout, always its panel's width: the project and the amounts have widths of their own, the
-                  change order's text the rest; long words break rather than push it wider. */}
-                <table className="change-order-table w-full table-fixed border-collapse text-body">
-                  <caption className="sr-only">{t.changeOrders.caption}</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col" className={cn(TH, "change-project w-[20%] pl-4")}>
-                        {t.changeOrders.project}
-                      </th>
-                      <th scope="col" className={cn(TH, "change-head")}>
-                        {t.changeOrders.change}
-                      </th>
-                      <th scope="col" className={cn(TH, "w-[136px] text-right")}>
-                        {t.changeOrders.amount}
-                      </th>
-                      <th scope="col" className={cn(TH, "w-[100px] @min-[900px]/work:w-[136px]")}>
-                        {t.changeOrders.signed}
-                      </th>
-                      <th scope="col" className={cn(TH, "w-[19%] @min-[900px]/work:w-[13%]")}>
-                        {t.changeOrders.invoiced}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="[&>tr+tr>*]:border-border [&>tr+tr>*]:border-t">
-                    {shown.map((e) => {
-                      const why = amountWhy(t, e.order.amount);
-                      return (
-                        // The whole row opens the project, as a row of Projekter does; its name stays the button the
-                        // keyboard and a screen reader use (the QA run of 2026-12-18 found the row doing nothing).
-                        <tr
-                          key={`${e.row.key} ${e.order.cell}`}
-                          onClick={() => open(e.row.key)}
-                          className={`need-${e.need} cursor-pointer hover:bg-hover`}
-                        >
-                          <td className={cn(TD, "pl-4")}>
-                            <button
-                              type="button"
-                              className="row-link cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
-                              onClick={() => open(e.row.key)}
-                            >
-                              <span className="number mr-1 text-ink-3 tabular-nums">{e.row.number}</span> {e.row.name}
-                            </button>
-                          </td>
-                          <th scope="row" className={cn(TD, "text-left font-normal")}>
-                            <span className="change-label block">{e.order.label}</span>
-                            <span className="change-cell block text-note text-ink-3">{fill(t.project.cell, { cell: e.order.cell })}</span>
-                          </th>
-                          <td className={cn(TD, "change-amount text-right tabular-nums")}>
-                            {why === null && e.order.amount.state === "amount" ? (
-                              e.order.amount.amount.startsWith("-") ? (
-                                // A deduction in red, written whole with a true minus: in its own span the sign alone is a
-                                // text a contrast check can't judge.
-                                <span className="neg text-bad">
-                                  {formatMoney(lang, e.order.amount.amount, "DKK").replace(/^-/, "\u2212")}
-                                </span>
-                              ) : (
-                                <Money lang={lang} amount={e.order.amount.amount} />
-                              )
-                            ) : (
-                              <span className="missing text-ink-3">{why}</span>
-                            )}
-                          </td>
-                          <td
-                            className={cn(TD, "change-signed", e.order.signed ? "text-ink-3" : "font-medium text-warn")}
-                            data-label={t.changeOrders.signed}
-                          >
-                            {/* The one thing to act on in the list, marked as such: the pen, in amber. */}
-                            {e.order.signed ? null : <Icon name="signature" size={15} className="mr-1.5 inline align-[-3px]" />}
-                            {signedText(t, e)}
-                          </td>
-                          <td
-                            className={cn(TD, "change-invoiced", e.invoiced.state === "unknown" ? "text-ink-3" : undefined)}
-                            data-label={t.changeOrders.invoiced}
-                          >
-                            {invoicedText(t, lang, e)}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </Panel>
-              {/* After the list: the answer has said what matters of them. */}
-              <Figures t={t} lang={lang} total={total} />
+              <Sheets
+                t={t}
+                lang={lang}
+                entries={shown}
+                open={open}
+                begun={begun}
+                short={why}
+                left={shown.length === inTab.length && filter !== "unsigned" ? worth("not-invoiced") : null}
+                tools={
+                  <>
+                    <FilterTabs label={t.filter.label} tabs={tabs} counts={counts} chosen={filter} choose={setChosen} />
+                    <FindBar
+                      t={t}
+                      rows={inTab}
+                      shown={shown.length}
+                      inside={inside}
+                      find={find}
+                      set={setFind}
+                      pick={begun}
+                      className="@min-[900px]/work:max-w-[60%] @max-[899px]/work:w-full"
+                    />
+                  </>
+                }
+              />
             </>
           )}
         </>
@@ -464,7 +390,6 @@ export function ChangeOrdersView({
             toBudgets={records.toBudgets}
             sender={records.sender}
             sheets={{
-              summary: tiles || grid ? null : summary,
               about: t.changeOrders.note,
               actions: exportButton,
               body: listing,
@@ -485,7 +410,6 @@ export function ChangeOrdersView({
       <div className={PAGE_BODY}>
         <PageHead
           title={t.app.changeOrders}
-          summary={tiles || grid ? null : summary}
           info={t.changeOrders.note}
           actions={
             <>
@@ -497,5 +421,187 @@ export function ChangeOrdersView({
         {listing}
       </div>
     </section>
+  );
+}
+
+/** Every change order in one line, and what several of them come to. */
+function Sheets({
+  t,
+  lang,
+  entries,
+  open,
+  begun,
+  tools,
+  short,
+  left,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  entries: readonly Entry[];
+  open: (key: string) => void;
+  begun: Begun;
+  tools: ReactNode;
+  /** Why what they come to isn't known: a sheet holds more than the list, or can't be reconciled. */
+  short: string | null;
+  /** What is left to invoice of all of them, where they are all shown or the tab asks for it; null where it isn't known. */
+  left: Dec | null;
+}) {
+  const w = t.changeOrders;
+  const picked = usePicked(entries.map(keyOf), begun);
+  const { hand, say } = useDone();
+  const of = entries.filter((e) => picked.has(keyOf(e)));
+  // One whose amount isn't known leaves the sum out: never a sum short of them.
+  const sumOf = (some: readonly Entry[]) =>
+    some.reduce<Dec | null>(
+      (n, { order: { amount } }) => (n === null || amount.state !== "amount" ? null : n.plus(parseDecimal(amount.amount))),
+      parseDecimal("0"),
+    );
+  const sum = sumOf(of);
+  const whole = short === null ? sumOf(entries) : null;
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the keys are for the rows' own buttons in it.
+    <div onKeyDown={picked.keys}>
+      <Panel as="div" className="change-order-list overflow-clip">
+        <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b py-2 pr-2 pl-[16px]">
+          {tools}
+        </div>
+        {/* A fixed layout, always its panel's width: the project and the amounts have widths of their own, the
+          change order's text the rest; long words break rather than push it wider. */}
+        <table className="change-order-table w-full table-fixed border-collapse text-body">
+          <caption className="sr-only">{w.caption}</caption>
+          <thead>
+            <tr>
+              <th scope="col" className={cn(TH, PICK_CELL, "change-project w-[20%] @min-[1000px]/work:w-[26%]")} {...pickCell(picked)}>
+                {w.project}
+              </th>
+              <th scope="col" className={cn(TH, "change-head")}>
+                {w.change}
+              </th>
+              <th scope="col" className={cn(TH, "w-[136px] text-right")}>
+                {w.amount}
+              </th>
+              <th scope="col" className={cn(TH, "w-[100px] @min-[1000px]/work:w-[116px]")}>
+                {w.signed}
+              </th>
+              <th scope="col" className={cn(TH, "w-[19%] @min-[900px]/work:w-[13%]")}>
+                {w.invoiced}
+              </th>
+            </tr>
+          </thead>
+          <tbody className="[&>tr+tr>*]:border-border [&>tr+tr>*]:border-t">
+            {entries.map((e) => {
+              const why = amountWhy(t, e.order.amount);
+              const label = labelOf(e);
+              const key = keyOf(e);
+              const { state } = e.invoiced;
+              return (
+                // The whole row opens the project, as a row of Projekter does; its name stays the button the
+                // keyboard and a screen reader use (the QA run of 2026-12-18 found the row doing nothing).
+                <tr
+                  key={key}
+                  data-pick={key}
+                  onClick={pressRow(picked, key, () => open(e.row.key))}
+                  className={cn(`need-${e.need} cursor-pointer`, pickedRow(picked, key))}
+                >
+                  <td className={cn(TD, PICK_CELL)} {...pickCell(picked)}>
+                    <PickBox t={t} picked={picked} id={key} name={label} className={PICK_AT} />
+                    <button
+                      type="button"
+                      className="row-link cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-ink decoration-[var(--line-strong)] underline-offset-[3px] hover:underline"
+                    >
+                      <span className="number mr-1 text-ink-3 tabular-nums">{e.row.number}</span> {e.row.name}
+                    </button>
+                  </td>
+                  {/* Where it is in the sheet, for who looks it up there: under the pointer. */}
+                  <th scope="row" className={cn(TD, "text-left font-normal")} title={fill(t.project.cell, { cell: e.order.cell })}>
+                    <span className="change-label">{label}</span>
+                  </th>
+                  <td className={cn(TD, "change-amount text-right font-medium text-ink tabular-nums")}>
+                    {why === null && e.order.amount.state === "amount" ? (
+                      // A deduction in red, written whole with a true minus.
+                      <span className={e.order.amount.amount.startsWith("-") ? "neg text-bad" : undefined}>
+                        {formatAmount(lang, e.order.amount.amount).replace(/^-/, "\u2212")}
+                      </span>
+                    ) : (
+                      <span className="missing font-normal text-ink-3">{why}</span>
+                    )}
+                  </td>
+                  <td
+                    className={cn(TD, "change-signed", e.order.signed ? "text-ink-3" : "font-medium text-warn")}
+                    data-label={w.signed}
+                    title={signedText(t, e)}
+                  >
+                    {/* The one thing to act on in the list, marked as such: the pen, in amber. The sheet never says one is
+                        signed, so the rest have no tick. */}
+                    {e.order.signed ? (
+                      <Short said={signedText(t, e)}>–</Short>
+                    ) : (
+                      <>
+                        <Icon name="signature" size={15} className="mr-1.5 inline align-[-3px]" />
+                        {signedText(t, e)}
+                      </>
+                    )}
+                  </td>
+                  <td
+                    className={cn(TD, "change-invoiced", state === "unknown" || state === "nothing" ? "text-ink-3" : undefined)}
+                    data-label={w.invoiced}
+                    title={state === "yes" || state === "no" ? undefined : invoicedText(t, lang, e)}
+                  >
+                    {state === "yes" ? (
+                      <Short said={w.yes} icon="check" className="text-good" />
+                    ) : state === "partly" ? (
+                      <Short said={invoicedText(t, lang, e)}>{formatAmount(lang, e.invoiced.invoiced)}</Short>
+                    ) : state === "unknown" ? (
+                      <Short said={invoicedText(t, lang, e)}>{w.unknown}</Short>
+                    ) : (
+                      invoicedText(t, lang, e)
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+          {/* What those shown come to: a tab or a filter above says of which. One whose amount isn't known leaves it out. */}
+          {entries.length > 1 ? (
+            <tfoot>
+              <tr className="change-total border-border border-t">
+                <th scope="row" colSpan={2} className={cn(TD, "text-left font-normal text-ink-3 tabular-nums")}>
+                  {counted(t, entries.length)}
+                </th>
+                <td className={cn(TD, "text-right font-semibold text-ink tabular-nums")}>
+                  {whole === null ? (
+                    <Short said={short ?? t.changeOrders.totalWhy["amount-unreadable"]}>–</Short>
+                  ) : (
+                    formatAmount(lang, whole.toFixed()).replace(/^-/, "\u2212")
+                  )}
+                </td>
+                <td colSpan={2} className={cn(TD, "text-ink-3 tabular-nums")}>
+                  {left === null || left.isZero() ? null : `${w.notInvoiced}: ${formatAmount(lang, left.toFixed())}`}
+                </td>
+              </tr>
+            </tfoot>
+          ) : null}
+        </table>
+        {entries.length === 0 ? <p className={cn(EMPTY, "m-0 p-5")}>{t.find.none}</p> : null}
+      </Panel>
+      <PickBar
+        t={t}
+        picked={picked}
+        of={entries.length}
+        sum={sum === null || of.length === 0 ? null : headlineMoney(lang, sum)}
+        actions={[
+          {
+            key: "export",
+            icon: "export",
+            label: t.find.export,
+            run: () =>
+              void Promise.all([import("../lib/export.ts"), import("../lib/save-report.ts")])
+                .then(([x, y]) => y.saveReport(t, [t.export.changeOrders], x.changeOrdersReport(t, lang, of, [w.note])))
+                .then((said) => (said ? say(said) : undefined)),
+          },
+        ]}
+      />
+      <DoneBar t={t} hand={hand} />
+    </div>
   );
 }

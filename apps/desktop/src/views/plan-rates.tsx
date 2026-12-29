@@ -21,8 +21,8 @@ import { datesAgainstPhases, overdueOn } from "../lib/payment-plan-record.ts";
 import { dueIn, type RateMark, type RateMonth, type RateState, ROOM, rateState, ratesOf, withDue } from "../lib/plan-rates.ts";
 import { LABEL_ROOM, monthAt, monthIndex, monthLabels, spaced } from "../lib/timeline.ts";
 import { cn } from "../lib/utils.ts";
-import { amount } from "./calculation-editor.tsx";
 import { CELL, HEAD, NUM, TABLE } from "./finances.tsx";
+import { amount } from "./record-words.tsx";
 import { ChartOrTable } from "./stade-chart.tsx";
 import { OPEN_PART } from "./subcontracts-chart.tsx";
 
@@ -40,8 +40,8 @@ import { OPEN_PART } from "./subcontracts-chart.tsx";
 
 /** The mark of each state: 10px, a 2px breath around it; overdue turned to a diamond. */
 const MARK: Record<RateState, string> = {
-  invoiced: "size-[10px] rounded-[3px] bg-series-invoiced forced-colors:forced-color-adjust-none forced-colors:bg-[Highlight]",
-  coming: cn("size-[10px] rounded-[3px] [--part:var(--series-invoiced)]", OPEN_PART),
+  invoiced: "size-[10px] rounded-[4px] bg-series-invoiced forced-colors:forced-color-adjust-none forced-colors:bg-[Highlight]",
+  coming: cn("size-[10px] rounded-[4px] [--part:var(--series-invoiced)]", OPEN_PART),
   overdue: "size-[9px] rotate-45 rounded-[2px] bg-bad forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]",
 };
 /** A month's sum, in the same three: invoiced filled, overdue red, to come open. */
@@ -411,6 +411,17 @@ export function PlanRates({
       : null,
   ].filter((n) => n !== null);
 
+  // What the marks are, on the readout's second line until something is held or moved.
+  const key = (
+    <ChartKey
+      className="pt-1.5"
+      keys={[
+        [MARK.invoiced, r.invoiced],
+        [MARK.coming, r.coming],
+        [cn(MARK.overdue, "mx-px"), r.overdue],
+      ]}
+    />
+  );
   return (
     <Panel aria-labelledby="plan-rates-title" className="plan-rates overflow-clip">
       <PanelHead
@@ -421,7 +432,7 @@ export function PlanRates({
       />
       {/* The answer, or what the pointer is over; while an instalment is held, what moving it means; then what was done, with
           the way back. Two lines wherever one can be held, so the chart under them never moves. */}
-      <div className={cn("plan-rates-readout px-5 pt-1 text-body text-ink-2 tabular-nums", canMove && !asTable ? "h-[50px]" : "h-[25px]")}>
+      <div className={cn("plan-rates-readout px-5 pt-1 text-body text-ink-2 tabular-nums", asTable ? "h-[25px]" : "h-[50px]")}>
         {held && heldRate && heldPlan ? (
           <>
             <p className="m-0 flex min-w-0 items-center gap-2">
@@ -433,7 +444,7 @@ export function PlanRates({
                 <Roll text={formatDate(lang, held.due)} />
               </span>
               {heldSteps === 0 ? null : (
-                <span className="rate-steps shrink-0 rounded-full bg-highlight px-2 font-medium text-note text-selected leading-[20px]">
+                <span className="rate-steps shrink-0 rounded-full bg-highlight px-2 font-medium text-[var(--accent-ink)] text-note leading-[20px]">
                   <Roll text={fill(heldSteps > 0 ? r.hold.later : r.hold.earlier, { count: Math.abs(heldSteps) })} />
                 </span>
               )}
@@ -509,11 +520,10 @@ export function PlanRates({
                 ) : null}
               </p>
             ) : (
-              <p className="m-0 mt-1 flex items-center gap-1.5 truncate text-note text-ink-3">
-                <span aria-hidden="true">↔</span>
-                {r.hold.hint}
-              </p>
+              // The hand over an instalment says it to the eye.
+              <p className="sr-only">{r.hold.hint}</p>
             )}
+            {asTable || moved ? null : key}
           </>
         )}
       </div>
@@ -521,14 +531,6 @@ export function PlanRates({
         <RatesTable t={t} lang={lang} plans={plans} today={today} planTitle={planTitle} />
       ) : (
         <>
-          <ChartKey
-            className="px-5 pt-2"
-            keys={[
-              [MARK.invoiced, r.invoiced],
-              [MARK.coming, r.coming],
-              [cn(MARK.overdue, "mx-px"), r.overdue],
-            ]}
-          />
           <ScrollX className="mx-5 mt-2 pb-3" outer={scroller}>
             <div className="rates-body" style={grid} onPointerLeave={() => setOver(null)}>
               <div className="rates-head h-[38px] items-center border-border border-b text-note text-ink-3" aria-hidden="true">
@@ -635,7 +637,7 @@ export function PlanRates({
                                         {/* Where it was, and the way it has come. */}
                                         <span
                                           aria-hidden="true"
-                                          className="rate-was absolute size-[10px] rounded-[3px] border-[1.5px] border-ink-3 border-dashed"
+                                          className="rate-was absolute size-[10px] rounded-[4px] border-[1.5px] border-ink-3 border-dashed"
                                         />
                                         <span
                                           aria-hidden="true"

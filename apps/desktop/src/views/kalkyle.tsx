@@ -20,6 +20,7 @@ import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { amountForInput, editable, lineRef, parseTypedNumber, sheetFigure } from "../lib/adjust.ts";
 import { bySheet } from "../lib/by-sheet.ts";
+import { withoutUnsigned } from "../lib/change-orders.ts";
 import type { CostTypes } from "../lib/cost-types.ts";
 import { kalkyleSource } from "../lib/export.ts";
 import { COST_LINES } from "../lib/folds.ts";
@@ -537,11 +538,11 @@ export function Key({ t, className }: { t: DesktopUi; className?: string }) {
   return (
     <span aria-hidden="true" className={cn("text-note text-ink-2", className)}>
       <span className="flex items-center gap-2">
-        <span className="size-[10px] rounded-[3px] bg-gain forced-colors:bg-[GrayText]" />
+        <span className="size-[10px] rounded-[4px] bg-gain forced-colors:bg-[GrayText]" />
         {t.kalkyle.db}
       </span>
       <span className="flex items-center gap-2">
-        <span className="size-[10px] rounded-[3px] bg-[var(--tint)] forced-colors:bg-[CanvasText]" />
+        <span className="size-[10px] rounded-[4px] bg-[var(--tint)] forced-colors:bg-[CanvasText]" />
         {t.kalkyle.costs}
       </span>
     </span>
@@ -562,7 +563,7 @@ function Move({ lang, value }: { lang: Lang; value: SheetValue }) {
   if (n === null || n === 0) return null;
   return (
     <span className={cn("inline-flex items-center gap-1.5 font-semibold text-body tabular-nums", n > 0 ? "text-warn" : "text-gain")}>
-      <span aria-hidden="true" className={cn("text-[10px]", n > 0 && "rotate-180")}>
+      <span aria-hidden="true" className={cn("text-note", n > 0 && "rotate-180")}>
         ▼
       </span>
       {minus(formatSignedAmount(lang, (value as { amount: string }).amount))}
@@ -643,7 +644,7 @@ function Sheet({
               <Key t={t} className="grid gap-1.5 pb-3" />
             </td>
             {STEPS.map((step) => (
-              <td key={step} className={cn("px-3 pt-4 pb-3 align-bottom", step === "actual" && cn(ACTUAL, "rounded-t-[14px]"))}>
+              <td key={step} className={cn("px-3 pt-4 pb-3 align-bottom", step === "actual" && cn(ACTUAL, "rounded-t-[12px]"))}>
                 <span aria-hidden="true" className="ml-auto grid w-[72px] justify-items-center gap-1.5">
                   {step === "correction" ? (
                     <span className="grid h-[120px] place-items-center whitespace-nowrap">
@@ -701,7 +702,7 @@ function Sheet({
           {k.income.map((l) => (
             <tr key={`${l.label} ${l.signed}`} className={l.signed ? undefined : "text-ink-3"}>
               <th scope="row" className={NAME}>
-                {l.label || w.contract}
+                {(l.signed ? l.label : withoutUnsigned(l.label)) || w.contract}
                 {l.signed ? null : (
                   <span className="mt-0.5 flex items-center gap-1.5 text-note text-warn">
                     <Icon name="signature" size={13} />
@@ -837,7 +838,7 @@ function Sheet({
               {w.dg}
             </th>
             {STEPS.map((step) => (
-              <td key={step} className={cn(TD, step === "actual" && cn(ACTUAL, "rounded-b-[14px]"))}>
+              <td key={step} className={cn(TD, step === "actual" && cn(ACTUAL, "rounded-b-[12px]"))}>
                 {step === "correction" ? null : k.dg[step] === null ? (
                   <Figure t={t} lang={lang} value={{ state: "blank" }} />
                 ) : (
@@ -896,7 +897,7 @@ function Track({ used, most, gain = false, className }: { used: number; most: nu
       </span>
       {used > 100 ? (
         <span
-          className="used-over -inset-y-[2px] absolute ml-px min-w-[2px] rounded-r-[1px] bg-bad forced-colors:bg-[Highlight]"
+          className="used-over -inset-y-[2px] absolute ml-px min-w-[2px] rounded-r-[2px] bg-bad forced-colors:bg-[Highlight]"
           style={{ left: at(100), width: `calc(${at(used)} - ${at(100)})` }}
         />
       ) : null}
@@ -1253,7 +1254,7 @@ function Five({
   tone?: boolean;
 }) {
   return (
-    <dl className="m-0 grid gap-0 rounded-[14px] bg-surface-2 px-3.5 py-1.5 text-body">
+    <dl className="m-0 grid gap-0 rounded-[12px] bg-surface-2 px-3.5 py-1.5 text-body">
       {STEPS.map((step) => {
         const v = cells[step];
         return (

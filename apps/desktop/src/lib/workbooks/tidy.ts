@@ -1,4 +1,5 @@
 import { type Cell, isDateFormat, isError, type Look, type Restyle } from "@omnie/workbook";
+import { TOTAL } from "../total-words.ts";
 import type { Desk, Width } from "./desk.ts";
 import { charactersOf, fitted } from "./geometry.ts";
 
@@ -27,8 +28,6 @@ const STRONG = { weight: "medium", color: "#1c1c1a" } as const;
 const OVER = { weight: "thin", color: "#1c1c1a" } as const;
 const BAND = "#f4f4f1";
 
-/** What a total's row is called, in either language. */
-export const TOTAL = /^(i alt|sum|total|totalt|samlet|subtotal|ialt|resultat)\b|\b(i alt|total)$/i;
 /** Heads over what goes with a row rather than being it. */
 const BESIDE = /^(nr|no|nummer|number|id|#|valuta|currency|note|noter|notes|bemærkning(er)?|kommentar(er)?|comments?|kilde|source)\.?$/i;
 /** Heads over numbers that name something and are never added up: "2026" isn't 2.026. */

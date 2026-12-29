@@ -18,6 +18,9 @@ export const TrailWord = createContext("");
 /** A page's title, in its bar: large, as the name on a door. */
 export const H1 = "m-0 min-w-0 truncate font-bold text-[22px] leading-[1.25] tracking-[-0.03em] max-[900px]:text-[28px]";
 
+/** A record's name: smaller than a place's, beside the way back. */
+const HEAD_OF_RECORD = "text-[18px] max-[900px]:text-[20px]";
+
 /** How far down a narrow window its strip reaches (index.css's .topbar). */
 const STRIP = 44;
 
@@ -27,6 +30,7 @@ const STRIP = 44;
  * the title has scrolled away, a strip at the top says it. */
 export function PageHead({
   title,
+  rename,
   parent,
   headingRef,
   beside,
@@ -37,6 +41,16 @@ export function PageHead({
   className,
 }: {
   title: ReactNode;
+  /** Where the title is the person's to write, as its own field. */
+  rename?:
+    | {
+        readonly label: string;
+        readonly value: string;
+        readonly maxLength: number;
+        readonly change: (value: string) => void;
+        readonly ref?: Ref<HTMLInputElement>;
+      }
+    | undefined;
   /** What this page was opened from, as a way back: a record's list. */
   parent?: { readonly label: string; readonly go: () => void } | undefined;
   headingRef?: Ref<HTMLHeadingElement>;
@@ -78,6 +92,22 @@ export function PageHead({
       sayInBar(null);
     };
   }, [word, record]);
+  const heading = (
+    <h1
+      ref={headingRef}
+      id={info ? headingId : undefined}
+      tabIndex={-1}
+      data-long={(word !== null && word.length > 13) || undefined}
+      title={typeof title === "string" ? title : undefined}
+      className={cn(
+        H1,
+        parent && HEAD_OF_RECORD,
+        rename ? "min-w-[9ch] whitespace-pre px-2 text-transparent" : parent && "max-[600px]:line-clamp-2 max-[600px]:whitespace-normal",
+      )}
+    >
+      {title}
+    </h1>
+  );
   return (
     <>
       <header ref={head} className={cn("view-head page-bar", parent && "of-record", className)}>
@@ -93,21 +123,34 @@ export function PageHead({
               </span>
             </nav>
           ) : null}
-          <h1
-            ref={headingRef}
-            id={info ? headingId : undefined}
-            tabIndex={-1}
-            title={typeof title === "string" ? title : undefined}
-            className={cn(H1, parent && "text-[18px] max-[900px]:text-[20px] max-[600px]:line-clamp-2 max-[600px]:whitespace-normal")}
-          >
-            {title}
-          </h1>
+          {rename ? (
+            // The name is where it is written: the heading under it gives the field its width, and its words to a screen reader.
+            <span className="page-rename -ml-2 grid min-w-0 max-[900px]:w-full [&>*]:[grid-area:1/1]">
+              {heading}
+              <input
+                ref={rename.ref}
+                type="text"
+                aria-label={rename.label}
+                placeholder={rename.label}
+                maxLength={rename.maxLength}
+                value={rename.value}
+                onChange={(e) => rename.change(e.target.value)}
+                className={cn(
+                  H1,
+                  HEAD_OF_RECORD,
+                  "w-full rounded-[8px] border-0 bg-transparent px-2 text-ink hover:bg-hover focus:bg-card",
+                )}
+              />
+            </span>
+          ) : (
+            heading
+          )}
           {info ? <AboutButton about={about} of={headingId} /> : null}
           {beside}
           {summary ? (
             <p
               className={cn(
-                "subtitle m-0 min-w-0 shrink-[99] truncate text-ink-3 tabular-nums",
+                "subtitle m-0 min-w-0 shrink-[9999] truncate text-ink-3 tabular-nums",
                 // A record's is its version and when it was saved: some of it stays however long the name.
                 // A project's is only its number (`gives-way`): it goes before a letter of the name does.
                 parent && "min-w-[9rem] has-[>.gives-way]:min-w-0 max-[1180px]:has-[>.gives-way]:sr-only",
@@ -156,6 +199,13 @@ export function Answer({ live = false, flush = false, className, ...props }: Com
 /** The room under the answer: 21px to what follows, in a grid that already gives 14px of it, too. */
 export const ANSWER_ROOM = "mb-6 [.grid.gap-4>&]:mb-2";
 
+/** The answer with what filters the page beside it, under it where there is no room. */
+export const ANSWER_ROW = cn(
+  // The controls are taller than the words: they reach out of the row, so the answer stands where it does on every page.
+  "answer-row flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-6 [&>:not(.answer)]:-my-[9px]",
+  ANSWER_ROOM,
+);
+
 /** A part of a section, under its h2: 13px semibold in ink. */
 export const H3 = "m-0 font-semibold text-body text-ink";
 
@@ -186,6 +236,10 @@ export const FIELD =
 /** A native select, as FIELD, with the drawn chevron the other selects have; a long option is cut in the field. */
 export const SELECT = `${FIELD} cursor-pointer appearance-none text-ellipsis bg-[image:var(--chevron)] bg-[position:right_11px_center] bg-no-repeat pr-[34px]`;
 
+/** A select that narrows what a page shows: the pill the find line's own filters are (find-bar.tsx), so every filter looks alike. */
+export const SELECT_PILL =
+  "h-8 w-auto min-w-0 max-w-[230px] field-sizing-content flex-none cursor-pointer appearance-none text-ellipsis rounded-full border border-line bg-[image:var(--chevron)] bg-[position:right_11px_center] bg-surface bg-no-repeat py-0 pr-[30px] pl-3 text-body text-ink-2 hover:border-line-strong hover:text-ink focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11 pointer-coarse:pl-4";
+
 /** A field that is the text it holds until it is taken hold of: no box at rest, a tint under the pointer, its edge and the
  * focus ring while it is typed in (a line of a quote, a property beside it). An empty one, and any on a touch screen, keeps
  * a tint, so it is seen to be a field. */
@@ -207,7 +261,7 @@ export const FIELD_LABEL = "text-note text-ink-2";
 /** The cells of an editor's table as a sheet's: the text itself, no box round each until it is pointed at or typed in; an
  * empty one, and any on a touch screen, keeps a tint, so it is seen to be a field (as QUIET_FIELD, for a whole table). */
 export const QUIET_CELLS =
-  "[&_td_:is(input,select,textarea):not([type=checkbox])]:-mx-2 [&_td_:is(input,select,textarea):not([type=checkbox])]:w-[calc(100%+var(--spacing)*4)] [&_td_:is(input,textarea):not([type=checkbox])]:px-2 [&_td_select]:pl-2 [&_td_:is(input,select,textarea):not([type=checkbox]):enabled:not(:focus)]:border-transparent [&_td_:is(input,select,textarea):not([type=checkbox]):enabled:not(:focus)]:bg-transparent [&_td_:is(input,select,textarea):not([type=checkbox]):enabled:not(:focus):hover]:bg-hover [&_td_:is(input,textarea):not([type=checkbox]):enabled:not(:focus):placeholder-shown]:bg-surface-2 pointer-coarse:[&_td_:is(input,select,textarea):not([type=checkbox]):enabled:not(:focus)]:bg-surface-2";
+  "[&_td_:is(input,select,textarea):not([type=checkbox])]:-mx-2 [&_td_:is(input,select,textarea):not([type=checkbox])]:w-[calc(100%+var(--spacing)*4)] [&_td_:is(input,textarea):not([type=checkbox])]:px-2 [&_td_select]:pl-2 [&_td_:is(input,select,textarea):not([type=checkbox]):enabled:not(:focus)]:border-transparent [&_td_:is(input,select,textarea):not([type=checkbox]):enabled:not(:focus)]:bg-transparent [&_td_:is(input,select,textarea):not([type=checkbox]):enabled:not(:focus):hover]:bg-hover [&_td_:is(input,textarea):not([type=checkbox]):enabled:not(:focus):placeholder-shown]:bg-surface-2 pointer-coarse:[&_td_:is(input,select,textarea):not([type=checkbox]):enabled:not(:focus)]:bg-surface-2 pointer-coarse:[&_td_:is(input,select,textarea):not([type=checkbox])]:-mx-1 pointer-coarse:[&_td_:is(input,select,textarea):not([type=checkbox])]:w-[calc(100%+var(--spacing)*2)]";
 
 /** On a record's editor (a calculation, a budget, a payment plan, a change order): a field that can't be changed, as on
  * an approved or signed record, reads as text, in ink at full strength, a select without its chevron; not a grey box at

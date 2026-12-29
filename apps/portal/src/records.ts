@@ -7,7 +7,7 @@
 //   PUT  /api/records/<kind>/<id>                      a save: { version, title, project, body, note? }; 409 if not from the head
 //   GET  /api/records/<kind>/<id>/history              its versions, newest first
 //   POST /api/records/<kind>/<id>/approve              { version, note }: freezes it at that version, saying why
-//   GET  /api/records-audit[?limit=<n>]                the organization's audit trail, newest first
+//   GET  /api/records-audit[?limit=<n>&before=<seq>]   the organization's audit trail, newest first
 //   GET  /api/my-work                                  the projects whose crew names the signed-in person (module 7)
 //   GET  /api/crew-plan                                the organization's one crew plan, and its revision
 //   PUT  /api/crew-plan                                {revision, plan}; 409 with a colleague's where one saved since
@@ -115,7 +115,16 @@ import { badRequest, type Ctx, forbidden, notFound, readJson } from "./ctx.ts";
 import { documentsAnswer, isDocumentsPath } from "./documents.ts";
 import { documentsOn, type Env } from "./env.ts";
 import { holds, type Session } from "./session.ts";
-import { type Actor, CREW_PLAN_BYTES, type KeptCrewPlan, type OrgRecords, type RecordHead, type Written } from "./store/records.ts";
+import {
+  type Actor,
+  CREW_PLAN_BYTES,
+  type KeptCrewPlan,
+  type NewestOf,
+  type OrgRecords,
+  type RecordHead,
+  type StoredRecord,
+  type Written,
+} from "./store/records.ts";
 import { json } from "./util.ts";
 import { isWorkbooksPath, workbooksAnswer } from "./workbooks.ts";
 
@@ -192,15 +201,12 @@ async function checkBudget(store: OrgRecords, body: Record<string, unknown>, pro
   const { basis } = read.budget;
   const found = await store.get(basis.kind, basis.id);
   // The project's approved budgets and what each revises: the newest is the chain's end.
-  const approved = await Promise.all(
-    (await store.list("budget", project))
-      .filter((r) => r.state === "approved")
-      .map(async (r) => {
-        const kept = await store.get("budget", r.id);
-        const revises = kept?.body.stage === "revision" ? readBudget(kept.body) : null;
-        return { id: r.id, approvedAt: r.approvedAt, revises: revises?.ok ? revises.budget.basis.id : null };
-      }),
-  );
+  const approved = (await wholeOf(store, "budget", { projects: [project] }))
+    .filter((r) => r.head.state === "approved")
+    .map(({ head, body }) => {
+      const revises = body.stage === "revision" ? readBudget(body) : null;
+      return { id: head.id, approvedAt: head.approvedAt, revises: revises?.ok ? revises.budget.basis.id : null };
+    });
   const problem = basisProblem(read.budget, project, found ? found.head : null, newestApproved(approved));
   if (problem) return problem;
   // The signed change orders it takes in (module 4): each the project's, signed, at the version signed, in its currency.
@@ -233,14 +239,9 @@ async function checkChangeOrder(
 ): Promise<ChangeOrderProblem | null> {
   const read = readChangeOrder(body);
   if (!read.ok || project === null) return null;
-  const others = await Promise.all(
-    (await store.list("change-order", project))
-      .filter((r) => r.id !== at.id)
-      .map(async (r) => {
-        const kept = await store.get("change-order", r.id);
-        return { id: r.id, number: typeof kept?.body.number === "string" ? kept.body.number : "" };
-      }),
-  );
+  const others = (await wholeOf(store, "change-order", { projects: [project] }))
+    .filter((r) => r.head.id !== at.id)
+    .map(({ head, body }) => ({ id: head.id, number: typeof body.number === "string" ? body.number : "" }));
   return changeOrderProblem(read.order, at.id, others, at.approving);
 }
 
@@ -374,19 +375,26 @@ async function planOf(store: OrgRecords): Promise<SharedCrewPlan> {
   return read?.ok ? read.plan : EMPTY_CREW_PLAN;
 }
 
+/** Every record of a kind (some projects', or one person's) at its head with its body, a part at a time: one call for as many
+ * as a part holds, where each on its own was a call to the store. */
+async function wholeOf(store: OrgRecords, kind: string, of: Pick<NewestOf, "projects" | "subject"> = {}): Promise<StoredRecord[]> {
+  const all: StoredRecord[] = [];
+  for (let after = ""; ; after = all.at(-1)?.head.id ?? "") {
+    const part = await store.newest(kind, { ...of, after });
+    all.push(...part.records);
+    if (!part.cut || part.records.length === 0) return all;
+  }
+}
+
 /** A person's timesheets as the store has them, each read (one this version can't read is left out). */
 async function personsTimesheets(store: OrgRecords, person: string): Promise<{ readonly id: string; readonly sheet: Timesheet }[]> {
-  const heads = await store.list("timesheet", undefined, person);
-  const read = await Promise.all(heads.map(async (h) => ({ id: h.id, read: readTimesheet((await store.get("timesheet", h.id))?.body) })));
+  const read = (await wholeOf(store, "timesheet", { subject: person })).map((r) => ({ id: r.head.id, read: readTimesheet(r.body) }));
   return read.flatMap((r) => (r.read.ok ? [{ id: r.id, sheet: r.read.timesheet }] : []));
 }
 
 /** A person's hours approved by a period, each read. */
 async function personsApprovals(store: OrgRecords, person: string): Promise<{ readonly id: string; readonly approval: HoursApproval }[]> {
-  const heads = await store.list(HOURS_APPROVAL, undefined, person);
-  const read = await Promise.all(
-    heads.map(async (h) => ({ id: h.id, read: readHoursApproval((await store.get(HOURS_APPROVAL, h.id))?.body) })),
-  );
+  const read = (await wholeOf(store, HOURS_APPROVAL, { subject: person })).map((r) => ({ id: r.head.id, read: readHoursApproval(r.body) }));
   return read.flatMap((r) => (r.read.ok ? [{ id: r.id, approval: r.read.approval }] : []));
 }
 
@@ -459,13 +467,10 @@ async function checkSubcontractInvoice(
   const read = readSubcontractInvoice(body);
   if (!read.ok || project === null) return null;
   const subcontracts = (await store.list("subcontract", project)).map((r) => r.id);
-  const others = await Promise.all(
-    (await store.list("subcontract-invoice", project)).map(async (r) => {
-      const kept = await store.get("subcontract-invoice", r.id);
-      const same = kept?.body.subcontract === read.invoice.subcontract;
-      return { id: r.id, number: same && typeof kept?.body.number === "string" ? kept.body.number : "" };
-    }),
-  );
+  const others = (await wholeOf(store, "subcontract-invoice", { projects: [project] })).map(({ head, body: of }) => ({
+    id: head.id,
+    number: of.subcontract === read.invoice.subcontract && typeof of.number === "string" ? of.number : "",
+  }));
   return subcontractInvoiceProblem(
     at.id,
     read.invoice,
@@ -787,6 +792,7 @@ const RECORD_PATH = /^\/api\/records\/([a-z-]{1,40})(?:\/([0-9a-f-]{36})(?:\/(hi
 export function isRecordsPath(path: string): boolean {
   return (
     path === "/api/records-audit" ||
+    path === "/api/records-mark" ||
     path === "/api/my-work" ||
     path === "/api/fitters" ||
     path === "/api/office" ||
@@ -804,6 +810,8 @@ export function isRecordsPath(path: string): boolean {
 /** A person's portal user ID, as a subject asked for. */
 const PERSON = /^[A-Za-z0-9_-]{1,64}$/;
 const ID = /^[0-9a-f-]{36}$/;
+/** The most records asked for by ID at once: as many as an address has room for. */
+const IDS_AT_ONCE = 100;
 
 /** The day in Denmark at `ms`, "YYYY-MM-DD": where the work is, whatever the Worker's clock zone. */
 export function danishDate(ms: number): string {
@@ -812,11 +820,19 @@ export function danishDate(ms: number): string {
   );
 }
 
+/** What an answer's mark stands for: a workbook and a document are kept apart, and aren't in it. */
+const marked = (path: string) => !isWorkbooksPath(path) && !isDocumentsPath(path);
+
 export async function recordsRoute(ctx: Ctx): Promise<Response> {
   const session = ctx.session;
   if (!session) return forbidden();
-  const response = await answer(ctx, session);
+  // What the store had when the answer was read, or earlier: asked first, and the store takes its calls in order. The page
+  // keeps what it read by it, and asks again only once it is another (lib/web/kept-records.ts).
+  const store =
+    !switched(ctx, session) && ctx.request.method === "GET" && marked(ctx.url.pathname) ? storeOf(ctx.env, session.orgId) : null;
+  const [mark, response] = await Promise.all([store?.mark() ?? null, answer(ctx, session)]);
   response.headers.set("omnie-organization", session.orgId);
+  if (mark !== null && response.ok) response.headers.set("omnie-mark", mark);
   return response;
 }
 
@@ -834,11 +850,10 @@ async function fittersOf(ctx: Ctx, org: string): Promise<{ user: string; name: s
 /** The projects a person is on, by their crews and by the crew plan, with their days on each. */
 async function workFor(store: OrgRecords, user: string, plan: SharedCrewPlan): Promise<WorkDays[]> {
   const crews: { project: string; crew: ProjectCrew }[] = [];
-  for (const head of await store.list("crew")) {
+  for (const { head, body } of await wholeOf(store, "crew")) {
     if (head.project === null) continue;
-    const kept = await store.get("crew", head.id);
-    const read = kept ? readCrew(kept.body) : null;
-    if (read?.ok) crews.push({ project: head.project, crew: read.crew });
+    const read = readCrew(body);
+    if (read.ok) crews.push({ project: head.project, crew: read.crew });
   }
   return workOf(user, crews, plan);
 }
@@ -857,9 +872,14 @@ async function officeOf(ctx: Ctx, org: string): Promise<{ user: string; name: st
   return results.map((r) => ({ ...r, active: r.active === 1 }));
 }
 
-async function answer(ctx: Ctx, session: Session): Promise<Response> {
+/** The page names another organization than the session's: switched in another tab since, so no store is asked. */
+function switched(ctx: Ctx, session: Session): boolean {
   const named = ctx.request.headers.get("omnie-organization");
-  if (named !== null && named !== session.orgId) return json({ error: "organization_changed" }, 409);
+  return named !== null && named !== session.orgId;
+}
+
+async function answer(ctx: Ctx, session: Session): Promise<Response> {
+  if (switched(ctx, session)) return json({ error: "organization_changed" }, 409);
   const store = storeOf(ctx.env, session.orgId);
   if (!store) return json({ error: "store_unavailable" }, 503);
   const method = ctx.request.method;
@@ -878,9 +898,17 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
     if (method !== "GET") return notFound();
     if (!holds(session, AUDIT_READERS)) return forbidden();
     const limit = Number(ctx.url.searchParams.get("limit") ?? "100");
-    const events = await store.audit(Number.isFinite(limit) ? limit : 100);
-    return json({ events });
+    const asked = ctx.url.searchParams.get("before");
+    const before = asked === null ? undefined : Number(asked);
+    if (before !== undefined && !(Number.isSafeInteger(before) && before > 0)) return badRequest("bad_before");
+    const events = await store.audit(Number.isFinite(limit) ? limit : 100, before);
+    // What a record is called and its project, only to who reads that kind: a timesheet's names its person and month.
+    const reads = (kind: string) => holds(session, KINDS[kind]?.read ?? []);
+    return json({ events: events.map((e) => (reads(e.kind) ? e : { ...e, title: null, project: null, note: null })) });
   }
+
+  // Whether anything has been written since the page read: its mark is in the answer's header, for any role.
+  if (path === "/api/records-mark") return method === "GET" ? json({ ok: true }) : notFound();
 
   // The organization's fitters who aren't suspended, by ID and name: whom a project's crew can name. Who reads crews reads
   // this; no address, no other role, nothing of anyone else.
@@ -906,10 +934,9 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
     const project = ctx.url.searchParams.get("project");
     if (project === null || !plainText(project, 40) || project.trim() === "") return badRequest("bad_project");
     const sheets: Timesheet[] = [];
-    for (const head of await store.list("timesheet")) {
-      const kept = await store.get("timesheet", head.id);
-      const read = kept ? readTimesheet(kept.body) : null;
-      if (!read?.ok) continue;
+    for (const { body } of await wholeOf(store, "timesheet")) {
+      const read = readTimesheet(body);
+      if (!read.ok) continue;
       const days = read.timesheet.days
         .map((d) => ({ ...d, lines: d.lines.filter((l) => l.project === project) }))
         .filter((d) => d.lines.length > 0);
@@ -1085,6 +1112,15 @@ async function answer(ctx: Ctx, session: Session): Promise<Response> {
         const part = await store.newest(kindName, { after, ...(subject === undefined ? {} : { subject }) });
         const heads = part.records.map((r) => r.head);
         return json({ records: part.records.map(({ head, body }) => ({ head, body })), cut: part.cut, names: await names(ctx, heads) });
+      }
+      // These records whole, each at its head: what a page needs of a list it has just read, in one answer. One that isn't
+      // there, or isn't the person's to see, is left out; `cut` says the answer had no room for them all.
+      const ids = ctx.url.searchParams.get("ids")?.split(",");
+      if (ids) {
+        if (ids.length > IDS_AT_ONCE || !ids.every((x) => ID.test(x))) return badRequest("bad_ids");
+        const part = await store.newest(kindName, { ids, after: "", ...(subject === undefined ? {} : { subject }) });
+        const heads = part.records.map((r) => r.head);
+        return json({ records: part.records, cut: part.cut, names: await names(ctx, heads) });
       }
       const records = await store.list(kindName, project === null ? undefined : project, subject);
       return json({ records, names: await names(ctx, records) });

@@ -1,3 +1,4 @@
+import type { Cell } from "@omnie/workbook";
 import type { Block, Desk } from "./desk.ts";
 
 // Where every row and column of a sheet sits, in pixels: the file's own widths and heights, widened only where a number
@@ -13,10 +14,23 @@ export interface Geometry {
   readonly frozenRows: number;
   readonly frozenColumns: number;
   readonly merged: readonly Block[];
+  /** How large it is drawn: 1 as the file says. */
+  readonly scale: number;
+  /** The width the row numbers take, and the height of the column letters; a margin where it is only read. */
+  readonly head: { readonly width: number; readonly height: number };
 }
-/** The width the row numbers take, and the height of the column letters. */
-export const HEAD_WIDTH = 46;
-export const HEAD_HEIGHT = 26;
+/** How a sheet is drawn, besides what is on it. */
+export interface Drawn {
+  readonly scale?: number;
+  readonly heads?: boolean;
+  /** Columns drawn wider than the file has them, in characters. */
+  readonly wider?: ReadonlyMap<number, number>;
+  /** What a cell is drawn as saying, where that isn't what the file says. */
+  readonly says?: (cell: Cell) => string;
+}
+const HEAD = { width: 46, height: 26 } as const;
+/** Only read, it has neither, but room round it as a page has. */
+const MARGIN = { width: 14, height: 10 } as const;
 /** Room past the last cell, to go on writing in. */
 const MORE_ROWS = 30;
 const MORE_COLUMNS = 4;
@@ -30,7 +44,9 @@ export function geometryOf(
   rowHeight: number,
   measure: (text: string, bold: boolean) => number,
   room: { readonly row: number; readonly column: number; readonly width: number } = { row: 0, column: 0, width: 0 },
+  { scale = 1, heads = true, wider, says = (c) => desk.shows(c) }: Drawn = {},
 ): Geometry {
+  const head = heads ? HEAD : MARGIN;
   const layout = desk.sheets[sheet];
   const used = desk.file.book.sheet(sheet).used;
   // A chart may reach past the last cell: there is room for it all.
@@ -43,6 +59,9 @@ export function geometryOf(
   const merged = layout?.merged ?? [];
   const inMerge = (row: number, column: number) =>
     merged.some((m) => row >= m.fromRow && row <= m.toRow && column >= m.fromColumn && column <= m.toColumn);
+  const signed = desk.file.signed(sheet);
+  const sign = (row: number, column: number) =>
+    signed.some((b) => row >= b.fromRow && row <= b.toRow && column >= b.fromColumn && column <= b.toColumn) ? 16 : 0;
   const needs = new Map<number, number>();
   /** The largest writing on a row the file gives no height: the row grows to it, as Excel's do. */
   const tallest = new Map<number, number>();
@@ -54,25 +73,28 @@ export function geometryOf(
       cell.column,
       Math.max(
         needs.get(cell.column) ?? 0,
-        (measure(desk.shows(cell), desk.file.look(cell).bold) * Math.max(10.4, desk.file.look(cell).size)) / 10.4 + 16,
+        (measure(says(cell), desk.file.look(cell).bold) * Math.max(10.4, desk.file.look(cell).size)) / 10.4 +
+          16 +
+          sign(cell.row, cell.column),
       ),
     );
   }
   const x = [0];
   // On to the edge of the window: a sheet that ended half way across a wide screen looked broken.
   let columns = least;
-  for (let c = 0; c < columns || (c < least + 60 && HEAD_WIDTH + (x[c] ?? 0) < room.width); c += 1) {
+  for (let c = 0; c < columns || (c < least + 60 && head.width + (x[c] ?? 0) < room.width); c += 1) {
     columns = Math.max(columns, c + 1);
-    const width = layout?.widths.get(c) ?? layout?.columnWidth ?? 9;
-    x.push((x[c] ?? 0) + (width === 0 ? 0 : Math.max(30, Math.round(width * 7 + 5), Math.min(180, Math.ceil(needs.get(c) ?? 0)))));
+    const own = layout?.widths.get(c) ?? layout?.columnWidth ?? 9;
+    const width = own === 0 ? 0 : Math.max(own, wider?.get(c) ?? 0);
+    const wide = width === 0 ? 0 : Math.max(30, Math.round(width * 7 + 5), Math.min(180, Math.ceil(needs.get(c) ?? 0)));
+    x.push((x[c] ?? 0) + Math.round(wide * scale));
   }
   const y = [0];
   for (let r = 0; r < rows; r += 1) {
     const height = layout?.heights.get(r);
-    y.push(
-      (y[r] ?? 0) +
-        (height === 0 ? 0 : Math.max(rowHeight, Math.round((height === undefined ? (tallest.get(r) ?? 0) * 1.35 : height) * (4 / 3)))),
-    );
+    const high =
+      height === 0 ? 0 : Math.max(rowHeight, Math.round((height === undefined ? (tallest.get(r) ?? 0) * 1.35 : height) * (4 / 3)));
+    y.push((y[r] ?? 0) + Math.round(high * scale));
   }
   return {
     x,
@@ -82,6 +104,8 @@ export function geometryOf(
     frozenRows: Math.min(layout?.frozen.rows ?? 0, 12),
     frozenColumns: Math.min(layout?.frozen.columns ?? 0, 6),
     merged,
+    scale,
+    head,
   };
 }
 
@@ -111,6 +135,12 @@ export function fitted(
     for (const p of parts) most = Math.max(most, (measure(p, look.bold) * Math.max(10.4, look.size)) / 10.4);
   }
   return most === 0 ? null : Math.min(FITTED, Math.max(38, Math.ceil(most) + 18));
+}
+
+/** How large a sheet can be drawn with all its columns in sight: no smaller than it can be read, no larger than half as much again. */
+export function fitting(g: Geometry, last: number, room: number): number {
+  const wide = (g.x[Math.min(last + 1, g.columns)] ?? 0) / g.scale;
+  return wide === 0 ? 1 : Math.max(0.5, Math.min(1.5, Math.floor(((room - g.head.width - 6) / wide) * 100) / 100));
 }
 
 /** The row or column that `at` pixels falls in. */

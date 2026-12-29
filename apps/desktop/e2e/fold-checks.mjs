@@ -198,8 +198,8 @@ const kept = (pg) => pg.evaluate(() => localStorage.getItem("omnie.project.open"
           sold: Math.round(sold.width),
           invoiced: Math.round(invoiced.width),
           parts: document.querySelectorAll(".standing-sold > span").length,
-          // All the room its tile has, inside its 18px edges.
-          room: Math.round(box(".ending").width) - 36,
+          // All the room its tile has, inside its 20px edges.
+          room: Math.round(box(".ending").width) - 40,
         }
       : null;
   });

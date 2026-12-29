@@ -84,14 +84,36 @@ describe("a sheet's own rules for how a cell looks", () => {
     expect([0, 1, 2].map((r) => at(file, r, 2).change.color)).toEqual(["#c42f1a", undefined, "#c42f1a"]);
   });
 
+  it("draws the sign of the step a figure reaches, turned round where the file says so", async () => {
+    const steps = '<cfvo type="percent" val="0"/><cfvo type="percent" val="33"/><cfvo type="num" val="1" gte="0"/>';
+    const file = await withRules(
+      rule("A1:A3", `<cfRule type="iconSet" priority="1"><iconSet>${steps}</iconSet></cfRule>`) +
+        rule(
+          "B1:B3",
+          `<cfRule type="iconSet" priority="2"><iconSet iconSet="3Arrows" reverse="1" showValue="0">${steps}</iconSet></cfRule>`,
+        ),
+      "",
+    );
+    // 1 is as large as the last step, not over it.
+    expect([0, 1, 2].map((r) => at(file, r, 0).icon)).toEqual([
+      { set: "3TrafficLights1", nth: 1, of: 3, alone: false },
+      { set: "3TrafficLights1", nth: 0, of: 3, alone: false },
+      { set: "3TrafficLights1", nth: 1, of: 3, alone: false },
+    ]);
+    expect([0, 1].map((r) => at(file, r, 1).icon)).toEqual([
+      { set: "3Arrows", nth: 2, of: 3, alone: true },
+      { set: "3Arrows", nth: 0, of: 3, alone: true },
+    ]);
+  });
+
   it("leaves a kind it doesn't know, and a formula it can't read, out of it", async () => {
     const file = await withRules(
-      rule("A1:A3", '<cfRule type="iconSet" priority="1"><iconSet><cfvo type="percent" val="0"/></iconSet></cfRule>') +
+      rule("A1:A3", '<cfRule type="noget-nyt" priority="1"><noget/></cfRule>') +
         rule("B1:B3", '<cfRule type="expression" dxfId="0" priority="2"><formula>NOGET.UKENDT(B1)</formula></cfRule>'),
       RED,
     );
-    expect(at(file, 0, 0)).toEqual({ change: {}, bar: null });
-    expect(at(file, 0, 1)).toEqual({ change: {}, bar: null });
+    expect(at(file, 0, 0)).toEqual({ change: {}, bar: null, icon: null });
+    expect(at(file, 0, 1)).toEqual({ change: {}, bar: null, icon: null });
   });
 
   it("knows the colour a number's format writes it in", () => {

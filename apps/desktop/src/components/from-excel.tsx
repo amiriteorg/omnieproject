@@ -46,7 +46,7 @@ export function SheetApartNote({ t, lang, row, go }: { t: DesktopUi; lang: Lang;
       <span className="max-[600px]:hidden">{said}</span>
       {/* On a phone the sheet and what it is short of, or has more, in whole kroner: "24 t" was read as hours. */}
       <span className="min-[601px]:hidden">
-        {apart.behind ? "−" : "+"}
+        Excel {apart.behind ? "−" : "+"}
         {formatAmount(lang, apart.by.toFixed(0), 0)}
       </span>
     </button>

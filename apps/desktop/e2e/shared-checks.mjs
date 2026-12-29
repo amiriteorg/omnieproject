@@ -52,7 +52,18 @@ const audit = async (pg) => {
     was,
   );
   const stands = await flat(phase(pg));
-  check("so is the phase", stands.includes("Delt med kontoret") && / af Line Brandt/.test(stands), stands);
+  // Who set it stands beside the phase; the day they did is under the pointer.
+  const set = await phase(pg)
+    .locator("[title]")
+    .evaluateAll((all) => all.filter((e) => /Line Brandt/.test(e.innerText)).map((e) => `${e.innerText.trim()}: ${e.title}`));
+  check(
+    "so is the phase",
+    stands.includes("Delt med kontoret") &&
+      /siden 18\. juli 2026 · Line Brandt/.test(stands) &&
+      set.length === 1 &&
+      /^· Line Brandt: Ændret \d+\. \w+ 2026 af Line Brandt$/.test(set[0]),
+    `${stands} | ${set}`,
+  );
   const forecast = pg
     .locator("section, .panel")
     .filter({ has: pg.getByRole("heading", { name: /Hvor ender vi/ }) })

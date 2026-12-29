@@ -116,7 +116,7 @@
           "tone": "ink"
         },
         {
-          "label": "Faldet mere end 2 procentpoint",
+          "label": "Faldet 2+ point",
           "tone": "red"
         }
       ]
@@ -204,7 +204,7 @@
           "tone": "blueSoft"
         },
         {
-          "label": "Godkendt fra underentreprenører",
+          "label": "UE godkendt",
           "tone": "gray"
         },
         {
@@ -287,7 +287,7 @@
           "right": true
         },
         {
-          "label": "Godkendt fra underentreprenører",
+          "label": "UE godkendt",
           "width": 3,
           "right": true
         },

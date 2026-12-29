@@ -2,29 +2,29 @@
    system's font: these pages load nothing but themselves. */
 :root {
   color-scheme: light dark;
-  --bg: #f8f8f8;
-  --fg: #282a30;
-  --muted: #63646b;
+  --bg: #f0f1f4;
+  --fg: #17181c;
+  --muted: #62616a;
   --card: #ffffff;
-  --line: #e4e4e7;
+  --line: #e6e7eb;
   --field-line: #8b8d94;
-  --accent: #26272c;
+  --accent: #17181c;
   --accent-fg: #ffffff;
-  --ring: #2a5bca;
-  --error: #b42318;
+  --ring: #2563eb;
+  --error: #c4222f;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #090a0b;
+    --bg: #0b0c0e;
     --fg: #eff0f1;
-    --muted: #9a9ea7;
-    --card: #0f1011;
+    --muted: #989ca7;
+    --card: #17181b;
     --line: #26272b;
     --field-line: #6f727a;
-    --accent: #e8e8ea;
-    --accent-fg: #0f1011;
-    --ring: #7f9ff0;
-    --error: #ff8a80;
+    --accent: #e5e5e6;
+    --accent-fg: #08090a;
+    --ring: #82a6ff;
+    --error: #ff8087;
   }
 }
 * {
@@ -48,16 +48,16 @@ main {
   width: min(100%, 26rem);
   padding: 32px;
   background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 20px;
 }
 img {
   display: block;
 }
 h1 {
-  margin: 24px 0 6px;
-  font-size: 1.375rem;
-  font-weight: 600;
+  margin: 24px 0 16px;
+  font-size: 1.75rem;
+  line-height: 1.15;
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
 p {
@@ -131,7 +131,7 @@ h2 {
   margin: 0 0 8px;
   padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 12px;
 }
 .facts div {
   display: flex;

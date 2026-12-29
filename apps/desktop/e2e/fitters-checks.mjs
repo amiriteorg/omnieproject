@@ -152,13 +152,16 @@ await open(pg, "Strandvejen 12");
   );
   // Without Kalkyle, which has stood between them since 2026-12-25, and the documents since 2026-12-26: neither has a pair. Nor the
   // cost table's row of what e-conomic has booked on no line, there since the same day.
+  // The limit was 6,700 px of the 7,059 the page took one under the other. The spacing step went from 3.5 to 4 px on
+  // 2026-12-28, which makes both taller: measured then, 6,853 px in pairs and 7,374 one under the other (the pairs laid out
+  // as a narrower page lays them out). The limit is the same share of it as before, 6,700 / 7,059 of 7,374: 6,999.
   const tall = await wide.evaluate(() =>
     [".kalkyle", '[aria-labelledby="documents-title"]', ".cost-elsewhere"].reduce(
       (left, own) => left - (document.querySelector(own)?.getBoundingClientRect().height ?? 0),
       document.querySelector("section.view")?.scrollHeight ?? 0,
     ),
   );
-  check("036's page is shorter for it, under 6,700 px at 1440 px (7,059 one under the other)", tall > 0 && tall < 6700, `${tall}px`);
+  check("036's page is shorter for it, under 6,999 px at 1440 px (7,374 one under the other)", tall > 0 && tall < 6999, `${tall}px`);
   check(
     "nothing on it scrolls sideways",
     (await wide.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) === 0,
@@ -365,7 +368,7 @@ await pg.close();
   const warning = flat(await rates().locator(".banner.warning").innerText());
   check(
     "one with no rate is said above the list, with the way to set it",
-    warning === "Jonas Friis: ingen timesats, timerne er ikke med i kosten. Sæt timesats for Jonas Friis" &&
+    warning === "Jonas Friis: ingen timesats Sæt timesats for Jonas Friis" &&
       flat(await rateLine("Jonas Friis").innerText()) === "Jonas Friis Ingen timesats Sæt timesats",
     warning,
   );
@@ -477,7 +480,7 @@ for (const theme of ["light", "dark"]) {
   check(
     "Timesatser in English",
     text.startsWith("Hourly rates") &&
-      text.includes("Jonas Friis: no rate, the hours are left out of the cost. Set a rate for Jonas Friis") &&
+      text.includes("Jonas Friis: no rate Set a rate for Jonas Friis") &&
       text.includes("Sara Lind From 1 December 2025 DKK 410.00 Change"),
     text.slice(0, 400),
   );

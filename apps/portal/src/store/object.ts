@@ -65,6 +65,9 @@ export class OrgStore extends DurableObject<Env> implements OrgRecords {
   newest(kind: string, of?: NewestOf): Promise<Newest> {
     return this.#store.newest(kind, of);
   }
+  mark(): Promise<string> {
+    return this.#store.mark();
+  }
   projects(kinds: readonly string[]): Promise<{ readonly numbers: string[]; readonly cut: boolean }> {
     return this.#store.projects(kinds);
   }
@@ -80,8 +83,8 @@ export class OrgStore extends DurableObject<Env> implements OrgRecords {
   approve(input: ApproveInput): Promise<Written> {
     return this.#store.approve(input);
   }
-  audit(limit: number): Promise<AuditEvent[]> {
-    return this.#store.audit(limit);
+  audit(limit: number, before?: number): Promise<AuditEvent[]> {
+    return this.#store.audit(limit, before);
   }
   customer(kind: string, id: string): Promise<Customer | null> {
     return this.#store.customer(kind, id);

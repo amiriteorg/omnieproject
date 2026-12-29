@@ -70,6 +70,10 @@ describe("what I dag says", () => {
     [{ due: parseDecimal("1250000"), dueCount: 2 }, "1,3 mio. kr. kan faktureres"],
     [{ dueCount: 2, decide: 1 }, "2 rater kan faktureres, og 1 faktura venter på dig"],
     [{ decide: 1 }, "1 faktura venter på dig"],
+    // A quote or a budget among them: not invoices alone.
+    [{ approve: 1 }, "1 godkendelse venter på dig"],
+    [{ decide: 2, approve: 1 }, "3 godkendelser venter på dig"],
+    [{ due: parseDecimal("591500"), dueCount: 1, approve: 2 }, "592 t kr. kan faktureres, og 2 godkendelser venter på dig"],
     [{ follow: 1 }, "1 ting at følge op på"],
     [{ next: "2026-12-28" }, "Intet haster. Næste rate er den 28. december 2026"],
     [{}, "Intet venter på dig"],

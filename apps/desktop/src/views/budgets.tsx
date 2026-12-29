@@ -23,11 +23,13 @@ import {
 } from "../lib/budget.ts";
 import { calculate, calculationOf, newId } from "../lib/calculation.ts";
 import { headlineMoney } from "../lib/finances.ts";
-import { useRecordHistory } from "../lib/record-history.ts";
+import { withSoldJobs } from "../lib/job-names.ts";
+import { recordAsked, sayRecord, useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type RecordHead, type Records, recordsHere } from "../lib/records.ts";
+import { useRecordsNews } from "../lib/records-news.ts";
 import { cn } from "../lib/utils.ts";
 import { BudgetEditor, budgetDraftKey, keptBudgetDrafts, type OpenedBudget, projectLabel } from "./budget-editor.tsx";
-import { amount, KIND as CALCULATION, failureText } from "./calculation-editor.tsx";
+import { amount, KIND as CALCULATION, failureText } from "./record-words.tsx";
 
 // Budgetter (module 3): each project's budget, the original made from its sold calculation and each revision of it, with
 // the one in force and what is in progress; and the sold calculations still waiting for a budget, each made into one in a
@@ -49,8 +51,15 @@ export type BudgetsTarget =
 let askedToMake: string | null = null;
 let askedToRevise: { readonly project: string; readonly changeOrder: string | null } | null = null;
 
+/** Its project under a calculation's own name: the number alone where the name says the project already. */
+const besideTitle = (projects: readonly { readonly number: string; readonly name: string }[], number: string, title: string): string => {
+  const name = projects.find((p) => p.number === number)?.name ?? "";
+  return name !== "" && title.toLocaleLowerCase("da").includes(name.toLocaleLowerCase("da")) ? number : projectLabel(projects, number);
+};
+
 /** Sets what Budgetter shows when it is next opened: the target, or with none the list. */
 export function showInBudgets(target: BudgetsTarget | null): void {
+  sayRecord("budgets", null);
   askedToMake = target?.kind === "make" ? target.calculation : null;
   askedToRevise = target?.kind === "revise" ? { project: target.project, changeOrder: target.changeOrder ?? null } : null;
   lastOpened = target?.kind === "budget" ? { kind: "stored", id: target.id } : null;
@@ -103,7 +112,7 @@ export function BudgetsView({
   lang,
   orgId,
   role,
-  projects,
+  projects: listed,
   waiting = false,
 }: {
   t: DesktopUi;
@@ -120,9 +129,11 @@ export function BudgetsView({
   const [list, setList] = useState<List>({ state: "loading" });
   /** What each sold calculation comes to, by its id. */
   const [prices, setPrices] = useState<ReadonlyMap<string, Comes>>(new Map());
-  const [opened, setOpenedNow] = useState<{ readonly at: OpenedBudget; readonly n: number } | null>(() =>
-    lastOpened ? { at: lastOpened, n: 0 } : null,
-  );
+  const [opened, setOpenedNow] = useState<{ readonly at: OpenedBudget; readonly n: number } | null>(() => {
+    const id = recordAsked("budgets");
+    const at = id === null ? lastOpened : { kind: "stored" as const, id };
+    return at ? { at, n: 0 } : null;
+  });
   const setOpened = (next: { readonly at: OpenedBudget; readonly n: number } | null) => {
     lastOpened = next?.at ?? null;
     setOpenedNow(next);
@@ -158,13 +169,32 @@ export function BudgetsView({
   useEffect(() => {
     void read();
   }, [read]);
+  useRecordsNews(() => read(true));
+  // An approved calculation is a sold job.
+  const projects = useMemo(
+    () =>
+      list.state === "ready"
+        ? withSoldJobs(
+            listed,
+            list.calculations.filter((c) => c.state === "approved"),
+            list.kept,
+          )
+        : listed,
+    [listed, list],
+  );
   const waitingFor = useMemo(() => (list.state === "ready" ? readyForBudget(list.calculations, list.kept) : []), [list]);
 
   const open = (at: OpenedBudget) => setOpened({ at, n: (opened?.n ?? 0) + 1 });
   // Back in the browser closes an open one too, to the list (lib/record-history.ts).
-  const close = useRecordHistory(opened !== null, () => {
-    setOpened(null);
-    void read(true);
+  const close = useRecordHistory({
+    place: "budgets",
+    open: opened !== null,
+    id: opened?.at.kind === "stored" ? opened.at.id : null,
+    show: (id) => open({ kind: "stored", id }),
+    close: () => {
+      setOpened(null);
+      void read(true);
+    },
   });
   /** A sold calculation made into its project's original budget: its price, and its cost on each budget line. */
   const make = async (calculation: RecordHead) => {
@@ -179,7 +209,12 @@ export function BudgetsView({
     }
     const read = calculationOf(got.value.body);
     const made = read
-      ? budgetFromCalculation(read.calculation, calculate(read.calculation), { id: calculation.id, version: got.value.head.version })
+      ? budgetFromCalculation(
+          read.calculation,
+          calculate(read.calculation),
+          { id: calculation.id, version: got.value.head.version },
+          read.calculation.budgetLines.length === 0 ? b.allCost : b.restCost,
+        )
       : null;
     if (!made?.ok) {
       setRefused({ id: calculation.id, text: b.fromCalculation[made ? made.reason : "unreadable"] });
@@ -261,6 +296,7 @@ export function BudgetsView({
           changed={(id) => {
             // Saved, a new one is itself from now on: coming back opens it, not a copy not saved yet (the QC of 2026-12-21).
             lastOpened = { kind: "stored", id };
+            sayRecord("budgets", id);
             void read(true);
           }}
         />
@@ -275,7 +311,6 @@ export function BudgetsView({
   const fresh = unsaved.filter((d) => d.opened.kind === "new");
   const twice = soldTwice(waitingFor);
   const chains = ready ? [...budgetChains(ready.kept).values()].sort((x, y) => x.project.localeCompare(y.project, "da")) : [];
-  const drafts = chains.reduce((n, c) => n + c.drafts.length, 0);
   // Each list's bars on a scale of its own, its largest job the whole width: a job is as long as it is big beside those it
   // stands with. The two lists' bars are not as wide, so they don't share one.
   const sold = waitingFor.flatMap((c) => prices.get(c.id) ?? []);
@@ -304,17 +339,7 @@ export function BudgetsView({
     ready ? changeOrdersBeside(project, ready.changeOrders, budget).waiting.length : 0;
   return (
     <div className={PAGE_BODY}>
-      <PageHead
-        title={b.title}
-        summary={
-          chains.length > 0
-            ? [
-                chains.length === 1 ? b.countOne : fill(b.count, { count: chains.length }),
-                ...(drafts > 0 ? [fill(b.drafts, { count: drafts })] : []),
-              ].join(" · ")
-            : null
-        }
-      />
+      <PageHead title={b.title} />
       {list.state === "loading" ? (
         <Reading>{b.reading}</Reading>
       ) : list.state === "failed" ? (
@@ -377,7 +402,7 @@ export function BudgetsView({
                         <span className="budget-name min-w-0 @min-[860px]/work:row-start-2 @min-[860px]/work:self-start @min-[860px]/work:text-center">
                           <span className="block font-medium text-ink leading-[1.3] [text-wrap:balance]">{calc.title}</span>
                           <span className={calc.project === null ? "sr-only" : "block text-note text-ink-3 [text-wrap:balance]"}>
-                            {calc.project === null ? b.ready.noProject : projectLabel(projects, calc.project)}
+                            {calc.project === null ? b.ready.noProject : besideTitle(projects, calc.project, calc.title)}
                           </span>
                         </span>
                         {/* What it is sold for, drawn and said: under its name on a phone, a column over it elsewhere. */}
@@ -480,6 +505,9 @@ export function BudgetsView({
                 <tbody>
                   {chains.map((chain) => {
                     const current = chain.current;
+                    // Nothing approved yet: what the draft says, quieter, so the row says more than its number.
+                    const says = current ?? chain.drafts.find((d) => !d.stale) ?? null;
+                    const quiet = current ? null : "text-ink-3";
                     const waiting = waitingOf(chain.project, current?.budget ?? null);
                     const newRevision = fresh.find((d) => d.working.project === chain.project && d.working.budget.stage === "revision");
                     const draft = chain.drafts.find((d) => !d.stale) ?? chain.drafts[0];
@@ -547,16 +575,14 @@ export function BudgetsView({
                             </span>
                           ) : null}
                         </td>
-                        <td className={cn(TD, "whitespace-nowrap text-right tabular-nums")}>
-                          {current ? amount(lang, current.figures.cost.plus(current.figures.margin)) : "–"}
+                        <td className={cn(TD, "whitespace-nowrap text-right tabular-nums", quiet)}>
+                          {says ? amount(lang, says.figures.cost.plus(says.figures.margin)) : "–"}
                         </td>
-                        <td className={cn(TD, "hidden text-right tabular-nums @min-[700px]/work:table-cell")}>
-                          {current ? amount(lang, current.figures.cost) : "–"}
+                        <td className={cn(TD, "hidden text-right tabular-nums @min-[700px]/work:table-cell", quiet)}>
+                          {says ? amount(lang, says.figures.cost) : "–"}
                         </td>
-                        <td className={cn(TD, "whitespace-nowrap text-right tabular-nums")}>
-                          {current?.figures.ratio.known
-                            ? formatPercent(lang, current.figures.ratio.value.toDecimalPlaces(4).toFixed(), 1)
-                            : "–"}
+                        <td className={cn(TD, "whitespace-nowrap text-right tabular-nums", quiet)}>
+                          {says?.figures.ratio.known ? formatPercent(lang, says.figures.ratio.value.toDecimalPlaces(4).toFixed(), 1) : "–"}
                         </td>
                         <td className={cn(TD, "hidden text-ink-2 @min-[700px]/work:table-cell")}>
                           {next}

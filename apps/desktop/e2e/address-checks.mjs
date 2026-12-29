@@ -70,6 +70,8 @@ const heading = async (pg, name) =>
 }
 {
   const pg = await page("#/projekter/999");
+  // The list is drawn a moment before the address follows.
+  await pg.waitForFunction(() => location.hash === "#/projekter", null, { timeout: 5000 }).catch(() => {});
   check(
     "a project that isn't there leaves for the list",
     (await heading(pg, "Projekter")) && (await hash(pg)) === "#/projekter",
@@ -139,6 +141,51 @@ for (const [how, back] of [
   const there = await heading(pg, "Tilbud");
   await pg.waitForTimeout(300);
   check(`a calculation begun from Tilbud goes back there by ${how}`, there && (await hash(pg)) === "#/tilbud", await hash(pg));
+}
+
+// A record kept has its own address, so an offer can be sent as a link: it opens there, and closes to its list.
+for (const [word, place] of [
+  ["kalkulationer", "Kalkulationer"],
+  ["betalingsplaner", "Betalingsplaner"],
+  ["stade", "Stade"],
+]) {
+  const pg = await page(`#/${word}`);
+  await heading(pg, place);
+  const row = pg.locator("main .row-link").first();
+  await row.waitFor({ timeout: 15_000 });
+  await row.click();
+  const crumb = pg.locator("main .crumb").first();
+  await crumb.waitFor({ timeout: 15_000 });
+  const at = await hash(pg);
+  const title = await pg.locator("main h1").first().innerText();
+  check(`${place}: a record opened is in the address, by its id alone`, new RegExp(`^#/${word}/[0-9a-f-]{36}$`).test(at), at);
+  await pg.reload();
+  await crumb.waitFor({ timeout: 15_000 }).catch(() => {});
+  check(
+    `${place}: …a reload, or the link, opens it`,
+    (await pg.locator("main h1").first().innerText()) === title && (await hash(pg)) === at,
+    title,
+  );
+  await crumb.click();
+  check(
+    `${place}: …and closed, the address is the list's`,
+    (await row.waitFor({ timeout: 15_000 }).then(
+      () => true,
+      () => false,
+    )) && (await hash(pg)) === `#/${word}`,
+    await hash(pg),
+  );
+  await pg.evaluate((to) => {
+    location.hash = to;
+  }, at);
+  check(
+    `${place}: …an address put in over its list opens it`,
+    await crumb.waitFor({ timeout: 15_000 }).then(
+      () => true,
+      () => false,
+    ),
+    await hash(pg),
+  );
 }
 
 check("no errors in the page", errors.length === 0, errors.join(" | "));

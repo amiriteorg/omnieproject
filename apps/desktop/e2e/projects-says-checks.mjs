@@ -1,8 +1,8 @@
 // Projekter thinks out loud (DESIGN.md, place 3 of docs/plans/thinking-out-loud.md): the sentence above the status tabs
-// answers what the chosen tab's projects come to, short, the exact sum under it; a tab, a sort or Escape moves the same rows to their
-// places (FLIP on the Web Animations API), the press landing in the same frame, and nothing moves under reduced motion; a
-// press is answered within 100 ms, and on a production build none of its frames is long; axe-core's WCAG 2.2 A and AA
-// rules in both themes. Invented data only; nothing is sent anywhere.
+// answers what the chosen tab's projects come to, short, the tab says how many they are and the exact sum is said under it;
+// a tab, a sort or Escape moves the same rows to their places (FLIP on the Web Animations API), the press landing in the same
+// frame, and nothing moves under reduced motion; a press is answered within 100 ms, and on a production build none of its
+// frames is long; axe-core's WCAG 2.2 A and AA rules in both themes. Invented data only; nothing is sent anywhere.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { launch } from "./browser.mjs";
@@ -83,12 +83,13 @@ const audit = async (pg) => {
   const sentence = pg.locator(".projects-says");
   check(
     "the list leads with its answer: the money over budget, in short, and what else needs action",
-    (await says(pg)) === "2 projekter er i alt 170 t kr. over budget, og 1 kræver handling",
+    (await says(pg)) === "170 t kr. over budget · 1 kræver handling",
     await says(pg),
   );
-  // The same figure the key figures give under Tilbage af budget, worked out from the same rows.
+  // The same figure the key figures give under Tilbage af budget, worked out from the same rows: said there to a screen
+  // reader, as the sentence and the tab say it to the eye.
   const kpi = flat(await pg.locator(".kpi").filter({ hasText: "Tilbage af budget" }).innerText());
-  check("…and the exact 170.450,50 kr. is under Tilbage af budget", kpi.includes("2 over budget · 170.450,50 kr."), kpi);
+  check("…and the exact 170.450,50 kr. is said under Tilbage af budget", kpi.includes("heraf 2 over budget med i alt 170.450,50 kr."), kpi);
   const look = await sentence.evaluate((el) => {
     const s = getComputedStyle(el);
     const h1 = getComputedStyle(document.querySelector("h1"));
@@ -103,8 +104,8 @@ const audit = async (pg) => {
 
   // ── Take hold: each tab, its own answer ──
   const expected = [
-    ["Over budget", "2 projekter er i alt 170 t kr. over budget", 2],
-    ["Kræver handling", "1 projekt kræver handling", 1],
+    ["Over budget", "170 t kr. over budget", 2],
+    ["Kræver handling", "1 kræver handling", 1],
     ["På sporet", "1 projekt er på sporet, med 830 t kr. tilbage af budgettet", 1],
     ["Mangler data", "Mangler data: 1 uden Budgetark, 1 ikke i e-conomic, 1 ikke læst fra e-conomic", 3],
   ];
@@ -112,13 +113,14 @@ const audit = async (pg) => {
     await tab(pg, name).click();
     await settle(pg);
     const rows = await pg.locator("tbody tr").count();
+    const onTab = (await tab(pg, name).innerText()).replace(/\s/g, "");
     check(
-      `${name}: the sentence says the tab's ${count} project(s)`,
-      (await says(pg)) === sentenceText && rows === count,
-      `${await says(pg)} · ${rows} rows`,
+      `${name}: the sentence says what the tab's ${count} project(s) come to, and the tab how many they are`,
+      (await says(pg)) === sentenceText && rows === count && onTab === `${name}${count}`.replace(/\s/g, ""),
+      `${await says(pg)} · ${rows} rows · ${onTab}`,
     );
   }
-  await tab(pg, "Alle projekter").click();
+  await tab(pg, "Alle").click();
   await settle(pg);
 
   // The search is a lookup, with its own count: a keystroke leaves the answer be.
@@ -139,7 +141,7 @@ const audit = async (pg) => {
   );
   check("…and the press lands at once: the tab's rows are the list before the glide ends", landed.join() === "045,47,044", landed.join());
   await settle(pg);
-  await tab(pg, "Alle projekter").click();
+  await tab(pg, "Alle").click();
   const down = await glides(pg);
   check(
     "…back to Alle, they slide back while the four that come in fade in",
@@ -172,10 +174,10 @@ const audit = async (pg) => {
   }));
   check(
     "Escape on a tab puts the list back: every project, the Alle tab chosen and focused",
-    back.pressed?.startsWith("Alle projekter") &&
-      back.focused?.startsWith("Alle projekter") &&
+    /^Alle\s*\d+$/.test(back.pressed ?? "") &&
+      /^Alle\s*\d+$/.test(back.focused ?? "") &&
       (await pg.locator("tbody tr").count()) === 7 &&
-      (await says(pg)) === "2 projekter er i alt 170 t kr. over budget, og 1 kræver handling",
+      (await says(pg)) === "170 t kr. over budget · 1 kræver handling",
     JSON.stringify(back),
   );
 
@@ -188,18 +190,10 @@ const audit = async (pg) => {
     });
   });
   // From Alle, whatever the checks above left; a press whose answer doesn't change within 2 s is counted as never answered.
-  await tab(pg, "Alle projekter").click();
+  await tab(pg, "Alle").click();
   await settle(pg);
   const times = [];
-  for (const name of [
-    "Over budget",
-    "Kræver handling",
-    "Alle projekter",
-    "Mangler data",
-    "Alle projekter",
-    "På sporet",
-    "Alle projekter",
-  ]) {
+  for (const name of ["Over budget", "Kræver handling", "Alle", "Mangler data", "Alle", "På sporet", "Alle"]) {
     times.push(
       await pg.evaluate((label) => {
         const el = document.querySelector(".projects-says");
@@ -254,7 +248,7 @@ const audit = async (pg) => {
   const moved = (await glides(pg)).length;
   check(
     "under reduced motion nothing glides, and the tab's answer is there at once",
-    moved === 0 && (await says(pg)) === "2 projekter er i alt 170 t kr. over budget" && (await rowNumbers(pg)).join() === "036,041",
+    moved === 0 && (await says(pg)) === "170 t kr. over budget" && (await rowNumbers(pg)).join() === "036,041",
     `${moved} glides`,
   );
   await pg.context().close();
@@ -265,10 +259,11 @@ const audit = async (pg) => {
   const pg = await page({ data: withUnsigned });
   await tab(pg, "Til underskrift").click();
   await settle(pg);
+  const sold = flat(await pg.locator(".kpi").filter({ hasText: "Solgt" }).innerText());
   check(
-    "Til underskrift: the unsigned changes and their sum, in short",
-    (await says(pg)) === "2 ændringer venter på underskrift, i alt 50 t kr.",
-    await says(pg),
+    "Til underskrift: what the unsigned changes come to, in short, and how many they are under Solgt",
+    (await says(pg)) === "50 t kr. uden underskrift" && sold.includes("+ 50.000,50 kr. uden underskrift (2)"),
+    `${await says(pg)} · ${sold}`,
   );
   await pg.context().close();
 }
@@ -276,7 +271,7 @@ const audit = async (pg) => {
   const pg = await page({ lang: "en", width: 390 });
   check(
     "in English, on a phone",
-    (await says(pg)) === "2 projects are DKK 170k over budget in all, and 1 needs attention" &&
+    (await says(pg)) === "DKK 170k over budget · 1 needs attention" &&
       (await pg.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 0,
     await says(pg),
   );

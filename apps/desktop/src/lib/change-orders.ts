@@ -150,6 +150,11 @@ export function readInFull(register: Register): boolean {
 export const FILTERS = ["all", "unsigned", "not-invoiced"] as const;
 export type Filter = (typeof FILTERS)[number];
 
+/** What a change order is, without the sheet's own "(ikke underskrevet)": where the page says that beside it. */
+export const labelOf = ({ order }: Pick<Entry, "order">): string => (order.signed ? order.label : withoutUnsigned(order.label));
+
+export const withoutUnsigned = (label: string): string => label.replace(/\s*\([^()]*(underskr|godkend)[^()]*\)\s*$/iu, "");
+
 export function inFilter(filter: Filter, entry: Entry): boolean {
   return filter === "all" || entry.need === filter;
 }

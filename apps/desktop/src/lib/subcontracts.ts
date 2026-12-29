@@ -58,19 +58,16 @@ export type SubcontractsRead =
       readonly unreadable: number;
     };
 
-/** Bodies already read, by kind, ID and version: a version never changes. */
-const bodies = new Map<string, unknown>();
-
 type Body = { readonly ok: true; readonly body: unknown } | { readonly ok: false; readonly failure: RecordsFailure };
 
-async function bodyOf(records: Records, kind: RecordKind, head: RecordHead): Promise<Body> {
-  const key = `${kind}:${head.id}@${head.version}`;
-  if (bodies.has(key)) return { ok: true, body: bodies.get(key) };
-  const got = await records.get(kind, head.id);
-  if (!got.ok) return { ok: false, failure: got.failure };
-  bodies.set(key, got.value.body);
-  return { ok: true, body: got.value.body };
-}
+/** These records' bodies, in their order: all asked for at once, so the portal gives them in one answer. */
+const bodiesOf = (records: Records, kind: RecordKind, heads: readonly RecordHead[]): Promise<Body[]> =>
+  Promise.all(
+    heads.map(async (head) => {
+      const got = await records.get(kind, head.id);
+      return got.ok ? { ok: true, body: got.value.body } : { ok: false, failure: got.failure };
+    }),
+  );
 
 /** The progress a firm's work is at today: the stade part's newest month, or the newest its invoices were judged by. */
 function progressNow(s: Subcontract, stade: ProjectStade | null, today: string) {
@@ -103,26 +100,33 @@ export async function readSubcontracts(records: Records, today: string): Promise
   ]);
   if (!firms.ok) return { state: "failed", failure: firms.failure };
   if (!bills.ok) return { state: "failed", failure: bills.failure };
+  const [firmBodies, billBodies, stadeBodies] = await Promise.all([
+    bodiesOf(records, "subcontract", firms.value.records),
+    bodiesOf(records, "subcontract-invoice", bills.value.records),
+    stades.ok ? bodiesOf(records, "stade", stades.value.records) : [],
+  ]);
   let unreadable = 0;
   const stadeByProject = new Map<string, ProjectStade>();
   if (stades.ok) {
-    for (const head of stades.value.records) {
-      const got = await bodyOf(records, "stade", head);
-      const read = got.ok ? readStade(got.body) : null;
+    for (const [i, head] of stades.value.records.entries()) {
+      const got = stadeBodies[i];
+      const read = got?.ok ? readStade(got.body) : null;
       if (read?.ok && head.project) stadeByProject.set(head.project, read.stade);
     }
   }
   const keptBills: KeptBill[] = [];
-  for (const head of bills.value.records) {
-    const got = await bodyOf(records, "subcontract-invoice", head);
+  for (const [i, head] of bills.value.records.entries()) {
+    const got = billBodies[i];
+    if (!got) continue;
     if (!got.ok) return { state: "failed", failure: got.failure };
     const read = readSubcontractInvoice(got.body);
     if (read.ok) keptBills.push({ head, body: read.invoice });
     else unreadable += 1;
   }
   const rows: FirmRow[] = [];
-  for (const head of firms.value.records) {
-    const got = await bodyOf(records, "subcontract", head);
+  for (const [i, head] of firms.value.records.entries()) {
+    const got = firmBodies[i];
+    if (!got) continue;
     if (!got.ok) return { state: "failed", failure: got.failure };
     const read = readSubcontract(got.body);
     if (!read.ok) {

@@ -72,7 +72,7 @@ function Key({ hollow }: { hollow?: boolean }) {
     <span
       aria-hidden="true"
       className={cn(
-        "mr-[7px] ml-px inline-block size-[9px] rounded-[1.5px] align-[0.06em]",
+        "mr-[7px] ml-px inline-block size-[9px] rounded-[2px] align-[0.06em]",
         hollow ? "bg-[var(--swarm-coming)] shadow-[inset_0_0_0_1.5px_var(--series-invoiced)]" : "bg-series-invoiced",
       )}
     />
@@ -565,7 +565,7 @@ export function OrderBook({
         actions={
           <>
             <span className="inline-flex items-center gap-[7px] text-note text-ink-3">
-              <span aria-hidden="true" className="inline-block size-[7px] rounded-[1.5px] bg-[var(--swarm-rest)]" />
+              <span aria-hidden="true" className="inline-block size-[7px] rounded-[2px] bg-[var(--swarm-rest)]" />
               {unitWords}
             </span>
             {view === "projects" && !asTable ? (
@@ -730,7 +730,7 @@ export function OrderBook({
                       type="button"
                       onClick={() => open(one.row.key)}
                       onPointerDown={(e) => e.stopPropagation()}
-                      className="flex h-full min-w-0 cursor-pointer items-center gap-2 rounded-[5px] pr-2 text-left text-note hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
+                      className="flex h-full min-w-0 cursor-pointer items-center gap-2 rounded-[4px] pr-2 text-left text-note hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
                       style={{ width: layout.label }}
                       title={one.row.name}
                     >

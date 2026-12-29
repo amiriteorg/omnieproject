@@ -71,7 +71,7 @@ export function SubcontractsGrid({
         key: "state",
         name: w.state,
         kind: "choice",
-        width: 140,
+        width: 164,
         options: STATES.map((key) => ({ key, name: w[key] })),
         value: stateOf,
         cell: (r) => {

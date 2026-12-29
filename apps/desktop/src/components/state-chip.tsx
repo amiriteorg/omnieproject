@@ -34,7 +34,7 @@ export function StateChip({
     <span
       className={cn(
         "state-chip inline-flex max-w-full min-w-0 items-center gap-1.5 px-2 font-medium text-note",
-        wrap ? "min-h-[22px] rounded-[11px] py-[2px] text-left leading-[1.3]" : "h-[22px] rounded-full",
+        wrap ? "min-h-[22px] rounded-[12px] py-[2px] text-left leading-[1.3]" : "h-[22px] rounded-full",
         TONES[tone][0],
         className,
       )}

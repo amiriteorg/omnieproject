@@ -53,19 +53,19 @@ import { localToday } from "../lib/phases.ts";
 import { portfolioMonths, untilNow, within, withoutMonths } from "../lib/portfolio-months.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { type RecordsFailure, recordsHere } from "../lib/records.ts";
-import { type KeptStade, readStades, sheetInvoiced, stadeFlaws, stadeRows, whereTheMoneyIs } from "../lib/stade-record.ts";
+import { type KeptStade, knownInvoiced, readStades, stadeFlaws, stadeRows, whereTheMoneyIs } from "../lib/stade-record.ts";
 import { type FirmRow, readSubcontracts, totals } from "../lib/subcontracts.ts";
 import { lateMonths, latePeriods, monthPeriod, readTeam } from "../lib/team-hours.ts";
 import { perProject } from "../lib/tile-sums.ts";
 import { cn } from "../lib/utils.ts";
 import { AccuracyPanel } from "./accuracy.tsx";
-import { failureText, Key, money } from "./calculation-editor.tsx";
 import { MonthsPanel } from "./finances.tsx";
 import { InOutPanel } from "./key-figures-chart.tsx";
 import { KeyFiguresTiles } from "./key-figures-tiles.tsx";
 import { kindName, MoneyFlowPanel } from "./money-flow.tsx";
 import { OrderBook } from "./order-book.tsx";
 import type { PlansTarget } from "./payment-plans.tsx";
+import { failureText, Key, money } from "./record-words.tsx";
 import { MoneyPanel } from "./stade-chart.tsx";
 import { portfolioAbout, portfolioWarnings } from "./timeline.tsx";
 
@@ -229,7 +229,7 @@ export function KeyFiguresView({
     () =>
       (ready?.stades ?? []).map((kept) => {
         const project = projects?.find((p) => p.number === kept.head.project);
-        const rows = stadeRows(kept.stade, (month) => sheetInvoiced(project?.plan, month));
+        const rows = stadeRows(kept.stade, (month) => knownInvoiced(project, month));
         return { kept, project, rows };
       }),
     [ready, projects],
@@ -324,6 +324,8 @@ export function KeyFiguresView({
     readonly value: Dec | null;
     readonly unit: "kr" | "percent";
     readonly note: string;
+    /** Shorter on the page: the budgeted DG and DB of what is sold are in the export, and its tooltip. */
+    readonly brief?: string;
     readonly shown: ReactNode;
   }[] = [
     {
@@ -337,6 +339,7 @@ export function KeyFiguresView({
           : k.soldNone,
         leftOut(k, now.approvedLeftOut),
       ),
+      brief: now.counted > 0 && now.soldRatio ? (leftOut(k, now.approvedLeftOut) ?? "") : k.soldNone,
       shown: now.approvedCounted > 0 ? money(lang, now.approved) : null,
     },
     {
@@ -480,7 +483,6 @@ export function KeyFiguresView({
       <div ref={body} className={PAGE_BODY}>
         <PageHead
           title={t.app.keyFigures}
-          summary={tiles ? null : projects.length === 1 ? k.summaryOne : fill(k.summary, { count: projects.length })}
           actions={
             <>
               <ExportButton
@@ -591,7 +593,7 @@ export function KeyFiguresView({
         {tiles ? null : (
           <KpiStrip label={k.figures} className={cn("key-figures", !fromRecords && "grid-cols-3")}>
             {figures.map((f) => (
-              <Key key={f.label} label={f.label} value={f.shown} note={f.note} />
+              <Key key={f.label} label={f.label} value={f.shown} note={f.brief ?? f.note} />
             ))}
           </KpiStrip>
         )}

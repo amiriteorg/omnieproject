@@ -59,7 +59,18 @@ const audit = async (pg) => {
 };
 const flat = (s) => s.replace(/\s+/g, " ").trim();
 const lines = async (pg) => (await pg.locator(".ue-decisions li.decision").allInnerTexts()).map(flat);
-const line = (pg, number) => pg.locator(".ue-decisions li.decision").filter({ hasText: `Faktura ${number} ` });
+/** An invoice's line. It says the number alone; that it is an invoice, and its date, are in the number's tooltip. */
+const line = (pg, number) => pg.locator(".ue-decisions li.decision").filter({ has: pg.locator(`[title^="Faktura ${number} · "]`) });
+/** The invoices' numbers in the list to decide, in its order. */
+const numbers = (pg) =>
+  pg
+    .locator(".ue-decisions li.decision")
+    .evaluateAll((lis) => lis.map((li) => li.querySelector('[title^="Faktura "]')?.title.match(/^Faktura (\S+) · /)?.[1] ?? "?"));
+/** The sentence that leads the page, its no-break spaces made plain. */
+const answer = async (pg) => flat(await pg.locator(".ue-says-text").innerText());
+/** How many firms the page lists, and how many invoices wait to be decided, those held apart. */
+const firms = (pg) => pg.locator(".ue-firms tbody button[aria-expanded]").count();
+const toDecide = (pg) => pg.locator(".ue-waiting > li.decision").count();
 const said = async (pg) =>
   flat(await pg.locator(".subcontracts .banner[role=status], .subcontracts .banner[role=alert]").first().innerText());
 const kpi = async (pg) =>
@@ -71,11 +82,13 @@ const focusedLine = (pg) =>
   pg.evaluate(() => {
     const at = document.activeElement;
     const li = at?.tagName === "BUTTON" ? at.closest(".ue-decisions li.decision") : null;
-    return li ? (li.textContent?.match(/Faktura (\S+) /)?.[1] ?? "?") : `${at?.tagName ?? "none"} ${at?.textContent?.slice(0, 40) ?? ""}`;
+    return li
+      ? (li.querySelector('[title^="Faktura "]')?.title.match(/^Faktura (\S+) · /)?.[1] ?? "?")
+      : `${at?.tagName ?? "none"} ${at?.textContent?.slice(0, 40) ?? ""}`;
   });
 /** The invoice after `number` in the list to decide, or the one before where it is the last. */
 const nextAfter = async (pg, number) => {
-  const all = (await lines(pg)).map((l) => l.match(/Faktura (\S+) /)?.[1] ?? "");
+  const all = await numbers(pg);
   const at = all.indexOf(number);
   return all[at + 1] ?? all[at - 1] ?? null;
 };
@@ -85,45 +98,49 @@ const nextAfter = async (pg, number) => {
   const pg = await page();
   await toPlace(pg);
   check(
-    "Underentreprenører opens from the sidebar, its heading and summary",
+    "Underentreprenører opens from the sidebar, its heading and its answer, over six firms and five invoices to decide",
     (await pg.getByRole("heading", { level: 1, name: "Underentreprenører" }).count()) === 1 &&
-      (await pg.getByText("6 firmaer · 5 til beslutning").count()) === 1,
+      (await answer(pg)) === "336 t kr. til beslutning · 1 forfalden" &&
+      (await firms(pg)) === 6 &&
+      (await toDecide(pg)) === 5,
+    `${await answer(pg)} | ${await firms(pg)} | ${await toDecide(pg)}`,
   );
   const figures = await kpi(pg);
   check(
     "its key figures: to decide, beyond the work, held, held back",
-    figures.includes("336.000,00 kr.") &&
-      figures.includes("5 fakturaer · 1 forfalden") &&
-      figures.includes("25.510,00 kr.") &&
-      figures.includes("90.000,00 kr.") &&
-      figures.includes("51.555,56 kr."),
+    figures === "Til beslutning 336.000,00 kr. Over stade 25.510,00 kr. Holdt 90.000,00 kr. Tilbageholdt 51.555,56 kr.",
     figures,
   );
   const all = await lines(pg);
-  const order = all.map((l) => l.match(/Faktura (\S+)/)?.[1]);
+  const order = await numbers(pg);
   check(
     "to decide: the overdue first, then by due date, the held last",
     order.join(" ") === "KF-131 S-5602 NA-2077 EP-9080 GA-77 KF-118",
     order.join(" "),
   );
-  check("one overdue says so", (all[0] ?? "").includes("forfalden for 3 dage siden"), all[0]);
+  check("one overdue says so", (all[0] ?? "").includes("KF-131 · 3 dage over"), all[0]);
   // A due date's colour comes with an icon, never alone: overdue in the bad colour, soon in the warning one.
   const icons = await pg
     .locator(".ue-decisions li.decision")
     .evaluateAll((lis) =>
       lis.map((li) =>
         [...li.querySelectorAll(".text-bad, .text-warn, .state-chip")]
-          .filter((e) => /forfal/.test(e.textContent ?? ""))
+          .filter((e) => /forfal|dage over|om \d+ dage/.test(e.textContent ?? ""))
           .map((e) => e.querySelectorAll("svg").length),
       ),
     );
-  check("each due date in colour has its icon", icons.flat().length > 0 && icons.flat().every((n) => n === 1), JSON.stringify(icons));
+  // KF-131 overdue, and the three due within the week: S-5602, NA-2077 and KF-118, held.
+  check(
+    "each due date in colour has its icon",
+    icons.map((n) => n.length).join("") === "111001" && icons.flat().every((n) => n === 1),
+    JSON.stringify(icons),
+  );
   const na = flat(await line(pg, "NA-2077").innerText());
   check(
     "one beyond the work says by how much, what the firm claims against the stade, and what may be approved",
     na.includes("Stade 95 % for Opgang A ved udgangen af november 2026") &&
-      na.includes("25.510,00 kr. ud over arbejdet: stade berettiger 169.490,00 kr. af fakturaen.") &&
-      na.includes("Firmaet siger 100 %, stade siger 95 %.") &&
+      na.includes("25.510 kr. over stade") &&
+      na.includes("Firmaet 100 %, stade 95 %") &&
       na.includes("Kan godkendes: 169.490") &&
       na.includes("Godkend 169.490"),
     na,
@@ -131,65 +148,71 @@ const nextAfter = async (pg, number) => {
   const s = flat(await line(pg, "S-5602").innerText());
   check(
     "one judged by the office says so, and what was approved before",
-    s.includes("Kontorets vurdering: 75 %") && s.includes("72.000,00 kr. i alt, 48.000,00 kr. godkendt før"),
+    s.includes("Kontorets vurdering: 75 %") && s.includes("72.000 kr. i alt, 48.000 kr. godkendt før"),
     s,
   );
-  // Drawn as well as said: the judgement short, and the invoices against the work as two bars (as the firms' chart
-  // draws them), what the work justifies over what is invoiced, the part beyond the work in the warning colour, as the
-  // sentence that says it (the audit of 2026-12-21, charts 7: it was red, the words amber). The sentences above are
-  // a screen reader's (sr-only); the drawing is hidden from it.
+  // Drawn as well as said: the invoice against its firm's contract in one bar: what was invoiced before it, this one, the
+  // part of it beyond the work in the warning colour, as the words that say it (the audit of 2026-12-21, charts 7: it was
+  // red, the words amber), and a mark where what the work justifies ends. How it was judged, and the amounts behind the
+  // bar, are under the pointer, and a screen reader's (sr-only); the drawing is hidden from it.
   const drawn = async (number) =>
     line(pg, number).evaluate((li) => {
       const plain = (s) => s.replace(/[\s\u00a0\u202f]+/g, " ").trim();
-      const m = li.querySelector(".work-meter");
-      const short = [...li.querySelectorAll('[aria-hidden="true"]')].find(
-        (e) => e.checkVisibility() && /^(Stade|Kontoret)/.test(e.textContent ?? ""),
-      );
-      if (!m) return { short: short ? plain(short.textContent) : null, meter: null };
-      const kids = [...m.children];
-      const bars = kids
-        .filter((c) => c.children.length > 0)
-        .map((b) =>
-          [...b.children].map((s) => ({
-            w: Number.parseFloat(s.style.width),
-            warn: s.classList.contains("bg-warn"),
-            red: s.classList.contains("bg-bad"),
-          })),
-        );
-      const labels = kids.filter((c) => c.children.length === 0).map((c) => plain(c.textContent ?? ""));
-      return { short: short ? plain(short.textContent) : null, hidden: m.getAttribute("aria-hidden"), bars, labels };
+      const bar = li.querySelector(".invoice-bar");
+      if (!bar || !bar.checkVisibility()) return { bar: null };
+      const parts = [...bar.querySelectorAll("[data-part]")].map((s) => ({
+        part: s.getAttribute("data-part"),
+        // The mark's place along the contract; the others' length of it.
+        at: Number.parseFloat(s.style.width || s.style.left),
+        warn: s.classList.contains("bg-warn"),
+        red: s.classList.contains("bg-bad"),
+      }));
+      const words = [...bar.children].at(-1);
+      return {
+        bar: parts,
+        of: Object.fromEntries(parts.map((p) => [p.part, p.at])),
+        hidden: bar.getAttribute("aria-hidden"),
+        asked: bar.title.split("\n").map(plain),
+        says: words?.classList.contains("text-warn") ? plain(words.textContent ?? "") : "",
+      };
     });
+  /** `x` of a contract of `whole`, as the bar draws it: within a tenth of a percent. */
+  const share = (at, x, whole) => Math.abs(at - (x / whole) * 100) < 0.1;
   const sDrawn = await drawn("S-5602");
-  const [sWork, sBills] = sDrawn.bars ?? [[], []];
   check(
-    "drawn: the office's judgement short, and 72.000 justified against 48.000 before and 24.000 now, nothing beyond it",
-    sDrawn.short === "Kontoret: 75 %" &&
+    "drawn: 48.000 before and 24.000 now of a contract of 96.000, up to the mark at the 72.000 justified, nothing beyond it",
+    sDrawn.bar?.map((p) => p.part).join(" ") === "before now done" &&
       sDrawn.hidden === "true" &&
-      sDrawn.labels?.join(" | ") === "berettiget 72.000 kr. | faktureret 72.000 kr., heraf 48.000 kr. før" &&
-      sWork.length === 1 &&
-      sBills.length === 2 &&
-      sBills[1].w > 0 &&
-      Math.abs(sBills[0].w - 2 * sBills[1].w) < 0.1 &&
-      Math.abs(sWork[0].w - (sBills[0].w + sBills[1].w)) < 0.1 &&
-      !sDrawn.bars.flat().some((x) => x.red || x.warn),
+      share(sDrawn.of.before, 48_000, 96_000) &&
+      share(sDrawn.of.now, 24_000, 96_000) &&
+      share(sDrawn.of.done, 72_000, 96_000) &&
+      sDrawn.says === "" &&
+      !sDrawn.bar.some((x) => x.red || x.warn) &&
+      sDrawn.asked.join(" | ") === "Kontorets vurdering: 75 % | Arbejdet berettiger 72.000 kr. i alt, 48.000 kr. godkendt før",
     JSON.stringify(sDrawn),
   );
   const naDrawn = await drawn("NA-2077");
   check(
-    "drawn: the stade's part and month short, and the invoice beyond the work in the warning colour, never red",
-    naDrawn.short === "Stade 95 % · Opgang A · nov. 2026" &&
-      naDrawn.labels?.join(" | ") === "berettiget 374.490 kr. | faktureret 400.000 kr., heraf 205.000 kr. før" &&
-      naDrawn.bars?.[1].length === 3 &&
-      naDrawn.bars[1][2].warn &&
-      !naDrawn.bars.flat().some((x) => x.red) &&
-      naDrawn.bars[1][2].w > 0,
+    "drawn: 205.000 before, 169.490 up to the mark, and the 25.510 beyond the work in the warning colour, never red, and said",
+    naDrawn.bar?.map((p) => p.part).join(" ") === "before now beyond done" &&
+      share(naDrawn.of.before, 205_000, 438_000) &&
+      share(naDrawn.of.now, 169_490, 438_000) &&
+      share(naDrawn.of.beyond, 25_510, 438_000) &&
+      share(naDrawn.of.done, 374_490, 438_000) &&
+      naDrawn.bar
+        .filter((x) => x.warn)
+        .map((x) => x.part)
+        .join() === "beyond" &&
+      !naDrawn.bar.some((x) => x.red) &&
+      naDrawn.says === "25.510 kr. over stade" &&
+      naDrawn.asked[0] === "Stade 95 % for Opgang A ved udgangen af november 2026",
     JSON.stringify(naDrawn),
   );
-  check("one with nothing to judge it by draws no bars", (await drawn("GA-77")).meter === null);
+  check("one with nothing to judge it by draws no bar", (await drawn("GA-77")).bar === null);
   const ga = flat(await line(pg, "GA-77").innerText());
   check(
     "one with nothing to judge it by offers to judge it, not to approve it",
-    ga.includes("Ingen del af stade måler arbejdet") && ga.includes("Vurdér stade") && !ga.includes("Godkend"),
+    ga.includes("Intet stade") && ga.includes("Vurdér stade") && !ga.includes("Godkend"),
     ga,
   );
   const kf = flat(await line(pg, "KF-118").innerText());
@@ -247,7 +270,7 @@ const nextAfter = async (pg, number) => {
       return { opacity: s.opacity, edge: s.boxShadow.includes("inset") };
     });
   const heldLook = await open(nordlys.locator('[data-part="held"]'));
-  const beforeLook = await open(line(pg, "S-5602").locator(".work-meter > span").nth(2).locator("span").first());
+  const beforeLook = await open(line(pg, "S-5602").locator('.invoice-bar [data-part="before"]'));
   check(
     "what is held back, and what was approved before, are drawn open, their edge at full strength",
     heldLook.opacity === "1" && heldLook.edge && beforeLook.opacity === "1" && beforeLook.edge,
@@ -256,7 +279,7 @@ const nextAfter = async (pg, number) => {
   const flag = nordlys.locator(".firm-beyond");
   check(
     "a firm invoicing beyond the work says so in its row, with the icon",
-    flat((await flag.textContent().catch(() => "")) ?? "") === "25.510 kr. ud over arbejdet" && (await flag.locator("svg").count()) === 1,
+    flat((await flag.textContent().catch(() => "")) ?? "") === "25.510 kr. over stade" && (await flag.locator("svg").count()) === 1,
     flat((await flag.textContent().catch(() => "")) ?? ""),
   );
   const amounts = flat(
@@ -306,7 +329,7 @@ const nextAfter = async (pg, number) => {
   const heard = flat(await pg.locator(".ue-heard").innerText());
   check(
     "a screen reader hears what was approved, and how long until it is frozen",
-    heard === "Faktura S-5602 fra Højt & Sikkert Stillads ApS er godkendt for 24.000,00 kr. Den fryses om 7 sekunder.",
+    heard === "Faktura S-5602 fra Højt & Sikkert Stillads ApS er godkendt for 24.000 kr. Den fryses om 7 sekunder.",
     heard,
   );
   const goingAxe = await audit(pg);
@@ -331,7 +354,8 @@ const nextAfter = async (pg, number) => {
   await line(pg, "KF-131")
     .getByRole("button", { name: /^Fortryd/ })
     .waitFor({ state: "detached", timeout: 15_000 });
-  await pg.getByText("6 firmaer · 4 til beslutning").waitFor();
+  // 336.000 less the 60.000 frozen, the one overdue.
+  await pg.getByText("276 t kr. til beslutning", { exact: true }).waitFor();
   check(
     "after its seconds the other is frozen, and keeps its place so nothing moves; the one taken back still waits",
     flat(await line(pg, "KF-131").innerText()).includes("Godkendt 60.000") &&
@@ -344,11 +368,12 @@ const nextAfter = async (pg, number) => {
   // On a phone the buttons take two lines and what was done one: still nothing moves.
   await pg.setViewportSize({ width: 390, height: 900 });
   await pg.waitForTimeout(300);
-  // Each waiting invoice's amount at the right of its first line, also the one of which less can be approved.
+  // Each waiting invoice's amount at the right of its first line, also the one of which less can be approved. Measured
+  // from under the rule between two invoices, which the first has none of.
   const amounts = await pg.locator(".decision").evaluateAll((rows) =>
     rows.map((row) => {
       const [r, a] = [row.getBoundingClientRect(), row.querySelector(".text-lead").getBoundingClientRect()];
-      return [Math.round(a.top - r.top), Math.round(r.right - a.right)].join("/");
+      return [Math.round(a.top - r.top - row.clientTop), Math.round(r.right - a.right)].join("/");
     }),
   );
   check("on a phone every invoice's amount is in the same place", amounts.length > 3 && new Set(amounts).size === 1, amounts.join(" "));
@@ -401,7 +426,7 @@ const nextAfter = async (pg, number) => {
     "the approval starts from what the work justifies, its note saying why",
     // Grouped, as the page writes it: it read "169490" (the audit of 2026-12-21, money 14).
     (await amount.inputValue()) === "169.490" &&
-      flat(await note.inputValue()) === "Godkendt 169.490,00 kr. af 195.000,00 kr. efter stade 95 %; 25.510,00 kr. ud over arbejdet",
+      flat(await note.inputValue()) === "Godkendt 169.490 kr. af 195.000 kr. efter stade 95 %; 25.510 kr. ud over arbejdet",
     `${await amount.inputValue()} | ${await note.inputValue()}`,
   );
   check("the dialog opens with the focus in the amount", await amount.evaluate((e) => e === document.activeElement));
@@ -411,7 +436,7 @@ const nextAfter = async (pg, number) => {
   ).replaceAll("\u2011", "-");
   check(
     "it says the firm and amount in a line, and that approving freezes it in another",
-    describes === "Nordlys Altanmontage ApS · 195.000,00 kr. ekskl. moms Fryses som bogføringsgrundlag · betales i e-conomic" &&
+    describes === "Nordlys Altanmontage ApS · 195.000 kr. ekskl. moms Fryses som bogføringsgrundlag · betales i e-conomic" &&
       (await dialog.locator(".approve-frozen svg").count()) === 1,
     describes,
   );
@@ -424,19 +449,19 @@ const nextAfter = async (pg, number) => {
   await amount.fill("195.000");
   check(
     "approving more than the work justifies: the note says so with the amount, and so does the field",
-    flat(await note.inputValue()) === "Godkendt 195.000,00 kr. af 195.000,00 kr., 25.510,00 kr. mere end stade 95 % berettiger" &&
-      (await dialog.getByText(/^25\.510,00\skr\. mere end arbejdet berettiger$/).count()) === 1,
+    flat(await note.inputValue()) === "Godkendt 195.000 kr. af 195.000 kr., 25.510 kr. mere end stade 95 % berettiger" &&
+      (await dialog.getByText(/^25\.510\skr\. mere end arbejdet berettiger$/).count()) === 1,
     `${await note.inputValue()}`,
   );
   await amount.fill("200.000");
   await dialog.getByRole("button", { name: "Godkend", exact: true }).click();
   const over = flat(await dialog.getByRole("alert").innerText());
-  check("more than the invoice is refused", over === "Højst fakturaens beløb, 195.000,00 kr.", over);
+  check("more than the invoice is refused", over === "Højst fakturaens beløb, 195.000 kr.", over);
   await amount.fill("169.490");
   const afterApproved = await nextAfter(pg, "NA-2077");
   check(
     "back to what the work justifies, the note says that again",
-    flat(await note.inputValue()) === "Godkendt 169.490,00 kr. af 195.000,00 kr. efter stade 95 %; 25.510,00 kr. ud over arbejdet" &&
+    flat(await note.inputValue()) === "Godkendt 169.490 kr. af 195.000 kr. efter stade 95 %; 25.510 kr. ud over arbejdet" &&
       (await dialog.getByText(/mere end arbejdet berettiger$/).count()) === 0,
     `${await note.inputValue()}`,
   );
@@ -453,7 +478,8 @@ const nextAfter = async (pg, number) => {
   await line(pg, "NA-2077")
     .getByRole("button", { name: /^Fortryd/ })
     .waitFor({ state: "detached", timeout: 15_000 });
-  await pg.getByText("6 firmaer · 4 til beslutning").waitFor();
+  // 336.000 less the 195.000 of it.
+  await pg.getByText("141 t kr. til beslutning · 1 forfalden", { exact: true }).waitFor();
   check(
     "frozen, it no longer counts as waiting, and the firm's approved figure takes it",
     flat(await firmRow(pg, "Nordlys").innerText()).includes("374.490"),
@@ -462,7 +488,7 @@ const nextAfter = async (pg, number) => {
   // The audit of 2026-12-21 (money 4, as of the audit before): the keyboard went to the page's heading, the next Godkend
   // 7 Tabs away.
   await pg.waitForFunction(
-    (n) => document.activeElement?.closest(".ue-decisions li.decision")?.textContent?.includes(`Faktura ${n} `),
+    (n) => !!document.activeElement?.closest(".ue-decisions li.decision")?.querySelector(`[title^="Faktura ${n} · "]`),
     afterApproved,
   );
   check(
@@ -506,7 +532,7 @@ const nextAfter = async (pg, number) => {
     "held with Enter: said, its reason shown, approval no longer offered, and last in the list",
     held.includes("Holdt: Mangler stilladsrapport") &&
       !held.includes("Godkend") &&
-      (await lines(pg)).at(-1)?.includes("S-5602") === true &&
+      (await numbers(pg)).at(-1) === "S-5602" &&
       (await kpi(pg)).includes("114.000,00 kr."),
     held,
   );
@@ -548,7 +574,7 @@ const nextAfter = async (pg, number) => {
   // 64,000 × 60 % × 90 % = 34,560: all of the 32,000 asked.
   check(
     "judged, it is measured by the office and may be approved",
-    ga.includes("Kontorets vurdering: 60 %") && ga.includes("Arbejdet berettiger 34.560,00 kr.") && ga.includes("Godkend 32.000"),
+    ga.includes("Kontorets vurdering: 60 %") && ga.includes("Arbejdet berettiger 34.560 kr.") && ga.includes("Godkend 32.000"),
     ga,
   );
   await pg.close();
@@ -651,7 +677,7 @@ const nextAfter = async (pg, number) => {
   check(
     "an invoice dated after today says so, with the date, as something to look at",
     aheadText.includes("Fakturaen er dateret 1. juni 2027, efter i dag. Er datoen rigtig?") &&
-      (await ahead.locator("li.text-warn", { hasText: "efter i dag" }).locator("svg").count()) === 1,
+      (await ahead.locator(".found", { hasText: "efter i dag" }).locator("svg").count()) === 1,
     aheadText,
   );
   check(
@@ -697,11 +723,7 @@ const nextAfter = async (pg, number) => {
   const row = flat(await firmRow(pg, "Testfirma Rækværk ApS").innerText());
   check(
     "created: listed with its contract and addition, measured by its part",
-    row.includes("84.000") &&
-      row.includes("inkl. 1 tillæg") &&
-      row.includes("Måles med Opgang A") &&
-      // The page's summary (the sentence above the key figures says "7 firmaer:" too).
-      (await pg.getByText(/^7 firmaer · /).count()) === 1,
+    row.includes("84.000") && row.includes("inkl. 1 tillæg") && row.includes("Stade: Opgang A") && (await firms(pg)) === 7,
     row,
   );
   await pg.close();
@@ -720,7 +742,7 @@ const nextAfter = async (pg, number) => {
     (await open.getAttribute("aria-expanded")) === "true" &&
       rows.length === 3 &&
       rows[0]?.startsWith("NA-2041") === true &&
-      rows[0]?.includes("Godkendt 95.000,00 kr.") === true &&
+      rows[0]?.includes("Godkendt 95.000 kr.") === true &&
       rows[2]?.includes("Venter") === true,
     rows.join(" | "),
   );
@@ -865,7 +887,7 @@ const nextAfter = async (pg, number) => {
       .filter({ hasText: "NA-2077" })
       .innerText(),
   );
-  check("…and the invoice says of how much", row.includes("Godkendt 169.490,00 kr. af 195.000,00 kr."), row);
+  check("…and the invoice says of how much", row.includes("Godkendt 169.490 kr. af 195.000 kr."), row);
   await pg.getByRole("button", { name: "Ny faktura" }).first().click();
   const form = pg.locator(".ue-invoice-form");
   await form.getByLabel("Firma", { exact: true }).selectOption({ label: "Nordlys Altanmontage ApS · 036 Strandvejen 12" });
@@ -940,7 +962,7 @@ const nextAfter = async (pg, number) => {
   const text = flat(await panel.innerText());
   check(
     "a project's page: its firms' contracts, work done, invoiced and approved, what waits, and the firms as bars",
-    text.includes("2 firmaer · beløb ekskl. moms") &&
+    text.includes("2 firmaer · ekskl. moms") &&
       text.includes("Kontrakter 534.000,00 kr.") &&
       text.includes("Udført efter stade 488.100,00 kr. Alle firmaer målt") &&
       text.includes("Faktureret 472.000,00 kr. 253.000,00 kr. godkendt") &&
@@ -953,10 +975,15 @@ const nextAfter = async (pg, number) => {
   await pg.locator(".ue-decisions").waitFor();
   check(
     "its way to Underentreprenører shows the place for the project",
-    (await pg.locator("#ue-project").inputValue()) === "036" && (await pg.getByText("2 firmaer · 2 til beslutning").count()) === 1,
+    (await pg.locator("#ue-project").inputValue()) === "036" && (await firms(pg)) === 2 && (await toDecide(pg)) === 2,
+    `${await firms(pg)} firms, ${await toDecide(pg)} to decide`,
   );
   await pg.locator("#ue-project").selectOption({ label: "Alle projekter" });
-  check("all projects again, from the same choice", (await pg.getByText("6 firmaer · 5 til beslutning").count()) === 1);
+  check(
+    "all projects again, from the same choice",
+    (await firms(pg)) === 6 && (await toDecide(pg)) === 5,
+    `${await firms(pg)} firms, ${await toDecide(pg)} to decide`,
+  );
 
   await pg.getByRole("button", { name: "Projekter" }).first().click();
   await pg.getByRole("heading", { name: "Projekter" }).waitFor();
@@ -974,7 +1001,7 @@ const nextAfter = async (pg, number) => {
   await form.getByLabel("Kontraktsum ekskl. moms").fill("50.000");
   await form.getByLabel("Kontraktsum ekskl. moms").press("Enter");
   await pg.getByText("Testfirma Stillads ApS er oprettet på 044 Nørre Allé 7.").waitFor();
-  check("created there, and listed for the project", (await pg.getByText("1 firma · Intet til beslutning").count()) === 1);
+  check("created there, and listed for the project", (await firms(pg)) === 1 && (await answer(pg)) === "Intet venter", await answer(pg));
   await pg.close();
 }
 
@@ -999,24 +1026,22 @@ const nextAfter = async (pg, number) => {
   const pg = await page();
   await toPlace(pg);
   // The sum short (the owner's decision 17 of 2026-12-21); the key figure under it is exact.
-  const all = "6 firmaer: 5 fakturaer for 336 t kr. venter på en beslutning, 1 af dem forfalden";
+  const all = "336 t kr. til beslutning · 1 forfalden";
+  /** The firm in the choice beside the sentence: whose it is. */
+  const whose = () => show(pg).evaluate((el) => el.selectedOptions[0]?.textContent?.trim() ?? "");
   check(
     "Underentreprenører leads with its answer: the invoices waiting, their sum short, how many overdue",
     (await says(pg)) === all,
     await says(pg),
   );
   const figures = spaced(await kpi(pg));
-  check(
-    "…the same sum, to the øre, and count the key figures give",
-    figures.includes("336.000,00 kr.") && figures.includes("5 fakturaer · 1 forfalden"),
-    figures,
-  );
+  check("…the same sum, to the øre, as the key figure gives", figures.startsWith("Til beslutning 336.000,00 kr. "), figures);
   const waiting = await pg.locator(".ue-decisions li.decision").evaluateAll((lis) =>
     lis
       .filter((li) => !li.innerText.includes("Holdt:"))
       .map((li) => ({
         amount: li.querySelector("span.font-semibold.text-lead")?.textContent ?? "",
-        late: li.innerText.includes("forfalden for"),
+        late: /\d dage over/.test(li.innerText),
       })),
   );
   const sum = waiting.reduce((a, w) => a + ore(w.amount), 0);
@@ -1027,7 +1052,7 @@ const nextAfter = async (pg, number) => {
   );
   check(
     "…which the sentence says short, rounded half away from zero",
-    (await says(pg)).includes(` for ${headlineDa(BigInt(sum))} venter `),
+    (await says(pg)).startsWith(`${headlineDa(BigInt(sum))} til beslutning `),
     headlineDa(BigInt(sum)),
   );
   const look = await pg.locator(".ue-says-text").evaluate((el) => {
@@ -1045,12 +1070,12 @@ const nextAfter = async (pg, number) => {
   await show(pg).selectOption({ label: "Nordlys Altanmontage ApS" });
   const moving = await glides(pg);
   check(
-    "choosing a firm, the sentence says its own",
-    (await says(pg)) === "Nordlys Altanmontage ApS: 1 faktura for 195 t kr. venter på en beslutning",
-    await says(pg),
+    "choosing a firm, the sentence says its own, its name in the choice beside it",
+    (await says(pg)) === "195 t kr. til beslutning" && (await whose()) === "Nordlys Altanmontage ApS",
+    `${await whose()}: ${await says(pg)}`,
   );
   const its = spaced(await kpi(pg));
-  check("…the key figures are its", its.includes("195.000,00 kr.") && its.includes("1 faktura") && its.includes("25.510,00 kr."), its);
+  check("…the key figures are its", its.startsWith("Til beslutning 195.000,00 kr. Over stade 25.510,00 kr. "), its);
   const left = await lines(pg);
   check(
     "…the invoices to decide are its, the one that stays gliding to its place",
@@ -1067,7 +1092,11 @@ const nextAfter = async (pg, number) => {
         .evaluateAll((els) => els.every((el) => getComputedStyle(el).opacity === "0.3"))),
     (await marked(pg)).join(" | "),
   );
-  check("…the page's summary still every firm's", (await pg.getByText("6 firmaer · 5 til beslutning").count()) === 1);
+  check(
+    "…every firm still in the chart and in the list below it",
+    (await pg.locator(".ue-chart button[aria-pressed]").count()) === 6 && (await firms(pg)) === 6,
+    `${await pg.locator(".ue-chart button[aria-pressed]").count()} | ${await firms(pg)}`,
+  );
   await settled(pg);
 
   // ── Same marks: Escape, Læg tilbage ──
@@ -1085,11 +1114,11 @@ const nextAfter = async (pg, number) => {
   await show(pg).selectOption({ label: "Tagværket Øst ApS" });
   check(
     "a firm with nothing waiting says so",
-    (await says(pg)) === "Tagværket Øst ApS: ingen fakturaer venter på en beslutning" && (await lines(pg)).length === 0,
+    (await says(pg)) === "Intet venter" && (await whose()) === "Tagværket Øst ApS" && (await lines(pg)).length === 0,
     await says(pg),
   );
   // The audit of 2026-12-21 (money 15): the list said "Alt er besluttet." while others waited. It counts what waits as the
-  // key figure does: 5, KF-118 held apart (money 10).
+  // sentence does: 5, KF-118 held apart (money 10).
   const decide = flat(await pg.locator(".ue-decisions").innerText());
   check(
     "…and its list says what waits from the others, never that all is decided",
@@ -1104,21 +1133,20 @@ const nextAfter = async (pg, number) => {
     const heldTitle = panel.locator(".ue-held-title");
     const waitingLines = panel.locator("ul.ue-waiting > li.decision");
     const heldLines = panel.locator("ul.ue-held > li.decision");
-    const tile = flat(
-      await pg
-        .locator(".kpis")
-        .first()
-        .innerText()
-        .catch(() => ""),
-    );
+    // Their amounts are the key figure's, KF-118's 90.000 under Holdt beside it.
+    const tile = flat(await kpi(pg));
+    const listed = (await waitingLines.locator("span.font-semibold.text-lead").allInnerTexts()).reduce((a, x) => a + ore(x), 0);
     check(
       "Til beslutning lists what waits as its key figure counts it, those held under Holdt",
       (await waitingLines.count()) === 5 &&
-        /Til beslutning [\d.]+,\d\d kr\. 5 fakturaer/.test(tile) &&
+        listed > 0 &&
+        ore(/^Til beslutning ([\d.]+,\d\d) kr\./.exec(tile)?.[1] ?? "") === listed &&
+        / Holdt 90\.000,00 kr\. /.test(tile) &&
         flat(await heldTitle.innerText().catch(() => "")) === "Holdt · 1" &&
         (await heldLines.count()) === 1 &&
-        flat(await heldLines.first().innerText()).includes("Faktura KF-118 "),
-      `${await waitingLines.count()} waiting · ${flat(await heldTitle.innerText().catch(() => ""))} · ${tile}`,
+        (await numbers(pg)).at(-1) === "KF-118" &&
+        flat(await heldLines.first().innerText()).includes("KF-118 ·"),
+      `${await waitingLines.count()} waiting, ${listed} øre · ${flat(await heldTitle.innerText().catch(() => ""))} · ${tile}`,
     );
   }
   check(
@@ -1140,7 +1168,7 @@ const nextAfter = async (pg, number) => {
   const after = (await fuge.boundingBox())?.y ?? 0;
   check(
     "pressing a firm in the chart shows its own: the sentence, its invoices, the choice above",
-    (await says(pg)) === "Fugemester Nord ApS: 1 forfalden faktura for 60 t kr. venter på en beslutning" &&
+    (await says(pg)) === "60 t kr. til beslutning · forfalden" &&
       (await lines(pg)).length === 2 &&
       (await show(pg).evaluate((el) => el.selectedOptions[0]?.textContent)) === "Fugemester Nord ApS" &&
       (await fuge.getAttribute("aria-pressed")) === "true",
@@ -1173,12 +1201,17 @@ const nextAfter = async (pg, number) => {
   await show(pg).selectOption({ label: "Nordlys Altanmontage ApS" });
   await pg.locator("#ue-project").selectOption({ label: "038 Østerbrogade 88" });
   check(
-    "a project chosen that the firm isn't on: the firm is put back, the project's firm said",
-    (await says(pg)) === "1 firma: 1 forfalden faktura for 60 t kr. venter på en beslutning",
-    await says(pg),
+    "a project chosen that the firm isn't on: the firm is put back, and what waits on the project said",
+    // One firm on the project: there is none to choose, so no choice.
+    (await says(pg)) === "60 t kr. til beslutning · forfalden" && (await show(pg).count()) === 0 && (await firms(pg)) === 1,
+    `${await firms(pg)} firms: ${await says(pg)}`,
   );
   await pg.locator("#ue-project").selectOption({ label: "Alle projekter" });
-  check("…and with every project again, every firm", (await says(pg)) === all, await says(pg));
+  check(
+    "…and with every project again, every firm",
+    (await says(pg)) === all && (await whose()) === "Alle firmaer",
+    `${await whose()}: ${await says(pg)}`,
+  );
 
   // ── Speed: a choice answered within 100 ms ──
   const times = [];
@@ -1239,14 +1272,19 @@ const nextAfter = async (pg, number) => {
   await pg.locator('.tabbar button[aria-controls="places-drawer"]').click();
   await pg.getByRole("button", { name: "EN", exact: true }).first().click();
   await toPlace(pg, "Subcontractors");
-  const na = flat(await pg.locator(".ue-decisions li.decision").filter({ hasText: "Invoice NA-2077 " }).innerText());
+  const na = flat(
+    await pg
+      .locator(".ue-decisions li.decision")
+      .filter({ has: pg.locator('[title^="Invoice NA-2077 · "]') })
+      .innerText(),
+  );
   check(
-    "in English: its heading, summary and what Omnie finds",
+    "in English: its heading, its answer and what Omnie finds",
     (await pg.getByRole("heading", { level: 1, name: "Subcontractors" }).count()) === 1 &&
-      (await pg.getByText("6 firms · 5 to decide").count()) === 1 &&
-      na.includes("DKK 25,510.00 beyond the work") &&
+      (await answer(pg)) === "DKK 336k to decide · 1 overdue" &&
+      na.includes("DKK 25,510 beyond progress") &&
       na.includes("Approve 169,490"),
-    na,
+    `${await answer(pg)} | ${na}`,
   );
   check("in English: the work drawn as Progress, not Stade", /Progress 95\s?%/.test(na) && !na.includes("Stade"), na);
   const fits = await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);

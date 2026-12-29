@@ -28,7 +28,7 @@ const SHOWN_KEY = "omnie.flow.shown";
 /** What is left, among the kinds' keys. */
 const DB = "db";
 const zero = parseDecimal("0");
-const GAIN = { "--tint": "var(--gain)" } as CSSProperties;
+const GAIN = { "--tint": "var(--gain-fill)" } as CSSProperties;
 const COST = { "--tint": "var(--series-cost)" } as CSSProperties;
 
 /** The kind's name: the sheet's own word, or Omnie's for the ones every sheet has. */

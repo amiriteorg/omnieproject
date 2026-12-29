@@ -62,6 +62,10 @@ const measure = (pg) =>
         const top = range.getBoundingClientRect().top;
         if (top >= at.bottom - 1) next = Math.min(next, top);
       }
+      // Or the control that filters it, where there was no room for it beside the answer (its words are its options').
+      for (const el of main.querySelectorAll("select, input")) {
+        if (seen(el) && box(el).top >= at.bottom - 1) next = Math.min(next, box(el).top);
+      }
       said = {
         look: `${s.fontSize}/${s.lineHeight} ${s.fontWeight}`,
         // From the bar, so a banner over it (Timer's, a month not approved) counts for itself.
@@ -88,6 +92,9 @@ const measure = (pg) =>
           .map((cell) => {
             const range = document.createRange();
             range.selectNodeContents(cell);
+            // The words': a row's tick, unseen until it is pointed at, stands in the margin before them.
+            const tick = cell.querySelector(":scope > .pick-box");
+            if (tick) range.setStartAfter(tick);
             return Math.round(range.getBoundingClientRect().left - edge);
           });
       }),
@@ -147,12 +154,12 @@ for (const [size, width, height] of [
   const room = under.map(([, n]) => n);
   check(
     `${size}: with room under it, about the same everywhere`,
-    Math.min(...room) >= 14 && Math.max(...room) <= 44,
+    Math.min(...room) >= 14 && Math.max(...room) <= 48,
     under.map(([p, n]) => `${p} ${n}`).join(", "),
   );
   const buttons = pages.filter(([, m]) => m.buttons.length > 0);
   const heights = differ(buttons, (m) => m.buttons.join("+"));
-  check(`${size}: the bar's buttons are one height`, heights.size === 1 && [...heights.keys()][0] === (touch ? "44" : "28"), said(heights));
+  check(`${size}: the bar's buttons are one height`, heights.size === 1 && [...heights.keys()][0] === (touch ? "44" : "32"), said(heights));
   const h2 = differ(
     pages.filter(([p, m]) => p !== "tilbud" && m.h2.length > 0),
     (m) => m.h2.join("+"),
@@ -170,8 +177,8 @@ for (const [size, width, height] of [
   );
   // But the month's grid in Timer, whose heads are its days.
   check(`${size}: every table's head is drawn alike`, heads.size === 1, said(heads));
-  // As far in as the headings on the tiles: 18px.
-  const off = pages.filter(([, m]) => m.tables.some((x) => Math.abs(x - 18) > 1)).map(([p, m]) => `${p} ${m.tables.join(" ")}`);
+  // As far in as the headings on the tiles: 20px, five of the scale's steps.
+  const off = pages.filter(([, m]) => m.tables.some((x) => Math.abs(x - 20) > 1)).map(([p, m]) => `${p} ${m.tables.join(" ")}`);
   check(`${size}: every table's first words stand as far in on their tile`, off.length === 0, off.join(", "));
   const empty = pages.filter(([, m]) => !m.bar.words && m.bar.height > 4).map(([p, m]) => `${p} ${m.bar.height}`);
   check(`${size}: no page has an empty bar`, empty.length === 0, empty.join(", "));

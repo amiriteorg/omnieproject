@@ -214,9 +214,13 @@ function Pace({
   const measured = stade !== null && typeof stade !== "string";
   const byCost = p
     ? fill(p.state === "under" ? t.project.paceUnder : p.state === "ahead" ? t.project.paceAhead : t.project.paceEven, {
+        amount: kroner(p.amount),
+      })
+    : null;
+  const shares = p
+    ? fill(t.project.paceShares, {
         invoiced: formatPercent(lang, p.invoicedPercent, 0),
         progress: formatPercent(lang, p.progressPercent, 0),
-        amount: kroner(p.amount),
       })
     : null;
   return (
@@ -244,6 +248,7 @@ function Pace({
           <details className={METHOD}>
             <summary>{t.project.howWorked}</summary>
             {measured ? <p className={cn(METHOD_TEXT, "pace-line tabular-nums")}>{byCost}</p> : null}
+            <p className={cn(METHOD_TEXT, "pace-shares tabular-nums")}>{shares}</p>
             <p className={METHOD_TEXT}>{t.project.paceHow}</p>
           </details>
         </>
@@ -345,7 +350,7 @@ function BridgeRow({
               ? // DB is green wherever it is drawn, and red under nothing.
                 cn(to < 0 ? "bg-bad" : "bg-gain", "forced-colors:bg-[CanvasText]")
               : up
-                ? "border border-series-cost bg-transparent forced-colors:border-[CanvasText]"
+                ? "bg-gain/45 forced-colors:border forced-colors:border-[CanvasText]"
                 : cn(bad ? "bg-bad" : "bg-series-cost", "forced-colors:bg-[GrayText]"),
             // A type's line: lighter than its type, and drawn out of the type's bar into its own share of it (the Same
             // Marks Rule): from the type's left and width to its own, on the draw-in's curve.
@@ -752,7 +757,8 @@ export function WhereWeEnd({
           {says.head}
           {says.most === null ? null : (
             <>
-              . <span className="mt-0.5 block font-normal text-body text-ink-2 leading-[1.5] tracking-normal">{says.most}</span>
+              <span className="sr-only">. </span>
+              <span className="mt-0.5 block font-normal text-body text-ink-2 leading-[1.5] tracking-normal">{says.most}</span>
             </>
           )}
         </Answer>

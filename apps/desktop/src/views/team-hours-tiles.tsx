@@ -155,7 +155,7 @@ export function TeamHoursTiles({
               <button
                 type="button"
                 onClick={() => open(p)}
-                className="tile tile-press flex min-h-[132px] min-w-0 cursor-pointer flex-col rounded-[24px] border-0 bg-card p-4 text-left font-normal text-ink min-[900px]:p-5"
+                className="tile tile-press flex min-h-[132px] min-w-0 cursor-pointer flex-col rounded-[20px] border-0 bg-card p-4 text-left font-normal text-ink min-[900px]:p-5"
               >
                 <span className="block w-full truncate font-medium text-body text-ink-2">{p.name}</span>
                 <span className="mt-1 font-bold text-[24px] leading-tight tracking-[-0.03em] tabular-nums">
@@ -173,7 +173,7 @@ export function TeamHoursTiles({
                       >
                         <span
                           className={cn(
-                            "block w-full rounded-[3px]",
+                            "block w-full rounded-[4px]",
                             q > 0
                               ? "bg-ink forced-colors:bg-[CanvasText]"
                               : gap

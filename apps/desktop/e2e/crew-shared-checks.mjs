@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { launch } from "./browser.mjs";
-import { fromMenu } from "./menu.mjs";
+import { fromMenu, seeAs } from "./menu.mjs";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const url = process.argv[2] ?? "http://127.0.0.1:4810/";
@@ -56,8 +56,17 @@ const DAY = (n) => `2026-12-${n}`;
   const pg = await page();
   check("the plan says it is the office's", flat(await pg.locator(".view-head .kept").innerText()) === "Delt med kontoret");
   check("the invented holiday and absence are in it", (await pg.locator(".crew-away-bar").count()) >= 3);
+  // Of one week the sentence says only who (28 December 2026): it is the first shown, this one, bold over its column.
   const free = await says(pg);
-  check("Ahmed Rahimi is free this week", free.startsWith("Uge 51:") && free.includes("Ahmed Rahimi"), free);
+  const weeks = pg.locator(".crew-head .crew-week");
+  const first = flat(await weeks.first().innerText());
+  const [now, next] = await weeks.evaluateAll((all) => all.map((w) => Number(getComputedStyle(w).fontWeight)));
+  const bold = now > next;
+  check(
+    "Ahmed Rahimi is free this week",
+    /^Uge 51: Ahmed Rahimi, .+ er ledige$/.test(free) && /^Uge 51 dec\.$/.test(first) && bold,
+    `${free} | ${first} | ${now} ${next}`,
+  );
 
   // Away the whole week: put in, seen, and no longer free.
   await pg.locator(".view-actions").getByRole("button", { name: "Ferie og fravær" }).click();
@@ -112,19 +121,18 @@ const DAY = (n) => `2026-12-${n}`;
 
   // One that is there opens from the keyboard, and is taken out there.
   const jonas = bars(pg, "Jonas Dahl").first();
+  const away = "Sat på under fravær";
+  const warned = (await pg.locator("main").innerText()).includes(away);
   await jonas.focus();
   await pg.keyboard.press("Enter");
   await dialog.waitFor();
   check("a bar opens from the keyboard on its own days", (await dialog.locator("select").inputValue()) !== "");
   await dialog.getByRole("button", { name: "Fjern" }).click();
   await bars(pg, "Jonas Dahl").first().waitFor({ state: "detached" });
-  check(
-    "Fjern takes it out, and the warning over his project with it",
-    !(await pg.locator("main").innerText()).includes("Sat på, mens de er væk"),
-  );
+  check("Fjern takes it out, and the warning over his project with it", warned && !(await pg.locator("main").innerText()).includes(away));
   await pg.locator(".crew-said").getByRole("button", { name: "Fortryd" }).click();
   await bars(pg, "Jonas Dahl").first().waitFor();
-  check("put back, he is planned while away, and it says so", (await pg.locator("main").innerText()).includes("Sat på, mens de er væk"));
+  check("put back, he is planned while away, and it says so", (await pg.locator("main").innerText()).includes(away));
 
   // The fitter's own days, in Mine timer, and nobody else's.
   await pg.locator(".view-actions").getByRole("button", { name: "Ferie og fravær" }).click();
@@ -137,11 +145,7 @@ const DAY = (n) => `2026-12-${n}`;
   await dialog.locator('input[type="date"]').nth(1).fill(DAY(18));
   await pg.keyboard.press("Enter");
   await bars(pg, "Mads Kjær").first().waitFor();
-  await pg
-    .locator("aside")
-    .getByRole("button", { name: /^Omnie/ })
-    .click();
-  await pg.getByRole("menuitem", { name: "Se som montør" }).click();
+  await seeAs(pg, "demo-fitter");
   await pg.locator(".week .day-away").first().waitFor({ timeout: 15_000 });
   const own = await pg.locator(".week .day-away").allInnerTexts();
   check("the fitter sees their own two days, and only those", own.length === 2 && own.every((d) => d === "Ferie"), own.join());
@@ -183,7 +187,7 @@ for (const [name, options] of [
   const about = flat(await pg.locator("main").innerText());
   check(
     "Om Omnie says the plan is the office's too, never that it stays on this computer",
-    about.includes("Delt med kontoret: sendes aldrig") && !about.includes("Bliver på denne computer"),
+    about.includes("Delt med kontoret. Aldrig til AI.") && !about.includes("Kun på denne computer"),
   );
   await pg.context().close();
 }

@@ -17,18 +17,23 @@ export function gridLeft(place: string, left: Left | null): void {
   if (left === null) kept.delete(place);
   else kept.set(place, left);
 }
+/** And by the line over a list (components/find-bar.tsx), which a grid's own filters go on from. */
+export const findLeft = (place: string, left: Left | null): void => gridLeft(`find ${place}`, left);
+const leftOf = (place: string): readonly Left[] => [kept.get(`find ${place}`), kept.get(place)].filter((l) => l !== undefined);
 
 /** The rows still on the screen, in the order they are given. */
 export function leftIn<R>(place: string, rows: readonly R[], keyOf: (row: R) => string): readonly R[] {
-  const left = kept.get(place);
-  return left ? rows.filter((row) => left.rows.has(keyOf(row))) : rows;
+  const left = leftOf(place);
+  return left.length > 0 ? rows.filter((row) => left.every((l) => l.rows.has(keyOf(row)))) : rows;
 }
 
 /** The report, saying under its first table that it is only the rows shown, how many of how many, and by which columns. */
 export function saidLeft(t: DesktopUi, place: string, report: Report): Report {
-  const left = kept.get(place);
+  const left = leftOf(place);
   const [first, ...rest] = report.tables;
-  if (!left || !first) return report;
-  const note = fill(t.grid.exported, { shown: left.rows.size, all: left.of, by: left.by.join(", ") });
+  const [whole] = left;
+  const last = left.at(-1);
+  if (!whole || !last || !first) return report;
+  const note = fill(t.grid.exported, { shown: last.rows.size, all: whole.of, by: left.flatMap((l) => l.by).join(", ") });
   return { ...report, tables: [{ ...first, notes: [note, ...first.notes] }, ...rest] };
 }

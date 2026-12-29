@@ -70,6 +70,9 @@ export interface AuditEvent {
   readonly action: "create" | "save" | "approve";
   readonly kind: string;
   readonly id: string;
+  /** What the record is called now, and its project. */
+  readonly title: string;
+  readonly project: string | null;
   readonly version: number;
   /** For an approval: the role it was made in. */
   readonly role: string | null;
@@ -133,13 +136,17 @@ export interface OrgRecords extends OrgWorkbooks, OrgDocuments {
    * first, some projects', one person's or one month's where asked, and never more than READ_LIMIT: `cut` says there were
    * more, so what is read is never taken for the whole. */
   newest(kind: string, of?: NewestOf): Promise<Newest>;
+  /** What has been written here, as one word that is another after every write (records, customers, the crew plan, offer
+   * numbers): a reader that has it as it was has everything as it is. */
+  mark(): Promise<string>;
   /** The project numbers these kinds' records have, in no order, READ_LIMIT.projects at most: no body is read. */
   projects(kinds: readonly string[]): Promise<{ readonly numbers: string[]; readonly cut: boolean }>;
   history(kind: string, id: string): Promise<VersionInfo[] | null>;
   create(input: CreateInput): Promise<Written>;
   save(input: SaveInput): Promise<Written>;
   approve(input: ApproveInput): Promise<Written>;
-  audit(limit: number): Promise<AuditEvent[]>;
+  /** What has been done, newest first; `before` a `seq`, what was done before it. */
+  audit(limit: number, before?: number): Promise<AuditEvent[]>;
   /** The customer beside a record; null where there is no such record. */
   customer(kind: string, id: string): Promise<Customer | null>;
   keepCustomer(input: CustomerInput): Promise<CustomerWritten>;
@@ -183,6 +190,8 @@ export interface QuoteRow {
 /** What `newest` may be asked for: the records of some projects, of one person (the subject), or of one month (a kind
  * whose body names its month, as a timesheet does). */
 export interface NewestOf {
+  /** These records alone, by ID. */
+  readonly ids?: readonly string[];
   readonly projects?: readonly string[];
   readonly subject?: string;
   readonly month?: string;
@@ -201,6 +210,10 @@ export interface Newest {
  * organization's every record in memory at once; 5000 project numbers; and 2000 calculations in the sales list, which has
  * no body of theirs. */
 export const READ_LIMIT = { records: 500, bytes: 3 * 1024 * 1024, projects: 5000, quotes: 2000 } as const;
+
+/** The most a list gives: heads alone, a few hundred bytes each. 500 left out the oldest without a word, which a firm's
+ * subcontractors' invoices pass in a year or two. */
+export const LIST_LIMIT = 10_000;
 
 export interface CreateInput {
   readonly kind: string;
@@ -312,7 +325,7 @@ export class RecordStore extends DocumentStore implements OrgRecords {
       where.push("subject = ?");
       bindings.push(subject);
     }
-    return this.#sql.all(`${HEAD} WHERE ${where.join(" AND ")} ORDER BY updated_at DESC, id LIMIT 500`, ...bindings).map(head);
+    return this.#sql.all(`${HEAD} WHERE ${where.join(" AND ")} ORDER BY updated_at DESC, id LIMIT ${LIST_LIMIT}`, ...bindings).map(head);
   }
 
   #head(kind: string, id: string): RecordHead | null {
@@ -333,9 +346,22 @@ export class RecordStore extends DocumentStore implements OrgRecords {
     return { head: found, shown: version(row), body: JSON.parse(String(row.body)) as Record<string, unknown> };
   }
 
+  async mark(): Promise<string> {
+    // Each trail only grows, and an offer number is given once: together they stand for every write there has been.
+    const row = this.#sql.all(
+      `SELECT (SELECT ifnull(max(seq), 0) FROM audit_event) AS records, (SELECT ifnull(max(seq), 0) FROM customer_event) AS customers,
+              (SELECT ifnull(max(seq), 0) FROM crew_plan_event) AS plan, (SELECT count(*) FROM offer_number) AS numbers`,
+    )[0];
+    return [row?.records, row?.customers, row?.plan, row?.numbers].map((n) => Number(n)).join(".");
+  }
+
   async newest(kind: string, of: NewestOf = {}): Promise<Newest> {
     const where = ["r.kind = ?"];
     const bindings: SqlValue[] = [kind];
+    if (of.ids !== undefined) {
+      where.push("r.id IN (SELECT value FROM json_each(?))");
+      bindings.push(JSON.stringify(of.ids));
+    }
     if (of.projects !== undefined) {
       // One value bound, however many projects: a statement's bound values are few in a Durable Object.
       where.push("r.project IN (SELECT value FROM json_each(?))");
@@ -493,10 +519,12 @@ export class RecordStore extends DocumentStore implements OrgRecords {
     });
   }
 
-  async audit(limit: number): Promise<AuditEvent[]> {
+  async audit(limit: number, before = Number.MAX_SAFE_INTEGER): Promise<AuditEvent[]> {
     return this.#sql
       .all(
-        "SELECT seq, at, actor, actor_name, action, kind, id, version, role, note FROM audit_event ORDER BY seq DESC LIMIT ?",
+        `SELECT e.seq, e.at, e.actor, e.actor_name, e.action, e.kind, e.id, e.version, e.role, e.note, r.title, r.project
+           FROM audit_event e JOIN record r ON r.kind = e.kind AND r.id = e.id WHERE e.seq < ? ORDER BY e.seq DESC LIMIT ?`,
+        Math.trunc(before),
         Math.max(1, Math.min(500, Math.trunc(limit))),
       )
       .map((r) => ({
@@ -507,6 +535,8 @@ export class RecordStore extends DocumentStore implements OrgRecords {
         action: r.action as AuditEvent["action"],
         kind: String(r.kind),
         id: String(r.id),
+        title: String(r.title),
+        project: r.project === null ? null : String(r.project),
         version: Number(r.version),
         role: r.role === null ? null : String(r.role),
         note: r.note === null ? null : String(r.note),

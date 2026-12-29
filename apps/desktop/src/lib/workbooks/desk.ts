@@ -12,6 +12,7 @@ import {
   type Filter,
   type Follow,
   fromDanish,
+  type Icon,
   isDateFormat,
   isError,
   type Look,
@@ -235,15 +236,15 @@ export class Desk {
     return this.file.look(this.cell(at));
   }
   /** How a cell appears: its look, with what its number's format and the sheet's own rules make of what it holds. */
-  appears(cell: Cell | null): { readonly look: Look; readonly bar: Bar | null } {
+  appears(cell: Cell | null): { readonly look: Look; readonly bar: Bar | null; readonly icon: Icon | null } {
     const look = this.file.look(cell);
-    if (cell === null) return { look, bar: null };
-    const { change, bar } = this.file.given(cell);
+    if (cell === null) return { look, bar: null, icon: null };
+    const { change, bar, icon } = this.file.given(cell);
     const color = change.color ?? colorOf(cell.value, look.format) ?? look.color;
-    if (color === look.color && Object.keys(change).length === 0) return { look, bar };
+    if (color === look.color && Object.keys(change).length === 0) return { look, bar, icon };
     const { edges: _, ...rest } = change;
     const fill = change.fill === undefined ? look.fill : change.fill;
-    return { look: { ...look, ...rest, color, fill, filled: fill !== null }, bar };
+    return { look: { ...look, ...rest, color, fill, filled: fill !== null }, bar, icon };
   }
   /** As the cell shows it. */
   shows(cell: Cell | null): string {
@@ -485,7 +486,11 @@ export class Desk {
     } while (version !== this.version);
     const to = placed(op);
     const sheet = "sheet" in op ? op.sheet : Math.max(0, op.at - 1);
-    const spot = "axis" in op ? { row: op.axis === "row" ? op.at : 0, column: op.axis === "column" ? op.at : 0 } : { row: 0, column: 0 };
+    const [marked] = op.kind === "mark" ? op.on : [];
+    const spot =
+      "axis" in op
+        ? { row: op.axis === "row" ? op.at : 0, column: op.axis === "column" ? op.at : 0 }
+        : { row: marked?.fromRow ?? 0, column: marked?.fromColumn ?? 0 };
     const { waiting } = this;
     const was: Standing = { file: this.file, looksMade: this.looksMade, ids: this.ids, at: { sheet, ...spot } };
     this.file = made.file;

@@ -47,31 +47,30 @@ async function project(data, { lang = "da", width = 1280, shot } = {}) {
 }
 let r = await project(withUnsigned({ count: 1, revenue: "34000" }));
 check(
-  "one unsigned change: how many and how much, above the source",
-  r.kpi.includes("Ikke medregnet: 1 ikke underskrevet ændring på 34.000,00 kr. | Fra Budgetark") ||
-    /Ikke medregnet: 1 ikke underskrevet ændring på 34\.000,00 kr\. \| .*Budgetark/.test(r.kpi),
+  "one unsigned change: how much comes on top of Solgt, above the source",
+  /\| \+ 34\.000,00 kr\. uden underskrift \| .*Budgetark$/.test(r.kpi),
   r.kpi,
 );
 r = await project(withUnsigned({ count: 2, revenue: "50000.5" }));
-check("two: plural, to the øre", r.kpi.includes("Ikke medregnet: 2 ikke underskrevne ændringer på i alt 50.000,50 kr."), r.kpi);
+check("two: how many too, to the øre", r.kpi.includes("| + 50.000,50 kr. uden underskrift (2) |"), r.kpi);
 r = await project(withUnsigned({ count: 2, revenue: null }));
 check(
   "an amount that isn't one: unknown, never 0",
-  r.kpi.includes("Ikke medregnet: 2 ikke underskrevne ændringer, beløb ukendt") && !r.kpi.includes("på 0,00"),
+  r.kpi.includes("| + 2 uden underskrift, beløb ukendt |") && !r.kpi.includes("+ 0,00"),
   r.kpi,
 );
 r = await project(withUnsigned({ count: 0, revenue: null }));
-check("none left out: no note", !r.kpi.includes("Ikke medregnet"), r.kpi);
+check("none left out: no note", !r.kpi.includes("underskrift"), r.kpi);
 r = await project(withUnsigned(null));
-check("a Plan from before this was sent: no note, no error", !r.kpi.includes("Ikke medregnet"), r.kpi);
+check("a Plan from before this was sent: no note, no error", !r.kpi.includes("underskrift"), r.kpi);
 r = await project(
   withUnsigned({ count: 1, revenue: "34000" }, (row) => {
     row.revenue = { state: "missing", reason: "incomplete" };
   }),
 );
-check("Solgt unknown: its reason only", !r.kpi.includes("Ikke medregnet") && r.kpi.includes("–"), r.kpi);
+check("Solgt unknown: its reason only", !r.kpi.includes("underskrift") && r.kpi.includes("–"), r.kpi);
 r = await project(withUnsigned({ count: 1, revenue: "34000" }), { lang: "en" });
-check("in English", r.kpi.includes("Not counted: 1 unsigned change of DKK 34,000.00"), r.kpi);
+check("in English", r.kpi.includes("| + DKK 34,000.00 unsigned |"), r.kpi);
 const dir = process.argv[3];
 for (const [lang, width] of [
   ["da", 900],

@@ -23,7 +23,7 @@ import {
 } from "../lib/project-fitters.ts";
 import { type Fitter, type HoursCost, mayWrite, type RecordHead, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
-import { failureText, money } from "./calculation-editor.tsx";
+import { failureText, money } from "./record-words.tsx";
 
 // Montører on a project's page (module 7): who is on the project and from when, their hours registered in Omnie, and
 // what the hours cost at each person's rate beside the Budgetark's labour budget and budgeted hours. Who runs the project

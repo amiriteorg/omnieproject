@@ -42,6 +42,62 @@ async function created(person: Person) {
   return r.json.record as { id: string; version: number };
 }
 
+describe("reading many at once, and only when something has changed", () => {
+  it("gives the records asked for by ID in one answer, and no one else's", async () => {
+    const { sales, admin } = await team();
+    const other = await world.organization("Beta", "admin@beta.test");
+    const [one, two] = [await created(sales), await created(sales)];
+    const path = `/api/records/calculation?ids=${one.id},${two.id}`;
+    const got = await admin.client.get(path);
+    expect(got.status).toBe(200);
+    expect(got.json.records.map((r: { head: { id: string } }) => r.head.id).sort()).toEqual([one.id, two.id].sort());
+    // The same as each on its own.
+    const alone = await admin.client.get(`/api/records/calculation/${one.id}`);
+    const { names, ...record } = alone.json;
+    expect(got.json.records.find((r: { head: { id: string } }) => r.head.id === one.id)).toEqual(record);
+    expect([got.json.names, got.json.cut]).toEqual([names, false]);
+    expect((await other.admin.client.get(path)).json.records).toEqual([]);
+    expect((await admin.client.get("/api/records/calculation?ids=x")).json.error).toBe("bad_ids");
+    const many = Array.from({ length: 101 }, () => crypto.randomUUID()).join(",");
+    expect((await admin.client.get(`/api/records/calculation?ids=${many}`)).json.error).toBe("bad_ids");
+  });
+
+  it("a fitter gets their own hours by ID, never a colleague's", async () => {
+    const { orgId, admin } = await team();
+    const anna = await world.join(admin, orgId, "anna@alpha.test", "fitter", "Anna Fitter");
+    const bo = await world.join(admin, orgId, "bo@alpha.test", "fitter", "Bo Fitter");
+    const sheet = async (who: typeof anna, name: string) => {
+      const body = { format: 1, person: who.userId, name, month: "2026-11", days: [] };
+      const made = await who.client.post("/api/records/timesheet", { title: "Timer", project: null, body });
+      expect(made.status).toBe(201);
+      return made.json.record.id as string;
+    };
+    const [hers, his] = [await sheet(anna, "Anna Fitter"), await sheet(bo, "Bo Fitter")];
+    const got = await anna.client.get(`/api/records/timesheet?ids=${hers},${his}`);
+    expect(got.json.records.map((r: { head: { id: string } }) => r.head.id)).toEqual([hers]);
+    expect((await anna.client.get(`/api/records/calculation?ids=${hers}`)).status).toBe(403);
+  });
+
+  it("an answer has the organization's mark: the same until someone writes, and another's writing never shows in it", async () => {
+    const { sales, finance } = await team();
+    const other = await world.organization("Beta", "admin@beta.test");
+    const markOf = async (person: Person, path = "/api/records-mark") => {
+      const got = await person.client.get(path);
+      expect(got.status).toBe(200);
+      return got.headers.get("omnie-mark");
+    };
+    const first = await markOf(sales);
+    expect(first).toMatch(/^[\d.]+$/);
+    expect(await markOf(finance, "/api/records/budget")).toBe(first);
+    const theirs = await markOf(other.admin);
+    await created(sales);
+    const second = await markOf(finance);
+    expect(second).not.toBe(first);
+    expect(await markOf(sales, "/api/quotes")).toBe(second);
+    expect(await markOf(other.admin)).toBe(theirs);
+  });
+});
+
 describe("a calculation", () => {
   it("is made by sales, read back with who made it, and listed by project", async () => {
     const { sales, admin } = await team();

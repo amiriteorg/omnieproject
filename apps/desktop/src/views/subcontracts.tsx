@@ -1,11 +1,14 @@
 import { type Dec, type InvoiceFlaw, type ProjectStade, parseDecimal, type Subcontract, type SubcontractInvoice } from "@omnie/finance";
 import { type DesktopUi, fill, formatDate, formatDateShort, formatMonth, formatPercent, type Lang } from "@omnie/localization";
 import { type FormEvent, type KeyboardEvent, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Asked } from "../components/asked.tsx";
+import { DoneBar } from "../components/done-bar.tsx";
 import { EmptyForRole, EmptyPlace } from "../components/empty-place.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
 import { LookPicker } from "../components/look-button.tsx";
-import { Answer, FIELD, FIELD_LABEL, H3, LINK, PAGE_BODY, PageHead, SELECT, TD, TH } from "../components/page.tsx";
+import { ANSWER_ROW, Answer, FIELD, FIELD_LABEL, H3, LINK, PAGE_BODY, PageHead, SELECT, SELECT_PILL, TD, TH } from "../components/page.tsx";
 import { ChartKey, KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { PICK_AT, PickBar, PickBox } from "../components/pick.tsx";
 import { ProjectField } from "../components/project-field.tsx";
 import { AddChips, CountTile, LEAD, useSectionFromTile } from "../components/record-tiles.tsx";
 import { bringTo } from "../components/section-bar.tsx";
@@ -20,16 +23,19 @@ import {
   AlertDialogTitle,
 } from "../components/ui/alert-dialog.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { useDone } from "../components/use-done.ts";
 import { ExportButton } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { amountForInput, parseTypedNumber } from "../lib/adjust.ts";
 import { forReading } from "../lib/calculation.ts";
-import { headlineAmount, headlineMoney } from "../lib/finances.ts";
+import { headlineMoney } from "../lib/finances.ts";
 import { glide } from "../lib/glide.ts";
 import { type Look, useLook } from "../lib/look.ts";
 import { copenhagenDay } from "../lib/my-hours.ts";
+import { type Picked, usePicked } from "../lib/picked.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { mayApprove, mayWrite, type Records, recordsHere } from "../lib/records.ts";
+import { useRecordsNews } from "../lib/records-news.ts";
 import {
   addDays,
   type Decision,
@@ -49,7 +55,7 @@ import { perProject } from "../lib/tile-sums.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { approvalNote, type Going, kr, onceAPress, pct, TakeBack, useApprovals } from "./approving.tsx";
-import { amount, failureText, Key, money } from "./calculation-editor.tsx";
+import { amount, failureText, Key, money } from "./record-words.tsx";
 import { retryable } from "./retryable.ts";
 import { ContractBar, DONE_MARK, FirmBars, OPEN_PART } from "./subcontracts-chart.tsx";
 
@@ -71,6 +77,9 @@ const MONEY = "whitespace-nowrap text-right tabular-nums [overflow-wrap:normal]"
 // The most invoices that glide to their places when a firm is chosen (lib/glide.ts), as Projekter's rows do; a longer list
 // changes at once instead.
 const GLIDE_MAX = 60;
+
+/** How many invoices a long list of decisions starts with. */
+const FIRST = 20;
 
 type Read = { readonly state: "loading" } | SubcontractsRead;
 type Form =
@@ -228,6 +237,9 @@ export function SubcontractsView({
   // The firm Gå til opened, and the invoice of it: its row is open in the list of firms, the invoice's marked.
   const [found, setFound] = useState<{ readonly firm: string; readonly bill: string | null } | null>(null);
   const firmId = useId();
+  const [whole, setWhole] = useState(false);
+  // The firm made last: its first invoice is most often what comes next.
+  const [newest, setNewest] = useState<string | null>(null);
   const [approving, setApproving] = useState<Decision | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
   const [busy, setBusy] = useState(false);
@@ -261,6 +273,7 @@ export function SubcontractsView({
   useEffect(() => {
     void reread();
   }, [reread]);
+  useRecordsNews(() => reread(true));
 
   const ready = read.state === "ready" ? read : null;
   useEffect(() => {
@@ -291,7 +304,9 @@ export function SubcontractsView({
     // An invoice still to decide is shown where it is decided; one that is decided, marked in its firm's list.
     const toDecideIt = kind === "invoice" && decisions([row]).some((d) => d.bill.head.id === id);
     setFound({ firm: row.firm.head.id, bill: kind === "invoice" && !toDecideIt ? id : null });
-    if (toDecideIt) setLand({ bill: id });
+    if (!toDecideIt) return;
+    setWhole(true);
+    setLand({ bill: id });
   }, [ready]);
   const all = ready?.firms ?? [];
   const rows = useMemo(() => (only === null ? all : all.filter((r) => r.firm.head.project === only)), [all, only]);
@@ -304,8 +319,7 @@ export function SubcontractsView({
   const approves = mayApprove(role, "subcontract-invoice");
   const names = useMemo(() => new Map(projects.map((p) => [p.number, p.name] as const)), [projects]);
   const picked = chosen === null ? null : (rows.find((r) => r.firm.head.id === chosen) ?? null);
-  // The firm chosen, or every firm shown: the sentence, the key figures and the invoices to decide are theirs; the page's
-  // summary stays every firm's.
+  // The firm chosen, or every firm shown: the sentence, the key figures and the invoices to decide are theirs.
   const shown = useMemo(() => (picked ? [picked] : rows), [picked, rows]);
   const toDecide = useMemo(() => decisions(shown), [shown]);
   // With a firm chosen, how many wait from the others: said where the chosen one has none, so the list never says all is
@@ -319,7 +333,6 @@ export function SubcontractsView({
     [picked, rows, waitingNow],
   );
   const sums = useMemo(() => totals(shown, today), [shown, today]);
-  const pageSums = useMemo(() => (picked ? totals(rows, today) : sums), [picked, rows, sums, today]);
   /** Shows a firm, or every firm: the invoices that stay glide to their places (the Same Marks Rule); pressed in the chart,
    * the firm pressed stays under the pointer. */
   const choose = (firm: string | null, from: HTMLElement | null = null) =>
@@ -396,6 +409,58 @@ export function SubcontractsView({
     setLand({ bill: next?.bill.head.id ?? id, still: !byKeys });
   };
 
+  // Several at once: those still to decide, not one on its way.
+  const ticks = usePicked(waitingNow.filter((d) => !going.has(d.bill.head.id)).map((d) => d.bill.head.id));
+  const { hand, say } = useDone();
+  const [holding, setHolding] = useState(false);
+  // A long list starts with its first twenty; all of it while several are picked, so none is picked unseen.
+  const shownNow = whole || ticks.picking || waitingNow.length <= FIRST + 2 ? waitingNow : waitingNow.slice(0, FIRST);
+  const chosenOnes = waitingNow.filter((d) => ticks.has(d.bill.head.id));
+  // Only what the work justifies something of: the rest needs an amount of the person's own.
+  const payable = chosenOnes.filter((d) => d.figures.may?.gt(0));
+  const approveSeveral = () => {
+    for (const d of payable) approve(d);
+    ticks.clear();
+    setSaid(null);
+    setLand({ bill: null, still: true });
+  };
+  const holdSeveral = async (hold: string): Promise<string | null> => {
+    if (!records) return null;
+    const did: { readonly d: Decision; readonly version: number }[] = [];
+    let wrong: string | null = null;
+    // One at a time: one refused leaves the others held.
+    for (const d of chosenOnes) {
+      const { head, body } = d.bill;
+      const got = await records.save("subcontract-invoice", head.id, head.version, {
+        title: head.title,
+        project: head.project,
+        body: { ...body, hold },
+        note: hold,
+      });
+      if (got.ok) did.push({ d, version: got.value.record.version });
+      else wrong ??= `${body.number}: ${failureText(t, got.failure, "subcontract-invoice")}`;
+    }
+    await reread(true);
+    if (wrong !== null) return wrong;
+    ticks.clear();
+    say(fill(u.decisions.held, { count: did.length }), async () => {
+      let back = 0;
+      for (const { d, version } of did) {
+        const { head, body } = d.bill;
+        const got = await records.save("subcontract-invoice", head.id, version, {
+          title: head.title,
+          project: head.project,
+          body,
+          note: null,
+        });
+        if (got.ok) back += 1;
+      }
+      await reread(true);
+      return fill(t.find.undone, { count: back });
+    });
+    return null;
+  };
+
   if (records === undefined) {
     return (
       <div className={PAGE_BODY}>
@@ -404,14 +469,6 @@ export function SubcontractsView({
       </div>
     );
   }
-
-  const summary =
-    records !== null && ready && rows.length > 0
-      ? [
-          rows.length === 1 ? u.summaryFirmsOne : fill(u.summaryFirms, { count: rows.length }),
-          pageSums.waitingCount > 0 ? fill(u.summaryWaiting, { count: pageSums.waitingCount }) : u.summaryNothing,
-        ].join(" · ")
-      : null;
 
   // Tiles first, for every firm; one asked for from another place, or narrowed to, is the list's.
   // On a computer the firms under the invoices are a sheet, not rings.
@@ -438,7 +495,8 @@ export function SubcontractsView({
       d={d}
       today={today}
       project={projectText(d.row.firm.head.project)}
-      colour={tiles ? (colours.get(d.row.firm.head.project ?? "") ?? null) : undefined}
+      colour={colours.get(d.row.firm.head.project ?? "") ?? null}
+      ticks={writes && !going.has(d.bill.head.id) && d.figures.state !== "held" ? ticks : null}
       writes={writes}
       approves={approves}
       busy={busy}
@@ -478,15 +536,15 @@ export function SubcontractsView({
   );
   const filter =
     withFirms.length > 1 || only !== null || rows.length > 1 ? (
-      <div className="ue-filter flex flex-wrap items-center gap-x-4 gap-y-2 @max-[480px]/work:grid @max-[480px]/work:grid-cols-[auto_minmax(0,1fr)]">
+      <div className="ue-filter flex flex-wrap items-center gap-x-2 gap-y-2 @max-[480px]/work:grid @max-[480px]/work:grid-cols-2">
         {withFirms.length > 1 || only !== null ? (
-          <span className="flex flex-wrap items-center gap-2 @max-[480px]/work:contents [&>button]:col-start-2 [&>button]:justify-self-start">
-            <label htmlFor="ue-project" className={FIELD_LABEL}>
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
+            <label htmlFor="ue-project" className="sr-only">
               {u.filter}
             </label>
             <select
               id="ue-project"
-              className={cn(SELECT, "h-8 w-auto min-w-[16rem] @max-[480px]/work:w-full @max-[480px]/work:min-w-0")}
+              className={cn(SELECT_PILL, "@max-[480px]/work:w-full @max-[480px]/work:max-w-none")}
               value={only ?? ""}
               onChange={(e) => {
                 const project = e.target.value === "" ? null : e.target.value;
@@ -505,13 +563,13 @@ export function SubcontractsView({
           </span>
         ) : null}
         {rows.length > 1 ? (
-          <span className="flex flex-wrap items-center gap-2 @max-[480px]/work:contents [&>button]:col-start-2 [&>button]:justify-self-start">
-            <label htmlFor={firmId} className={FIELD_LABEL}>
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
+            <label htmlFor={firmId} className="sr-only">
               {u.firm}
             </label>
             <select
               id={firmId}
-              className={cn(SELECT, "ue-show h-8 w-auto min-w-[14rem] @max-[480px]/work:w-full @max-[480px]/work:min-w-0")}
+              className={cn(SELECT_PILL, "ue-show @max-[480px]/work:w-full @max-[480px]/work:max-w-none")}
               value={picked?.firm.head.id ?? ""}
               onChange={(e) => choose(e.target.value === "" ? null : e.target.value)}
               onKeyDown={(e) => {
@@ -538,7 +596,7 @@ export function SubcontractsView({
     <div className={cn(PAGE_BODY, "subcontracts")}>
       <PageHead
         title={u.title}
-        summary={tiles ? null : summary}
+        info={tiles || rows.length === 0 ? undefined : u.decisions.note}
         actions={
           records === null || !ready ? null : (
             <div className="flex flex-wrap items-center gap-2">
@@ -600,9 +658,12 @@ export function SubcontractsView({
           {/* The answer first (DESIGN.md, place 6): the invoices waiting for a decision, their sum and how many are
               overdue; a firm chosen, its own. */}
           {rows.length > 0 ? (
-            <Answer live className={cn("ue-says-text", tiles && "sr-only")}>
-              {subcontractsSays(t, lang, sums, shown.length, picked?.firm.body.name)}
-            </Answer>
+            <div className={cn(ANSWER_ROW, tiles && "contents")}>
+              <Answer live flush className={cn("ue-says-text", tiles && "sr-only")}>
+                {subcontractsSays(t, lang, sums)}
+              </Answer>
+              {tiles ? null : filter}
+            </div>
           ) : null}
           {said ? (
             <p className={cn("banner m-0", said.bad ? "critical" : "note")} role={said.bad ? "alert" : "status"}>
@@ -640,8 +701,9 @@ export function SubcontractsView({
               edit={form.edit}
               project={form.project ?? only}
               close={closeForm}
-              done={(text) => {
+              done={(text, made) => {
                 closeForm();
+                if (made) setNewest(made);
                 setSaid({ text });
                 void reread(true);
               }}
@@ -654,6 +716,7 @@ export function SubcontractsView({
               lang={lang}
               records={records}
               rows={rows}
+              newest={newest}
               firm={form.firm}
               from={form.from ?? null}
               today={today}
@@ -701,16 +764,9 @@ export function SubcontractsView({
                     {headlineMoney(lang, sums.retained)}
                   </CountTile>
                 </div>
-              ) : (
-                filter
-              )}
+              ) : null}
               <Panel aria-labelledby="ue-decisions" className="ue-decisions overflow-clip">
-                <PanelHead
-                  id="ue-decisions"
-                  title={u.decisions.title}
-                  info={tiles ? undefined : u.decisions.note}
-                  className={tiles ? "sr-only" : ""}
-                />
+                <PanelHead id="ue-decisions" title={u.decisions.title} className="sr-only" />
                 {/* A press in the list is said here, not in a line over it: nothing may move under the next press. */}
                 <p className="ue-heard sr-only" role="status">
                   {heard}
@@ -730,22 +786,44 @@ export function SubcontractsView({
                   </p>
                 ) : (
                   <>
-                    {tiles && waitingNow.some((d) => d.figures.justified !== null) ? (
-                      <ChartKey
-                        className="ue-key px-5 pt-4 pb-3"
-                        keys={[
-                          [cn("h-[8px] w-[14px] rounded-[2px] [--part:var(--series-cost)]", OPEN_PART), u.tiles.before],
-                          ["h-[8px] w-[14px] rounded-[2px] bg-series-cost forced-colors:bg-[Highlight]", u.tiles.here],
-                          ...(waitingNow.some((d) => d.figures.beyond?.gt(0))
-                            ? [["h-[8px] w-[14px] rounded-[2px] bg-warn forced-colors:bg-[Mark]", u.kpi.beyond] as const]
-                            : []),
-                          [DONE_MARK, u.chart.payable],
-                        ]}
-                      />
-                    ) : null}
-                    <ul className={cn("ue-waiting m-0 grid list-none gap-0 p-0", tiles ? "[&>li:first-child]:border-t-0" : "mt-3")}>
-                      {withMade(waitingNow, made).map(line)}
+                    <div
+                      className={cn(
+                        "flex items-center justify-between gap-3 px-5 pt-4 pb-3 empty:hidden",
+                        // With no key, only a finger has anything here.
+                        !waitingNow.some((d) => d.figures.justified !== null) && "pointer-fine:hidden",
+                      )}
+                    >
+                      {waitingNow.some((d) => d.figures.justified !== null) ? (
+                        <ChartKey
+                          className="ue-key"
+                          keys={[
+                            [cn("h-[8px] w-[14px] rounded-[2px] [--part:var(--series-cost)]", OPEN_PART), u.tiles.before],
+                            ["h-[8px] w-[14px] rounded-[2px] bg-series-cost forced-colors:bg-[Highlight]", u.tiles.here],
+                            ...(waitingNow.some((d) => d.figures.beyond?.gt(0))
+                              ? [["h-[8px] w-[14px] rounded-[2px] bg-warn forced-colors:bg-[Mark]", u.kpi.beyond] as const]
+                              : []),
+                            [DONE_MARK, u.chart.payable],
+                          ]}
+                        />
+                      ) : null}
+                      {ticks.picking || !writes ? null : (
+                        <QuietButton size="sm" className="-my-3 ml-auto h-11 flex-none pointer-fine:hidden" onClick={ticks.begin}>
+                          {t.find.pick}
+                        </QuietButton>
+                      )}
+                    </div>
+                    <ul className="ue-waiting m-0 grid list-none gap-0 p-0 [&>li:first-child]:border-t-0" onKeyDown={ticks.keys}>
+                      {withMade(shownNow, made).map(line)}
                     </ul>
+                    {shownNow.length < waitingNow.length ? (
+                      <button
+                        type="button"
+                        onClick={() => setWhole(true)}
+                        className="ue-all flex min-h-[44px] w-full cursor-pointer items-center border-0 border-border border-t border-solid bg-transparent px-5 text-left font-medium text-body text-ink-2 hover:bg-hover hover:text-ink"
+                      >
+                        {fill(t.today.showAll, { count: waitingNow.length })}
+                      </button>
+                    ) : null}
                   </>
                 )}
                 {heldNow.length > 0 ? (
@@ -755,6 +833,27 @@ export function SubcontractsView({
                   </>
                 ) : null}
               </Panel>
+              <PickBar
+                t={t}
+                picked={ticks}
+                of={waitingNow.length}
+                sum={payable.length > 0 ? headlineMoney(lang, sumOf(payable)) : null}
+                actions={[
+                  approves && { key: "approve", icon: "check", label: u.approveAll, count: payable.length, run: approveSeveral },
+                  { key: "hold", icon: "pending", label: u.hold, run: () => setHolding(true) },
+                ]}
+              />
+              {holding ? (
+                <Asked
+                  title={fill(u.holdAll, { count: chosenOnes.length })}
+                  cancel={u.cancel}
+                  action={u.holdSave}
+                  doing={u.holdSave}
+                  close={() => setHolding(false)}
+                  run={holdSeveral}
+                  why={{ label: u.holdReason, needed: u.holdNeeded }}
+                />
+              ) : null}
               {tiles ? (
                 <>
                   {look === "grid" ? (
@@ -776,35 +875,10 @@ export function SubcontractsView({
               ) : (
                 <>
                   <KpiStrip label={u.figures} className="mb-0">
-                    <Key
-                      label={u.kpi.waiting}
-                      value={money(lang, sums.waiting)}
-                      note={[
-                        sums.waitingCount === 1 ? u.kpi.waitingNoteOne : fill(u.kpi.waitingNote, { count: sums.waitingCount }),
-                        ...(sums.overdue === 1
-                          ? [u.kpi.overdueNoteOne]
-                          : sums.overdue > 1
-                            ? [fill(u.kpi.overdueNote, { count: sums.overdue })]
-                            : []),
-                      ].join(" · ")}
-                    />
-                    <Key
-                      label={u.kpi.beyond}
-                      value={money(lang, sums.beyond)}
-                      note={sums.beyondCount > 0 ? u.kpi.beyondNote : u.kpi.beyondNone}
-                    />
-                    <Key
-                      label={u.kpi.held}
-                      value={money(lang, sums.held)}
-                      note={
-                        sums.heldCount === 0
-                          ? u.kpi.heldNone
-                          : sums.heldCount === 1
-                            ? u.kpi.heldNoteOne
-                            : fill(u.kpi.heldNote, { count: sums.heldCount })
-                      }
-                    />
-                    <Key label={u.kpi.retained} value={money(lang, sums.retained)} note={`${u.kpi.retainedNote} · ${u.exclVat}`} />
+                    <Key label={u.kpi.waiting} value={money(lang, sums.waiting)} note={null} />
+                    <Key label={u.kpi.beyond} value={money(lang, sums.beyond)} note={null} />
+                    <Key label={u.kpi.held} value={money(lang, sums.held)} note={null} />
+                    <Key label={u.kpi.retained} value={money(lang, sums.retained)} note={null} />
                   </KpiStrip>
                   <FirmsChart t={t} lang={lang} rows={rows} chosen={picked?.firm.head.id ?? null} choose={choose} />
                   <FirmsTable
@@ -826,6 +900,7 @@ export function SubcontractsView({
           )}
         </div>
       )}
+      <DoneBar t={t} hand={hand} />
       {records ? (
         <ApproveDialog
           t={t}
@@ -844,25 +919,13 @@ export function SubcontractsView({
   );
 }
 
-/** How an invoice is judged, drawn short: "Stade 52 % · Hele projektet · nov. 2026", or "Kontoret: 75 %". */
-function judgedShort(u: DesktopUi["subcontracts"], lang: Lang, d: Decision): string | null {
-  const p = d.figures.progress;
-  if (!p) return null;
-  if (p.from === "assessed") return fill(u.judgedOfficeShort, { percent: pct(lang, p.percent) });
-  // Without a part's name (or a month), that piece is left out rather than said empty.
-  return fill(u.judgedStadeShort, {
-    percent: pct(lang, p.percent),
-    part: d.row.partName ?? "",
-    month: p.month ? formatMonth(lang, p.month, "short") : "",
-  })
-    .split(" · ")
-    .filter((piece) => piece.trim() !== "")
-    .join(" · ");
-}
+/** What the work justifies of them, together. */
+const sumOf = (list: readonly Decision[]): Dec =>
+  list.reduce<Dec>((n, d) => (d.figures.may ? n.plus(d.figures.may) : n), parseDecimal("0"));
 
-/** Among the tiles, an invoice against its firm's contract in one wide bar (ContractBar), and how far it goes beyond the
+/** An invoice against its firm's contract in one wide bar (ContractBar), and how far it goes beyond the
  * work under it. Null where nothing measures the work, or for a credit note. */
-function InvoiceBar({ t, lang, d }: { t: DesktopUi; lang: Lang; d: Decision }) {
+function InvoiceBar({ t, lang, d, said }: { t: DesktopUi; lang: Lang; d: Decision; said: string }) {
   const { figures, row } = d;
   const now = parseDecimal(d.bill.body.amount);
   if (figures.justified === null || now.isNegative()) return null;
@@ -870,6 +933,8 @@ function InvoiceBar({ t, lang, d }: { t: DesktopUi; lang: Lang; d: Decision }) {
   return (
     <div
       aria-hidden="true"
+      // How it was judged, in words, for who asks: under the pointer.
+      title={said}
       className="invoice-bar order-1 grid min-w-0 basis-full gap-[3px] @min-[900px]/work:order-none @min-[900px]/work:flex-1 @min-[900px]/work:basis-0"
     >
       <ContractBar
@@ -885,73 +950,6 @@ function InvoiceBar({ t, lang, d }: { t: DesktopUi; lang: Lang; d: Decision }) {
           {fill(t.subcontracts.chart.beyond, { amount: kroner(lang, beyond) })}
         </span>
       ) : null}
-    </div>
-  );
-}
-
-/** In the list, an invoice against the work, drawn as the firm's bars below are (subcontracts-chart.tsx): what the work justifies in
- * the stade's orange; what is invoiced in the costs' steel blue, what was approved before open (its edge in the blue),
- * this invoice filled after a gap, and the part of it beyond the work in red; the words say how much was before (the QC
- * of 2026-12-20: two shades of blue, at 40 %, said nowhere). Both as shares of the contract (or more, where the invoices pass it). Words
- * for a screen reader are the line's own; this is drawing only. */
-function WorkMeter({
-  lang,
-  d,
-  words,
-}: {
-  lang: Lang;
-  d: Decision;
-  /** Said beside the bars. */
-  words: { justified: string; invoiced: string; invoicedBefore: string };
-}) {
-  const { figures } = d;
-  const justified = figures.justified;
-  const amount = parseDecimal(d.bill.body.amount);
-  if (justified === null || amount.isNegative()) return null;
-  // Approved before, and what those still to decide before it may take: the room this one is judged in.
-  const before = figures.approvedBefore.plus(figures.waitingBefore);
-  const inside = figures.may ?? amount;
-  const beyond = figures.beyond ?? parseDecimal("0");
-  const invoiced = before.plus(amount);
-  const whole = [d.row.figures.contract, justified, invoiced].reduce((a, b) => (b.gt(a) ? b : a));
-  const at = (x: Dec) => (whole.isZero() ? 0 : Math.max(0, Math.min(100, Number(x.dividedBy(whole).times(100).toFixed(2)))));
-  const BAR = "relative h-[6px] overflow-hidden rounded-[3px] bg-track forced-colors:border forced-colors:border-[CanvasText]";
-  const PART = "absolute inset-y-0";
-  return (
-    <div
-      className="work-meter grid grid-cols-[minmax(0,13rem)_auto] items-center gap-x-3 gap-y-[5px] text-note tabular-nums"
-      aria-hidden="true"
-    >
-      <span className={BAR}>
-        <span className={cn(PART, "left-0 bg-series-earned forced-colors:bg-[CanvasText]")} style={{ width: `${at(justified)}%` }} />
-      </span>
-      <span className="text-ink-3">{fill(words.justified, { amount: kroner(lang, justified) })}</span>
-      <span className={BAR}>
-        {before.gt(0) ? (
-          <span className={cn(PART, "left-0 rounded-[3px] [--part:var(--series-cost)]", OPEN_PART)} style={{ width: `${at(before)}%` }} />
-        ) : null}
-        <span
-          className={cn(
-            PART,
-            "bg-series-cost forced-colors:bg-[Highlight]",
-            // A gap of the card's colour between the two, as between any two fills.
-            before.gt(0) && "border-l-2 border-l-[var(--surface)]",
-          )}
-          style={{ left: `${at(before)}%`, width: `${at(before.plus(inside)) - at(before)}%` }}
-        />
-        {beyond.gt(0) ? (
-          <span
-            // The warning's colour, as the sentence that says it and its icon (the audit of 2026-12-21, charts 7).
-            className={cn(PART, "bg-warn forced-colors:bg-[Mark]")}
-            style={{ left: `${at(before.plus(inside))}%`, width: `${at(invoiced) - at(before.plus(inside))}%` }}
-          />
-        ) : null}
-      </span>
-      <span className="text-ink-3">
-        {before.gt(0)
-          ? fill(words.invoicedBefore, { amount: kroner(lang, invoiced), before: kroner(lang, before) })
-          : fill(words.invoiced, { amount: kroner(lang, invoiced) })}
-      </span>
     </div>
   );
 }
@@ -995,6 +993,7 @@ function DecisionLine({
   today,
   project,
   colour,
+  ticks,
   writes,
   approves,
   busy,
@@ -1012,8 +1011,10 @@ function DecisionLine({
   d: Decision;
   today: string;
   project: string;
-  /** Among the tiles: its project's mark, and as few words as decide it. Undefined in the list. */
-  colour: number | null | undefined;
+  /** Its project's mark. */
+  colour: number | null;
+  /** Where several can be picked, and this is one that may be. */
+  ticks: Picked | null;
   writes: boolean;
   approves: boolean;
   busy: boolean;
@@ -1030,7 +1031,6 @@ function DecisionLine({
 }) {
   const u = t.subcontracts;
   const { bill, figures, row } = d;
-  const brief = colour !== undefined;
   const [open, setOpen] = useState<"hold" | "assess" | null>(null);
   // Left with Escape or Annullér, the keyboard goes back to the button that opened the field.
   const back = useRef<HTMLElement | null>(null);
@@ -1040,127 +1040,100 @@ function DecisionLine({
   };
   const due = bill.body.due ? dueText(u, lang, bill.body.due, today) : null;
   const judged = judgedText(u, lang, d);
-  const judgedDrawn = judgedShort(u, lang, d);
-  // Among the tiles the bar shows an invoice beyond the work, so its sentences are for a screen reader.
-  const drawnBeyond = brief && figures.justified !== null && d.flaws.some((f) => f.kind === "beyond-work");
+  // The bar shows an invoice beyond the work, so its sentences are for a screen reader, and under the pointer.
+  const drawnBeyond = figures.justified !== null && d.flaws.some((f) => f.kind === "beyond-work");
   const found = d.flaws.flatMap((f) => {
     const text = flawText(u, lang, f);
     return text === null ? [] : [{ text, drawn: drawnBeyond && (f.kind === "beyond-work" || f.kind === "claimed-ahead") }];
   });
+  const justified = !figures.justified
+    ? null
+    : figures.waitingBefore.gt(0)
+      ? fill(u.justifiesWaiting, {
+          amount: kr(lang, figures.justified),
+          before: kr(lang, figures.approvedBefore),
+          waiting: kr(lang, figures.waitingBefore),
+        })
+      : figures.approvedBefore.isZero()
+        ? fill(u.justifiesFirst, { amount: kr(lang, figures.justified) })
+        : fill(u.justifies, { amount: kr(lang, figures.justified), before: kr(lang, figures.approvedBefore) });
   const held = figures.state === "held";
   const labels = { number: bill.body.number, firm: row.firm.body.name };
   return (
     <li
       data-glide={bill.head.id}
+      data-pick={ticks ? bill.head.id : undefined}
       className={cn(
-        "decision flex flex-wrap items-start gap-x-5 gap-y-2 border-border border-t px-5 py-3.5 motion-safe:transition-colors motion-safe:duration-200",
+        "decision group/pick relative flex flex-wrap items-start gap-x-5 gap-y-2 border-border border-t px-5 py-3.5 motion-safe:transition-colors motion-safe:duration-200",
+        // A held one stands under the rest.
+        ticks?.picking && "@max-[699px]/work:pl-[48px] pointer-coarse:pl-[48px]",
+        ticks?.has(bill.head.id) && "bg-[var(--accent-soft)]",
         going && (going.state === "frozen" ? "made bg-good-soft" : "going bg-good-soft"),
       )}
     >
+      {ticks ? <PickBox t={t} picked={ticks} id={bill.head.id} name={bill.body.number} className={PICK_AT} /> : null}
       <div
         className={cn(
-          "grid min-w-[16rem] flex-1 gap-1",
+          "grid flex-1 gap-1",
+          ticks?.picking ? "min-w-[11rem]" : "min-w-[16rem]",
           // The bar has the row's middle; without one the name keeps it, so every amount stands in its column.
-          brief && figures.justified !== null && "@min-[900px]/work:max-w-[20rem]",
+          figures.justified !== null && "@min-[900px]/work:max-w-[20rem]",
         )}
       >
         <span className="font-medium text-body text-ink">
-          {brief ? (
-            <span
-              aria-hidden="true"
-              style={tint(colour ?? undefined)}
-              className="mr-2 inline-block size-[10px] rounded-full bg-[var(--tint,var(--fill))]"
-            />
-          ) : null}
-          {row.firm.body.name}{" "}
-          {brief ? (
-            // Its colour and number; the name is on its tip and for a screen reader.
-            <span className="font-normal text-ink-3 tabular-nums" title={project}>
-              · <span aria-hidden="true">{row.firm.head.project ?? "–"}</span>
-              <span className="sr-only">{project}</span>
-            </span>
-          ) : (
-            <span className="font-normal text-ink-3">· {project}</span>
-          )}
-        </span>
-        <span className="text-note text-ink-3 tabular-nums">
-          {brief ? bill.body.number : fill(u.invoiceLine, { number: bill.body.number, date: formatDate(lang, bill.body.date) })}
-          {due ? (
-            <>
-              {" · "}
-              {due.tone === null ? (
-                due.text
-              ) : (
-                <StateChip tone={due.tone} icon="attention" className="align-middle">
-                  {due.text}
-                </StateChip>
-              )}
-            </>
-          ) : null}
-        </span>
-        {judged ? (
-          // Said in full to a screen reader; drawn short, with the work against the invoices as two bars (one, beside this,
-          // among the tiles).
-          <div className={cn("grid gap-[5px]", brief && "sr-only")}>
-            <span className="sr-only">
-              {judged}
-              {figures.justified ? (
-                <>
-                  {" · "}
-                  {figures.waitingBefore.gt(0)
-                    ? fill(u.justifiesWaiting, {
-                        amount: kr(lang, figures.justified),
-                        before: kr(lang, figures.approvedBefore),
-                        waiting: kr(lang, figures.waitingBefore),
-                      })
-                    : figures.approvedBefore.isZero()
-                      ? fill(u.justifiesFirst, { amount: kr(lang, figures.justified) })
-                      : fill(u.justifies, { amount: kr(lang, figures.justified), before: kr(lang, figures.approvedBefore) })}
-                </>
-              ) : null}
-            </span>
-            {brief ? null : (
-              <>
-                <span aria-hidden="true" className="text-note text-ink-2">
-                  {judgedDrawn}
-                </span>
-                <WorkMeter
-                  lang={lang}
-                  d={d}
-                  words={{ justified: u.meterJustified, invoiced: u.meterInvoiced, invoicedBefore: u.meterInvoicedBefore }}
-                />
-              </>
-            )}
-          </div>
-        ) : null}
-        {held ? (
-          <span className="flex items-center gap-1.5 text-body text-ink-2">
-            <Icon name="attention" size={13} className="text-warn" />
-            {fill(u.heldBecause, { reason: bill.body.hold })}
+          <span
+            aria-hidden="true"
+            style={tint(colour ?? undefined)}
+            className="mr-2 inline-block size-[10px] rounded-full bg-[var(--tint,var(--fill))]"
+          />
+          {row.firm.body.name} {/* Its colour and number; the name is on its tip and for a screen reader. */}
+          <span className="font-normal text-ink-3 tabular-nums" title={project}>
+            · <span aria-hidden="true">{row.firm.head.project ?? "–"}</span>
+            <span className="sr-only">{project}</span>
           </span>
-        ) : null}
-        {found.length > 0 ? (
-          <ul className="m-0 grid list-none gap-0.5 p-0">
-            {found.map(({ text, drawn }) => (
-              <li key={text} className={drawn ? "sr-only" : "flex items-start gap-1.5 text-body text-warn"}>
-                <Icon name="attention" size={13} className="mt-[3px]" />
-                <span>{text}</span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        </span>
+        {/* What Omnie finds stands beside the number where there is room for it: a word doesn't take a line of its own. */}
+        <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <span
+            className="text-note text-ink-3 tabular-nums"
+            title={fill(u.invoiceLine, { number: bill.body.number, date: formatDate(lang, bill.body.date) })}
+          >
+            {bill.body.number}
+            {due ? (
+              <>
+                {" · "}
+                {due.tone === null ? (
+                  due.text
+                ) : (
+                  <StateChip tone={due.tone} icon="attention" className="align-middle">
+                    {due.text}
+                  </StateChip>
+                )}
+              </>
+            ) : null}
+          </span>
+          {judged ? <span className="sr-only">{[judged, justified].filter(Boolean).join(" · ")}</span> : null}
+          {found.map(({ text, drawn }) => (
+            <span key={text} className={drawn ? "sr-only" : "found flex items-start gap-1.5 text-note text-warn"}>
+              <Icon name="attention" size={13} className="mt-[2px]" />
+              <span>{text}</span>
+            </span>
+          ))}
+        </span>
       </div>
-      {brief ? <InvoiceBar t={t} lang={lang} d={d} /> : null}
+      {/* Why it is held, in the person's own words: the row's whole width, under the rest, so a sentence keeps to one line. */}
+      {held ? (
+        <span className="order-3 flex basis-full items-start gap-1.5 text-body text-ink-2">
+          <Icon name="attention" size={13} className="mt-[3px] text-warn" />
+          {fill(u.heldBecause, { reason: bill.body.hold })}
+        </span>
+      ) : null}
+      <InvoiceBar t={t} lang={lang} d={d} said={[judged, justified, ...found.map((f) => f.text)].filter(Boolean).join("\n")} />
       <div className="grid gap-0.5 @min-[760px]/work:min-w-[9rem] @min-[760px]/work:justify-items-end @min-[760px]/work:text-right">
         <span className="font-semibold text-lead tabular-nums">{amount(lang, parseDecimal(bill.body.amount))}</span>
         {figures.may && !figures.may.eq(parseDecimal(bill.body.amount)) ? (
           // Narrow, the button beside it says the same amount: read out only, so the invoice's own keeps its place at the right.
-          <span
-            className={cn(
-              "text-note text-ink-2 tabular-nums",
-              writes && approves && !held && !figures.may.isZero() && (brief ? "sr-only" : "sr-only @min-[760px]/work:not-sr-only"),
-            )}
-          >
+          <span className={cn("text-note text-ink-2 tabular-nums", writes && approves && !held && !figures.may.isZero() && "sr-only")}>
             {fill(u.may, { amount: amount(lang, figures.may) })}
           </span>
         ) : null}
@@ -1168,10 +1141,9 @@ function DecisionLine({
       {writes ? (
         <div
           className={cn(
-            "relative ml-auto @min-[760px]/work:ml-0",
-            brief ? "@min-[760px]/work:w-full @min-[900px]/work:w-[18rem]" : "@min-[760px]/work:w-[18rem]",
+            "relative ml-auto @min-[760px]/work:ml-0 @min-[760px]/work:w-full @min-[900px]/work:w-[18rem]",
             // Narrow, the bar and the buttons have a line each under the amount, and start where the firm's name does.
-            brief && "order-2 @min-[900px]/work:order-none @max-[900px]/work:[&>div]:justify-start",
+            "order-2 @min-[900px]/work:order-none @max-[900px]/work:[&>div]:justify-start",
           )}
         >
           {/* Approved, its buttons keep their place unseen, so no line moves under the next press at any width. */}
@@ -1824,7 +1796,8 @@ function FirmForm({
   /** A new one's project, where the place is shown for one. */
   project?: string | null;
   close: () => void;
-  done: (text: string) => void;
+  /** With a new one's ID. */
+  done: (text: string, made?: string) => void;
 }) {
   const u = t.subcontracts;
   const f = u.firmForm;
@@ -1894,6 +1867,7 @@ function FirmForm({
       edit
         ? fill(u.said.firmSaved, { firm: body.name })
         : fill(u.said.firm, { firm: body.name, project: `${project} ${projects.find((p) => p.number === project)?.name ?? ""}`.trim() }),
+      edit ? undefined : got.value.record.id,
     );
   };
   return (
@@ -2066,6 +2040,7 @@ function InvoiceForm({
   lang,
   records,
   rows,
+  newest,
   firm,
   from,
   today,
@@ -2077,6 +2052,8 @@ function InvoiceForm({
   lang: Lang;
   records: Records;
   rows: readonly FirmRow[];
+  /** The firm made last, already chosen where none is asked for. */
+  newest: string | null;
   firm: string | null;
   from: FromInvoice | null;
   today: string;
@@ -2089,7 +2066,10 @@ function InvoiceForm({
   const id = useId();
   const first = useRef<HTMLSelectElement & HTMLInputElement>(null);
   const kept = from === null && written?.firm === firm ? written : null;
-  const [who, setWho] = useState(kept?.who ?? firm ?? (rows.length === 1 ? (rows[0]?.firm.head.id ?? "") : ""));
+  const [who, setWho] = useState(() => {
+    const only = rows.length === 1 ? rows[0] : rows.find((r) => r.firm.head.id === newest);
+    return kept?.who ?? firm ?? only?.firm.head.id ?? "";
+  });
   const was = from?.bill.body ?? null;
   const editing = from?.as === "edit" ? from.bill : null;
   const crediting = from?.as === "credit" ? from.bill : null;
@@ -2162,7 +2142,7 @@ function InvoiceForm({
         }}
         className="grid gap-3.5 px-5 pt-3 pb-5"
       >
-        <div className="grid grid-cols-3 gap-3 @max-[760px]/work:grid-cols-2 @max-[520px]/work:grid-cols-1">
+        <div className="grid grid-cols-3 items-start gap-3 @max-[760px]/work:grid-cols-2 @max-[520px]/work:grid-cols-1">
           <div className="col-span-2 grid gap-1 @max-[520px]/work:col-span-1">
             <label htmlFor={`${id}-firm`} className={FIELD_LABEL}>
               {f.firm}

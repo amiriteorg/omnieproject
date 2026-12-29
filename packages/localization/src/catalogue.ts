@@ -97,7 +97,7 @@ export const da: Catalogue = {
     dgVariance: "DG-afvigelse",
   },
   units: {
-    percentagePoints: "procentpoint",
+    percentagePoints: "point",
   },
   unknown: {
     "zero-revenue": "Ikke defineret: ingen omsætning",

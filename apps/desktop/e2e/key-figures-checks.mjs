@@ -96,9 +96,11 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   );
   await toPlace(pg);
   check(
-    "it opens there, the current place, and says how many projects",
+    "it opens there, the current place, and its projects are all there: seven with a DG, and the eighth said",
     (await pg.locator(".places").getByRole("button", { name: PLACE }).getAttribute("aria-current")) === "page" &&
-      (await pg.getByText("8 projekter, fra deres Budgetark og e-conomic").count()) === 1,
+      (await rows(pg)).length === 7 &&
+      (await pg.locator(".kf-margins").getByText("Ikke med: 1 uden Budgetark.").isVisible()),
+    `${(await rows(pg)).length} projects`,
   );
   const labels = (await pg.locator(".key-figures dt").allInnerTexts()).map(flat);
   check(
@@ -108,25 +110,27 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     labels.join(" | "),
   );
   const sold = await figure(pg, "Solgt");
+  // Its budgeted DG is said beside the expected one, on Ordrebogen; its DB and the project without a DG beside it, in the
+  // export (below).
+  const book = flat(await pg.locator(".kf-order-book").innerText());
   check(
-    // The QC of 2026-12-20: Projekter's Solgt (14.395.800), the project without a Budgetark in it; DG and DB without it.
-    "sold: Projekter's Solgt, its DG and DB, and the project without a DG said",
-    sold === "Solgt 14.395.800,00 kr. Budget: DG 18,5 % · DB 2.615.800,00 kr. · 1 projekt uden DG",
-    sold,
+    // The QC of 2026-12-20: Projekter's Solgt (14.395.800), the project without a Budgetark in it; DG without it.
+    "sold: Projekter's Solgt, and the DG it was budgeted at",
+    sold === "Solgt 14.395.800,00 kr." && book.includes("DG 16,3 % Budget 18,5 %"),
+    `${sold} | ${/DG 16,3 % .{0,20}/.exec(book)?.[0] ?? book.slice(-200)}`,
   );
   const expected = await figure(pg, "Forventet DG");
   check(
     "expected DG, and how far it moved since it was sold",
     // With what e-conomic has booked on each line, and on none, since 2026-12-26: 17,1 % by the sheets' own. Since
     // 2026-12-27 the closed 041 ends at what it cost, not at its budget: 16,1 % before.
-    expected === "Forventet DG 16,3 % Faldet -2,2 procentpoint mod budgettet",
+    expected === "Forventet DG 16,3 % Faldet -2,2 point mod budgettet",
     expected,
   );
   const invoiced = await figure(pg, "Faktureret");
   check(
     "invoiced, as a share of the approved revenue, with its meter",
-    invoiced === "Faktureret 7.357.800,00 kr. 51,1 % af den godkendte omsætning" &&
-      (await pg.locator(".key-figures .bg-series-invoiced").count()) === 1,
+    invoiced === "Faktureret 7.357.800,00 kr. 51,1 % af solgt" && (await pg.locator(".key-figures .bg-series-invoiced").count()) === 1,
     invoiced,
   );
   const under = await figure(pg, "Udført, ikke faktureret");
@@ -136,9 +140,9 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     "from the records: under- and over-invoiced at each stade's newest month, and the invoices to decide",
     // 041's stade is past its Budgetark's last month: what was invoiced by then counts (the audit of 2026-12-20), so no
     // project is left out; 041 is invoiced in full, so the amounts are as before.
-    under === "Udført, ikke faktureret 385.940,00 kr. 4 projekter, hver ved sin nyeste stade" &&
-      over === "Faktureret forud for arbejdet 81.332,00 kr. 4 projekter, hver ved sin nyeste stade" &&
-      waiting === "Til beslutning 336.000,00 kr. 5 fakturaer fra underentreprenører",
+    under === "Udført, ikke faktureret 385.940,00 kr. 4 projekter" &&
+      over === "Faktureret forud for arbejdet 81.332,00 kr. 4 projekter" &&
+      waiting === "Til beslutning 336.000,00 kr. 5 UE-fakturaer",
     `${under} | ${over} | ${waiting}`,
   );
   // The audit of 2026-12-21 (charts 4): with no payment plan, these said 0,00 while Ind og ud said no plan had a dated
@@ -155,12 +159,12 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   check(
     "DG per project: every project with a Budgetark, the most fallen first",
     lines.length === 7 &&
-      lines[0]?.startsWith("036 Strandvejen 12: DG 20,4 % budgetteret, 11,7 % forventet nu, -8,7 procentpoint.") &&
-      lines[1]?.startsWith("041 Frederiksberg Allé 3, bagbygning: DG 18,6 % budgetteret, 15,2 % forventet nu, -3,4 procentpoint.") &&
+      lines[0]?.startsWith("036 Strandvejen 12: DG 20,4 % budgetteret, 11,7 % forventet nu, -8,7 point.") &&
+      lines[1]?.startsWith("041 Frederiksberg Allé 3, bagbygning: DG 18,6 % budgetteret, 15,2 % forventet nu, -3,4 point.") &&
       // The rest by what e-conomic has booked on none of their lines, each less than the one before: 29.700 of 046's 1.786.000 is 1,6.
-      lines[2]?.includes("22,7 % budgetteret, 21,1 % forventet nu, -1,6 procentpoint.") &&
-      lines[3]?.includes("17,4 % budgetteret, 15,9 % forventet nu, -1,5 procentpoint.") &&
-      lines[4]?.includes("15,9 % budgetteret, 15,1 % forventet nu, -0,8 procentpoint.") &&
+      lines[2]?.includes("22,7 % budgetteret, 21,1 % forventet nu, -1,6 point.") &&
+      lines[3]?.includes("17,4 % budgetteret, 15,9 % forventet nu, -1,5 point.") &&
+      lines[4]?.includes("15,9 % budgetteret, 15,1 % forventet nu, -0,8 point.") &&
       lines[6]?.includes("uændret"),
     lines.join(" / "),
   );
@@ -173,9 +177,10 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   );
   check(
     "the page's one sentence: where DG ends, and how far under the sale",
-    flat(await pg.locator(".kf-says").innerText()) === "DG ender på 16,3 %, 2,2 procentpoint under budgettet",
+    flat(await pg.locator(".kf-says").innerText()) === "DG 16,3 % · 2,2 point under budget",
+    flat(await pg.locator(".kf-says").innerText()),
   );
-  check("its name for a screen reader says the whole line", (await fallen.getAttribute("title"))?.endsWith("−8,7 procentpoint.") ?? false);
+  check("its name for a screen reader says the whole line", (await fallen.getAttribute("title"))?.endsWith("−8,7 point.") ?? false);
   // Under DG pr. projekt, once; the Ordrebogen above says it under its own figures (order-book-checks.mjs).
   check("the chart of what moved the margin stands under the answer, before the figures", await pictureFirst(pg));
   check("the project left out is said, and why", (await pg.locator(".kf-margins").getByText("Ikke med: 1 uden Budgetark.").count()) === 1);
@@ -210,17 +215,26 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
 
   // The same figures as the places they come from.
   await pg.locator(".places").getByRole("button", { name: "Stade", exact: true }).click();
-  await pg.locator("dl[aria-label='Stade i alt']").waitFor({ timeout: 15_000 });
-  const stade = flat(await pg.locator("dl[aria-label='Stade i alt']").innerText());
+  // There they are its money chart's newest month's, and its answer's, short.
+  await pg.locator(".stade-money-chart .readout").waitFor({ timeout: 15_000 });
+  const stade = flat(await pg.locator(".stade-money-chart .readout").innerText());
+  const stadeAnswer = flat(await pg.locator(".stade-says-text").innerText());
   check(
     "under- and over-invoiced as Stade says them",
-    stade.includes("Underfaktureret 385.940,00 kr.") && stade.includes("Overfaktureret 81.332,00 kr."),
-    stade,
+    stade.includes("Ikke faktureret 385.940 ") &&
+      stade.includes("Faktureret forud 81.332 ") &&
+      stadeAnswer === "386 t kr. ikke faktureret · 81 t kr. forud",
+    `${stade} | ${stadeAnswer}`,
   );
   await pg.locator(".places").getByRole("button", { name: "Underentreprenører" }).click();
   await pg.locator(".ue-decisions").waitFor({ timeout: 15_000 });
   const ue = flat(await pg.locator(".subcontracts dl").first().innerText());
-  check("to decide as Underentreprenører says it", ue.includes("Til beslutning 336.000,00 kr. 5 fakturaer"), ue);
+  const toDecide = await pg.locator(".ue-waiting > li.decision").count();
+  check(
+    "to decide as Underentreprenører says it, five invoices",
+    ue.startsWith("Til beslutning 336.000,00 kr. ") && toDecide === 5,
+    `${toDecide}: ${ue}`,
+  );
   await pg.close();
 }
 
@@ -241,12 +255,12 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   const first = flat(await look.locator(":scope > ul > li").first().innerText());
   check(
     "each said in words with its icon: the fall in DG, over budget, a subcontractor beyond the work, invoiced behind the work",
-    first.includes("DG er 8,7 procentpoint under budgettet") &&
+    first.includes("DG 8,7 point under budget") &&
       // The QC of 2026-12-20: with its amount, the words of the project's page; in whole kroner (the owner,
       // 2026-12-21), the exact amount a press away and in the export.
       first.includes("Over budget med 50.827 kr.") &&
-      first.includes("Nordlys Altanmontage ApS: faktura NA-2077 er 25.510 kr. ud over arbejdet") &&
-      first.includes("Faktureret 89.800 kr. bag det udførte i november 2026") &&
+      first.includes("Nordlys Altanmontage ApS NA-2077: 25.510 kr. over stade") &&
+      first.includes("89.800 kr. ikke faktureret, november 2026") &&
       (await look.locator(":scope > ul > li").first().locator("svg.text-bad").count()) >= 3,
     first,
   );
@@ -254,7 +268,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   check("At se på's amounts are whole kroner: no line carries øre (the owner, 2026-12-21)", ore.length === 0, ore.join(" | "));
   check(
     "the hours, everyone's: a month not approved by its day",
-    (await look.getByText("Timer for november 2026 er ikke godkendt: 1 timeseddel").count()) === 1,
+    (await look.getByText("Timer for november 2026: 1 mangler godkendelse", { exact: true }).count()) === 1,
   );
   // Each way goes to its fix: Underentreprenører for the project, Stade for the project, Timer, the project's page.
   await look.locator(":scope > ul > li").first().getByRole("button", { name: "Åbn i Underentreprenører" }).click();
@@ -301,11 +315,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   }));
   check(
     "no plan with dates: the subcontractors' bars and keys only, no customers' keys, and no stub for an empty month",
-    keys.includes("Godkendt fra underentreprenører") &&
-      !keys.includes("Faktureret til kunder") &&
-      drawn.invoicing === 0 &&
-      drawn.stubs === 0 &&
-      drawn.bars > 0,
+    keys.includes("UE godkendt") && !keys.includes("Faktureret til kunder") && drawn.invoicing === 0 && drawn.stubs === 0 && drawn.bars > 0,
     `${keys} | ${JSON.stringify(drawn)}`,
   );
   const slider = chart.getByRole("slider");
@@ -371,7 +381,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   const kroner = (s) => Number((/([\d.]+),(\d\d) kr\./.exec(s)?.slice(1, 3) ?? ["0", "0"]).join(".").replace(/\.(?=\d{3}(\.|$))/g, ""));
   check(
     "to invoice within 30 days, and overdue in the bad colour with its icon, from the plan's dates and shares (30 and 20 %)",
-    soon.endsWith("1 rate efter betalingsplanerne") &&
+    soon.endsWith(" kr. 1 rate") &&
       late.endsWith("1 rate fra 1. december 2026") &&
       kroner(late) > 0 &&
       Math.abs(kroner(soon) / kroner(late) - 1.5) < 1e-9 &&
@@ -382,7 +392,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   const plan = look.locator(":scope > ul > li").filter({ hasText: "048 Lyngby Hovedgade 22" });
   check(
     "At se på says the instalment overdue, with the way to the plan",
-    (await plan.getByText(/^1 rate forfalden til fakturering, [\d.]+\skr\., fra 1\. december 2026$/).count()) === 1,
+    (await plan.getByText(/^Rate forfalden 1\. december 2026: [\d.]+\skr\.$/).count()) === 1,
     flat(await plan.innerText().catch(() => "")),
   );
   const chart = pg.locator(".kf-in-out");
@@ -449,7 +459,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     );
     check(
       "…and its key names the held invoices' own mark",
-      (await chart.locator("figcaption").innerText()).includes("Holdt fra underentreprenører"),
+      (await chart.locator("figcaption").innerText()).includes("UE holdt"),
       flat(await chart.locator("figcaption").innerText()),
     );
     check(
@@ -563,7 +573,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   );
   check(
     "…a held invoice in its own column, apart from those to decide",
-    (await chart.getByRole("columnheader", { name: "Holdt fra underentreprenører" }).count()) === 1 &&
+    (await chart.getByRole("columnheader", { name: "UE holdt" }).count()) === 1 &&
       inOutRows.filter((r) => r.endsWith(" 90.000")).length === 1,
     inOutRows.filter((r) => r.endsWith(" 90.000")).join(" | "),
   );
@@ -657,7 +667,8 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       // Which projects those are, and every project's months beside them (2026-12-22: November read 0 where 875.000 was).
       /\d+ af \d+ projekter har en betalingsplan/.test(csv) &&
       csv.includes("Alle projekter, måned for måned") &&
-      csv.includes('"Solgt";14395800;;') &&
+      // With its budgeted DG and DB, and the project they leave out, which the page draws.
+      flat(csv).includes('"Solgt";14395800;;"Budget: DG 18,5 % · DB 2.615.800,00 kr. · 1 projekt uden DG"') &&
       csv.includes('"036";"Strandvejen 12"') &&
       // Fra salg til DB: what 036 is sold for, each kind of cost, and what is left.
       csv.includes('"Projekt";"Projektnavn";"Omsætning";"Egen montage";"Altaner"') &&
@@ -688,7 +699,9 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   await pg.waitForFunction(() => window.__saved.length === 3, null, { timeout: 15_000 });
   const report = await pg.evaluate(() => window.__saved[2]);
   const paper = Buffer.from(report.bytes).toString("latin1");
-  const says = flat(await pg.locator(".kf-says").innerText());
+  // As the page says it: the letters past ASCII ("·", a no-break space) are octal in the file.
+  const says = await pg.locator(".kf-says").innerText();
+  const written = [...says].map((c) => (c.charCodeAt(0) > 126 ? `\\${c.charCodeAt(0).toString(8)}` : c)).join("");
   check(
     "exported as a report: who it is from, the page's own sentence and figures, and the projects drawn",
     report.name === "Nøgletal-2026-12-15.pdf" &&
@@ -696,8 +709,8 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       paper.includes("(Eksempel Altaner A/S)") &&
       paper.includes("(036 Strandvejen 12)") &&
       paper.includes("(Side 1 af ") &&
-      // "DG ender på 16,1 %": the letters past ASCII are octal in the file.
-      paper.includes(`DG ender p\\345 ${/\d+,\d/.exec(says)?.[0]}`) &&
+      says.startsWith("DG ") &&
+      paper.includes(`(${written}.)`) &&
       paper.split(" c h ").length > 14,
     `${report.name} ${report.bytes.length} bytes, ${says}`,
   );
@@ -807,7 +820,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     const foot = (await months.locator("footer p").allInnerTexts()).map(flat);
     check(
       "Alle projekter, måned for måned names, in sight, the project it leaves out for want of a Budgetark",
-      foot.includes("Ikke med: 52 Servicearbejder 2026, uden Budgetark.") && (await months.getByText("Ikke med:").isVisible()),
+      foot.includes("Uden Budgetark: 52 Servicearbejder 2026") && (await months.getByText("Uden Budgetark:").isVisible()),
       foot.join(" | "),
     );
   }
@@ -852,14 +865,14 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       }
       // Added up to the øre here, then said short as the sentence says it (the owner's decision 17 of 2026-12-21).
       const largest = largestOf(cost, invoiced);
-      return `${headlineDa(cost, largest)} i omkostninger og ${headlineDa(invoiced, largest)} faktureret`;
+      return `${headlineDa(cost, largest)} brugt · ${headlineDa(invoiced, largest)} faktureret`;
     };
     const count = await columns.count();
     const opening = await said();
     const all = await figures(0, count - 1);
     check(
       "Alle projekter, måned for måned leads with its answer: up to this month, summed from its months to the øre, said short",
-      all !== null && opening === `Til og med december 2026: ${all}`,
+      all !== null && opening === all,
       `${opening} · ${all}`,
     );
     await columns.nth(count - 3).focus();
@@ -985,7 +998,7 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
       .locator(`${chart} svg .fill-${series}`)
       .evaluateAll((es) => [...new Set(es.filter((e) => !e.getAttribute("class")?.includes("/")).map((e) => getComputedStyle(e).fill))]);
   const pairs = [
-    [".in-out-chart", "Godkendt fra underentreprenører", "series-cost"],
+    [".in-out-chart", "UE godkendt", "series-cost"],
     [".stade-money-chart", "Ikke faktureret", "series-earned"],
     [".stade-money-chart", "Faktureret forud", "series-invoiced"],
   ];
@@ -1328,7 +1341,7 @@ for (const theme of ["light", "dark"]) {
   const late = await figure(pg, "Forfalden fakturering");
   check(
     "as the demo opens, to invoice and overdue come from its plans: 036's last instalment soon, 046's montage overdue",
-    soon === "Til fakturering, 30 dage 184.000,00 kr. 1 rate efter betalingsplanerne" &&
+    soon === "Til fakturering, 30 dage 184.000,00 kr. 1 rate" &&
       /^Forfalden fakturering 591\.500,00 kr\. Forfalden 1 rate fra \d+\. december 2026$/.test(late),
     `${soon} | ${late}`,
   );

@@ -110,33 +110,54 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
 {
   const pg = await page();
   await toStade(pg);
-  const summary = await pg.locator("header p").first().innerText();
-  check("the list says how many stades", summary.startsWith("4 stader"), summary);
   const rows = await pg.locator(".stade-table tbody tr").evaluateAll((trs) => trs.map((tr) => tr.innerText.replace(/\s+/g, " ")));
   check(
     "each project's newest month, its completion in Danish, work done, invoiced and the difference in words",
     rows.length === 4 &&
       rows[0].startsWith("036 Strandvejen 12") &&
       /95,0 %/.test(rows[0]) &&
-      /Underfaktureret [\d.]+/.test(rows[0]) &&
-      /Overfaktureret [\d.]+/.test(rows[1]),
+      /Ikke faktureret [\d.]+/.test(rows[0]) &&
+      /Forud [\d.]+/.test(rows[1]),
     rows.join(" | "),
   );
   // The audit of 2026-12-20: 041's Budgetark ends in October, its stade in November, and the list said its invoicing
-  // wasn't known and left it out of the figures. What was invoiced by October's end is taken, and said to be from then.
+  // wasn't known and left it out of the figures. What was invoiced by October's end is taken, and said to be from then:
+  // the month under the figure, and that it is the Budgetark's in the figure's tooltip and to a screen reader.
+  const asOf = await pg
+    .locator(".stade-table tbody tr")
+    .nth(2)
+    .locator("td [title]")
+    .evaluateAll((els) => els.map((e) => `${e.title}: ${e.querySelector("[aria-hidden=true]")?.textContent}`));
   check(
     "a stade past the Budgetark's last month takes what was invoiced by then, and says when that was",
-    rows[2].startsWith("041") && rows[2].includes("1.486.000") && rows[2].includes("pr. oktober") && !rows[2].includes("kendes ikke"),
-    rows[2],
+    rows[2].startsWith("041") &&
+      rows[2].includes("1.486.000") &&
+      rows[2].includes("Budgetarket pr. oktober 2026") &&
+      asOf.join("|") === "Budgetarket pr. oktober 2026: okt. 2026" &&
+      !rows[2].includes("kendes ikke"),
+    `${rows[2]} | ${asOf.join("|")}`,
   );
-  // The under-invoiced figure is the sum of the projects' under-invoicing, over those whose invoicing is known.
-  const unders = rows.flatMap((r) => [...r.matchAll(/Underfaktureret ([\d.]+)/g)].map((m) => kroner(m[1])));
-  const kpis = (await pg.locator("dl.kpis").innerText()).replace(/\s+/g, " ");
-  const under = kroner(/Underfaktureret ([\d.]+)/.exec(kpis)?.[1] ?? "");
+  // The table's foot adds up the rows above it, work done and invoiced; the money chart's newest month, the same day's,
+  // gives the projects' under-invoicing summed, over the same four projects.
+  const column = async (n) =>
+    (await pg.locator(`.stade-table tbody tr td:nth-of-type(${n})`).allInnerTexts()).reduce((a, x) => a + kroner(x.split("\n")[0]), 0);
+  const foot = (await pg.locator(".stade-table tfoot tr.stade-total").locator("th, td").allInnerTexts()).map((x) => x.trim());
   check(
-    "the key figures: under-invoiced is the projects' under-invoicing summed, work done and invoiced over the same projects",
-    Math.abs(under - unders.reduce((a, b) => a + b, 0)) < 1 && kpis.includes("4 projekter, hvor det fakturerede kendes"),
-    kpis,
+    "the table's foot: work done and invoiced, each the projects' own summed",
+    foot[0] === "I alt" &&
+      kroner(foot[1]) > 0 &&
+      kroner(foot[1]) === (await column(2)) &&
+      kroner(foot[2]) > 0 &&
+      kroner(foot[2]) === (await column(3)),
+    `${foot.join(" | ")} · rows ${await column(2)} ${await column(3)}`,
+  );
+  const unders = rows.flatMap((r) => [...r.matchAll(/Ikke faktureret ([\d.]+)/g)].map((m) => kroner(m[1])));
+  const now = (await pg.locator(".stade-money-chart .readout").innerText()).replace(/\s+/g, " ");
+  const under = kroner(/Ikke faktureret ([\d.]+)/.exec(now)?.[1] ?? "");
+  check(
+    "what is not invoiced is the projects' own summed, over the four whose invoicing is known",
+    unders.length === 2 && Math.abs(under - unders.reduce((a, b) => a + b, 0)) < 1 && now.includes("4 projekter"),
+    `${now} | ${unders.join(" + ")}`,
   );
   // Where the money is: one stop, moved with the keyboard; its words are its value's.
   const chart = pg.locator(".stade-money-chart [role=slider]");
@@ -209,7 +230,9 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
 // ── The answer first, and one project taken from the portfolio's (place 5 of docs/plans/thinking-out-loud.md) ──────────
 {
   const says = async (pg) => spaced(await pg.locator(".stade-says-text").innerText());
-  const kpis = async (pg) => spaced((await pg.locator("dl.kpis").innerText()).replace(/\s+/g, " "));
+  // The money chart's readout, exact in whole kroner: its newest month is the day the sentence speaks of.
+  const readout = async (pg) => spaced((await pg.locator(".stade-money-chart .readout").innerText()).replace(/\s+/g, " "));
+  const foot = async (pg) => spaced((await pg.locator(".stade-table tfoot tr.stade-total").innerText()).replace(/\s+/g, " ")).trim();
   const show = (pg) => pg.locator("select.stade-show");
   // The bars that glide (index.css .money-bar): the running transitions of their shape.
   const gliding = (pg) =>
@@ -247,35 +270,36 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   }
   const pg = await page();
   await toStade(pg);
-  // Short, in the unit of the larger (the owner's decision 17 of 2026-12-21); the key figures under it are exact.
-  const all = "4 projekter: 386 t kr. er udført, men ikke faktureret, og 81 t kr. er faktureret forud";
+  // Short, in the unit of the larger (the owner's decision 17 of 2026-12-21); the figures under it are exact.
+  const all = "386 t kr. ikke faktureret · 81 t kr. forud";
   check(
     "Stade leads with its answer: what is still to invoice and what is invoiced ahead, said short",
     (await says(pg)) === all,
     await says(pg),
   );
-  const figures = await kpis(pg);
+  const figures = await readout(pg);
   check(
-    "…the key figures give the same sums to the øre",
-    figures.includes("Underfaktureret 385.940,00 kr.") && figures.includes("Overfaktureret 81.332,00 kr."),
+    "…the money chart gives the same sums to the krone",
+    figures === `${lastMonth} Ikke faktureret 385.940 Faktureret forud 81.332 4 projekter`,
     figures,
   );
-  const under = oreOf(/Underfaktureret ([\d.,]+ kr\.)/.exec(figures)?.[1] ?? "");
-  const over = oreOf(/Overfaktureret ([\d.,]+ kr\.)/.exec(figures)?.[1] ?? "");
+  const ore = (re) => (re.test(figures) ? oreOf(`${re.exec(figures)[1]},00 kr.`) : null);
+  const under = ore(/Ikke faktureret ([\d.]+)/);
+  const over = ore(/Faktureret forud ([\d.]+)/);
   check(
     "…which the sentence says in the unit of the larger, rounded half away from zero",
     under !== null &&
       over !== null &&
       (await says(pg)) ===
-        `4 projekter: ${headlineDa(under, largestOf(under, over))} er udført, men ikke faktureret, og ${headlineDa(over, largestOf(under, over))} er faktureret forud`,
+        `${headlineDa(under, largestOf(under, over))} ikke faktureret · ${headlineDa(over, largestOf(under, over))} forud`,
     `${under} · ${over}`,
   );
   const rows = await pg.locator(".stade-table tbody tr").evaluateAll((trs) => trs.map((tr) => tr.innerText.replace(/\s+/g, " ")));
   const sum = (re) => rows.flatMap((r) => [...r.matchAll(re)].map((m) => kroner(m[1]))).reduce((a, b) => a + b, 0);
   check(
     "…and the rows' own differences, in whole kroner, add up to them",
-    Math.abs(sum(/Underfaktureret ([\d.]+)/g) - 385940) < 1 && Math.abs(sum(/Overfaktureret ([\d.]+)/g) - 81332) < 1,
-    `${sum(/Underfaktureret ([\d.]+)/g)} · ${sum(/Overfaktureret ([\d.]+)/g)}`,
+    Math.abs(sum(/Ikke faktureret ([\d.]+)/g) - 385940) < 1 && Math.abs(sum(/Forud ([\d.]+)/g) - 81332) < 1,
+    `${sum(/Ikke faktureret ([\d.]+)/g)} · ${sum(/Forud ([\d.]+)/g)}`,
   );
   const look = await pg.locator(".stade-says-text").evaluate((el) => {
     const s = getComputedStyle(el);
@@ -292,14 +316,17 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   const before = await ticks(pg);
   await show(pg).selectOption({ label: "036 Strandvejen 12" });
   const glidingNow = await gliding(pg);
-  const one = "036 Strandvejen 12: 90 t kr. er udført, men ikke faktureret";
-  check("choosing a project, the sentence says its own", (await says(pg)) === one, await says(pg));
-  const its = await kpis(pg);
+  const one = "90 t kr. ikke faktureret";
+  const named = async () => show(pg).evaluate((el) => el.selectedOptions[0]?.textContent?.trim() ?? "");
   check(
-    "…and the key figures are its: its work done and invoiced, one project counted",
-    its.includes("Udført 1.789.800,00 kr.") &&
-      its.includes("Faktureret 1.700.000,00 kr.") &&
-      its.includes("1 projekt, hvor det fakturerede kendes"),
+    "choosing a project, the sentence says its own, its name in the choice beside it",
+    (await says(pg)) === one && (await named()) === "036 Strandvejen 12",
+    `${await named()}: ${await says(pg)}`,
+  );
+  const its = await foot(pg);
+  check(
+    "…and the table's foot is its: its work done and invoiced, one project counted",
+    its === "1 projekt, hvor det fakturerede kendes 1.789.800 1.700.000",
     its,
   );
   const marked = await pg.locator(".stade-table tbody tr[aria-current=true]").allInnerTexts();
@@ -364,8 +391,8 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   await show(pg).selectOption({ label: "038 Østerbrogade 88" });
   check(
     "a project invoiced ahead says so",
-    (await says(pg)) === "038 Østerbrogade 88: 81 t kr. er faktureret forud for arbejdet",
-    await says(pg),
+    (await says(pg)) === "81 t kr. faktureret forud" && (await named()) === "038 Østerbrogade 88",
+    `${await named()}: ${await says(pg)}`,
   );
   const putBack = pg.getByRole("button", { name: "Læg tilbage" });
   await putBack.click();
@@ -489,7 +516,7 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   const text = await progress.getAttribute("aria-valuetext");
   check(
     "its chart says the newest month's work done and the difference",
-    text.includes(lastMonth) && text.includes("Underfaktureret"),
+    text.includes(lastMonth) && /Ikke faktureret [\d.]+/.test(text),
     text,
   );
 
@@ -624,7 +651,7 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   const said = spaced(await over.innerText({ timeout: 2_000 }).catch(() => "")).replace(/\s+/g, " ");
   check(
     "an over-invoiced project says so, and asks whether its stade is set too low",
-    /^Overfaktureret [\d.]+ ved udgangen af november 2026: faktureret forud for arbejdet\. Er stadet sat for lavt/.test(said),
+    /^[\d.]+ faktureret forud, november 2026\. Er stadet sat for lavt\?/.test(said),
     `${look.join()} | ${said}`,
   );
   await over
@@ -733,7 +760,7 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   const said = spaced(await panel.innerText());
   check(
     "the project's page: the newest month's completion, work done, invoiced and the difference, with the chart",
-    said.includes("Det fakturerede er Budgetarkets, måned for måned.") &&
+    said.includes("Faktureret fra Budgetarket") &&
       new RegExp(`Stade\\s+[\\d,]+ %\\s+${lastMonth}`).test(said) &&
       /Udført\s+[\d.]+/.test(said) &&
       /(Underfaktureret|Overfaktureret)\s+[\d.]+/.test(said) &&
@@ -828,7 +855,7 @@ const after = monthName(new Date(now.getFullYear(), now.getMonth(), 1));
   const editorFits = await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
   check(
     "English, a narrow window: where the money is, the difference in words, and the list and the editor fit",
-    head === "Where the money is" && /Under-invoiced [\d,]+/.test(diff) && listFits && editorFits,
+    head === "Where the money is" && /Not invoiced [\d,]+/.test(diff) && listFits && editorFits,
     `${head} | ${diff.replace(/\s+/g, " ")} | ${listFits} ${editorFits}`,
   );
   await pg.close();

@@ -25,7 +25,7 @@ await open();
 check(
   "the first time, it opens on Projekter with every project",
   (await pg.locator("h1").first().innerText()) === "Projekter" &&
-    (await pg.getByRole("button", { name: /^Alle projekter/ }).getAttribute("aria-pressed")) === "true",
+    (await pg.getByRole("button", { name: /^Alle\s*\d+$/ }).getAttribute("aria-pressed")) === "true",
 );
 await pg.getByRole("button", { name: /^Over budget/ }).click();
 await open();
@@ -60,7 +60,7 @@ await open();
 check(
   "an odd value is the default",
   (await pg.locator("h1").first().innerText()) === "Projekter" &&
-    (await pg.getByRole("button", { name: /^Alle projekter/ }).getAttribute("aria-pressed")) === "true",
+    (await pg.getByRole("button", { name: /^Alle\s*\d+$/ }).getAttribute("aria-pressed")) === "true",
 );
 // The review of #38: whichever place it opens on, what keeps e-conomic from being read is said.
 for (const where of ["timeline", "toFix", "projects"]) {
@@ -116,7 +116,7 @@ for (const where of ["timeline", "toFix", "projects"]) {
   const stored = await v.evaluate(() => localStorage.getItem("omnie.filter"));
   await v.close();
   v = await visit(p);
-  const pressed = await v.getByRole("button", { name: /^Alle projekter/ }).getAttribute("aria-pressed");
+  const pressed = await v.getByRole("button", { name: /^Alle\s*\d+$/ }).getAttribute("aria-pressed");
   await v.close();
   check(
     "a filter a read leaves empty is let go of, and doesn't come back",

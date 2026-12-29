@@ -22,6 +22,7 @@ import {
   recipientText,
   today,
 } from "../lib/offer-document.ts";
+import { companyOf, useOrgSettings } from "../lib/org-settings.ts";
 import type { Records, RecordsFailure } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
 import { NumberField, TextArea, TextField } from "./calculation-fields.tsx";
@@ -78,6 +79,8 @@ export function OfferPanel({
     readonly id: string | null;
     readonly writes: boolean;
     readonly erases: boolean;
+    /** Indstillinger, where what the organization is on its paper is written; null for who may not write it. */
+    readonly toCompany: (() => void) | null;
   };
   /** Why the store didn't do what was asked, in words. */
   failure: (f: RecordsFailure) => string;
@@ -115,6 +118,7 @@ export function OfferPanel({
       here = false;
     };
   }, [customer.records, customer.id]);
+  const company = companyOf(useOrgSettings(customer.records));
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>(null);
   const toField = useRef<HTMLTextAreaElement>(null);
@@ -133,6 +137,7 @@ export function OfferPanel({
     calculation,
     figures: calculation === calc ? figures : calculate(calculation),
     sender,
+    company,
     to: recipientLines(to),
     saved,
     number: given,
@@ -233,6 +238,11 @@ export function OfferPanel({
         };
         return { text, ...(editable ? { fix: { label: p.toPrice, run: toPrice } } : {}) };
       }
+      case "no-company":
+        return {
+          text: p.flaws["no-company"],
+          ...(customer.toCompany ? { fix: { label: p.toCompany, run: customer.toCompany } } : {}),
+        };
       case "no-recipient":
         return { text: p.flaws["no-recipient"], fix: { label: p.writeTo, run: () => toField.current?.focus() } };
       case "zero-price":

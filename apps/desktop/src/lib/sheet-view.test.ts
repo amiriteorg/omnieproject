@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellText, columnName, formulaPieces, inside, leftOut, placeOf, refName } from "./sheet-view.ts";
+import { cellText, columnName, formulaPieces, inside, leftOut, placeOf, refName, rowParts } from "./sheet-view.ts";
 
 describe("the sheet view", () => {
   it("names columns as the sheet does", () => {
@@ -65,5 +65,40 @@ describe("a formula's references", () => {
     expect(placeOf("A0")).toBeNull();
     expect(refName({ r: 11, c: 27 })).toBe("AB12");
     expect(inside({ sheet: null, from: { r: 1, c: 1 }, to: { r: 3, c: 1 } }, { r: 2, c: 1 })).toBe(true);
+  });
+});
+
+describe("rowParts", () => {
+  const n = (value: string) => ({ n: value });
+  it("finds the title, the heads, the parts and the totals of a sheet that says nothing of how it looks", () => {
+    expect(
+      rowParts([
+        ["036 Strandvejen 12", null, null],
+        [null, null, null],
+        ["Nr.", "Post", "Budget"],
+        [null, "Entreprisesum", n("1840000")],
+        [null, "Indtægter i alt", n("1840000")],
+        [null, null, null],
+        [null, "Altaner", null],
+        ["2", "Stål", n("275120")],
+        [null, "Noter", null],
+      ]),
+    ).toEqual(["title", "line", "head", "line", "total", "line", "part", "line", "line"]);
+  });
+  it("finds heads over a part's name, and leaves a sheet of words alone", () => {
+    expect(
+      rowParts([
+        ["Post", "Beløb"],
+        ["Altaner", null],
+        ["Stål", n("1")],
+      ]),
+    ).toEqual(["head", "part", "line"]);
+    expect(
+      rowParts([
+        ["Navn", "By"],
+        ["Ida", "Odense"],
+        ["Bo", "Aarhus"],
+      ]),
+    ).toEqual(["line", "line", "line"]);
   });
 });

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Label } from "../components/ui/label.tsx";
+import { askFirst } from "../lib/ask-first.ts";
 import {
   type Connecting,
   connectingStatus,
@@ -201,8 +202,15 @@ export function PortalEconomic({ t, lang, reload }: { t: DesktopUi; lang: Lang; 
                 type="button"
                 variant="outline"
                 disabled={busy}
-                onClick={() => {
-                  if (!window.confirm(fill(t.portal.disconnectConfirm, { org }))) return;
+                onClick={async () => {
+                  if (
+                    !(await askFirst({
+                      text: fill(t.portal.disconnectConfirm, { org }),
+                      action: t.portal.disconnect,
+                      cancel: t.portal.cancel,
+                    }))
+                  )
+                    return;
                   // A link being followed is let go: without the token it can't connect anything.
                   follow.stop();
                   setLink(null);

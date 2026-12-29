@@ -195,13 +195,15 @@ let fingerprintKey = null;
   // one press away under Hvad gemmes?.
   check(
     "it says in a line each what is kept, from e-conomic only a fingerprint, on this computer only",
-    said.includes("Gemmer tallene, som de står i dag den 15. december 2026, under november 2026.") &&
+    // The day of the figures in the line, the month they go under on the button (28 December 2026: fewer words).
+    said.includes("Tallene, som de står 15. december 2026") &&
+      said.endsWith("Afslut november 2026") &&
       said.includes("Prognose, budget, omsætning og disponeringer for 7 projekter") &&
       said.includes("Fra e-conomic kun et fingeraftryk, aldrig beløbene") &&
       said.includes("Kun på denne computer, sendes ingen steder"),
     said,
   );
-  check("and that a close can't be changed afterwards", said.includes("Kan ikke ændres eller slettes i Omnie bagefter"));
+  check("and that a close can't be changed afterwards", said.includes("Kan ikke ændres i Omnie bagefter"));
   const before = flat(await dialog(pg).locator(".close-what").innerText());
   // Words only: flat() marks each line's end with a "|".
   const words = before.split(" ").filter((w) => /[\p{L}\d]/u.test(w)).length;
@@ -394,7 +396,7 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
       shown.includes("Afslutningen af november 2026, lavet 1. december 2026") &&
       shown.includes("Forventet omkostning | 1.647.477,75 kr. | 1.657.477,75 kr. | +10.000,00 kr.") &&
       shown.includes("Forventet dækningsbidrag | 662.522,25 kr. | 652.522,25 kr. | −10.000,00 kr.") &&
-      shown.includes("Dækningsgrad | 28,7 % | 28,2 % | −0,5 procentpoint"),
+      shown.includes("Dækningsgrad | 28,7 % | 28,2 % | −0,5 point"),
     shown,
   );
   check(
@@ -568,7 +570,7 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
     "the dialog, asked as a restatement of November",
     said.startsWith("Close November 2026 again?") &&
       said.includes("never the amounts") &&
-      said.includes("Can't be changed or deleted in Omnie afterwards") &&
+      said.includes("Can't be changed in Omnie afterwards") &&
       (await dialog(pg).getByRole("button", { name: "Close November 2026 again" }).count()) === 1,
     said.slice(0, 200),
   );

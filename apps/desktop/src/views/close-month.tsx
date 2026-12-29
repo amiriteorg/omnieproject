@@ -102,6 +102,8 @@ export function CloseMonthDialog({
     }
   };
 
+  // Nothing of e-conomic is said where no project has an account there.
+  const paired = data.projects.some((p) => p.economic !== null);
   const said =
     run === null
       ? null
@@ -150,7 +152,7 @@ export function CloseMonthDialog({
                 {/* What it keeps, in a line each; the whole of it is one press away, under Hvad gemmes?. */}
                 <ul className="close-lines m-0 grid list-none gap-1.5 p-0">
                   <Line icon="projects">{count === 1 ? t.closes.keepsShortOne : fill(t.closes.keepsShort, { count })}</Line>
-                  <Line icon="sources">{t.closes.economicShort}</Line>
+                  {paired ? <Line icon="sources">{t.closes.economicShort}</Line> : null}
                   <Line icon={closing.shared ? "crew" : "closed"}>{closing.shared ? t.closes.shared : t.closes.local}</Line>
                   <Line icon="attention" className="close-final font-medium text-ink">
                     {t.closes.final}
@@ -163,7 +165,9 @@ export function CloseMonthDialog({
                 <details className="close-detail text-note text-ink-3">
                   <summary>{t.closes.whatKept}</summary>
                   <p className="m-0 mt-1.5">{count === 1 ? t.closes.keepsOne : fill(t.closes.keeps, { count })}</p>
-                  <p className="m-0 mt-1.5">{fill(closing.shared ? t.closes.economicShared : t.closes.economic, { month })}</p>
+                  {paired ? (
+                    <p className="m-0 mt-1.5">{fill(closing.shared ? t.closes.economicShared : t.closes.economic, { month })}</p>
+                  ) : null}
                 </details>
               </div>
             </AlertDialogDescription>

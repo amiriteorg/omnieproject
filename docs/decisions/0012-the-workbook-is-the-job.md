@@ -112,6 +112,9 @@
    Excel's own (`packages/workbook/src/chart.ts`), without a copy of the figures: a program that shows a file without reading its
    cells shows such a chart empty. Putting one in, moving it or taking it off gives the file another shape, so in a shared workbook
    it can't be put together with what someone else changed meanwhile, as with rows and sheets.
+   Marks ("Fremhæv": bars, a colour scale, lights, below zero, the largest, the smallest, the same twice) are written as Excel's own
+   conditional formatting (`packages/workbook/src/marks.ts`), and a file's own icon sets are drawn. They too give the file another
+   shape, with the same limit in a shared workbook. The reading view ("Læs") and the size are how one person looks, never written.
    Not in it yet: row heights; pictures and radar, bubble and stock charts, which stay in the file but aren't drawn.
 3. The store: file, versions, erasing, roles, conflicts. Tested with invented workbooks only.
    Built 2026-12-22: `apps/portal/src/store/workbooks.ts` and `workbooks.ts` (store migration 5, `/api/workbooks`), and in

@@ -103,7 +103,7 @@ for (const [name, options] of [
   await pg.context().close();
 }
 
-// The work done, marked on each ring where the project has a stade: at the percent Stade itself says, and inside the ring.
+// The work done, marked on each ring where the project has a stade: at the percent Stade itself says, and said under the name, clear of the ring and inside the tile.
 for (const [name, options] of [
   ["a desktop", DESK],
   ["a tablet", { ...PHONE, viewport: { width: 820, height: 1180 } }],
@@ -120,13 +120,10 @@ for (const [name, options] of [
       const range = document.createRange();
       range.selectNodeContents(words);
       const said = range.getBoundingClientRect();
-      // The corner of the words furthest from the middle is inside the ring's inner edge (39 of its 50).
-      const [x, y] = [ring.x + ring.width / 2, ring.y + ring.height / 2];
-      const reach = Math.max(Math.hypot(said.left - x, said.bottom - y), Math.hypot(said.right - x, said.bottom - y)) / ring.width;
+      const tile = li.getBoundingClientRect();
+      const clear = said.top >= ring.bottom && said.left >= tile.left && said.right <= tile.right && said.bottom <= tile.bottom;
       const turn = Number(/rotate\(([\d.]+)/.exec(mark.querySelector("rect").getAttribute("transform"))[1]);
-      return [
-        { name: li.innerText.replace(/\s+/g, " "), at: Math.round(turn / 3.6), text: words.textContent, reach: Math.round(reach * 100) },
-      ];
+      return [{ name: li.innerText.replace(/\s+/g, " "), at: Math.round(turn / 3.6), text: words.textContent, clear }];
     }),
   );
   const stade = await open("stade", DESK);
@@ -140,7 +137,7 @@ for (const [name, options] of [
     marks.length === 4 &&
       marks.every((m) => {
         const of = Object.entries(done).find(([project]) => m.name.includes(project));
-        return of && Math.abs(of[1] - m.at) <= 1 && m.text.includes(`${of[1]}`) && m.reach <= 40;
+        return of && Math.abs(of[1] - m.at) <= 1 && m.text.includes(`${of[1]}`) && m.clear;
       }),
     JSON.stringify([marks, done]),
   );
@@ -1334,12 +1331,12 @@ for (const theme of ["light", "dark"]) {
     .evaluateAll((l) => l.map((e) => [e.getAttribute("aria-label"), e.querySelectorAll("li").length, e.innerText.replace(/\s+/g, " ")]));
   check(
     "each change order stands under what it needs, with its project and what it is, and says its state once",
-    stands.map(([name, n]) => `${name} ${n}`).join() === "Ikke underskrevet 2,Ikke faktureret 2,Faktureret 4" &&
+    stands.map(([name, n]) => `${name} ${n}`).join() === "Uden underskrift 2,Ikke faktureret 2,Faktureret 4" &&
       /Strandvejen 12 9\.800 Aftaleseddel nr\. 02 Flytning af nedløb/.test(stands[0][2]) &&
       stands.every(([name, , said]) => said.split(name).length === 2),
     JSON.stringify(stands),
   );
-  const unsigned = orders.locator(".stages-lead").getByRole("button", { name: /^Ikke underskrevet/ });
+  const unsigned = orders.locator(".stages-lead").getByRole("button", { name: /^Uden underskrift/ });
   await unsigned.click();
   check("a change order's stage, pressed, is shown alone", (await orders.locator(".change-stages .stage").count()) === 1);
   await unsigned.click();
@@ -1372,7 +1369,12 @@ for (const theme of ["light", "dark"]) {
   const why = await today
     .locator("li[data-task] .text-warn > span")
     .evaluateAll((l) => l.map((e) => [e.textContent, e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1]));
-  check("a reason not to approve is never cut", why.length >= 3 && why.every(([, whole]) => whole), JSON.stringify(why));
+  // An invoice for more than the work can bear says that alone, not also that its firm claims ahead of it.
+  check(
+    "each reason not to approve is said once, and never cut",
+    why.map(([said]) => flat(said)).join("|") === "25.510 kr. over stade|Intet stade" && why.every(([, whole]) => whole),
+    JSON.stringify(why),
+  );
   await today.context().close();
   const crew = await open("bemanding", DESK);
   const jonas = await crew.locator(".crew-row", { hasText: "Jonas Dahl" }).locator(".crew-double-mark").getAttribute("title");
@@ -1511,7 +1513,8 @@ for (const theme of ["light", "dark"]) {
     check(`on ${name}, what is the sheet's own says Excel`, marked.join() === "none,none,Excel", marked.join(", "));
     const green = await pg.evaluate(() => {
       const probe = document.body.appendChild(document.createElement("i"));
-      probe.style.color = "var(--gain)";
+      // A bar's green, clearer than a word's (index.css).
+      probe.style.color = "var(--gain-fill)";
       const { color } = getComputedStyle(probe);
       probe.remove();
       return color;
@@ -1571,7 +1574,13 @@ for (const theme of ["light", "dark"]) {
   await calcs.context().close();
 
   const crew = await open("bemanding", PHONE);
-  check("a phone says what the hatched bars are", /Væk/.test(await crew.locator(".crew-away-key").innerText()));
+  const hatched = await crew.locator(".crew-away-bar").count();
+  const key = (await crew.locator(".crew-away-key:visible").allInnerTexts()).map(flat);
+  check(
+    "a phone says what the hatched bars are",
+    hatched > 0 && key.length === 1 && /Væk/.test(key[0]),
+    `${hatched} hatched, ${key.join("; ") || "no key"}`,
+  );
   await crew.context().close();
   const time = await open("tidslinje", PHONE);
   const drawn = flat(await time.locator(".portfolio-months").innerText());
@@ -1660,7 +1669,7 @@ for (const [name, options] of [
   }
   check(
     `on ${name}, every tab says how far the Budgetark is behind e-conomic`,
-    said.every((s) => s === (name === "a phone" ? "−24.320" : "Excel 24 t kr. bagud")),
+    said.every((s) => s === (name === "a phone" ? "Excel −24.320" : "Excel 24 t kr. bagud")),
     said.join(" | "),
   );
   const label = flat((await note.getAttribute("aria-label")) ?? "");

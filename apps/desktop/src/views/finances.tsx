@@ -66,11 +66,11 @@ import { EditedAmount, EditedNote, EditForm, EditStatus, lineLabel, UnplacedEdit
 // should agree don't, the page names both rather than let one be read for the other. A cell holding an error
 // is a question mark with its reason, never zero.
 
-// The tables' cells: 9px rows (a compact table), 16px sides (10px where the work area is under 820px), parted by
+// The tables' cells: 9px rows (a compact table), 12px sides (8px where the work area is under 820px), parted by
 // hairlines; a block's first row and the total over a strong hairline. Heads are 12.5px/500 Ink 3, parted by vertical
 // hairlines. Amounts are right-aligned and tabular.
 export const CELL =
-  "px-3 py-[9px] text-left align-middle whitespace-nowrap [tr+tr>&]:border-border [tr+tr>&]:border-t [tbody+tbody>tr:first-child>&]:border-line-strong [tbody+tbody>tr:first-child>&]:border-t [tfoot_&]:border-line-strong [tfoot_&]:border-t";
+  "px-3 @max-[820px]/work:px-2 py-[9px] text-left align-middle whitespace-nowrap [tr+tr>&]:border-border [tr+tr>&]:border-t [tbody+tbody>tr:first-child>&]:border-line-strong [tbody+tbody>tr:first-child>&]:border-t [tfoot_&]:border-line-strong [tfoot_&]:border-t";
 export const HEAD = cn(CELL, "py-2.5 border-border border-b font-medium text-note text-ink-3");
 export const NUM = "num text-right";
 export const TABLE = "w-full border-collapse tabular-nums [&_tbody_tr]:hover:bg-hover";
@@ -443,7 +443,7 @@ function CostsPanel({
                               type="button"
                               variant="ghost"
                               size="sm"
-                              className="edit-line h-7 rounded-[7px] px-2.5 font-normal text-body text-ink-2 hover:bg-hover hover:text-ink dark:hover:bg-hover @max-[820px]/work:px-1"
+                              className="edit-line h-7 rounded-[8px] px-2.5 font-normal text-body text-ink-2 hover:bg-hover hover:text-ink dark:hover:bg-hover @max-[820px]/work:px-1"
                               aria-expanded={open === id}
                               aria-label={fill(t.adjust.editLabel, { line: label })}
                               onClick={() => {
@@ -821,7 +821,7 @@ function MonthChart({
         {taken ? (
           <div
             aria-hidden="true"
-            className="months-span pointer-events-none absolute inset-y-0 rounded-[6px] bg-hover forced-colors:border-2 forced-colors:border-[Highlight] forced-colors:border-solid"
+            className="months-span pointer-events-none absolute inset-y-0 rounded-[8px] bg-hover forced-colors:border-2 forced-colors:border-[Highlight] forced-colors:border-solid"
             style={{
               left: `${(taken.lo / columns.length) * 100}%`,
               width: `${((taken.hi - taken.lo + 1) / columns.length) * 100}%`,
@@ -869,7 +869,7 @@ function MonthChart({
                 // A month: washed while pointed at or focused; the keyboard's ring drawn inside it (an outline with
                 // forced colours, where shadows vanish).
                 className={cn(
-                  "column relative flex min-w-0 flex-1 basis-0 flex-col rounded-[6px] focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_2px_var(--accent)]",
+                  "column relative flex min-w-0 flex-1 basis-0 flex-col rounded-[8px] focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_2px_var(--accent)]",
                   "forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-[CanvasText] forced-colors:focus-visible:outline-solid forced-colors:focus-visible:-outline-offset-2",
                   // While months are taken, the span is the one wash.
                   !taken && "hover:bg-hover",
@@ -902,7 +902,7 @@ function MonthChart({
                       <span
                         key={series}
                         className={cn(
-                          "bar-unknown absolute h-[18px] w-[min(34%,12px)] min-w-[10px] rounded-[3px] border border-warn border-dashed text-center text-note text-warn leading-[16px]",
+                          "bar-unknown absolute h-[18px] w-[min(34%,12px)] min-w-[10px] rounded-[4px] border border-warn border-dashed text-center text-note text-warn leading-[16px]",
                           series,
                           SIDE[series],
                         )}
@@ -925,7 +925,7 @@ function MonthChart({
                                 "bg-series-invoiced forced-colors:forced-color-adjust-none forced-colors:bg-[Highlight]",
                                 drawn.size > 0 && "forced-colors:border forced-colors:border-[CanvasText]",
                               ),
-                          below(value) ? "below rounded-b-[3px]" : "rounded-t-[3px]",
+                          below(value) ? "below rounded-b-[4px]" : "rounded-t-[4px]",
                         )}
                         style={{ bottom: `${drawn.from * 100}%`, height: `${drawn.size * 100}%` }}
                       />

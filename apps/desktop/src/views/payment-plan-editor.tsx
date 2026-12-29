@@ -8,7 +8,7 @@ import {
   percentOf,
   shareOf,
 } from "@omnie/finance";
-import { type DesktopUi, fill, formatAgo, formatDate, formatDateShort, formatDateTime, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatAgo, formatDate, formatDateShort, type Lang } from "@omnie/localization";
 import { type ComponentProps, type FormEvent, Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { MoreMenu } from "../components/more-menu.tsx";
 import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, QUIET_CELLS, SELECT } from "../components/page.tsx";
@@ -68,13 +68,15 @@ import {
 import { localToday, PHASES, type Phase, phaseName } from "../lib/phases.ts";
 import { MAC } from "../lib/platform.ts";
 import { mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
+import { shortDay } from "../lib/short-day.ts";
 import { useUndoKey } from "../lib/undo-key.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { SAME, SheetMessage, type SheetSaid, useKeepNext, useRecordSheet } from "./as-sheet.tsx";
 import { Look, projectLabel, type Said } from "./budget-editor.tsx";
-import { Answer, amount, Beside, FailureBanner, FIGURES, failureText, History, money, RowButton } from "./calculation-editor.tsx";
+import { History, RowButton } from "./calculation-editor.tsx";
 import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
+import { Answer, amount, Beside, FailureBanner, FIGURES, failureText, money } from "./record-words.tsx";
 
 // One project's payment plan (module 5): what it invoices (the sold calculation, or a sum agreed outside Omnie), and its
 // instalments, each due as a phase of the project is reached or on a date, as a share of the contract or an amount, and
@@ -117,7 +119,7 @@ function keepDraft(key: string, draft: UnsavedPlan | null): void {
   guard();
 }
 
-const CELL = "px-2 py-1.5 align-top";
+const CELL = "px-2 py-1.5 align-top pointer-coarse:py-1.5 pointer-coarse:align-middle";
 const HEAD = "px-2 pt-2 pb-1.5 text-left align-bottom font-medium text-note text-ink-3";
 /** A day a plan keeps, as a date field gives it: 2000 to 2099. */
 const PLAN_DAY = /^20\d{2}-\d{2}-\d{2}$/u;
@@ -930,7 +932,7 @@ export function PaymentPlanEditor({
         <Beside
           label={stated ? e.agreed.sum : e.contractSum}
           value={sum ? money(lang, sum) : null}
-          note={sum ? (stated ? e.agreed.note : p.exclVat) : p.unknown}
+          note={sum ? (stated ? e.agreed.note : null) : p.unknown}
         />
         <Beside
           label={e.planned}
@@ -956,7 +958,7 @@ export function PaymentPlanEditor({
             </>
           }
         />
-        <Beside label={e.invoiced} value={money(lang, figures.invoiced)} note={p.exclVat} />
+        <Beside label={e.invoiced} value={money(lang, figures.invoiced)} note={null} />
       </dl>
     ),
     payments:
@@ -991,7 +993,7 @@ export function PaymentPlanEditor({
   };
 
   return (
-    <div ref={root} className={cn("payment-plan-editor grid gap-4 pb-24", LOCKED_FIELDS, QUIET_CELLS)}>
+    <div ref={root} className={cn("payment-plan-editor grid grid-cols-[minmax(0,1fr)] gap-4 pb-24", LOCKED_FIELDS, QUIET_CELLS)}>
       {sheet.parts}
       <PageHead
         parent={{ label: e.back, go: close }}
@@ -1001,7 +1003,7 @@ export function PaymentPlanEditor({
           head
             ? fill(c.version, {
                 version: viewing ?? head.version,
-                when: formatDateTime(lang, head.updatedAt),
+                when: shortDay(lang, head.updatedAt.slice(0, 10)),
                 name: nameOf(head.updatedBy),
               })
             : c.notSavedYet
@@ -1058,7 +1060,8 @@ export function PaymentPlanEditor({
         <Fragment key={part}>{parts[part]}</Fragment>
       ))}
 
-      {viewing === null ? (
+      {/* One just begun has everything missing: nothing is found wrong before a word is written. */}
+      {viewing === null && !(opened.kind === "new" && working === opened.working && working.project === null) ? (
         <Look
           t={t}
           flaws={flaws}
@@ -1261,7 +1264,7 @@ function PaymentLine({
         {w.hand}
         {editable ? (
           <DayField
-            className="h-6 rounded-[5px] border border-input bg-transparent px-1 text-note text-ink tabular-nums"
+            className="h-6 rounded-[4px] border border-input bg-transparent px-1 text-note text-ink tabular-nums"
             aria-label={fill(w.handDay, { name: label })}
             day={payment.day}
             onDay={(day) => {
@@ -1409,7 +1412,7 @@ function Rows({
                       <span className="inline-block pt-1.5 text-ink-3">–</span>
                     )}
                   </td>
-                  <td className={CELL} data-fix={`amount-${m.id}`} data-label={e.columns.amount}>
+                  <td className={cn(CELL, "text-right")} data-fix={`amount-${m.id}`} data-label={e.columns.amount}>
                     <NumberField
                       t={t}
                       lang={lang}
@@ -1493,7 +1496,7 @@ function Rows({
               <td className={cn(CELL, "pt-3")} colSpan={4}>
                 {e.total}
               </td>
-              <td className={cn(CELL, "pt-3 pr-3 text-right tabular-nums")}>{amount(lang, paymentPlanFigures(plan).planned)}</td>
+              <td className={cn(CELL, "pt-3 pr-[9px] text-right tabular-nums")}>{amount(lang, paymentPlanFigures(plan).planned)}</td>
               <td className={CELL} colSpan={editable ? 2 : 1} />
             </tr>
           </tbody>

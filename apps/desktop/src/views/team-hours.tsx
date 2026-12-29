@@ -15,10 +15,10 @@ import {
 import { EmptyPlace } from "../components/empty-place.tsx";
 import { LookPicker } from "../components/look-button.tsx";
 import { Answer, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
-import { KpiStrip, Panel, PanelHead, PanelLoading, QuietButton, useLate } from "../components/panel.tsx";
+import { Panel, PanelHead, PanelLoading, QuietButton, useLate } from "../components/panel.tsx";
 import { useSectionFromTile } from "../components/record-tiles.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
-import { bringTo } from "../components/section-bar.tsx";
+import { tint } from "../components/tile.tsx";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -35,7 +35,9 @@ import { type DaySpan, hoursSays, saidHours, spanHours } from "../lib/hours-says
 import { useLook } from "../lib/look.ts";
 import { copenhagenDay, weekday } from "../lib/my-hours.ts";
 import { periodSpan, hoursOf as settingsHours, useOrgSettings } from "../lib/org-settings.ts";
+import { projectColours } from "../lib/project-colours.ts";
 import { mayApprove, mayWrite, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
+import { useRecordsNews } from "../lib/records-news.ts";
 import { type Finger, sideways } from "../lib/sideways.ts";
 import {
   approvalOf,
@@ -56,9 +58,9 @@ import {
   workOf,
 } from "../lib/team-hours.ts";
 import { cn } from "../lib/utils.ts";
-import { failureText, Key } from "./calculation-editor.tsx";
 import { HourRatesPanel } from "./hour-rates.tsx";
 import { MyHoursView, officeUnsaved } from "./my-hours.tsx";
+import { failureText } from "./record-words.tsx";
 import { TeamHoursTiles } from "./team-hours-tiles.tsx";
 
 // Timer (module 7): everyone's hours in a period, for who runs the projects: the period the organization approves hours
@@ -74,15 +76,15 @@ import { TeamHoursTiles } from "./team-hours-tiles.tsx";
 /** A weekday with no hours that Omnie asks about: a dashed outline in Warning, inside the cell. */
 const GAP = "outline-1 outline-[var(--warn)] outline-dashed -outline-offset-[3px]";
 
-/** A day's shade: the data's slate fill mixed into the card, so every step keeps the ink's contrast in both themes. Not
- * the accent: that is the days taken's, the selection's (the audit of 2026-12-21, charts 6). How much of the fill each
+/** A day's shade: the hours' own green-blue mixed into the card, so every step keeps the ink's contrast in both themes. Not
+ * the accent: that is the days taken's, the selection's (the audit of 2026-12-21, charts 6). How much of it each
  * step takes is the theme's (--heat-1 to --heat-4 in index.css): far enough apart to tell, in light as in dark. */
 const HEAT = [
   "",
-  "bg-[color-mix(in_srgb,var(--fill)_var(--heat-1),var(--surface))]",
-  "bg-[color-mix(in_srgb,var(--fill)_var(--heat-2),var(--surface))]",
-  "bg-[color-mix(in_srgb,var(--fill)_var(--heat-3),var(--surface))]",
-  "bg-[color-mix(in_srgb,var(--fill)_var(--heat-4),var(--surface))]",
+  "bg-[color-mix(in_srgb,var(--heat)_var(--heat-1),var(--surface))]",
+  "bg-[color-mix(in_srgb,var(--heat)_var(--heat-2),var(--surface))]",
+  "bg-[color-mix(in_srgb,var(--heat)_var(--heat-3),var(--surface))]",
+  "bg-[color-mix(in_srgb,var(--heat)_var(--heat-4),var(--surface))]",
 ] as const;
 
 const at = (date: string) => new Date(`${date}T00:00:00Z`);
@@ -181,6 +183,7 @@ export function TeamHoursView({
   useEffect(() => {
     void reread();
   }, [reread]);
+  useRecordsNews(() => reread(true));
 
   const [opened, setOpened] = useState<Opened | null>(() => inSheet);
   useEffect(() => {
@@ -218,12 +221,14 @@ export function TeamHoursView({
   // A calendar month is approved as each person's timesheet; any other period by an approval of their days.
   const approves = month ? mayApprove(role, "timesheet") : mayWrite(role, "hours-approval");
   const writes = mayWrite(role, "timesheet");
-  const total = people.reduce((a, p) => a + p.total, 0);
   const sheets = people.filter((p) => p.sheets.length > 0);
   const approved = sheets.filter((p) => p.approved);
   // What may be approved in one step: a period that is over, not approved, with nothing Omnie found in it (a period only
   // late to be approved has nothing else to look at).
   const looked = (p: PersonMonth) => found.some((f) => f.person === p.person && f.kind !== "unapproved");
+  // A period only late to be approved is said by its row and by the button over them: once, not again under them.
+  const toLook = found.filter((f): f is ToLook => f.kind !== "unapproved");
+  const pastDue = new Set(found.flatMap((f) => (f.kind === "unapproved" ? [f.person] : [])));
   const toApprove = over && approves ? sheets.filter((p) => !p.approved && !looked(p)) : [];
   // Hours past their deadline before this period: a calendar month's timesheets, or another period's days.
   const overdue = ready
@@ -239,6 +244,8 @@ export function TeamHoursView({
       ]),
     [ready, projects],
   );
+
+  const projectHues = useMemo(() => projectColours(projects.map((p) => p.number)), [projects]);
 
   if (records !== null && records !== undefined && opened && ready) {
     return (
@@ -276,17 +283,6 @@ export function TeamHoursView({
     <div className={cn(PAGE_BODY, "team-hours")}>
       <PageHead
         title={w.title}
-        summary={
-          tiles
-            ? null
-            : ready && people.length > 0
-              ? fill(people.length === 1 ? w.summaryOne : w.summary, {
-                  people: people.length,
-                  hours: hoursText(t, lang, total),
-                  month: name,
-                })
-              : capital(name)
-        }
         actions={
           // It wraps (Eksportér under the period) where both don't fit: at 320px they took 330px, and the row, set right,
           // ran out past the window's left edge with Forrige måned (the audit of 2026-12-21).
@@ -422,7 +418,7 @@ export function TeamHoursView({
               approved={approved.length}
               waiting={sheets.length - approved.length}
               gaps={gaps}
-              found={found.length}
+              found={toLook.length}
               late={
                 overdue[0]
                   ? {
@@ -450,13 +446,6 @@ export function TeamHoursView({
                   {hoursSays(t, lang, { name, period, due, today }, people, taken)}
                 </Answer>
                 {taken ? <QuietButton onClick={putBack}>{w.putBack}</QuietButton> : null}
-                {/* The hours come next, above what was found in them: from here it is a press away. */}
-                {!taken && found.length > 0 ? (
-                  <QuietButton className="-ml-3" onClick={() => bringTo(document.getElementById(LOOK_ID), "start")}>
-                    <Icon name="attention" className="text-warn" />
-                    {found.length === 1 ? w.lookOne : fill(w.look, { count: found.length })}
-                  </QuietButton>
-                ) : null}
               </div>
               <Grid
                 t={t}
@@ -468,56 +457,16 @@ export function TeamHoursView({
                 gaps={gaps}
                 over={over}
                 approves={approves}
+                pastDue={pastDue}
+                due={due}
                 toApprove={toApprove}
                 open={open}
                 approve={setApproving}
                 span={taken}
                 setSpan={setSpan}
               />
-              {found.length > 0 ? (
-                <Flaws
-                  t={t}
-                  lang={lang}
-                  name={name}
-                  due={due}
-                  found={found}
-                  approves={approves}
-                  people={people}
-                  open={open}
-                  approve={(p) => setApproving([p])}
-                />
-              ) : null}
-              <KpiStrip label={month ? w.figures : w.figuresPeriod} className="mb-0">
-                <Key
-                  label={w.total}
-                  value={hoursText(t, lang, total)}
-                  note={people.length === 1 ? w.peopleOne : fill(w.people, { count: people.length })}
-                />
-                {over ? (
-                  <Key
-                    label={w.approved}
-                    // No timesheets: nothing to approve, said, not "0 af 0" (the audit of 2026-12-21, people 5).
-                    value={sheets.length > 0 ? fill(w.approvedOf, { done: approved.length, count: sheets.length }) : null}
-                    note={sheets.length > 0 ? fill(due < today ? w.dueWas : w.dueIs, { date: dayMonth(lang, due) }) : w.noSheets}
-                  />
-                ) : (
-                  // A period not over can't be approved yet: it is open, not "0 of 5 approved".
-                  <Key
-                    label={w.status}
-                    value={w.open}
-                    note={fill(w.openFrom, { from: dayMonth(lang, addDays(period.to, 1)), date: dayMonth(lang, due) })}
-                  />
-                )}
-                <Key
-                  label={w.projects}
-                  value={String(monthByProject(people, period).length)}
-                  note={
-                    monthByProject(people, period)[0] ? fill(w.most, { project: monthByProject(people, period)[0]?.project ?? "" }) : null
-                  }
-                />
-                <Key label={w.lookKey} value={String(found.length)} note={found.length === 0 ? w.nothing : w.lookNote} />
-              </KpiStrip>
-              <ByProject t={t} lang={lang} people={people} period={period} names={projectNames} />
+              {toLook.length > 0 ? <Flaws t={t} lang={lang} name={name} found={toLook} open={open} /> : null}
+              <ByProject t={t} lang={lang} people={people} period={period} names={projectNames} colours={projectHues} />
             </>
           )}
           {records && mayWrite(role, "rates") ? <HourRatesPanel t={t} lang={lang} records={records} today={today} quiet={tiles} /> : null}
@@ -561,35 +510,29 @@ export function TeamHoursView({
 
 /** The grid's heading, led to from a tile. */
 const GRID_ID = "hours-grid";
-/** The heading of what Omnie found, led to from the answer. */
+/** The heading of what Omnie found, right under the grid. */
 const LOOK_ID = "hours-look";
+
+/** What is looked at under the grid: not a period only waiting to be approved, which its row's button says. */
+type ToLook = Exclude<TeamFlaw, { kind: "unapproved" }>;
 
 /** What Omnie found in the month, each said with its person and day, and the press that fixes it or shows where. */
 function Flaws({
   t,
   lang,
   name,
-  due,
   found,
-  approves,
-  people,
   open,
-  approve,
 }: {
   t: DesktopUi;
   lang: Lang;
   /** The period, in words. */
   name: string;
-  /** Its deadline. */
-  due: string;
-  found: readonly TeamFlaw[];
-  approves: boolean;
-  people: readonly PersonMonth[];
+  found: readonly ToLook[];
   open: (p: { readonly person: string; readonly name: string }, date?: string) => void;
-  approve: (p: PersonMonth) => void;
 }) {
   const w = t.teamHours;
-  const text = (f: TeamFlaw) => {
+  const text = (f: ToLook) => {
     switch (f.kind) {
       case "not-on":
         return fill(w.flaw["not-on"], { name: f.name, project: f.project, day: shortDay(lang, f.date) });
@@ -597,8 +540,6 @@ function Flaws({
         return fill(w.flaw["long-day"], { name: f.name, hours: hoursText(t, lang, f.quarters), day: shortDay(lang, f.date) });
       case "gap":
         return fill(w.flaw.gap, { name: f.name, day: shortDay(lang, f.date) });
-      case "unapproved":
-        return fill(w.flaw.unapproved, { name: f.name, month: name, date: dayMonth(lang, due) });
       case "missing":
         return fill(w.flaw.missing, { name: f.name, month: name });
     }
@@ -616,21 +557,13 @@ function Flaws({
       />
       <ul className="m-0 grid list-none gap-0 p-0 pt-1 pb-2">
         {found.map((f) => {
-          const person = people.find((p) => p.person === f.person);
           return (
             <li
               key={`${f.kind}${f.person}${"date" in f ? f.date : ""}${f.kind === "not-on" ? f.project : ""}`}
               className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-2"
             >
               <span className="min-w-0 flex-1 text-body text-ink-2">{text(f)}</span>
-              {f.kind === "unapproved" && approves && person ? (
-                <QuietButton onClick={() => approve(person)}>
-                  <Icon name="check" />
-                  {w.approve}
-                </QuietButton>
-              ) : (
-                <QuietButton onClick={() => open(f, "date" in f ? f.date : undefined)}>{"date" in f ? w.showDay : w.openMonth}</QuietButton>
-              )}
+              <QuietButton onClick={() => open(f, "date" in f ? f.date : undefined)}>{"date" in f ? w.showDay : w.openMonth}</QuietButton>
             </li>
           );
         })}
@@ -651,6 +584,8 @@ function Grid({
   gaps,
   over,
   approves,
+  pastDue,
+  due,
   toApprove,
   open,
   approve,
@@ -668,6 +603,9 @@ function Grid({
   gaps: ReadonlySet<string>;
   over: boolean;
   approves: boolean;
+  /** Whose period is past its deadline and not approved, and the deadline. */
+  pastDue: ReadonlySet<string>;
+  due: string;
   toApprove: readonly PersonMonth[];
   open: (p: PersonMonth) => void;
   approve: (months: readonly PersonMonth[]) => void;
@@ -800,7 +738,7 @@ function Grid({
         }
       />
       {/* Positioned, so the days' names for screen readers (absolute) are within it and scroll with it. */}
-      <ScrollX outer={scroller} className="relative px-1 pt-2 pb-1">
+      <ScrollX outer={scroller} className="relative px-2.5 pt-2 pb-1">
         {/* Where the grid scrolls anyway (a phone), a day's column is wide enough for its total: at 960 px they ran together,
             "37,537,5", 2 px apart (the QC of 2026-12-20). */}
         <p id={hintId} className="sr-only">
@@ -825,7 +763,7 @@ function Grid({
                 that don't fit are cut short with an ellipsis, as before. */}
             <col className="w-[98px] @min-[1080px]/work:w-[132px]" />
             {days.map((d) => (
-              <col key={d} className={narrow(d) ? "w-[8px]" : undefined} />
+              <col key={d} className={narrow(d) ? "w-[5px]" : undefined} />
             ))}
             <col className="w-[52px]" />
             <col className="w-[86px]" />
@@ -834,7 +772,7 @@ function Grid({
             <tr>
               <th
                 scope="col"
-                className="sticky left-0 z-[1] bg-card shadow-[-8px_0_0_var(--color-card)] px-2 pb-1 text-left align-bottom font-medium text-note text-ink-3"
+                className="sticky left-0 z-[1] bg-card shadow-[-14px_0_0_var(--color-card)] px-2 pb-1 text-left align-bottom font-medium text-note text-ink-3"
               >
                 {w.grid.person}
               </th>
@@ -892,7 +830,7 @@ function Grid({
                 <tr key={p.person} className="group">
                   <th
                     scope="row"
-                    className="sticky left-0 z-[1] bg-card shadow-[-8px_0_0_var(--color-card)] px-2 py-0 text-left font-normal"
+                    className="sticky left-0 z-[1] bg-card shadow-[-14px_0_0_var(--color-card)] px-2 py-0 text-left font-normal"
                   >
                     <button
                       type="button"
@@ -944,7 +882,16 @@ function Grid({
                         {w.state.approved}
                       </span>
                     ) : state === "draft" && over && approves ? (
-                      <QuietButton aria-label={fill(w.approveOne, { name: p.name, month: name })} onClick={() => approve([p])}>
+                      <QuietButton
+                        aria-label={fill(w.approveOne, { name: p.name, month: name })}
+                        // Past its deadline: said under the pointer, and to a screen reader.
+                        title={
+                          pastDue.has(p.person)
+                            ? fill(w.flaw.unapproved, { name: p.name, month: name, date: dayMonth(lang, due) })
+                            : undefined
+                        }
+                        onClick={() => approve([p])}
+                      >
                         {w.approve}
                       </QuietButton>
                     ) : p.approvedDays > 0 ? (
@@ -965,7 +912,7 @@ function Grid({
             <tr>
               <th
                 scope="row"
-                className="sticky left-0 z-[1] bg-card shadow-[-8px_0_0_var(--color-card)] px-2 pt-1.5 text-left font-medium text-note text-ink-2"
+                className="sticky left-0 z-[1] bg-card shadow-[-14px_0_0_var(--color-card)] px-2 pt-1.5 text-left font-medium text-note text-ink-2"
               >
                 {w.grid.dayTotal}
               </th>
@@ -986,29 +933,18 @@ function Grid({
           </tfoot>
         </table>
       </ScrollX>
-      <Legend t={t} />
+      {gaps.size > 0 ? <Legend t={t} /> : <div className="h-3" />}
     </Panel>
   );
 }
 
-/** What the shades mean, in words beside each. */
+/** What the dashed cell is: a shade needs no key, its hours are written in it. */
 function Legend({ t }: { t: DesktopUi }) {
   const w = t.teamHours;
   return (
     <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 px-5 pt-2 pb-4 text-note text-ink-3">
-      <span>{w.legend.title}</span>
-      {w.legend.steps.map((step, i) => (
-        <span key={step} className="inline-flex items-center gap-1.5">
-          <span
-            className={cn("inline-block size-3 rounded-[3px] border border-border", HEAT[i + 1])}
-            data-heat={i + 1}
-            aria-hidden="true"
-          />
-          {step}
-        </span>
-      ))}
       <span className="inline-flex items-center gap-1.5">
-        <span className={cn("inline-block size-3 rounded-[3px]", GAP, "-outline-offset-1")} aria-hidden="true" />
+        <span className={cn("inline-block size-3 rounded-[4px]", GAP, "-outline-offset-1")} aria-hidden="true" />
         {w.legend.gap}
       </span>
     </p>
@@ -1022,12 +958,14 @@ function ByProject({
   people,
   period,
   names,
+  colours,
 }: {
   t: DesktopUi;
   lang: Lang;
   people: readonly PersonMonth[];
   period: Period;
   names: ReadonlyMap<string, string>;
+  colours: ReadonlyMap<string, number>;
 }) {
   const w = t.teamHours;
   const id = useId();
@@ -1039,7 +977,7 @@ function ByProject({
       <PanelHead id={id} title={w.byProject.title} info={w.byProject.note} />
       {/* One set of columns for every row: each had its own, by how wide its words were, so a longer bar could be fewer hours
           (the audit of 2026-12-22). */}
-      <ul className="m-0 grid list-none grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] gap-x-3 gap-y-2.5 px-5 pt-2 pb-5 @max-[520px]/work:grid-cols-[minmax(0,1fr)_auto]">
+      <ul className="tiles m-0 grid list-none grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] gap-x-3 gap-y-2.5 px-5 pt-2 pb-5 @max-[520px]/work:grid-cols-[minmax(0,1fr)_auto]">
         {rows.map((r) => (
           <li
             key={r.project}
@@ -1053,8 +991,8 @@ function ByProject({
             </span>
             <span
               data-bar
-              className="h-2.5 min-w-0 rounded-r-[4px] bg-bar-fill @max-[520px]/work:col-span-2 @max-[520px]/work:row-start-2"
-              style={{ width: `${(r.quarters / top) * 100}%` }}
+              className="h-2.5 min-w-0 rounded-[4px] bg-[var(--tint)] @max-[520px]/work:col-span-2 @max-[520px]/work:row-start-2"
+              style={{ ...tint(colours.get(r.project)), width: `${(r.quarters / top) * 100}%` }}
               aria-hidden="true"
             />
             <span className="whitespace-nowrap text-ink-2 tabular-nums @max-[520px]/work:col-start-2 @max-[520px]/work:row-start-1">

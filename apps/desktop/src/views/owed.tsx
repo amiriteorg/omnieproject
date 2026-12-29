@@ -21,8 +21,8 @@ const OWED_BODY = "min-h-[172px] px-[18px] pt-2 pb-4 @max-[700px]/work:min-h-[25
 /** Pale where it isn't due, then redder: each part is named with its amount under the bar, so the colour isn't alone. */
 const AGE_LOOK: Readonly<Record<Age, string>> = {
   notDue: "bg-[color-mix(in_srgb,var(--series-invoiced)_34%,var(--surface))] forced-colors:bg-[GrayText]",
-  month: "bg-[color-mix(in_srgb,var(--bad)_42%,var(--surface))] forced-colors:bg-[CanvasText]",
-  two: "bg-[color-mix(in_srgb,var(--bad)_70%,var(--surface))] forced-colors:bg-[CanvasText]",
+  month: "bg-[color-mix(in_srgb,var(--bad-fill)_42%,var(--surface))] forced-colors:bg-[CanvasText]",
+  two: "bg-[color-mix(in_srgb,var(--bad-fill)_70%,var(--surface))] forced-colors:bg-[CanvasText]",
   more: "bg-bad forced-colors:bg-[Highlight]",
 };
 /** Whether its invoices are shown, as the person left it: how it looks, never a figure. */
@@ -129,7 +129,7 @@ export function Owed({
               ) : null}
             </p>
             <div>
-              <div aria-hidden="true" className="flex h-[22px] gap-[2px] overflow-hidden rounded-[7px]">
+              <div aria-hidden="true" className="flex h-[22px] gap-[2px] overflow-hidden rounded-[8px]">
                 {AGES.filter((a) => sums.ages[a].gt(0)).map((a) => (
                   <span
                     key={a}
@@ -148,7 +148,7 @@ export function Owed({
                 {AGES.map((a) => (
                   <li key={a} className="min-w-0" title={exact(sums.ages[a])}>
                     <span className="flex items-center gap-2">
-                      <span aria-hidden="true" className={cn("size-[10px] shrink-0 rounded-[3px]", AGE_LOOK[a])} />
+                      <span aria-hidden="true" className={cn("size-[10px] shrink-0 rounded-[4px]", AGE_LOOK[a])} />
                       <span className="truncate">{o.ages[a]}</span>
                     </span>{" "}
                     <strong

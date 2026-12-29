@@ -76,7 +76,9 @@ export interface TodaySums {
   readonly dueCount: number;
   /** The first instalment still to come, where none is due. */
   readonly next: string | null;
+  /** The subcontractors' invoices to approve, and the quotes and budgets. */
   readonly decide: number;
+  readonly approve?: number;
   readonly follow: number;
 }
 
@@ -84,13 +86,16 @@ export interface TodaySums {
 export function todaySays(t: DesktopUi, lang: Lang, s: TodaySums): string {
   const y = t.today.says;
   const sum = headlineMoney(lang, s.due, s.due);
-  const decide = s.decide === 1 ? y.decideOne : fill(y.decide, { count: s.decide });
+  const others = s.approve ?? 0;
+  const count = s.decide + others;
+  const words = others > 0 ? { one: y.approveOne, more: y.approve } : { one: y.decideOne, more: y.decide };
+  const decide = count === 1 ? words.one : fill(words.more, { count });
   if (s.dueCount > 0) {
     // Instalments in another currency alone: said by how many, as their sum isn't kroner.
     const send = s.due.isZero() ? (s.dueCount === 1 ? y.sendOne : fill(y.send, { count: s.dueCount })) : fill(y.invoice, { sum });
-    return s.decide > 0 ? fill(y.both, { invoice: send, decide }) : send;
+    return count > 0 ? fill(y.both, { invoice: send, decide }) : send;
   }
-  if (s.decide > 0) return decide;
+  if (count > 0) return decide;
   if (s.follow > 0) return s.follow === 1 ? y.followOne : fill(y.follow, { count: s.follow });
   return s.next === null ? y.nothing : fill(y.next, { date: formatDate(lang, s.next) });
 }

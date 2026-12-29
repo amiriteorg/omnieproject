@@ -110,6 +110,11 @@ const aside = (pg) => pg.locator("aside");
   const card = aside(pg)
     .locator("div", { has: pg.getByRole("button", { name: "Hent nyeste" }) })
     .last();
+  // The page is drawn before e-conomic has answered.
+  await card
+    .locator("time")
+    .waitFor({ timeout: 5000 })
+    .catch(() => {});
   check("the card says when e-conomic was read", (await card.locator("time").count()) === 1);
   const before = await pg.evaluate(() => {
     window.__slow = true;

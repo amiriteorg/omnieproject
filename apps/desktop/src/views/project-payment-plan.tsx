@@ -30,10 +30,10 @@ import { rateState } from "../lib/plan-rates.ts";
 import type { RateSize } from "../lib/rate-track.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
-import { amount, Key, money } from "./calculation-editor.tsx";
 // A type only, gone from the built page: Betalingsplaner's chunk loads when it is opened, not with the project's.
 import type { PlansTarget } from "./payment-plans.tsx";
 import { RateTrack } from "./rate-track.tsx";
+import { amount, Key, money } from "./record-words.tsx";
 
 // The project's payment plan kept in Omnie, on its page (module 5): its contract sum, what is planned, invoiced and left
 // to invoice, and the next instalment, with the way to it in Betalingsplaner; or, without one, the way to make it. Beside
@@ -90,8 +90,8 @@ export function ProjectPaymentPlanPanel({
   invoices?: PlanInvoices | null;
   /** The Budgetark's payment plan, with what to do here in its head; null where the Budgetark has none. */
   sheet: ((actions: ReactNode, beside?: { readonly planned: string; readonly invoiced: string }) => ReactNode) | null;
-  /** Told the next instalment and the whole plan's, as it is read; null where there is none. */
-  onNext?: (next: NextRate | null, parts: readonly RateSize[] | null) => void;
+  /** Told the next instalment and the whole plan's, as it is read; null where there is none, and whether one can be made. */
+  onNext?: (next: NextRate | null, parts: readonly RateSize[] | null, make: boolean) => void;
   /** On the project's Betaling tab: the plan as a picture and its instalments, and the Budgetark's as one line. */
   quiet?: boolean;
 }) {
@@ -124,13 +124,15 @@ export function ProjectPaymentPlanPanel({
   }, [records, project]);
 
   const planned = read.state === "ready" ? (read.kept.find((k) => k.head.project === project) ?? null) : null;
+  const makes = read.state === "ready" && !planned && mayWrite(role, PAYMENT_PLAN_KIND) && soldFor(read.sold, project).length > 0;
   useEffect(() => {
     const m = planned ? nextMilestone(planned.plan, localToday()) : null;
     onNext?.(
       planned && m ? { id: planned.head.id, number: planned.plan.milestones.indexOf(m) + 1, amount: m.amount, due: m.due } : null,
       planned ? sizes(planned.plan) : null,
+      makes,
     );
-  }, [planned, onNext]);
+  }, [planned, makes, onNext]);
 
   // No store of records here (the desktop app): only the Budgetark's.
   if (records === null) return sheet?.(null) ?? null;
@@ -160,15 +162,14 @@ export function ProjectPaymentPlanPanel({
   }
   const plan = planned;
   if (!plan) {
-    const make =
-      mayWrite(role, PAYMENT_PLAN_KIND) && soldFor(read.sold, project).length > 0
-        ? (label: string) => (
-            <Button type="button" size="sm" onClick={() => toPaymentPlans({ kind: "make", project })}>
-              <Icon name="plus" />
-              {label}
-            </Button>
-          )
-        : null;
+    const make = makes
+      ? (label: string) => (
+          <Button type="button" size="sm" onClick={() => toPaymentPlans({ kind: "make", project })}>
+            <Icon name="plus" />
+            {label}
+          </Button>
+        )
+      : null;
     if (sheet) return sheet(make ? <span className="project-payment-plan-make">{make(p.project.makeInOmnie)}</span> : null);
     return (
       <Panel aria-labelledby="project-payment-plan" className="project-payment-plan">
@@ -311,7 +312,7 @@ function Late({ t, lang, plan, pay }: { t: DesktopUi; lang: Lang; plan: ProjectP
       {[...late.values()].map(({ row, name }) => (
         <li
           key={row.found.number}
-          className="flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-[14px] bg-bad-soft px-4 py-3 text-body text-ink forced-colors:border"
+          className="flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-[12px] bg-bad-soft px-4 py-3 text-body text-ink forced-colors:border"
         >
           <span className="flex items-center gap-2 whitespace-nowrap font-semibold text-bad text-lead tabular-nums">
             <Icon name="attention" size={17} className="shrink-0" />

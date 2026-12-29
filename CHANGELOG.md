@@ -6,6 +6,28 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **The app hands the job on.** I dag shows each role what the one before them left: a won offer without a budget, a signed extra missing from the budget,
+  an instalment to invoice, invoices and hours to approve. All that needs no look is approved in one press. It is offered to the four office roles; an auditor
+  opens on Projekter.
+- **Pages open at once.** What was read is drawn from memory and a colleague's change comes by itself. With 60 projects, I dag on a slow phone made 1,416
+  requests and took 46 seconds; it now takes under half a second with none.
+- **Omnie works with neither e-conomic nor a Budgetark.** A project has a page from the day it is won, and its plan, stade and crew are made from there. The
+  figures are what its own budget, payment plan and stade say. A calculation approved without budget lines becomes a budget too, where it was refused.
+- **Find, tick and act on several.** Tilbud, Kalkulationer, Tillæg, Stade, Betalingsplaner and Underentreprenører are searched by a word or an amount
+  (">500 t") and filtered by what their rows have in common. Several rows are ticked and given a salesperson, a follow-up day or an approval together, with
+  Fortryd. The export has what is shown and says so. The office's own change orders can be exported.
+- **A spreadsheet that is quick to read.** Fremhæv marks a column with bars, colours, lights, the largest or what stands twice, as Excel's own rules. Læs
+  gives a bare sheet heads, totals and columns that stand out without changing the file. A project's Budgetark opens the same way, its heads in sight as it
+  is scrolled.
+- **Fewer words, clearer colours, one scale.** New green, red and chart colours, checked for contrast and colour blindness; one 4px step, five corner sizes
+  and six type sizes. A page has about a fifth fewer words on its first screen. A project's ring says one figure; the work done stands under its name.
+- **Who an offer is from.** CVR number, address, phone and e-mail are written once in Indstillinger and stand on offers and change orders (ADR-0010,
+  amendment 10).
+- **An offer can be sent as a link.** An opened offer, calculation, budget, plan, stade or change order has its own address, and a reload stays on it.
+- **Eight people in the demo.** It is seen as any of them, by the portal's own role rules. The menu says who is signed in, a place that isn't the role's says
+  whose it is, and Historik shows what has been done.
+- **Omnie asks in its own dialog** before anything that can't be taken back, where it used the browser's. A person who is suspended is sent to the sign-in page
+  at once, and a fitter's page hears of the office's changes. A fitter's typed hours are saved when the phone is put away.
 - **A budget line's whole name on a phone.** In a budget, a calculation's budget lines and an aftaleseddel, a long name takes another line where it was cut.
 - **A budget revised in Omnie counts for the whole office.** What is changed with Justér on a cost line was kept on the computer it was made on, so its
   forecast was that computer's alone. Signed in, everyone now has it, with who changed the project's budgets last and when. Two people on the same line at once

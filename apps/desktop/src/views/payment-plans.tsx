@@ -10,6 +10,7 @@ import { Button } from "../components/ui/button.tsx";
 import { ExportButton, Meter } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { newId } from "../lib/calculation.ts";
+import { withSoldJobs } from "../lib/job-names.ts";
 import { useLook } from "../lib/look.ts";
 import {
   cardInvoiced,
@@ -34,14 +35,15 @@ import {
 } from "../lib/payment-plan-record.ts";
 import { localToday, phaseName } from "../lib/phases.ts";
 import { overdueSum, plansSay } from "../lib/plans-say.ts";
-import { useRecordHistory } from "../lib/record-history.ts";
+import { recordAsked, sayRecord, useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
+import { useRecordsNews } from "../lib/records-news.ts";
 import { cn } from "../lib/utils.ts";
-import { amount, failureText, Key, money } from "./calculation-editor.tsx";
 import { Owed } from "./owed.tsx";
 import { keptPlanDrafts, type OpenedPlan, PaymentPlanEditor, planDraftKey } from "./payment-plan-editor.tsx";
 import { PaymentPlansTiles } from "./payment-plans-tiles.tsx";
 import { PlanRates } from "./plan-rates.tsx";
+import { amount, failureText, Key, money } from "./record-words.tsx";
 import { retryable } from "./retryable.ts";
 
 /** The grid, loaded when it is shown: a phone never asks for it. */
@@ -93,6 +95,7 @@ export type PlansTarget = { readonly kind: "plan"; readonly id: string } | { rea
 
 /** Sets what Betalingsplaner shows when it is next opened: the target, or with none the list. */
 export function showInPaymentPlans(target: PlansTarget | null): void {
+  sayRecord("paymentPlans", null);
   askedToMake = target?.kind === "make" ? target.project : null;
   lastOpened = target?.kind === "plan" ? { kind: "stored", id: target.id } : null;
 }
@@ -126,7 +129,7 @@ export function PaymentPlansView({
   lang,
   orgId,
   role,
-  projects,
+  projects: listed,
   connections = [],
   readAt = null,
   toPayment,
@@ -152,13 +155,26 @@ export function PaymentPlansView({
   const [look, setLook] = useLook("payment-plans", true);
   const [records, setRecords] = useState<Records | null | undefined>(undefined);
   const [list, setList] = useState<List>({ state: "loading" });
-  const [opened, setOpenedNow] = useState<{ readonly at: OpenedPlan; readonly n: number } | null>(() =>
-    lastOpened ? { at: lastOpened, n: 0 } : null,
-  );
+  const [opened, setOpenedNow] = useState<{ readonly at: OpenedPlan; readonly n: number } | null>(() => {
+    const id = recordAsked("paymentPlans");
+    const at = id === null ? lastOpened : { kind: "stored" as const, id };
+    return at ? { at, n: 0 } : null;
+  });
   const setOpened = (next: { readonly at: OpenedPlan; readonly n: number } | null) => {
     lastOpened = next?.at ?? null;
     setOpenedNow(next);
   };
+
+  const projects: readonly PlanProject[] = useMemo(
+    () =>
+      list.state === "ready"
+        ? withSoldJobs(
+            listed,
+            list.sold.map((s) => s.head),
+          )
+        : listed,
+    [listed, list],
+  );
 
   useEffect(() => {
     if (waiting) return;
@@ -184,12 +200,19 @@ export function PaymentPlansView({
   useEffect(() => {
     void read();
   }, [read]);
+  useRecordsNews(() => read(true));
 
   const open = (at: OpenedPlan) => setOpened({ at, n: (opened?.n ?? 0) + 1 });
   // Back in the browser closes an open one too, to the list (lib/record-history.ts).
-  const close = useRecordHistory(opened !== null, () => {
-    setOpened(null);
-    void read(true);
+  const close = useRecordHistory({
+    place: "paymentPlans",
+    open: opened !== null,
+    id: opened?.at.kind === "stored" ? opened.at.id : null,
+    show: (id) => open({ kind: "stored", id }),
+    close: () => {
+      setOpened(null);
+      void read(true);
+    },
   });
   const writes = mayWrite(role, PAYMENT_PLAN_KIND);
   const ready = list.state === "ready" ? list : null;
@@ -315,6 +338,7 @@ export function PaymentPlansView({
           changed={(id) => {
             // Saved, a new one is itself from now on: coming back opens it, not a copy not saved yet (the QC of 2026-12-21).
             lastOpened = { kind: "stored", id };
+            sayRecord("paymentPlans", id);
             void read(true);
           }}
         />
@@ -339,33 +363,8 @@ export function PaymentPlansView({
   const counted = rows.filter((r) => r.currency === main);
   const others = rows.length - counted.length;
   const total = (pick: (r: Row) => Dec) => counted.reduce<Dec | null>((a, r) => (a === null ? pick(r) : a.plus(pick(r))), null);
-  const differ = rows.filter((r) => r.economic !== null).length;
-  const late = rows.filter((r) => overdueOn(r.next, today)).length;
-  const off = rows.filter((r) => r.offContract !== null).length;
   const left = total((r) => r.toInvoice);
-  const says =
-    left === null
-      ? null
-      : plansSay(
-          t,
-          lang,
-          left,
-          total((r) => overdueSum(r.milestones, today)) ?? left,
-          main,
-          waitingRows.length + sheetRows.length > 0 ? counted.length : null,
-        );
-  const summary =
-    records !== null && (rows.length > 0 || waitingRows.length > 0)
-      ? [
-          ...(rows.length > 0 ? [rows.length === 1 ? p.countOne : fill(p.count, { count: rows.length })] : []),
-          ...(late > 0 ? [late === 1 ? p.lateCountOne : fill(p.lateCount, { count: late })] : []),
-          ...(off > 0 ? [off === 1 ? p.offContractCountOne : fill(p.offContractCount, { count: off })] : []),
-          ...(differ > 0 ? [differ === 1 ? p.economic.countOne : fill(p.economic.count, { count: differ })] : []),
-          ...(waitingRows.length > 0
-            ? [waitingRows.length === 1 ? p.waitingCountOne : fill(p.waitingCount, { count: waitingRows.length })]
-            : []),
-        ].join(" · ")
-      : null;
+  const says = left === null ? null : plansSay(t, lang, left, total((r) => overdueSum(r.milestones, today)) ?? left, main);
   const label = (project: string | null) =>
     project === null ? (
       "–"
@@ -406,7 +405,6 @@ export function PaymentPlansView({
     <div className={PAGE_BODY}>
       <PageHead
         title={t.app.paymentPlans}
-        summary={tiles || grid ? null : (summary ?? (records === null || rows.length === 0 ? null : p.note))}
         actions={
           records === null ? null : (
             <>

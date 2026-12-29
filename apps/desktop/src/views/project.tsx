@@ -24,7 +24,9 @@ import { localToday } from "../lib/phases.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { partOf, SECTIONS_OF, type Shown, WHOLE } from "../lib/project-parts.ts";
 import type { RateSize } from "../lib/rate-track.ts";
+import { mayWrite } from "../lib/records.ts";
 import { useResponsible } from "../lib/responsible.ts";
+import { STADE_KIND } from "../lib/stade-record.ts";
 import { fixesOf, moreText } from "../lib/to-fix.ts";
 import { unsignedNote } from "../lib/unsigned.ts";
 import { cn } from "../lib/utils.ts";
@@ -287,7 +289,7 @@ export function ProjectView({
   const told = scale !== null && !odd && farOf(row) !== null;
   // Who is responsible stands beside its name where there is room, and under it where there isn't: on a phone, whose first
   // screen is pictures, with who else is on it (Hold).
-  const whoAt = whole ? "" : cn("min-[1180px]:hidden", part !== "crew" && "max-[620px]:hidden");
+  const whoAt = cn("min-[1180px]:hidden", !whole && part !== "crew" && "max-[620px]:hidden");
   const tiles = asked === null && look === "tiles";
   // Kalkyle is as wide as its sheet: the other projects step aside for it.
   const beside = !whole && part !== "costs";
@@ -302,9 +304,12 @@ export function ProjectView({
   const [rate, setRate] = useState<NextRate | null>(null);
   const [plan, setPlan] = useState<readonly RateSize[] | null>(null);
   const [signed, setSigned] = useState<SignedOutside | null>(null);
-  const tellPlan = useCallback((next: NextRate | null, parts: readonly RateSize[] | null) => {
+  /** It has no payment plan, and one can be made. */
+  const [planToMake, setPlanToMake] = useState(false);
+  const tellPlan = useCallback((next: NextRate | null, parts: readonly RateSize[] | null, make: boolean) => {
     setRate(next);
     setPlan(parts);
+    setPlanToMake(make);
   }, []);
   const colour = useMemo(() => projectColours(data.projects.map((p) => p.number)).get(row.number), [data.projects, row.number]);
   /** Two sections side by side, where both are open: a row beside an open section leaves a hole. */
@@ -348,16 +353,14 @@ export function ProjectView({
                   ) : (
                     <SheetApartNote t={t} lang={lang} row={row} go={() => toPart("costs")} />
                   )}
-                  {who && !whole ? <ResponsibleChips t={t} who={who} project={row.number} className="max-[1180px]:hidden" /> : null}
+                  {who ? <ResponsibleChips t={t} who={who} project={row.number} className="max-[1180px]:hidden" /> : null}
                 </>
               }
               summary={
                 !whole ? undefined : (
-                  <span className="gives-way">
+                  <span className="gives-way block truncate">
                     {t.columns.number} {row.number}
-                    {row.economic
-                      ? ` · ${fill(t.project.economicProject, { number: row.economic.number, company: row.economic.connectionName })}`
-                      : ` · ${t.project.notPaired}`}
+                    {row.economic ? null : ` · ${t.project.notPaired}`}
                   </span>
                 )
               }
@@ -396,7 +399,14 @@ export function ProjectView({
             <div className={whole ? undefined : cn("grid gap-6", beside && "min-[1280px]:grid-cols-[250px_minmax(0,1fr)]")}>
               {!beside ? null : (
                 <div className="beside-at sticky top-[calc(var(--bar)+8px)] max-h-[calc(100dvh-var(--bar)-24px)] self-start overflow-y-auto [scrollbar-width:none] max-[1280px]:hidden">
-                  <ProjectsBeside t={t} lang={lang} projects={data.projects} current={row.key} open={toProject} />
+                  <ProjectsBeside
+                    t={t}
+                    lang={lang}
+                    projects={data.projects}
+                    current={row.key}
+                    open={toProject}
+                    orgId={budgets?.orgId ?? null}
+                  />
                 </div>
               )}
               <div className="@container/work min-w-0">
@@ -415,6 +425,8 @@ export function ProjectView({
                     fixes={row.plan ? fixes.length + row.plan.moreProblems : 0}
                     today={localToday()}
                     go={toPart}
+                    makePlan={planToMake && toPaymentPlans ? () => toPaymentPlans({ kind: "make", project: row.number }) : null}
+                    makeStade={toStade && budgets && mayWrite(budgets.role, STADE_KIND) ? () => toStade(row.number) : null}
                     toPlan={toPaymentPlans ? (id) => toPaymentPlans({ kind: "plan", id }) : null}
                     budgets={budgets}
                   />

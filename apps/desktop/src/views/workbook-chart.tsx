@@ -8,7 +8,7 @@ import "../icons-sheet.ts";
 import { cn } from "../lib/utils.ts";
 import { asKind, type Plot, plotOf, type Suggested, slicesOf } from "../lib/workbooks/chart.ts";
 import type { Desk } from "../lib/workbooks/desk.ts";
-import { type Geometry, HEAD_HEIGHT, HEAD_WIDTH, indexAt } from "../lib/workbooks/geometry.ts";
+import { type Geometry, indexAt } from "../lib/workbooks/geometry.ts";
 import { type Active, axisNumber, inked, labelAt, Marks, Round, saysItself } from "./workbook-chart-marks.tsx";
 import type { Reshape } from "./workbook-shape.tsx";
 
@@ -32,21 +32,23 @@ const LEAST = { width: 200, height: 140 };
 
 /** Where a chart lies on the sheet, in pixels from its corner. */
 export function boxOf(c: Chart, g: Geometry): Box {
-  const x = (p: ChartPlace) => (g.x[Math.min(p.column, g.columns)] ?? 0) + p.across;
-  const y = (p: ChartPlace) => (g.y[Math.min(p.row, g.rows)] ?? 0) + p.down;
+  const x = (p: ChartPlace) => (g.x[Math.min(p.column, g.columns)] ?? 0) + p.across * g.scale;
+  const y = (p: ChartPlace) => (g.y[Math.min(p.row, g.rows)] ?? 0) + p.down * g.scale;
   const [left, top] = [x(c.from), y(c.from)];
-  const size = c.to ? { width: x(c.to) - left, height: y(c.to) - top } : (c.size ?? { width: 480, height: 288 });
+  const own = c.size ?? { width: 480, height: 288 };
+  const size = c.to ? { width: x(c.to) - left, height: y(c.to) - top } : { width: own.width * g.scale, height: own.height * g.scale };
   return { left, top, width: Math.max(LEAST.width, size.width), height: Math.max(LEAST.height, size.height) };
 }
 /** The cell a place in pixels is in, and how far into it. */
 export function spotAt(g: Geometry, left: number, top: number): ChartPlace {
   const [column, row] = [indexAt(g.x, Math.max(0, left)), indexAt(g.y, Math.max(0, top))];
-  return { row, column, across: Math.max(0, left - (g.x[column] ?? 0)), down: Math.max(0, top - (g.y[row] ?? 0)) };
+  const from = (edge: number | undefined, at: number) => Math.max(0, at - (edge ?? 0)) / g.scale;
+  return { row, column, across: from(g.x[column], left), down: from(g.y[row], top) };
 }
 /** A suggested chart beside its list, or under it where the sheet in sight is too narrow for both; past any that stand there. */
 export function addedTo(desk: Desk, sheet: number, g: Geometry, s: Suggested, room: number): Shape {
   const others = (desk.sheets[sheet]?.charts ?? []).map((c) => boxOf(c, g));
-  const place = s.under && HEAD_WIDTH + (g.x[Math.min(s.column, g.columns)] ?? 0) + s.width > room ? s.under : s;
+  const place = s.under && g.head.width + (g.x[Math.min(s.column, g.columns)] ?? 0) + s.width > room ? s.under : s;
   // Under the list it stands a little in, clear of the line that parts what stays in sight.
   const left = (g.x[Math.min(place.column, g.columns)] ?? 0) + (place === s ? 0 : 8);
   let top = g.y[Math.min(place.row, g.rows)] ?? 0;
@@ -376,7 +378,14 @@ export function SheetCharts({
   const [held, setHeld] = useState<{ readonly nth: number; readonly box: Box } | null>(null);
   const from = useRef<{ x: number; y: number; box: Box; size: boolean } | null>(null);
   const put = (nth: number, box: Box) =>
-    reshape({ kind: "place-chart", sheet, nth, at: spotAt(g, box.left, box.top), width: box.width, height: box.height });
+    reshape({
+      kind: "place-chart",
+      sheet,
+      nth,
+      at: spotAt(g, box.left, box.top),
+      width: box.width / g.scale,
+      height: box.height / g.scale,
+    });
   return (
     <>
       {(desk.sheets[sheet]?.charts ?? []).map((c, nth) => {
@@ -422,8 +431,8 @@ export function SheetCharts({
               role="gridcell"
               className={cn("absolute", stillX || stillY ? "z-[6]" : "z-[2]", held?.nth === nth && "opacity-90")}
               style={{
-                left: HEAD_WIDTH + box.left + (stillX ? scroll.side : 0),
-                top: HEAD_HEIGHT + box.top + (stillY ? scroll.top : 0),
+                left: g.head.width + box.left + (stillX ? scroll.side : 0),
+                top: g.head.height + box.top + (stillY ? scroll.top : 0),
                 width: box.width,
               }}
             >

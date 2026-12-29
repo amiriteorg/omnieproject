@@ -45,26 +45,17 @@ import {
 import type { BudgetFile } from "../lib/budget-file.ts";
 import { budgetNumber, calculate, calculationOf, newId, plain } from "../lib/calculation.ts";
 import type { KeptChangeOrder } from "../lib/change-order.ts";
+import { useHeldHeight } from "../lib/held-height.ts";
 import { MAC } from "../lib/platform.ts";
 import { mayApprove, mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, type VersionInfo } from "../lib/records.ts";
+import { shortDay } from "../lib/short-day.ts";
 import { useUndoKey } from "../lib/undo-key.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { SAME, SheetMessage, type SheetSaid, useKeepNext, useRecordSheet } from "./as-sheet.tsx";
-import {
-  Answer,
-  Approve,
-  amount,
-  Beside,
-  KIND as CALCULATION,
-  FailureBanner,
-  FIGURES,
-  failureText,
-  History,
-  money,
-  RowButton,
-} from "./calculation-editor.tsx";
+import { Approve, History, RowButton } from "./calculation-editor.tsx";
 import { fieldInError, NARROW, NameField, NumberField, TextArea } from "./calculation-fields.tsx";
+import { Answer, amount, Beside, KIND as CALCULATION, FailureBanner, FIGURES, failureText, money } from "./record-words.tsx";
 
 // One project budget (module 3): its revenue and the cost of each budget line, with DB and DG worked out by
 // @omnie/finance as the portal does on saving. An original is made from the sold calculation; once approved it is frozen,
@@ -122,7 +113,7 @@ const percent = (lang: Lang, d: Dec): string => formatPercent(lang, d.toDecimalP
 /** A change in an amount, with its sign. */
 const signed = (lang: Lang, d: Dec): string => (d.isPositive() && !d.isZero() ? `+${amount(lang, d)}` : amount(lang, d));
 
-const CELL = "px-2 py-1.5 align-top";
+const CELL = "px-2 py-1.5 align-top pointer-coarse:py-1.5 pointer-coarse:align-middle";
 const HEAD = "px-2 pt-2 pb-1.5 text-left align-bottom font-medium text-note text-ink-3";
 
 type Loaded = { readonly state: "loading" } | { readonly state: "failed"; readonly failure: RecordsFailure } | { readonly state: "ready" };
@@ -449,6 +440,9 @@ export function BudgetEditor({
 
   // ── Drawing ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
+  // Kept, it waits for who approves: said to who can't do it.
+  const writes = mayWrite(role, "budget");
+  const approves = mayApprove(role, "budget");
   const nameOf = (person: string | null) => (person ? (names[person] ?? c.someone) : c.someone);
   const roleName = (r: string | null) => (r ? (t.portal.roles[r as keyof DesktopUi["portal"]["roles"]] ?? r) : "");
   const leave = (
@@ -507,7 +501,7 @@ export function BudgetEditor({
   // The project is chosen only for a new original whose calculation was sold before the project had a number.
   const projectFree = editable && head === null && opened.kind === "new" && opened.working.project === null;
   return (
-    <div ref={root} className={cn("budget-editor grid gap-4 pb-24", LOCKED_FIELDS, QUIET_CELLS)}>
+    <div ref={root} className={cn("budget-editor grid grid-cols-[minmax(0,1fr)] gap-4 pb-24", LOCKED_FIELDS, QUIET_CELLS)}>
       {sheet.parts}
       <PageHead
         parent={{ label: b.back, go: close }}
@@ -518,14 +512,22 @@ export function BudgetEditor({
             className={cn("budget-state inline-flex items-center gap-1.5 font-medium text-body", approved ? "text-good" : "text-ink-2")}
           >
             {approved ? <Icon name="check" size={15} /> : null}
-            {approved ? (isCurrent ? e.current : c.state.approved) : dirty && head ? c.unsaved : c.state.draft}
+            {approved
+              ? isCurrent
+                ? e.current
+                : c.state.approved
+              : dirty && head
+                ? c.unsaved
+                : head && writes && !approves
+                  ? e.waits
+                  : c.state.draft}
           </span>
         }
         summary={
           head
             ? fill(c.version, {
                 version: viewing ?? head.version,
-                when: formatDateTime(lang, head.updatedAt),
+                when: shortDay(lang, head.updatedAt.slice(0, 10)),
                 name: nameOf(head.updatedBy),
               })
             : c.notSavedYet
@@ -564,7 +566,7 @@ export function BudgetEditor({
                 </Button>
               )
             ) : null}
-            {head && !approved && viewing === null && mayApprove(role, "budget") ? (
+            {head && !approved && viewing === null && approves ? (
               <Approve
                 t={t}
                 records={records}
@@ -677,9 +679,10 @@ export function BudgetEditor({
       <dl aria-label={e.figures} className={FIGURES}>
         <Answer label={e.revenue} value={money(lang, figures.cost.plus(figures.margin))} note={null} />
         <Beside label={e.cost} value={money(lang, figures.cost)} />
-        <Beside label={e.margin} value={money(lang, figures.margin)} />
+        <Beside label={e.margin} short="DB" value={money(lang, figures.margin)} />
         <Beside
           label={e.ratio}
+          short="DG"
           value={figures.ratio.known ? percent(lang, figures.ratio.value) : null}
           note={
             comparison?.ratio.change && basisKept
@@ -984,7 +987,7 @@ function Lines({
                   {comparison.cost.before ? amount(lang, comparison.cost.before) : "–"}
                 </td>
               ) : null}
-              <td className={cn(CELL, "budget-cost pt-3 pr-3 text-right tabular-nums")}>{amount(lang, total)}</td>
+              <td className={cn(CELL, "budget-cost pt-3 pr-[9px] text-right tabular-nums")}>{amount(lang, total)}</td>
               {comparison ? (
                 <td className={cn(CELL, "budget-moved pt-3 text-right tabular-nums")}>{changeCell(comparison.cost.change)}</td>
               ) : null}
@@ -1175,43 +1178,49 @@ export function Look<F extends { readonly kind: string }>({
 }) {
   const e = words ?? t.budgets.editor;
   const id = useId();
+  const held = useHeldHeight<HTMLDivElement>();
+  // Nothing found is one quiet line: no panel, and no heading over an empty one.
+  const quiet =
+    flaws.length > 0 ? null : (
+      <p className={cn(className, "m-0 flex items-center gap-1.5 px-5 text-body text-good")} role="status">
+        <Icon name="check" size={15} />
+        {ready ? e.readyToApprove : e.ready}
+      </p>
+    );
   return (
-    <Panel aria-labelledby={id} className={cn(className, "px-5 pt-1 pb-4")}>
-      <PanelHead id={id} className="px-0" title={e.look} />
-      {flaws.length === 0 ? (
-        <p className="m-0 flex items-center gap-1.5 text-body text-good" role="status">
-          <Icon name="check" size={15} />
-          {ready ? e.readyToApprove : e.ready}
-        </p>
-      ) : (
-        <ul className="m-0 grid list-none gap-1.5 p-0">
-          {flaws.map((f, i) => {
-            const s = said(f);
-            return (
-              <li
-                // biome-ignore lint/suspicious/noArrayIndexKey: the flaws have no ids, and are said again each time.
-                key={`${f.kind}:${i}`}
-                data-flaw={f.kind}
-                className={cn("flex items-start gap-1.5 text-body leading-snug", s.stop ? "text-bad" : s.warn ? "text-warn" : "text-ink")}
-              >
-                <Icon name="attention" size={15} className="mt-[1px] shrink-0" />
-                <span>
-                  {s.text}
-                  {s.fix ? (
-                    <>
-                      {" "}
-                      <button type="button" className={LINK} onClick={s.fix.run}>
-                        {s.fix.label}
-                      </button>
-                    </>
-                  ) : null}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+    <div ref={held} className="grid min-w-0 content-start">
+      {quiet ?? (
+        <Panel aria-labelledby={id} className={cn(className, "px-5 pt-1 pb-4")}>
+          <PanelHead id={id} className="px-0" title={e.look} />
+          <ul className="m-0 grid list-none gap-1.5 p-0">
+            {flaws.map((f, i) => {
+              const s = said(f);
+              return (
+                <li
+                  // biome-ignore lint/suspicious/noArrayIndexKey: the flaws have no ids, and are said again each time.
+                  key={`${f.kind}:${i}`}
+                  data-flaw={f.kind}
+                  className={cn("flex items-start gap-1.5 text-body leading-snug", s.stop ? "text-bad" : s.warn ? "text-warn" : "text-ink")}
+                >
+                  <Icon name="attention" size={15} className="mt-[1px] shrink-0" />
+                  <span>
+                    {s.text}
+                    {s.fix ? (
+                      <>
+                        {" "}
+                        <button type="button" className={LINK} onClick={s.fix.run}>
+                          {s.fix.label}
+                        </button>
+                      </>
+                    ) : null}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
       )}
-    </Panel>
+    </div>
   );
 }
 

@@ -313,6 +313,9 @@ export {
 } from "./responsible.ts";
 export {
   addDays,
+  COMPANY_FIELDS,
+  COMPANY_MAX,
+  type Company,
   DEFAULT_SETTINGS,
   DUE_DAYS_MAX,
   daysBetween,
@@ -320,6 +323,7 @@ export {
   dueBy,
   type HoursPeriod,
   isCalendarMonths,
+  NO_COMPANY,
   nextPeriod,
   type OrganizationSettings,
   type PaidFrom,

@@ -7,7 +7,7 @@ import type { Phase, Phases } from "./phases.ts";
 
 /** "omnie": a revised budget set in Omnie in place of the Budgetark's own (lib/adjust.ts); "budget": the project's budget
  * approved in Omnie, where it has no Budgetark (lib/own-projects.ts). The webview's alone, never sent by Rust. */
-export type Source = "budgetark" | "economic" | "calculated" | "omnie" | "budget";
+export type Source = "budgetark" | "economic" | "calculated" | "omnie" | "budget" | "plan";
 /** "commitments-unreadable" and "commitments-not-read": the webview's alone, never sent by Rust: a forecast while the
  * commitments it counts can't be read, or aren't read yet (lib/forecast.ts). */
 export type Missing =
@@ -24,7 +24,16 @@ export type Missing =
 export type Figure =
   | { readonly state: "known"; readonly amount: string; readonly source: Source }
   | { readonly state: "missing"; readonly reason: Missing };
-export type Status = "over-budget" | "needs-attention" | "economic-not-read" | "no-budgetark" | "not-in-economic" | "closed" | "on-track";
+export type Status =
+  | "over-budget"
+  | "needs-attention"
+  | "economic-not-read"
+  | "no-budgetark"
+  | "not-in-economic"
+  /** The webview's alone (lib/unconnected.ts): a budget, and nothing that says what is spent. */
+  | "budget-only"
+  | "closed"
+  | "on-track";
 
 export interface Plan {
   readonly number: string;
@@ -382,6 +391,12 @@ export interface EconomicRef {
   readonly byNumber: boolean;
 }
 
+/** An instalment marked invoiced: how much, and the day it was planned for ("YYYY-MM-DD"), or null. */
+export interface PlanMark {
+  readonly due: string | null;
+  readonly amount: string;
+}
+
 export interface ProjectRow {
   readonly key: string;
   readonly number: string;
@@ -407,6 +422,10 @@ export interface ProjectRow {
   /** What the project's budget approved in Omnie sells it for and lets it cost, where it counts by no Budgetark
    * (lib/own-projects.ts); the webview's alone, never from Rust. */
   readonly budget?: { readonly revenue: Figure; readonly cost: Figure };
+  /** The instalments its payment plan in Omnie has marked invoiced, where nothing else says what is (lib/own-projects.ts). */
+  readonly marks?: readonly PlanMark[];
+  /** The months ("2026-11") its payment plan in Omnie has instalments in, invoiced or not, each once (lib/own-projects.ts). */
+  readonly instalmentMonths?: readonly string[];
   /** Its Budgetark, where the office is done with it and its budget in Omnie counts (lib/own-projects.ts): nothing here is
    * from it. The webview's alone, never from Rust. */
   readonly doneWith?: Plan;

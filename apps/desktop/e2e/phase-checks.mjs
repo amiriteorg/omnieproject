@@ -271,7 +271,7 @@ async function choose(pg, trigger, name) {
   );
   await pg
     .locator("fieldset.tabs")
-    .getByRole("button", { name: /^Alle projekter/ })
+    .getByRole("button", { name: /^Alle\s*\d+$/ })
     .click();
   // A search that leaves none in the phase: said as the search finding nothing in the phase, which may be what hides the
   // match, with the way back to every phase (the QA run of 2026-12-18 found "Intet projekt matcher »Amager«" while 039
@@ -289,7 +289,7 @@ async function choose(pg, trigger, name) {
   await search.fill("");
   await pg
     .locator("fieldset.tabs")
-    .getByRole("button", { name: /^Alle projekter/ })
+    .getByRole("button", { name: /^Alle\s*\d+$/ })
     .click();
   await choose(pg, trigger, "Garanti");
   const empty = pg.locator(".phase-no-match");

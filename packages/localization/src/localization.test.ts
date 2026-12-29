@@ -78,7 +78,7 @@ describe("formatting", () => {
   it("formats percentages and percentage points", () => {
     expect(plain(formatPercent("da", "21.818181818181818"))).toBe("21,8 %");
     expect(plain(formatPercent("en", "21.818181818181818"))).toBe("21.8%");
-    expect(plain(formatPoints("da", "-3.181818"))).toBe("\u22123,2 procentpoint");
+    expect(plain(formatPoints("da", "-3.181818"))).toBe("\u22123,2 point");
     expect(plain(formatPoints("en", "1.25"))).toBe("+1.3 pp");
   });
 
@@ -194,11 +194,11 @@ describe("catalogues", () => {
 // The review of #50: clearing the web build's files on signing out deletes the person's directory, the commitments and the monthly
 // closes in it too, so the label names them; and a close's "can't be changed or deleted" is said of Omnie, with the clearing noted.
 describe("what clearing the web build's files removes", () => {
-  it("names the commitments and the monthly closes, in Danish and English", () => {
-    expect(DESKTOP_UI.da.portal.clearLabel).toMatch(/disponeringer/);
-    expect(DESKTOP_UI.da.portal.clearLabel).toMatch(/månedsafslutninger/);
-    expect(DESKTOP_UI.en.portal.clearLabel).toMatch(/commitments/);
-    expect(DESKTOP_UI.en.portal.clearLabel).toMatch(/monthly closes/);
+  it("names the commitments and the monthly closes where it is chosen, in Danish and English", () => {
+    expect(DESKTOP_UI.da.portal.clearHint).toMatch(/disponeringer/);
+    expect(DESKTOP_UI.da.portal.clearHint).toMatch(/månedsafslutninger/);
+    expect(DESKTOP_UI.en.portal.clearHint).toMatch(/commitments/);
+    expect(DESKTOP_UI.en.portal.clearHint).toMatch(/monthly closes/);
   });
 
   it("is said where a close is said to be unchangeable", () => {

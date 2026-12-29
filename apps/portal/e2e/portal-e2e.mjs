@@ -9,18 +9,12 @@
 // wrangler runs in local mode, the database is a temporary directory, the addresses are invented, nothing is deployed.
 //
 // Usage: node apps/portal/e2e/portal-e2e.mjs [--no-build]     (from the repository root; OMNIE_E2E_CHROME for another browser executable)
-import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { createServer } from "node:net";
-import { homedir, tmpdir } from "node:os";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { AUTHENTICATOR, CHROME, portal, startPortal } from "./portal.mjs";
 
-const portal = fileURLToPath(new URL("..", import.meta.url));
-const root = fileURLToPath(new URL("../../..", import.meta.url));
-const CHROME = process.env.OMNIE_E2E_CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const WEB_CSP_FRAGMENTS = [
   "default-src 'self'",
   "script-src 'self' 'wasm-unsafe-eval'",
@@ -34,133 +28,13 @@ const check = (ok, name, detail = "") => {
   if (!ok) failed++;
 };
 
-const freePort = () =>
-  new Promise((resolve, reject) => {
-    const server = createServer();
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address();
-      server.close(() => resolve(port));
-    });
-    server.on("error", reject);
-  });
-
-const dir = mkdtempSync(join(tmpdir(), "omnie-portal-e2e-"));
-let wrangler;
-const cleanup = () => {
-  if (wrangler && !wrangler.killed) wrangler.kill("SIGTERM");
-  rmSync(dir, { recursive: true, force: true });
-};
-process.on("exit", cleanup);
-for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(130));
+let stop = () => {};
 
 try {
-  if (!process.argv.includes("--no-build")) {
-    console.log("building the portal's files (bun run portal:build)");
-    const built = spawnSync("bun", ["run", "portal:build"], {
-      cwd: root,
-      stdio: "inherit",
-      env: { ...process.env, PATH: `${join(homedir(), ".cargo", "bin")}:${process.env.PATH}` },
-    });
-    if (built.status !== 0) throw new Error("portal:build failed");
-  }
-
-  const port = await freePort();
-  const origin = `https://localhost:${port}`;
-  const state = join(dir, "state");
-  mkdirSync(state);
-  // A self-signed certificate for localhost, made here: the browser is told to accept it (ignoreHTTPSErrors); nothing else ever does.
-  const key = join(dir, "key.pem");
-  const cert = join(dir, "cert.pem");
-  const made = spawnSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "ec",
-      "-pkeyopt",
-      "ec_paramgen_curve:P-256",
-      "-nodes",
-      "-days",
-      "2",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=DNS:localhost",
-      "-keyout",
-      key,
-      "-out",
-      cert,
-    ],
-    { encoding: "utf8" },
-  );
-  if (made.status !== 0) throw new Error(`openssl failed: ${made.stderr}`);
-
-  // The first organization and its administrator's one-time invitation, by the bootstrap script, into this run's local database.
-  const boot = spawnSync(
-    "bun",
-    [
-      "apps/portal/scripts/bootstrap.ts",
-      "--org",
-      "Testfirma ApS",
-      "--email",
-      "admin@testfirma.test",
-      "--origin",
-      origin,
-      "--persist-to",
-      state,
-    ],
-    { cwd: root, encoding: "utf8" },
-  );
-  if (boot.status !== 0) throw new Error(`bootstrap failed: ${boot.stderr}`);
-  const link = boot.stdout.split("\n").find((l) => l.startsWith(`${origin}/invite#`));
-  check(Boolean(link), "the bootstrap script prints a one-time invitation link", boot.stdout);
-  if (!link) throw new Error("no link");
-
-  // wrangler dev, local mode, https. Its own state, logs and config stay in the temporary directory.
-  const logs = [];
-  wrangler = spawn(
-    "bunx",
-    [
-      "--no-install",
-      "wrangler",
-      "dev",
-      "e2e/worker.ts",
-      "--local",
-      "--local-protocol",
-      "https",
-      "--https-key-path",
-      key,
-      "--https-cert-path",
-      cert,
-      "--port",
-      String(port),
-      "--persist-to",
-      state,
-      "--var",
-      `PORTAL_ORIGIN:${origin}`,
-      "--show-interactive-dev-session=false",
-    ],
-    {
-      cwd: portal,
-      env: {
-        ...process.env,
-        WRANGLER_SEND_METRICS: "false",
-        WRANGLER_LOG_PATH: join(dir, "logs"),
-        XDG_CONFIG_HOME: join(dir, "config"),
-        CI: "1",
-      },
-      stdio: ["ignore", "pipe", "pipe"],
-    },
-  );
-  for (const stream of [wrangler.stdout, wrangler.stderr]) stream.on("data", (chunk) => logs.push(String(chunk)));
-  const ready = Date.now();
-  for (;;) {
-    if (logs.join("").includes("Ready on")) break;
-    if (wrangler.exitCode !== null) throw new Error(`wrangler exited:\n${logs.join("")}`);
-    if (Date.now() - ready > 90_000) throw new Error(`wrangler didn't start:\n${logs.join("")}`);
-    await new Promise((r) => setTimeout(r, 250));
-  }
+  const it = await startPortal({ organization: "Testfirma ApS", email: "admin@testfirma.test" });
+  stop = it.stop;
+  const { origin, link } = it;
+  check(link.startsWith(`${origin}/invite#`), "the bootstrap script prints a one-time invitation link");
 
   const browser = await chromium.launch({ executablePath: CHROME, headless: true });
   const violations = [];
@@ -172,14 +46,6 @@ try {
       if (/content security policy|refused to (load|execute|connect)/i.test(m.text())) violations.push(`${label}: ${m.text()}`);
     });
     page.on("pageerror", (e) => violations.push(`${label}: page error ${e.message}`));
-  };
-  const AUTHENTICATOR = {
-    protocol: "ctap2",
-    transport: "internal",
-    hasResidentKey: true,
-    hasUserVerification: true,
-    isUserVerified: true,
-    automaticPresenceSimulation: true,
   };
   const newContext = async (more = {}) => {
     const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 }, ...more });
@@ -599,13 +465,13 @@ try {
   const about = (await one.page.locator("main").innerText()).replace(/\s+/g, " ");
   check(
     /gemmes på Omnies server i EU|is kept on Omnie's server in the EU/.test(about) &&
-      /Delt med kontoret: sendes aldrig|Shared with the office: never sent/.test(about) &&
-      !/Bliver på denne computer|Stays on this computer|connect\.json/.test(about),
+      /Delt med kontoret\. Aldrig til AI\.|Shared with the office\. Never to an AI\./.test(about) &&
+      !/Kun på denne computer|This computer only|connect\.json/.test(about),
     "signed in, Om Omnie says the office's records are on Omnie's server",
   );
   const removeAnswer = one.page.waitForResponse((r) => r.request().method() === "DELETE" && r.url().includes("/api/passkeys/"));
-  one.page.once("dialog", (dialog) => dialog.accept());
   await one.page.getByRole("button", { name: /^(Fjern adgangsnøgle 1|Remove passkey 1),/ }).click();
+  await one.page.getByRole("alertdialog").getByRole("button").last().click();
   check((await removeAnswer).status() === 200, "removing the old device's passkey asks first, then DELETE answers 200");
   const removedText = await saysNext(/er fjernet|is removed/);
   // The list is read again after the answer is said: what is checked is the list once the removed row has gone.
@@ -637,8 +503,8 @@ try {
   check(await appLoaded(two.page), "the added passkey signs in on a second browser");
   check((await session(one.page)).status === 200 && (await session(two.page)).status === 200, "both browsers are signed in");
   const everywhereAnswer = one.page.waitForResponse((r) => r.url() === `${origin}/api/session/signout-everywhere`);
-  one.page.once("dialog", (dialog) => dialog.accept());
   await one.page.getByRole("button", { name: /^(Log ud på alle enheder|Sign out on all devices)$/ }).click();
+  await one.page.getByRole("alertdialog").getByRole("button").last().click();
   check(
     (await everywhereAnswer).status() === 200,
     "Log ud på alle enheder asks first, then POST /api/session/signout-everywhere answers 200",
@@ -766,7 +632,7 @@ try {
   failed++;
   console.error(`FAIL  ${error instanceof Error ? error.stack : error}`);
 } finally {
-  cleanup();
+  stop();
 }
 console.log(
   failed === 0

@@ -145,6 +145,7 @@ export function SourcesView({
       open: row ? () => open(row.key) : null,
     };
   });
+  const coming = !data && loaded.loading;
   const quiet = pictured ? "sr-only" : undefined;
 
   return (
@@ -156,7 +157,14 @@ export function SourcesView({
             {errorText(t, error)}
           </p>
         ) : null}
-        <div className="grid items-stretch gap-4 @min-[860px]/work:grid-cols-2">
+        {/* Drawn once, whole: its boxes grew under the pointer as what they hold was read. */}
+        {coming ? (
+          <p role="status" className="m-0 flex items-center gap-2 text-ink-3">
+            <Ring className="size-4 motion-safe:animate-spin" />
+            {t.app.reading}
+          </p>
+        ) : null}
+        <div className="grid items-stretch gap-4 @min-[860px]/work:grid-cols-2" hidden={coming}>
           {summary ? <Answer className="sources-say @min-[860px]/work:col-span-2">{summary}</Answer> : null}
           <Source
             title={t.sources.connect}
@@ -175,13 +183,10 @@ export function SourcesView({
                   {state.word}
                 </StateBadge>
               </div>
-            ) : !data && loaded.loading ? (
-              <p role="status" className="m-0 flex items-center gap-2 text-ink-3">
-                <Ring className="size-4 motion-safe:animate-spin" />
-                {t.app.reading}
-              </p>
             ) : null}
-            {liveProblem ? <LiveProblemBanner t={t} problem={liveProblem} reload={loaded.reload} /> : null}
+            {liveProblem && liveProblem !== "not-connected" ? (
+              <LiveProblemBanner t={t} problem={liveProblem} reload={loaded.reload} />
+            ) : null}
             {data?.readProblem ? (
               <p className="banner warning m-0" role="status">
                 {t.readProblem[data.readProblem] ?? t.sources.economicNotRead}

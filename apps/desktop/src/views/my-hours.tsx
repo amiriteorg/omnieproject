@@ -1,6 +1,7 @@
 import { type Period, readHoursApproval } from "@omnie/finance";
 import { type DesktopUi, fill, type Lang, LOCALES, shortDates, TIME_ZONE } from "@omnie/localization";
 import { type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { MoreMenu } from "../components/more-menu.tsx";
 import { FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { Panel, PanelHead, PanelLoading, QuietButton, useLate } from "../components/panel.tsx";
@@ -54,6 +55,7 @@ import { periodSpan } from "../lib/org-settings.ts";
 import { MAC } from "../lib/platform.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { type AwayDays, type Names, type RecordHead, type Records, type RecordsFailure, recordsHere, type Work } from "../lib/records.ts";
+import { useRecordsNews } from "../lib/records-news.ts";
 import type { KeptApproval } from "../lib/team-hours.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
@@ -300,6 +302,18 @@ export function MyHoursView({
   useEffect(() => {
     void read();
   }, [read]);
+  // The office's change while the page is open (put on a project, a day away, the month approved) comes by itself. With hours
+  // not saved, only the projects and the days away: the months stay as those hours were written on, so saving still finds what
+  // someone else changed.
+  const writing = useRef(false);
+  useRecordsNews(async () => {
+    if (!records || office) return;
+    const got = await readMine(records, person.id);
+    if (got.state !== "ready") return;
+    setLoaded((now) =>
+      now.state === "ready" && writing.current ? { ...got, kept: now.kept, approvals: now.approvals, names: now.names } : got,
+    );
+  });
 
   // Today in Copenhagen, as the portal has it; read again when the page is shown again, so a phone left open overnight
   // opens on the new day.
@@ -355,6 +369,7 @@ export function MyHoursView({
         : null;
   const unsaved = Object.values(edits).reduce((n, e) => n + e.touched.length, 0);
   const saving = status?.kind === "saving";
+  writing.current = unsaved > 0 || saving;
 
   // The earliest month there is something for: the first day on a project, or a timesheet kept.
   const firstMonth = useMemo(() => {
@@ -373,12 +388,13 @@ export function MyHoursView({
     setDate(next === today.slice(0, 7) ? today : (monthDays(next).at(-1) ?? today));
   };
 
-  /** The month changed to `next` (on the day shown): one step back for Fortryd, and the days that now differ. */
-  const change = (next: Sheet) => {
+  /** The month changed to `next` (on the day shown): one step back for Fortryd (none more where it goes on from the one before,
+   * as hours still being typed do), and the days that now differ. */
+  const change = (next: Sheet, goesOn = false) => {
     if (frozen) return;
     // A day in a period approved stays as approved.
     if (changedDays(sheet, next).some((d) => cover(d) !== undefined)) return;
-    setUndos((u) => [...u.slice(-49), { month, date, edit: edits[month] }]);
+    if (!goesOn) setUndos((u) => [...u.slice(-49), { month, date, edit: edits[month] }]);
     const touched = changedDays(stored?.sheet ?? null, next);
     setEdits(({ [month]: _, ...rest }) => (touched.length > 0 ? { ...rest, [month]: { sheet: next, touched } } : rest));
     if (status?.kind !== "saving") setStatus(null);
@@ -472,6 +488,21 @@ export function MyHoursView({
     window.addEventListener("keydown", press);
     return () => window.removeEventListener("keydown", press);
   }, []);
+
+  // A phone put away with hours written has them saved: what is still being typed is taken, then sent. The office gives a
+  // reason with each save, so theirs waits for Gem.
+  const self = office === undefined;
+  useEffect(() => {
+    if (!self) return;
+    const away = () => {
+      if (document.visibilityState !== "hidden") return;
+      const at = document.activeElement;
+      if (at instanceof HTMLInputElement) flushSync(() => at.blur());
+      void keys.current.save();
+    };
+    document.addEventListener("visibilitychange", away);
+    return () => document.removeEventListener("visibilitychange", away);
+  }, [self]);
 
   // The month worked in as a spreadsheet, the office's only: a fitter has their hours and no more.
   const [sheetSaid, setSheetSaid] = useState<SheetSaid | null>(null);
@@ -586,7 +617,7 @@ export function MyHoursView({
             nameOf={nameOf}
             pick={pick}
             first={firstMonth}
-            change={(next) => change(next)}
+            change={change}
             base={base}
             office={office !== undefined}
             away={awayOn(date)}
@@ -703,7 +734,7 @@ function WeekStrip({
                 disabled={ahead || d.slice(0, 7) < first}
                 onClick={() => pick(d)}
                 className={cn(
-                  "day grid w-full min-w-0 cursor-pointer justify-items-center gap-1 rounded-[10px] border border-transparent px-0.5 pt-1.5 pb-1.5 text-ink-2",
+                  "day grid w-full min-w-0 cursor-pointer justify-items-center gap-1 rounded-[12px] border border-transparent px-0.5 pt-1.5 pb-1.5 text-ink-2",
                   "hover:bg-hover disabled:cursor-default disabled:opacity-45 disabled:hover:bg-transparent",
                   "aria-pressed:border-[color-mix(in_srgb,var(--accent)_55%,transparent)] aria-pressed:bg-[color-mix(in_srgb,var(--surface)_86%,var(--accent))] aria-pressed:text-ink",
                   "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
@@ -713,18 +744,18 @@ function WeekStrip({
               >
                 {/* Named by what it shows, the month and the unit said too: "tirs 15. december 7,5 t". */}
                 <span className="text-note uppercase tracking-[0.04em]">{weekdayShort(lang, d)} </span>
-                <span className={cn("font-semibold text-lead tabular-nums leading-none", d === today && "text-ring")}>
+                <span className={cn("font-semibold text-lead tabular-nums leading-none", d === today && d !== date && "text-ring")}>
                   <span aria-hidden="true">{Number(d.slice(8))}</span>
                   <span className="sr-only">{dayMonth(lang, d)} </span>
                 </span>
                 <span
-                  className="relative flex h-[34px] w-[10px] flex-col-reverse gap-[2px] overflow-hidden rounded-[3px] bg-track"
+                  className="relative flex h-[34px] w-[10px] flex-col-reverse gap-[2px] overflow-hidden rounded-[4px] bg-track"
                   aria-hidden="true"
                 >
                   {stacked(day?.lines).map((l) => (
                     <span
                       key={l.project}
-                      className={cn("w-full shrink-0 first:rounded-b-[3px] last:rounded-t-[3px]", colour(l.project))}
+                      className={cn("w-full shrink-0 first:rounded-b-[4px] last:rounded-t-[4px]", colour(l.project))}
                       style={{ height: `${(quarters(l.hours) / top) * 100}%` }}
                     />
                   ))}
@@ -794,7 +825,7 @@ function DayCard({
   colour: (project: string) => string;
   nameOf: (project: string) => string;
   pick: (date: string) => void;
-  change: (next: Sheet) => void;
+  change: (next: Sheet, goesOn?: boolean) => void;
   base: () => Sheet;
 }) {
   const m = t.myHours;
@@ -884,8 +915,6 @@ function DayCard({
               </span>
               <span className="text-note text-ink-3 tabular-nums">
                 {offered.map((l) => `${l.project} ${hoursText(t, lang, quarters(l.hours))}`).join(" · ")}
-                {" — "}
-                {m.sameHint}
               </span>
             </span>
           </button>
@@ -907,7 +936,7 @@ function DayCard({
               locked={approved}
               notOn={!row.on}
               hintId={hintId}
-              setHours={(q) => change(withHours(base(), date, row.project, q))}
+              setHours={(q, goesOn) => change(withHours(base(), date, row.project, q), goesOn)}
               setNote={(note) => change(withNote(base(), date, row.project, note))}
             />
           ))}
@@ -949,7 +978,7 @@ function HoursRow({
   locked: boolean;
   notOn: boolean;
   hintId: string;
-  setHours: (q: number) => void;
+  setHours: (q: number, goesOn?: boolean) => void;
   setNote: (note: string) => void;
 }) {
   const m = t.myHours;
@@ -962,7 +991,7 @@ function HoursRow({
       <div className="flex items-center gap-3">
         <span className={cn("size-2.5 shrink-0 rounded-full", colour)} aria-hidden="true" />
         <div className="grid min-w-0 flex-1 justify-items-start gap-0.5">
-          <span className="max-w-full truncate font-medium text-title">{label}</span>
+          <span className="line-clamp-2 max-w-full break-words font-medium text-title leading-snug">{label}</span>
           {line && !notOn && !locked && !noting && !line.note ? (
             <button type="button" className={cn(LINK, "text-note text-ink-3")} onClick={() => setNoting(true)}>
               {m.addNote}
@@ -1053,7 +1082,8 @@ function HoursField({
   label: string;
   hintId: string;
   disabled: boolean;
-  commit: (q: number) => void;
+  /** `goesOn`: still the same typing. */
+  commit: (q: number, goesOn?: boolean) => void;
 }) {
   const shown = q === 0 ? "" : number(lang, q);
   // What the person is typing, while they are; the hours as kept otherwise, so a press of − or + shows at once.
@@ -1061,6 +1091,18 @@ function HoursField({
   const [bad, setBad] = useState(false);
   const errorId = useId();
   const text = typed ?? shown;
+  // The hours before this typing, once it has changed them: hours are taken as they are typed, so Gem is there at once (a
+  // phone's number keys have no Enter), and all of it is one step back.
+  const from = useRef<number | null>(null);
+  const type = (next: string) => {
+    setTyped(next);
+    const parsed = parseHours(next);
+    // Not 0, which may be on its way to 0,5: it would take the line's note away.
+    if (parsed === null || parsed === 0 || parsed > room || parsed === q) return;
+    setBad(false);
+    commit(parsed, from.current !== null);
+    from.current ??= q;
+  };
   const done = () => {
     if (typed === null) return;
     const parsed = parseHours(typed);
@@ -1070,7 +1112,8 @@ function HoursField({
     }
     setBad(false);
     setTyped(null);
-    if (parsed !== q) commit(parsed);
+    if (parsed !== q) commit(parsed, from.current !== null);
+    from.current = null;
   };
   return (
     <span className="relative">
@@ -1085,7 +1128,7 @@ function HoursField({
         aria-label={label}
         aria-invalid={bad || undefined}
         aria-describedby={bad ? errorId : hintId}
-        onChange={(e) => setTyped(e.target.value)}
+        onChange={(e) => type(e.target.value)}
         onFocus={(e) => e.currentTarget.select()}
         onBlur={done}
         onKeyDown={(e) => {
@@ -1093,12 +1136,14 @@ function HoursField({
             e.preventDefault();
             done();
           } else if (e.key === "Escape") {
+            if (from.current !== null) commit(from.current, true);
+            from.current = null;
             setTyped(null);
             setBad(false);
           }
         }}
         className={cn(
-          "hours h-10 w-[68px] rounded-[10px] border border-input bg-field px-1 text-center font-semibold text-lead text-ink tabular-nums",
+          "hours h-10 w-[68px] rounded-[12px] border border-input bg-field px-1 text-center font-semibold text-lead text-ink tabular-nums",
           "placeholder:text-ink-3 focus-visible:border-ring focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
           "aria-invalid:border-bad aria-invalid:ring-[3px] aria-invalid:ring-bad/25",
         )}
@@ -1299,7 +1344,7 @@ function MonthCard({
               disabled={ahead}
               onClick={() => pick(d)}
               className={cn(
-                "relative flex h-full min-w-0 flex-1 cursor-pointer flex-col-reverse gap-[2px] rounded-t-[3px] pb-0 disabled:cursor-default",
+                "relative flex h-full min-w-0 flex-1 cursor-pointer flex-col-reverse gap-[2px] rounded-t-[4px] pb-0 disabled:cursor-default",
                 weekday(d) === 0 && d !== days[0] && "ml-[5px]",
                 // The day shown: the axis under it drawn thick in the accent, as a chosen tab is underlined. An outline the
                 // bars' full height read as a day bigger than any, and a tinted column as a bar (the QC of 2026-12-20).
@@ -1311,7 +1356,7 @@ function MonthCard({
               {stacked(day?.lines).map((l) => (
                 <span
                   key={l.project}
-                  className={cn("w-full shrink-0 last:rounded-t-[3px]", colour(l.project))}
+                  className={cn("w-full shrink-0 last:rounded-t-[4px]", colour(l.project))}
                   style={{ height: `${(quarters(l.hours) / top) * 100}%` }}
                 />
               ))}
@@ -1325,7 +1370,7 @@ function MonthCard({
         <ul className="m-0 grid list-none gap-1.5 px-5 pt-3.5 pb-4">
           {projects.map((p) => (
             <li key={p.project} className="flex items-center gap-2.5 text-body">
-              <span className={cn("size-2.5 shrink-0 rounded-[3px]", colour(p.project))} aria-hidden="true" />
+              <span className={cn("size-2.5 shrink-0 rounded-[4px]", colour(p.project))} aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate text-ink-2">
                 {p.project} {nameOf(p.project)}
               </span>
@@ -1380,7 +1425,7 @@ function SaveBar({
     <div
       className={cn(
         "save-bar liquid sticky bottom-[max(12px,env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border px-4 py-3",
-        status?.kind === "error" && "border-[color-mix(in_srgb,var(--bad)_45%,var(--line))]",
+        status?.kind === "error" && "border-[color-mix(in_srgb,var(--bad-fill)_45%,var(--line))]",
       )}
     >
       <p
@@ -1444,8 +1489,8 @@ export function FitterApp({
   orgId: string | null;
   waiting: boolean;
   person: { readonly id: string; readonly name: string };
-  /** The demo: going back to the office's view. */
-  demo: { readonly toOffice: () => void } | null;
+  /** The demo: who it is seen as, chosen. */
+  demo: ReactNode;
 }) {
   const m = t.myHours;
   const [failed, setFailed] = useState(false);
@@ -1483,25 +1528,19 @@ export function FitterApp({
                 <DropdownMenuRadioItem value="dark">{t.app.dark}</DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>
               <DropdownMenuSeparator />
-              {demo ? (
-                <DropdownMenuItem onSelect={demo.toOffice}>
-                  <Icon name="back" />
-                  {m.toOffice}
-                </DropdownMenuItem>
-              ) : (
-                <DropdownMenuItem onSelect={signOut}>{m.signOut}</DropdownMenuItem>
-              )}
+              <DropdownMenuLabel className="truncate font-normal text-ink-3 text-note">
+                {person.name} · {t.portal.roles.fitter}
+              </DropdownMenuLabel>
+              {demo ? null : <DropdownMenuItem onSelect={signOut}>{m.signOut}</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </header>
       <main className="main mx-auto max-w-[680px] px-[18px] pt-4 pb-[max(40px,env(safe-area-inset-bottom))]">
         {demo ? (
-          <p className="banner note demo-banner" role="note">
-            {fill(m.demo, { name: person.name })}{" "}
-            <button type="button" className={cn(LINK, "whitespace-nowrap")} onClick={demo.toOffice}>
-              {m.toOffice}
-            </button>
+          <p className="demo-banner m-0" role="note">
+            {t.app.demoBanner}
+            {demo}
           </p>
         ) : null}
         {failed ? (

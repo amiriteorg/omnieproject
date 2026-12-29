@@ -6,9 +6,8 @@ import { startAuthentication, startRegistration } from "@simplewebauthn/browser"
 const TEXT = {
   da: {
     "signin.title": "Log ind",
-    "signin.lead": "Brug din adgangsnøgle for at komme ind i Omnie Project.",
     "signin.button": "Log ind med adgangsnøgle",
-    "signin.note": "Har du ikke en adgangsnøgle endnu, så brug linket i den invitation, du har fået på mail.",
+    "signin.note": "Første gang? Brug linket i invitationen, du fik på mail.",
     "signin.microsoft": "Log ind med Microsoft",
     "link.title": "Forbind med Microsoft",
     "link.lead": "Din organisation bruger Microsoft til at logge ind. Forbind din Microsoft-konto én gang for at komme ind.",
@@ -68,9 +67,8 @@ const TEXT = {
   },
   en: {
     "signin.title": "Sign in",
-    "signin.lead": "Use your passkey to get into Omnie Project.",
     "signin.button": "Sign in with a passkey",
-    "signin.note": "If you don't have a passkey yet, use the link in the invitation you were emailed.",
+    "signin.note": "First time? Use the link in the invitation you were emailed.",
     "signin.microsoft": "Sign in with Microsoft",
     "link.title": "Connect with Microsoft",
     "link.lead": "Your organization signs in with Microsoft. Connect your Microsoft account once to get in.",
@@ -326,7 +324,7 @@ async function offerLink(): Promise<void> {
     item.append(button);
     list.append(item);
   }
-  for (const id of ["signin-button", "microsoft-button", "signin-lead", "signin-note"]) {
+  for (const id of ["signin-button", "microsoft-button", "signin-note"]) {
     const el = document.getElementById(id);
     if (el) el.hidden = true;
   }

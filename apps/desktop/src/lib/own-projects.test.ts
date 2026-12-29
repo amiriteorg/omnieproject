@@ -63,6 +63,23 @@ describe("a project budgeted in Omnie alone", () => {
     expect(p.totals.costBudget).toMatchObject({ amount: "1600" });
   });
 
+  it("has what its payment plan has marked invoiced, until e-conomic says", () => {
+    const marks = [
+      { due: "2026-10-01", amount: "400.25" },
+      { due: null, amount: "100" },
+    ];
+    const [own] = withOwnProjects(portfolio([]), [budget("048", { marks })]).projects;
+    expect(own).toMatchObject({ invoiced: { state: "known", amount: "500.25", source: "plan" }, marks });
+    expect(own?.leftToInvoice).toMatchObject({ state: "known", amount: "1500.25" });
+    // Marked none yet is a known nothing; no plan at all isn't.
+    expect(withOwnProjects(portfolio([]), [budget("048", { marks: [] })]).projects[0]?.invoiced).toMatchObject({ amount: "0" });
+    expect(withOwnProjects(portfolio([]), [budget("048")]).projects[0]?.invoiced.state).toBe("missing");
+    const billed = { ...inEconomic("48"), invoiced: known("700", "economic") };
+    const [paired] = withOwnProjects(portfolio([billed]), [budget("048", { marks })]).projects;
+    expect(paired?.invoiced).toEqual(known("700", "economic"));
+    expect(paired).not.toHaveProperty("marks");
+  });
+
   it("gives way to a Budgetark of its number, however that writes it", () => {
     const before = portfolio([row("48")]);
     expect(withOwnProjects(before, [budget("048")])).toBe(before);
@@ -113,7 +130,7 @@ describe("a project budgeted in Omnie alone", () => {
     const got = sold ? await records.get("calculation", sold.id) : null;
     const read = got?.ok ? readCalculation(got.value.body) : null;
     if (!sold || !read?.ok) throw new Error("no sold calculation");
-    const made = budgetFromCalculation(read.calculation, calculate(read.calculation), { id: sold.id, version: sold.version });
+    const made = budgetFromCalculation(read.calculation, calculate(read.calculation), { id: sold.id, version: sold.version }, "Rest");
     if (!made.ok) throw new Error(made.reason);
     expect(await readOwnBudgets(records, [])).toEqual([]);
     const draft = await records.create("budget", { title: "Budget", project: "060", body: made.budget, note: null });

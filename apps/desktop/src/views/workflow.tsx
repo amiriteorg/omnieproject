@@ -1,9 +1,13 @@
 import {
   addDays,
+  COMPANY_FIELDS,
+  COMPANY_MAX,
+  type Company,
   DUE_DAYS_MAX,
   dueBy,
   type HoursPeriod,
   isCalendarMonths,
+  NO_COMPANY,
   type OrganizationSettings,
   type PaidFrom,
   PERIOD_EVERY,
@@ -19,9 +23,9 @@ import { Row } from "../components/setting-row.tsx";
 import { periodSpan, readOrgSettings, type SettingsRead, saveOrgSettings } from "../lib/org-settings.ts";
 import { localToday } from "../lib/phases.ts";
 import { MAC } from "../lib/platform.ts";
-import { mayWrite, type Records } from "../lib/records.ts";
+import { mayWrite, type RecordHead, type Records } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
-import { failureText } from "./calculation-editor.tsx";
+import { failureText } from "./record-words.tsx";
 
 // Indstillinger › Arbejdsgang (docs/plans/org-settings.md): how the organization works, for everyone in it, kept by its
 // administrator and management; the office sees it as it is.
@@ -39,7 +43,7 @@ type Preset = "week" | "twoWeeks" | "month";
 const PRESETS: readonly Preset[] = ["week", "twoWeeks", "month"];
 
 /** While it is read: about as tall as what comes, so the sections under it stay where they are. */
-export const WORKFLOW_PLACE = "min-h-[251px] items-start";
+export const WORKFLOW_PLACE = "min-h-[731px] items-start sm:min-h-[504px] lg:min-h-[462px]";
 
 /** Which of the common choices a period is, or null where it is the organization's own. */
 function presetOf(p: HoursPeriod): Preset | null {
@@ -81,6 +85,10 @@ export function Workflow({ t, lang, records, role }: { t: DesktopUi; lang: Lang;
   const [read, setRead] = useState<SettingsRead>({ state: "loading" });
   const [said, setSaid] = useState<Said | null>(null);
   const [busy, setBusy] = useState(false);
+  /** The settings as last kept, and the saves in their order: a field left while another is saved waits its turn. */
+  const now = useRef(read);
+  now.current = read;
+  const turn = useRef<Promise<unknown>>(Promise.resolve());
   const may = mayWrite(role, "settings");
 
   const reread = useCallback(async () => setRead(await readOrgSettings(records)), [records]);
@@ -97,8 +105,11 @@ export function Workflow({ t, lang, records, role }: { t: DesktopUi; lang: Lang;
   /** Keeps `next`, saying `text`; `undo`, what it was, offered back with Fortryd. */
   const save = async (next: OrganizationSettings, text: string, undo?: OrganizationSettings) => {
     if (read.state !== "ready" || busy) return;
+    await keep(read.head, next, text, undo);
+  };
+  const keep = async (head: RecordHead | null, next: OrganizationSettings, text: string, undo?: OrganizationSettings) => {
     setBusy(true);
-    const got = await saveOrgSettings(records, read.head, next, w.recordTitle);
+    const got = await saveOrgSettings(records, head, next, w.recordTitle);
     setBusy(false);
     if (!got.ok) {
       const conflict = got.failure.code === "conflict";
@@ -106,8 +117,20 @@ export function Workflow({ t, lang, records, role }: { t: DesktopUi; lang: Lang;
       if (conflict) void reread();
       return;
     }
-    setRead({ state: "ready", head: got.value.record, settings: next });
+    now.current = { state: "ready", head: got.value.record, settings: next };
+    setRead(now.current);
     setSaid(undo ? { text, undo } : { text });
+  };
+  /** One of the company's fields, over what is kept once its turn comes: the next is written while this one is saved. */
+  const keepCompany = (key: keyof Company, text: string) => {
+    turn.current = turn.current.then(async () => {
+      if (now.current.state !== "ready") return;
+      const { head, settings } = now.current;
+      const { company: was, ...rest } = settings;
+      const company = { ...(was ?? NO_COMPANY), [key]: text };
+      const given = COMPANY_FIELDS.some((field) => company[field] !== "");
+      await keep(head, given ? { ...rest, company } : rest, w.company.saved, settings);
+    });
   };
   const undo = () => {
     if (said?.undo) void save(said.undo, w.undone);
@@ -155,7 +178,8 @@ export function Workflow({ t, lang, records, role }: { t: DesktopUi; lang: Lang;
 
   return (
     <div className="workflow grid gap-4">
-      <div className="divide-y divide-border">
+      <CompanySetting t={t} company={s.company ?? NO_COMPANY} disabled={!may} keep={keepCompany} />
+      <div className="divide-y divide-border border-border border-t pt-4">
         <HoursPeriodSetting t={t} lang={lang} period={s.hours.period} dueDays={s.hours.dueDays} disabled={!may || busy} keep={keepPeriod} />
         <DueSetting t={t} dueDays={s.hours.dueDays} disabled={!may || busy} keep={keepDue} />
         <Row label={w.paid} hint={w.paidHint}>
@@ -185,6 +209,95 @@ export function Workflow({ t, lang, records, role }: { t: DesktopUi; lang: Lang;
     </div>
   );
 }
+
+/** What is written, as it is kept: a CVR number as it is often written, "12 34 56 78" or "DK12345678", is its digits. */
+const clean = (key: keyof Company, text: string): string =>
+  key === "cvr" ? text.replace(/^dk/iu, "").replace(/[\s.-]/gu, "") : text.trim();
+
+/** Who the organization is on its own paper: five fields, each kept as it is left. */
+function CompanySetting({
+  t,
+  company,
+  disabled,
+  keep,
+}: {
+  t: DesktopUi;
+  company: Company;
+  disabled: boolean;
+  keep: (key: keyof Company, text: string) => void;
+}) {
+  const w = t.workflow.company;
+  const id = useId();
+  /** What is written and not kept yet: a field shows it until it is. */
+  const [typed, setTyped] = useState<Partial<Company>>({});
+  useEffect(() => {
+    setTyped((was) =>
+      Object.fromEntries(
+        COMPANY_FIELDS.flatMap((key) => (was[key] === undefined || clean(key, was[key]) === company[key] ? [] : [[key, was[key]]])),
+      ),
+    );
+  }, [company]);
+  const cvrBad = typed.cvr !== undefined && !/^(\d{8})?$/u.test(clean("cvr", typed.cvr));
+  const leave = (key: keyof Company) => {
+    const text = typed[key];
+    if (text === undefined || (key === "cvr" && cvrBad)) return;
+    const next = clean(key, text);
+    if (next === company[key]) setTyped(({ [key]: _, ...rest }) => rest);
+    else keep(key, next);
+  };
+  return (
+    <fieldset className="workflow-company m-0 grid min-w-0 gap-3 border-0 p-0" disabled={disabled}>
+      <legend className="mb-3 p-0">
+        <span className="font-medium text-body text-ink leading-none">{w.title}</span>
+        <span className="ml-2 text-note text-ink-3">{w.hint}</span>
+      </legend>
+      <div className="grid grid-cols-2 gap-3 @xl:grid-cols-6">
+        {COMPANY_FIELDS.map((key) => (
+          <div key={key} className={cn("grid min-w-0 content-start gap-1.5", WIDTH[key])}>
+            <label htmlFor={`${id}-${key}`} className={FIELD_LABEL}>
+              {w.fields[key]}
+            </label>
+            <input
+              id={`${id}-${key}`}
+              type={key === "email" ? "email" : key === "phone" ? "tel" : "text"}
+              inputMode={key === "cvr" ? "numeric" : undefined}
+              autoComplete={AUTO[key]}
+              maxLength={key === "cvr" ? 14 : COMPANY_MAX[key]}
+              className={cn(FIELD, "tabular-nums")}
+              value={typed[key] ?? company[key]}
+              aria-invalid={(key === "cvr" && cvrBad) || undefined}
+              aria-describedby={key === "cvr" && cvrBad ? `${id}-cvr-wrong` : undefined}
+              onChange={(e) => setTyped({ ...typed, [key]: e.target.value })}
+              onBlur={() => leave(key)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") leave(key);
+              }}
+            />
+            {key === "cvr" && cvrBad ? (
+              <span id={`${id}-cvr-wrong`} className="text-note text-bad">
+                {w.cvrWrong}
+              </span>
+            ) : null}
+          </div>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+const WIDTH: Readonly<Record<keyof Company, string>> = {
+  cvr: "@xl:col-span-2",
+  address: "col-span-2 @max-xl:row-start-1 @xl:col-span-4",
+  city: "@xl:col-span-2",
+  phone: "@xl:col-span-2",
+  email: "@xl:col-span-2",
+};
+const AUTO: Readonly<Record<keyof Company, string>> = {
+  cvr: "off",
+  address: "street-address",
+  city: "address-level2",
+  phone: "tel",
+  email: "email",
+};
 
 /** How often hours are approved: the common choices in a press, Tilpas for any other, and the next periods. */
 function HoursPeriodSetting({

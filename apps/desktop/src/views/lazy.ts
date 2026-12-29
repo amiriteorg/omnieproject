@@ -1,4 +1,6 @@
+import { loadDesktopUi } from "@omnie/localization";
 import type { Place } from "../components/shell/sidebar.tsx";
+import { storedLang } from "../lib/lang.ts";
 import type { Records } from "../lib/records.ts";
 import { worded } from "./worded.ts";
 
@@ -23,6 +25,7 @@ const loaders = {
   myHours: () => import("./my-hours.tsx"),
   hours: () => import("./team-hours.tsx"),
   subcontracts: () => import("./subcontracts.tsx"),
+  history: () => import("./history.tsx"),
   sources: () => import("./sources.tsx"),
   settings: () => import("./settings.tsx"),
 };
@@ -41,7 +44,8 @@ export const BudgetsView = worded(() => loaders.budgets().then((m) => m.BudgetsV
 export const PaymentPlansView = worded(() => loaders.paymentPlans().then((m) => m.PaymentPlansView));
 export const StadeView = worded(() => loaders.stade().then((m) => m.StadeView));
 export const TeamHoursView = worded(() => loaders.hours().then((m) => m.TeamHoursView));
-/** Bemanding or Timer, for a role that doesn't read it. */
+export const HistoryView = worded(() => loaders.history().then((m) => m.HistoryView));
+/** A place, for a role that doesn't read what it shows. */
 export const NotForRole = worded(() => import("./not-for-role.tsx").then((m) => m.NotForRole));
 export const SubcontractsView = worded(() => loaders.subcontracts().then((m) => m.SubcontractsView));
 /** The crew's names, for Gå til, and the person it opens Bemanding on: all the rest of the app takes from the plan
@@ -66,19 +70,47 @@ export function warm(what: Place | "project"): void {
   if (what !== "projects") void loaders[what]().catch(() => {});
 }
 
-/** After the first screen is drawn, every place's chunk, one per idle callback and the page most often opened next first, so
- * ⌘2–⌘6 and ⌘, find their view already loaded. */
+/** Long enough for the page opened first to have what it needs: on a phone the chunks of the others were half of what it
+ * waited for (measured 2026-12-28). */
+const AFTER_FIRST = 2500;
+
+/** Once the first page stands, every place's chunk, one per idle callback and the page most often opened next first, so
+ * a place opens with its view already loaded, by a press as by a key. */
 export function warmWhenIdle(): void {
-  const order = ["project", "timeline", "toFix", "changeOrders", "sources", "settings", "crew"] as const;
+  const order = [
+    "today",
+    "project",
+    "quotes",
+    "calculations",
+    "budgets",
+    "paymentPlans",
+    "stade",
+    "hours",
+    "crew",
+    "timeline",
+    "keyFigures",
+    "subcontracts",
+    "changeOrders",
+    "toFix",
+    "workbooks",
+    "history",
+    "sources",
+    "settings",
+  ] as const;
   const idle = (run: () => void) =>
-    typeof requestIdleCallback === "function" ? requestIdleCallback(run, { timeout: 4000 }) : setTimeout(run, 1000);
+    typeof requestIdleCallback === "function" ? requestIdleCallback(run, { timeout: 4000 }) : setTimeout(run, 300);
   const next = (i: number) => {
     const what = order[i];
     if (!what) return;
-    idle(() => {
-      warm(what);
-      next(i + 1);
-    });
+    idle(() =>
+      loaders[what]()
+        .catch(() => {})
+        .finally(() => next(i + 1)),
+    );
   };
-  next(0);
+  setTimeout(() => {
+    // The words they are said in, too.
+    loadDesktopUi(storedLang()).catch(() => {});
+    next(0);
+  }, AFTER_FIRST);
 }

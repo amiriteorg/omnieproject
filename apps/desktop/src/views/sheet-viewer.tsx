@@ -9,7 +9,18 @@ import { Switch } from "../components/ui/switch.tsx";
 import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { api, errorCode, type WorkbookView } from "../lib/ipc.ts";
-import { cellText, columnName, formulaPieces, inside, leftOut, type Place, type Reference, refName } from "../lib/sheet-view.ts";
+import {
+  cellText,
+  columnName,
+  formulaPieces,
+  inside,
+  leftOut,
+  type Place,
+  type Reference,
+  type RowPart,
+  refName,
+  rowParts,
+} from "../lib/sheet-view.ts";
 import { cn } from "../lib/utils.ts";
 
 // The sheet view: any workbook of the Budgetark source, opened as it is, a sheet at a time. Its values, its formulas
@@ -19,6 +30,17 @@ import { cn } from "../lib/utils.ts";
 
 /** Rows drawn at first, and added each time more are asked for: a long sheet stays quick on a phone. */
 const PAGE = 200;
+
+/** How each row of a bare sheet is drawn, so the eye finds its heads and totals: nothing of the file is changed. */
+const PART: Readonly<Record<RowPart, string>> = {
+  // Runs over the empty cells beside it, as in Excel, and makes its column no wider.
+  title: "relative z-[1] overflow-visible! font-semibold text-title [&>span]:block [&>span]:w-0",
+  // Stays under the letters while its rows go by.
+  head: "sticky top-[27px] z-[9] border-b-line-strong bg-surface-2 font-semibold text-ink-2",
+  part: "pt-2.5 font-semibold",
+  total: "border-t border-t-line-strong bg-surface-2 font-semibold",
+  line: "",
+};
 
 type Sheet = NonNullable<WorkbookView["sheet"]>;
 
@@ -129,6 +151,14 @@ export function SheetViewer({ t, lang, file, onClose }: { t: DesktopUi; lang: La
     () => pieces.flatMap((p) => (p.ref && (p.ref.sheet === null || p.ref.sheet.toLowerCase() === sheetName.toLowerCase()) ? [p.ref] : [])),
     [pieces, sheetName],
   );
+  const parts = useMemo(() => rowParts(sheet?.rows ?? []), [sheet]);
+  // A head stands over its column: to the right where figures do.
+  const figured = useMemo(() => {
+    const at = new Set<number>();
+    for (const row of sheet?.rows ?? [])
+      for (const [c, cell] of row.entries()) if (typeof cell === "object" && cell !== null && "n" in cell) at.add(c);
+    return at;
+  }, [sheet]);
   const columns = sheet?.rows[0]?.length ?? 0;
   const rows = sheet?.rows.length ?? 0;
 
@@ -344,6 +374,7 @@ export function SheetViewer({ t, lang, file, onClose }: { t: DesktopUi; lang: La
                           className={cn(
                             "sticky left-0 z-10 border-border border-r border-b bg-surface-2 px-1.5 text-right font-normal text-note text-ink-3",
                             selected?.r === r && "bg-hover text-ink",
+                            parts[r] === "head" && "top-[27px] z-[11]",
                           )}
                         >
                           {r + 1}
@@ -353,6 +384,7 @@ export function SheetViewer({ t, lang, file, onClose }: { t: DesktopUi; lang: La
                           const shown = cellText(lang, cell);
                           const isSelected = selected?.r === r && selected.c === c;
                           const isUsed = used.some((u) => inside(u, { r, c }));
+                          const part = parts[r] ?? "line";
                           return (
                             <td
                               // biome-ignore lint/suspicious/noArrayIndexKey: a cell is its place.
@@ -361,18 +393,23 @@ export function SheetViewer({ t, lang, file, onClose }: { t: DesktopUi; lang: La
                               data-c={c}
                               title={f === undefined ? undefined : `=${f}`}
                               className={cn(
-                                "max-w-[22rem] cursor-cell truncate whitespace-nowrap border-border border-r border-b bg-card px-2 py-[3px] text-ink",
+                                "max-w-[22rem] max-sm:max-w-[10.5rem] cursor-cell truncate whitespace-nowrap border-border border-r border-b bg-card px-2 py-[3px] text-ink",
                                 (shown.kind === "number" || shown.kind === "bool") && !(formulasShown && f) && "text-right",
+                                (part !== "title" || shown.kind !== "empty") && PART[part],
+                                part === "head" && figured.has(c) && c > 0 && "text-right",
+                                shown.kind === "number" && shown.text.startsWith("−") && "text-bad",
                                 shown.kind === "error" && "text-warn",
-                                f !== undefined && "bg-[linear-gradient(135deg,var(--color-primary)_0_4px,transparent_4px)] bg-no-repeat",
+                                f !== undefined && "bg-[linear-gradient(135deg,var(--ink-3)_0_3.5px,transparent_3.5px)] bg-no-repeat",
                                 isUsed && "bg-primary/10",
-                                isSelected && "relative outline-2 outline-primary -outline-offset-2",
+                                isSelected && cn(part !== "head" && "relative", "outline-2 outline-primary -outline-offset-2"),
                               )}
                             >
                               {formulasShown && f !== undefined ? (
                                 <span className="font-mono text-note text-ink-2">={f}</span>
                               ) : (
-                                <ShownCell t={t} shown={shown} />
+                                <span>
+                                  <ShownCell t={t} shown={shown} />
+                                </span>
                               )}
                             </td>
                           );
@@ -391,7 +428,7 @@ export function SheetViewer({ t, lang, file, onClose }: { t: DesktopUi; lang: La
                 <span className="inline-flex items-center gap-1.5">
                   <span
                     aria-hidden="true"
-                    className="inline-block size-3 border border-border bg-[linear-gradient(135deg,var(--color-primary)_0_4px,transparent_4px)]"
+                    className="inline-block size-3 border border-border bg-[linear-gradient(135deg,var(--ink-3)_0_3.5px,transparent_3.5px)]"
                   />
                   {t.sheet.calculated}
                 </span>

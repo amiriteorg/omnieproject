@@ -743,6 +743,8 @@ for (const [theme, lang, word] of [
 // Forced colours: no lens (the pressed choice's outline says it), and nothing blurred. Five rows: Projekter's looks are one.
 {
   const pg = await page({ forcedColors: "active" });
+  // The page's own rows come with the projects.
+  await pg.locator("main .lens").nth(1).waitFor();
   const lenses = await pg.evaluate(() => [...document.querySelectorAll(".lens")].map((r) => getComputedStyle(r, "::before").display));
   check("forced colours: no row draws its lens", lenses.length === 5 && lenses.every((d) => d === "none"), lenses.join(","));
   await pg.keyboard.press("Meta+k");

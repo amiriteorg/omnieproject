@@ -10,7 +10,7 @@ import { copenhagenDay } from "../lib/my-hours.ts";
 import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import { decisions, readSubcontracts, type SubcontractsRead, totals } from "../lib/subcontracts.ts";
 import { cn } from "../lib/utils.ts";
-import { Key, money } from "./calculation-editor.tsx";
+import { Key, money } from "./record-words.tsx";
 import { FirmBars } from "./subcontracts-chart.tsx";
 
 // The project's subcontractors on its page (module 8): what their contracts come to, their work done by the stade against

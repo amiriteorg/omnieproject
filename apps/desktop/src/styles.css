@@ -65,7 +65,7 @@
 @container work (width < 480px) {
   .crew-body {
     --name-w: 110px;
-    --week-min: 46px;
+    --week-min: 45px;
   }
 }
 .crew-head,

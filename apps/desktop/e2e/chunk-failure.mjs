@@ -3,7 +3,21 @@
 // under /assets). A view that was asked for and whose file is refused reloads the page once (components/load-boundary.tsx),
 // then says so. `context` is a browser context that already answers for the app (the fake backend, or the web build's own);
 // `check(name, ok, detail)` records a result.
-const chunkOf = (name) => new RegExp(`(/src/views/${name}\\.tsx|/assets/${name}-[^/]*\\.js)(\\?|$)`);
+/** A view's own file, and no other: the built version's as the page itself asks for it, `import("./timeline-….js")`, since the
+ * bundler may give a file several views share the same name (lib/timeline.ts, which Fejl i Budgetark needs too). */
+async function chunkOf(context, url, name) {
+  const pg = await context.newPage();
+  const scripts = [];
+  pg.on("response", (r) => {
+    if (/\/assets\/[^/]+\.js/.test(r.url())) scripts.push(r.text().catch(() => ""));
+  });
+  await pg.goto(url);
+  await pg.locator(".places").getByRole("button", { name: "Projekter" }).waitFor();
+  const own = new RegExp(`import\\(["'\`]\\./(${name}-[^"'\`/]+\\.js)`);
+  const file = (await Promise.all(scripts)).map((text) => own.exec(text)?.[1]).find(Boolean);
+  await pg.close();
+  return file ? new RegExp(`/assets/${file.replaceAll(".", "\\.")}(\\?|$)`) : new RegExp(`/src/views/${name}\\.tsx(\\?|$)`);
+}
 const STAMP = "omnie.preload-reloaded";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -39,7 +53,7 @@ const until = async (what, ms = 15_000) => {
 };
 
 export async function chunkFailureChecks(context, url, check, { languageChunk = false } = {}) {
-  const timeline = chunkOf("timeline");
+  const timeline = await chunkOf(context, url, "timeline");
   const failed = (pg) => pg.getByRole("alert").filter({ hasText: "Siden kunne ikke indlæses." });
 
   // 1. The message, the shell alive, another place opens, the failed one opens when its file is back. The page is stamped
@@ -99,7 +113,7 @@ export async function chunkFailureChecks(context, url, check, { languageChunk = 
   // 3. A file fetched ahead and gone is not a view anyone opened: no reload, no message. The app warms every place when it is
   // idle; Datakilder's file is refused before that, and the page waits until it has been asked for.
   {
-    const { pg, state } = await refusing(context, chunkOf("sources"), { stamped: false });
+    const { pg, state } = await refusing(context, await chunkOf(context, url, "sources"), { stamped: false });
     await pg.goto(url);
     await pg.locator(".places").getByRole("button", { name: "Projekter" }).waitFor();
     const asked = await until(() => state.refused > 0, 30_000);

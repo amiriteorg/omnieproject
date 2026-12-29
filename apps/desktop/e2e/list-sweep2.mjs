@@ -53,6 +53,11 @@ for (const [name, data] of Object.entries(datasets)) {
             for (const el of cell.querySelectorAll("*")) {
               const b = el.getBoundingClientRect();
               if (b.width === 0) continue;
+              // A row's tick stands in the cell's left padding, before the number: inside the cell, and clear of the words.
+              if (el.matches(".pick-box")) {
+                if (b.left < box.left || b.right > left + 1) out.push(`the tick:${Math.round(b.left - box.left)}`);
+                continue;
+              }
               if (b.right > right || b.left < left)
                 out.push(`${cell.className || cell.tagName}:${Math.round(Math.max(b.right - right, left - b.left))}`);
             }

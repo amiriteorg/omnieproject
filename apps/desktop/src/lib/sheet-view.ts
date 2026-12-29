@@ -1,5 +1,6 @@
 import { type Lang, LOCALES } from "@omnie/localization";
 import type { ViewCell, WorkbookView } from "./ipc.ts";
+import { TOTAL } from "./total-words.ts";
 
 // What the sheet view decides, apart from how it draws it: the column letters, how a cell reads, and what was left out.
 // Only values are shown, as the workbook last saved them: a number is formatted, never rounded away.
@@ -34,6 +35,38 @@ export function cellText(lang: Lang, cell: ViewCell): CellText {
     return { kind: "number", text };
   }
   return { kind: "error", text: cell.e };
+}
+
+/** What a row is to who reads it: the sheet's title, a table's heads, the name of a part, what adds up, or a line. */
+export type RowPart = "title" | "head" | "part" | "total" | "line";
+/** Found by what the cells hold alone, as the viewer is given nothing of how the file looks: words side by side over figures are
+ * heads, a word by itself among figures names a part, and a total is called one. A sheet of words is all lines. */
+export function rowParts(rows: readonly (readonly ViewCell[])[]): readonly RowPart[] {
+  const isNumber = (cell: ViewCell) => typeof cell === "object" && cell !== null && "n" in cell;
+  const figures = rows.map((row) => row.filter(isNumber).length);
+  const words = rows.map((row) => row.filter((cell) => typeof cell === "string" && cell.trim() !== "") as string[]);
+  const headed = (r: number) => (words[r]?.length ?? 0) >= 2 && figures[r] === 0;
+  // The nearest row under it that says anything.
+  const below = new Array<number>(rows.length).fill(-1);
+  for (let r = rows.length - 2; r >= 0; r--)
+    below[r] = (figures[r + 1] ?? 0) + (words[r + 1]?.length ?? 0) > 0 ? r + 1 : (below[r + 1] ?? -1);
+  const under = (r: number) => below[r] ?? -1;
+  let first = true;
+  let inTable = false;
+  return rows.map((_, r): RowPart => {
+    const said = words[r] ?? [];
+    const next = under(r);
+    if (said.length === 0) return "line";
+    const top = first;
+    first = false;
+    if (figures[r] === 0 && said.length === 1) return top ? "title" : inTable && next !== -1 ? "part" : "line";
+    // Heads stand over figures, straight or past the name of a part.
+    if (headed(r) && next !== -1 && !headed(next) && ((figures[next] ?? 0) > 0 || (figures[under(next)] ?? 0) > 0)) {
+      inTable = true;
+      return "head";
+    }
+    return (figures[r] ?? 0) > 0 && said.some((word) => TOTAL.test(word.trim())) ? "total" : "line";
+  });
 }
 
 /** What the sheet holds past what is shown: rows and columns, each null where none were left out. */
