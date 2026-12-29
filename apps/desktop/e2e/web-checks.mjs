@@ -239,6 +239,8 @@ async function child(url, fixtures) {
     trying.add(pg);
     await press();
     await pg.getByRole("alertdialog").waitFor({ timeout: 10_000 });
+    // The refusal is reported when the browser gets to it, later on a busy machine: waited for, then a little for any other.
+    await pg.waitForFunction((n) => window.__violations.length > n, from, { timeout: 10_000 }).catch(() => {});
     await pg.waitForTimeout(300);
     const added = (await styles()).filter((text) => !before.includes(text));
     const refused = await pg.evaluate((n) => window.__violations.splice(n), from);
@@ -319,7 +321,8 @@ async function child(url, fixtures) {
       // 2026-12-21, 1 run in 3): a file of the driver's, never one of Omnie's. That line exactly; any other is a problem.
       if (text === DRIVER_CUT_SHORT) return;
       if (m.type() === "error") problems.push(`${label} console: ${text}`);
-      if (refusal) violations.push(`${label}: ${text}`);
+      // With the check just before, so a refusal seen only on CI can be placed.
+      if (refusal) violations.push(`${label}, after "${results.at(-1)?.slice(6, 90) ?? "the start"}": ${text}`);
     });
     pg.on("response", (r) => responses.push({ url: r.url(), type: r.request().resourceType(), headers: r.headers() }));
     // What the CSP refuses in the page's worker: Chromium logs it to the page's DevTools log as the worker's, which Playwright
@@ -2884,12 +2887,16 @@ async function child(url, fixtures) {
       trying.delete(page);
       return offered;
     };
-    const boChoose = async (name) => {
+    // The menu, and the question it may lead to: a modal each, with its scroll lock refused (8c), and nothing else refused.
+    const boChoose = async (name, yes) => {
       trying.add(page);
       await boMore.click();
       await page.getByRole("menuitem", { name, exact: true }).click();
       await page.getByRole("menu").waitFor({ state: "detached" });
-      await page.evaluate(() => window.__violations.splice(0));
+      if (yes !== undefined) await answered(page, yes);
+      await page.waitForTimeout(300);
+      const refused = await page.evaluate(() => window.__violations.splice(0));
+      if (!refused.every((r) => r === "style-src-elem inline")) problems.push(`${name} under the CSP: refused ${JSON.stringify(refused)}`);
       trying.delete(page);
     };
     const offeredForBo = bo ? await boActions() : [];
@@ -2938,7 +2945,7 @@ async function child(url, fixtures) {
       `declined ${declinedRole}, said ${roleSaid}, sent ${JSON.stringify(memberChanges)}`,
     );
     // Suspending asks first, and the row then says so and offers to lift it, which asks nothing.
-    await questioned(page, () => boChoose("Suspendér"), true);
+    await boChoose("Suspendér", true);
     const suspendedRow = page.locator(".portal-people .member").filter({ hasText: "Bo Invented" }).filter({ hasText: "Suspenderet" });
     const suspendedShown = await suspendedRow.waitFor({ timeout: 10_000 }).then(
       () => true,
