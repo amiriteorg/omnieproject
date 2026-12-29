@@ -1379,7 +1379,15 @@ function ApproveDialog({
             <AlertDialogTitle className="text-lead text-ink">{fill(a.title, { number: d?.bill.body.number ?? "" })}</AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="grid gap-1 text-body text-ink-2">
-                <p className="m-0">{d ? fill(a.body, { firm: d.row.firm.body.name, amount: kr(lang, d.bill.body.amount) }) : ""}</p>
+                <p className="m-0">
+                  {d
+                    ? fill(a.body, {
+                        firm: d.row.firm.body.name,
+                        date: formatDate(lang, d.bill.body.date),
+                        amount: kr(lang, d.bill.body.amount),
+                      })
+                    : ""}
+                </p>
                 <p className="approve-frozen m-0 flex items-start gap-1.5 text-note text-ink-3">
                   <Icon name="closed" size={13} className="mt-[2px]" />
                   {/* "e-conomic" kept whole where the line wraps, as the key figures keep it. */}

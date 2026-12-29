@@ -1133,6 +1133,10 @@ export function CrewView({
         <PersonDialog
           t={t}
           person={editing.person}
+          warnings={[
+            doubles.some((d) => d.person.id === editing.person?.id) ? t.crew.doubleMark : null,
+            clashes.some((c) => c.person.id === editing.person?.id) ? t.crew.awayMark : null,
+          ].filter((w) => w !== null)}
           people={plan.people}
           saving={saving}
           onClose={() => setEditing(null)}
@@ -1629,6 +1633,7 @@ function Dialog({
 function PersonDialog({
   t,
   person,
+  warnings,
   people,
   saving,
   onClose,
@@ -1637,6 +1642,8 @@ function PersonDialog({
 }: {
   t: DesktopUi;
   person: CrewPerson | null;
+  /** What the mark beside their name is for: a finger has no tip to read it in. */
+  warnings: readonly string[];
   people: readonly CrewPerson[];
   saving: boolean;
   onClose: () => void;
@@ -1661,6 +1668,12 @@ function PersonDialog({
         }}
       >
         <h2 className={DIALOG_TITLE}>{title}</h2>
+        {warnings.map((text) => (
+          <p key={text} className="crew-person-warning m-0 flex items-start gap-1.5 text-body text-warn">
+            <Icon name="attention" size={15} className="mt-[2px]" />
+            <span>{text}</span>
+          </p>
+        ))}
         <label className={LABEL}>
           <span className={cn("crew-label", FIELD_LABEL)}>{t.crew.name}</span>
           <input

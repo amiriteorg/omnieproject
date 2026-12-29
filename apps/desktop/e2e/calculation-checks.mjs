@@ -1123,6 +1123,47 @@ for (const theme of ["light", "dark"]) {
   await pg.close();
 }
 
+// 2026-12-29: on a phone the budget lines' sums stood past the edge, a type's menu alone on a row, and a new line's field
+// didn't say what it was for.
+for (const width of [320, 390]) {
+  const pg = await page(width);
+  await pg.evaluate(() => {
+    location.hash = "#/kalkulationer";
+  });
+  await openDraft(pg);
+  await pg
+    .getByLabel(/^Mængde, linje 1/)
+    .first()
+    .fill("1250");
+  await pg
+    .getByLabel(/^Mængde, linje 1/)
+    .first()
+    .blur();
+  await pg.getByRole("button", { name: "Tilføj linje" }).first().click();
+  const got = await pg.evaluate(() => {
+    const budget = document.querySelector('[aria-labelledby="calc-budget"] table');
+    const right = budget.closest("section").getBoundingClientRect().right;
+    const sums = [...budget.querySelectorAll("tbody td")].filter((e) => /\d/.test(e.innerText));
+    const group = document.querySelector(".calc-group");
+    const name = group.querySelector("input").getBoundingClientRect();
+    const more = group.querySelector('button[aria-haspopup="menu"]').getBoundingClientRect();
+    return {
+      sums: sums.length,
+      past: sums.filter((e) => e.getBoundingClientRect().right > right).map((e) => e.innerText),
+      cut: [...document.querySelectorAll(".calc-lines input")]
+        .filter((e) => /^[\d.,]+$/.test(e.value) && e.scrollWidth > e.clientWidth + 1)
+        .map((e) => e.value),
+      menu: Math.abs(more.top + more.height / 2 - name.top - name.height / 2) < 12,
+      empty: [...group.querySelectorAll('.calc-lines [aria-label^="Beskrivelse, linje"]')].find((e) => e.value === "")?.placeholder,
+    };
+  });
+  check(`the budget lines' sums are on a phone's screen (${width})`, got.sums > 8 && got.past.length === 0, JSON.stringify(got.past));
+  check(`no figure of a line is cut on a phone (${width})`, got.cut.length === 0, got.cut.join(" | "));
+  check(`a type's menu is beside its name (${width})`, got.menu);
+  check(`an empty line says what it is for (${width})`, got.empty === "Beskrivelse", got.empty);
+  await pg.close();
+}
+
 check("no errors in the page", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log(results.join("\n"));

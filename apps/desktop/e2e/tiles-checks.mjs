@@ -1383,6 +1383,10 @@ for (const theme of ["light", "dark"]) {
     jonas === "Sat på, mens de er væk, i en af disse uger",
     jonas ?? "none",
   );
+  // A finger has no tip: pressed, the person's own form says what the mark is for (2026-12-29).
+  await crew.locator(".crew-row", { hasText: "Jonas Dahl" }).locator(".crew-double-mark").click();
+  const says = await crew.getByRole("dialog").locator(".crew-person-warning").allInnerTexts();
+  check("the mark pressed, their form says why", says.join() === "Sat på, mens de er væk, i en af disse uger", says.join());
   await crew.context().close();
 }
 

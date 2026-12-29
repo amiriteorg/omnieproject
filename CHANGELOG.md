@@ -6,6 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **An estimate on a phone shows every figure.** The budget lines' sums stood past the screen's edge; each line now has its cost and price under its name,
+  and a line reads "1 stk × 18.500". A type's menu is beside its name. An invoice's date is in its approval, and the crew plan's mark says why when
+  pressed. An approved estimate can be copied from its own note.
 - **The app hands the job on.** I dag shows each role what the one before them left: a won offer without a budget, a signed extra missing from the budget,
   an instalment to invoice, invoices and hours to approve. All that needs no look is approved in one press. It is offered to the four office roles; an auditor
   opens on Projekter.
