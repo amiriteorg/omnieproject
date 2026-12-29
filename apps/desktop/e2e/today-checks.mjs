@@ -55,7 +55,7 @@ const audit = async (pg) => {
   });
 };
 const VALBY = "046 Valby Langgade 60";
-const FOCUSED_NEXT = "Godkend 60.000,00 kr. af faktura KF-131 fra Fugemester Nord ApS";
+const FOCUSED_NEXT = "Godkend 60.000 kr. af faktura KF-131 fra Fugemester Nord ApS";
 
 // ── What waits, and an instalment invoiced ──
 {
@@ -64,13 +64,13 @@ const FOCUSED_NEXT = "Godkend 60.000,00 kr. af faktura KF-131 fra Fugemester Nor
   await toToday(pg);
   check(
     "it leads with what it is worth to act, and what waits",
-    (await says(pg)) === "592 t kr. kan faktureres, og 5 fakturaer venter på dig",
+    (await says(pg)) === "592 t kr. kan faktureres, og 6 godkendelser venter på dig",
     await says(pg),
   );
   const due = flat(await task(pg, VALBY).first().innerText());
   check(
     "the instalment past its day says its project, name, how late and how much",
-    due.includes("Betaling efter montage af altaner og døre") && due.includes("12 dage over tid") && due.includes("591.500"),
+    due.includes("Betaling efter montage af altaner og døre") && due.includes("12 dage over 591.500") && due.includes("591.500"),
     due,
   );
   const number = pg.getByLabel(`Fakturanummer, Betaling efter montage af altaner og døre, ${VALBY}`, { exact: true });
@@ -85,7 +85,7 @@ const FOCUSED_NEXT = "Godkend 60.000,00 kr. af faktura KF-131 fra Fugemester Nor
   await pg.getByText("Faktureret · 2052").waitFor();
   check(
     "the number and Enter mark it invoiced, with Fortryd; the sentence follows at once",
-    (await says(pg)) === "5 fakturaer venter på dig" &&
+    (await says(pg)) === "6 godkendelser venter på dig" &&
       (await task(pg, VALBY)
         .first()
         .getByRole("button", { name: /^Fortryd/ })
@@ -152,16 +152,17 @@ const FOCUSED_NEXT = "Godkend 60.000,00 kr. af faktura KF-131 fra Fugemester Nor
   await pg.waitForFunction(() => document.activeElement?.getAttribute("aria-label")?.startsWith("Godkend 169.490"));
   check(
     "Enter, Enter: two approved, each with its Fortryd, the sentence counting down",
-    (await pg.locator(".today-decide [data-done]").count()) === 2 && (await says(pg)).endsWith("3 fakturaer venter på dig"),
+    (await pg.locator(".today-decide [data-done]").count()) === 2 && (await says(pg)).endsWith("4 godkendelser venter på dig"),
     await says(pg),
   );
-  check("…and nothing has moved", JSON.stringify(await tops(pg)) === JSON.stringify(were));
+  const now = await tops(pg);
+  check("…and nothing has moved", JSON.stringify(now) === JSON.stringify(were), `${were} | ${now}`);
   const axeGoing = await audit(pg);
   check("axe, with things done and to be taken back", axeGoing.length === 0, axeGoing.join(", "));
   const partial = flat(await task(pg, "Nordlys Altanmontage").innerText());
   check(
     "one beyond the work says what can be approved of it, and why",
-    partial.includes("169.490 af 195.000") && partial.includes("ud over arbejdet"),
+    partial.includes("169.490 af 195.000") && partial.includes("25.510 kr. over stade"),
     partial,
   );
   const unjudged = task(pg, "Glasværket Amager");
@@ -193,14 +194,53 @@ const FOCUSED_NEXT = "Godkend 60.000,00 kr. af faktura KF-131 fra Fugemester Nor
     (await task(pg, "Fugemester Nord").count()) === 0 && (await task(pg, "Højt & Sikkert").count()) === 1,
   );
   // What is written elsewhere, with the way there.
-  await task(pg, "Timer for november 2026").getByRole("button", { name: "Åbn Timer" }).click();
+  await task(pg, "1 timeseddel, november 2026").getByRole("button", { name: "Åbn Timer" }).click();
   await pg.getByRole("heading", { name: "Timer", level: 1 }).waitFor();
   await toToday(pg);
-  await task(pg, "Solgt uden betalingsplan").getByRole("button", { name: "Lav betalingsplan" }).click();
+  await task(pg, "Uden betalingsplan").getByRole("button", { name: "Lav betalingsplan" }).click();
   await pg.locator(".payment-plan-editor").waitFor();
   check(
     "a job sold without a payment plan starts one",
     (await pg.getByRole("heading", { level: 1 }).innerText()).includes("048 Lyngby Hovedgade 22"),
+  );
+  await pg.close();
+}
+
+// ── The job handed on ──
+// The walk through a job, 2026-12-28: a won quote waited for its approval, and management's I dag said all was decided.
+{
+  const pg = await page();
+  await toToday(pg);
+  const quote = task(pg, "Parkvej 60");
+  check(
+    "a won quote waits to be approved, with whose it is and what it is worth",
+    flat(await quote.innerText()) === "Parkvej 60 Vundet tilbud · Andelsforeningen Parken 1.164.800 Se" &&
+      (await quote.getByRole("button", { name: "Se og godkend: Vundet tilbud, Parkvej 60" }).count()) === 1,
+    flat(await quote.innerText()),
+  );
+  check(
+    "many jobs sold without a budget are one thing to do, not a list of them",
+    (await task(pg, "6 job uden budget").count()) === 1 && (await task(pg, /Uden budget/).count()) === 0,
+  );
+  await task(pg, "6 job uden budget").getByRole("button", { name: "Åbn Budgetter" }).click();
+  await pg.locator(".budgets-ready").waitFor();
+  check("…and lead to Budgetter", (await pg.evaluate(() => location.hash)) === "#/budgetter");
+  await toToday(pg);
+  await quote.getByRole("button", { name: "Se og godkend: Vundet tilbud, Parkvej 60" }).click();
+  await pg.locator(".calculation-editor").waitFor();
+  await pg
+    .getByRole("button", { name: /^Godkend/ })
+    .first()
+    .click();
+  const dialog = pg.getByRole("alertdialog");
+  await dialog.getByRole("textbox", { name: "Hvorfor den godkendes" }).fill("Kunden har sagt ja");
+  await dialog.getByRole("button", { name: /^Godkend/ }).click();
+  await dialog.waitFor({ state: "detached" });
+  await toToday(pg);
+  check(
+    "approved, it no longer waits, and is a job to budget",
+    (await task(pg, "Parkvej 60").count()) === 0 && (await task(pg, "7 job uden budget").count()) === 1,
+    await says(pg),
   );
   await pg.close();
 }
@@ -246,7 +286,8 @@ const FOCUSED_NEXT = "Godkend 60.000,00 kr. af faktura KF-131 fra Fugemester Nor
       (await pg.evaluate(() => scrollY)) === 0,
     await lists(),
   );
-  const five = pg.locator(".today-decide [data-task]");
+  // The invoices, below the quote that waits.
+  const five = pg.locator(".today-decide [data-task]").filter({ hasNot: pg.getByRole("button", { name: /^Se og godkend/ }) });
   await five
     .first()
     .getByRole("button", { name: /^Godkend/ })
@@ -260,7 +301,7 @@ const FOCUSED_NEXT = "Godkend 60.000,00 kr. af faktura KF-131 fra Fugemester Nor
     (await five.count()) === 5 && (await pg.locator(".today-decide [data-done]").count()) === 0,
   );
   await tile("Følg op").click();
-  check("…and what to follow up", (await lists()) === "today-follow" && (await pg.locator(".today-follow [data-task]").count()) === 5);
+  check("…and what to follow up", (await lists()) === "today-follow" && (await pg.locator(".today-follow [data-task]").count()) === 6);
   await tile("Fakturér").click();
   const number = pg.locator(".today-invoice input").first();
   await number.fill("2052");
@@ -300,13 +341,19 @@ const FOCUSED_NEXT = "Godkend 60.000,00 kr. af faktura KF-131 fra Fugemester Nor
   const says = flat(await order.innerText());
   check(
     "an order expected last month is asked about, with its project and amount",
-    says.includes("038 Østerbrogade 88") && says.includes("Faktura ventet i november 2026") && says.includes("22.000"),
+    says.includes("038 Østerbrogade 88") && says.includes("Ventet i november 2026") && says.includes("22.000"),
     says,
   );
+  // In sight before it is pressed, so what is measured is the page and not the check scrolling down to it.
+  await order.getByRole("button", { name: /^Fakturaen er bogført/ }).scrollIntoViewIfNeeded();
   const were = await tops(pg);
   await order.getByRole("button", { name: /^Fakturaen er bogført/ }).click();
   await order.getByText("Fjernet").waitFor();
-  check("booked, it is taken out in its place, and nothing moves", JSON.stringify(await tops(pg)) === JSON.stringify(were));
+  check(
+    "booked, it is taken out in its place, and nothing moves",
+    JSON.stringify(await tops(pg)) === JSON.stringify(were),
+    `${were} | ${await tops(pg)}`,
+  );
   check("and that is heard", (await heard(pg)).includes("er fjernet fra det disponerede"), await heard(pg));
   await order.getByRole("button", { name: /^Fortryd/ }).click();
   await order.getByRole("button", { name: /^Fakturaen er bogført/ }).waitFor();

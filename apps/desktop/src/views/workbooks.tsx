@@ -738,6 +738,8 @@ export function WorkbooksView({
   const nameOf = new Map(projects.map((p) => [p.number, p.name]));
   const colours = projectColours(projects.map((p) => p.number));
   const sheets = data ? budgetFiles(data, budget.at) : [];
+  /** A firm whose projects have no Budgetark: none is missing, and Tilføj Excel still takes one. */
+  const without = sheets.length === 0 && (data?.projects.length ?? 0) > 0 && !capabilities.folderPicker;
   const words = query.trim().toLocaleLowerCase("da").split(/\s+/).filter(Boolean);
   const found = (...of: readonly (string | null | undefined)[]) => {
     const said = of.join(" ").toLocaleLowerCase("da");
@@ -871,7 +873,7 @@ export function WorkbooksView({
       {!coming && looking && counts.all === 0 ? <p className="m-0 px-1 text-ink-3">{f.nothing}</p> : null}
 
       <div className="grid gap-4" hidden={coming}>
-        {data !== null && (shownSheets.length > 0 || (!looking && sheets.length === 0 && seen === "all")) ? (
+        {data !== null && (shownSheets.length > 0 || (!looking && sheets.length === 0 && seen === "all" && !without)) ? (
           <Panel aria-labelledby="excel-budget" className="overflow-clip pb-1">
             <PanelHead
               id="excel-budget"

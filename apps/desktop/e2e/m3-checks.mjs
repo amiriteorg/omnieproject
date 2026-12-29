@@ -98,7 +98,7 @@ const indicator = (el, ground) =>
     return Math.max(ratio(fill, under), ...rings.map((c) => ratio(over(c, fill), fill)));
   }, ground);
 
-// One size for every action (the owner, 2026-12-22: consistent on all pages): 28px, a page's, a panel's or a section's.
+// One size for every action (the owner, 2026-12-22: consistent on all pages): 32px, a page's, a panel's or a section's.
 for (const theme of ["dark"]) {
   const heights = {};
   {
@@ -143,7 +143,7 @@ for (const theme of ["dark"]) {
   );
   check(
     "every panel and section action is that height too",
-    ofPanel.length >= 5 && ofPanel.every((h) => near(h, ofPanel[0])) && near(ofPanel[0], ofPage[0]) && near(ofPage[0], 28),
+    ofPanel.length >= 5 && ofPanel.every((h) => near(h, ofPanel[0])) && near(ofPanel[0], ofPage[0]) && near(ofPage[0], 32),
     `${ofPanel.join(", ")} by ${ofPage[0]}`,
   );
   // WCAG 2.5.8: a target at least 24 px square, whatever the root font size.

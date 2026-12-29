@@ -7,6 +7,7 @@ import { Ring } from "../components/shell/mark.tsx";
 import { Skeleton } from "../components/ui/skeleton.tsx";
 import { Amount, errorText, Money, unbroken } from "../components.tsx";
 import { Icon } from "../icons.tsx";
+import { bySheet } from "../lib/by-sheet.ts";
 import { againstContract, compareCosts } from "../lib/cost-compare.ts";
 import type { EconomicCostLine, Finances, Portfolio, ProjectRow } from "../lib/ipc.ts";
 import { decimal } from "../lib/portfolio-months.ts";
@@ -138,9 +139,7 @@ function CompareCosts({
   const c = compareCosts(finances, lines);
   return (
     <>
-      <p className="economic-note m-0 mb-[6px] text-ink-3">
-        {c.matched === 0 && lines.length > 0 ? t.economic.noneMatch : t.economic.compareNote}
-      </p>
+      {c.matched === 0 && lines.length > 0 ? <p className="economic-note m-0 mb-[6px] text-ink-3">{t.economic.noneMatch}</p> : null}
       {/* Relative: the cells' screen-reader text is placed absolutely, and so stays inside the scroll, not past the page. */}
       <ScrollX className="relative">
         <table className="economic-compare mb-[10px] w-full border-collapse tabular-nums @max-md/work:text-body">
@@ -216,8 +215,7 @@ function CompareCosts({
       {c.economicOnly.length > 0 ? (
         <table className="economic-only mb-[10px] w-full border-collapse tabular-nums">
           <caption className="caption-top pb-[6px] text-left text-body text-ink-2">
-            <span className="font-medium">{t.economic.onlyEconomic}.</span>{" "}
-            <span className="text-ink-3">{t.economic.onlyEconomicNote}</span>
+            <span className="font-medium">{t.economic.onlyEconomic}</span>
           </caption>
           <tbody>
             {c.economicOnly.map((l, i) => (
@@ -309,7 +307,8 @@ export function EconomicCosts({
   const gives = read ? { costs: read.lines !== null && read.total !== null, invoiced: read.netInvoiced !== null } : economic.gives;
   const intro = !gives.costs ? t.economic.introInvoiced : !gives.invoiced ? t.economic.introCosts : t.economic.intro;
   // Beside the Budgetark where it has cost lines to compare with (not where its text was too much to read them).
-  const sheet = row.plan?.finances;
+  // The sheet's own lines beside e-conomic's.
+  const sheet = bySheet(row).plan?.finances;
   const finances = sheet && !sheet.leftOut && sheet.groups.some((g) => g.lines.length > 0) ? sheet : null;
   const count = read?.invoiceCount ?? 0;
   // The invoiced sentence around its amount, each half filled, so a language may put the count on either side.
@@ -345,6 +344,7 @@ export function EconomicCosts({
       </div>
       <AboutText about={about} className="economic-note mb-[10px]">
         <p>{intro}</p>
+        {finances ? <p>{t.economic.compareNote}</p> : null}
       </AboutText>
       {!read && !reading ? (
         <p className="economic-ask m-0 text-body text-ink-3">

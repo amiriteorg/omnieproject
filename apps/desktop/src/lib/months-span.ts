@@ -82,10 +82,12 @@ export function monthsSays(t: DesktopUi, lang: Lang, sum: MonthsSum, taken: bool
     invoicingUnknown && sum.invoiced.state === "unknown"
       ? f.saysInvoicedNotKnown
       : part(sum.invoiced, f.saysInvoiced, f.saysInvoicedUnknown, f.saysInvoicedTooLarge);
-  // It leads the sentence: a capital, as Danish months are written small.
+  // What leads the sentence has a capital, as Danish months are written small.
   const months = monthsPeriod(lang, sum);
-  const period = taken ? months.charAt(0).toUpperCase() + months.slice(1) : fill(f.saysUpTo, { month: sum.to.name });
+  const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+  const period = taken ? capital(months) : fill(f.saysUpTo, { month: sum.to.name });
   // Months with nothing in them say so, rather than "0,00 kr.", which reads as a figure the sheet gives.
   if (!sum.recorded) return fill(f.saysNothing, { period });
-  return fill(f.says, { period, cost, invoiced });
+  // Everything so far needs no period said: the months are drawn under it.
+  return taken ? fill(f.says, { period, cost, invoiced }) : capital(`${cost} · ${invoiced}`);
 }

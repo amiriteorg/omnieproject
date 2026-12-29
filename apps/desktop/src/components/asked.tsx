@@ -26,7 +26,7 @@ export function Asked({
   children,
 }: {
   title: string;
-  body: string;
+  body?: string;
   cancel: string;
   action: string;
   /** What the button says while it is done. */
@@ -35,12 +35,12 @@ export function Asked({
   /** Does it; answers what went wrong, or null and the dialog is closed. */
   run: (why: string) => Promise<string | null>;
   /** Asks for a reason, which it isn't done without. */
-  why?: { readonly label: string; readonly needed: string };
+  why?: { readonly label: string; readonly needed: string; readonly first?: string };
   wide?: boolean;
   children?: ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(why?.first ?? "");
   const [problem, setProblem] = useState<string | null>(null);
   const id = useId();
   const submit = async (e: FormEvent) => {
@@ -59,7 +59,7 @@ export function Asked({
         <form className="grid min-w-0 gap-4" onSubmit={(e) => void submit(e)}>
           <AlertDialogHeader>
             <AlertDialogTitle className="text-lead text-ink [overflow-wrap:anywhere]">{title}</AlertDialogTitle>
-            <AlertDialogDescription className="text-body text-ink-2">{body}</AlertDialogDescription>
+            <AlertDialogDescription className={cn("text-body text-ink-2", !body && "sr-only")}>{body ?? title}</AlertDialogDescription>
           </AlertDialogHeader>
           {children}
           {why ? (

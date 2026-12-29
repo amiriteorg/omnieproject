@@ -9,8 +9,8 @@ import { type Finger, type Held, sideways } from "../lib/sideways.ts";
 import type { MoneyMonth, StadeRow } from "../lib/stade-record.ts";
 import { spaced } from "../lib/timeline.ts";
 import { cn } from "../lib/utils.ts";
-import { amount } from "./calculation-editor.tsx";
 import { CELL, HEAD, NUM, TABLE } from "./finances.tsx";
+import { amount } from "./record-words.tsx";
 
 // The stade's two charts (module 6), drawn to the dataviz method: a project's work done beside what it has invoiced, month
 // by month, the gap between them washed in the colour of whichever is ahead; and across the projects, where the money is:

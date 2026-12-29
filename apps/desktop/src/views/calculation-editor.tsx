@@ -1,34 +1,11 @@
-import type {
-  BudgetLine,
-  Calculation,
-  CalculationFigures,
-  CalculationLine,
-  ChangeOrderProblem,
-  Dec,
-  Figure,
-  PaymentPlanProblem,
-  QuoteProblem,
-  QuoteStage,
-  RoundingStep,
-  SubcontractProblem,
-} from "@omnie/finance";
-import {
-  CALCULATION_LIMITS,
-  CHANGE_ORDER_PROBLEMS,
-  HOURS_PROBLEMS,
-  type HoursProblem,
-  PAYMENT_PLAN_PROBLEMS,
-  QUOTE_PROBLEMS,
-  ROUNDING_STEPS,
-  SUBCONTRACT_PROBLEMS,
-} from "@omnie/finance";
+import type { BudgetLine, Calculation, CalculationFigures, CalculationLine, Dec, Figure, QuoteStage, RoundingStep } from "@omnie/finance";
+import { CALCULATION_LIMITS, ROUNDING_STEPS } from "@omnie/finance";
 import { type DesktopUi, fill, formatAmount, formatDateTime, formatPercent, type Lang } from "@omnie/localization";
 import {
   type ComponentProps,
   type FormEvent,
   type ClipboardEvent as ReactClipboardEvent,
   type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
   useCallback,
   useEffect,
   useId,
@@ -51,7 +28,7 @@ import {
   AlertDialogTitle,
 } from "../components/ui/alert-dialog.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { errorText, KPI_NOTE, Money } from "../components.tsx";
+import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import {
   addGroup,
@@ -101,24 +78,24 @@ import {
   type VersionInfo,
 } from "../lib/records.ts";
 import { cellsSaid } from "../lib/sheet-back.ts";
+import { shortDay } from "../lib/short-day.ts";
 import { useUndoKey } from "../lib/undo-key.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { cameBack, hasSheets, openAsSheet } from "../lib/workbooks/handoff.ts";
 import { SheetMessage, type SheetSaid, useKeepNext } from "./as-sheet.tsx";
-import { fieldInError, NARROW, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
+import { fieldInError, NARROW, NameField, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
 import { calculationSheet, calculationSince, readCalculationFile, saveCalculationFile } from "./calculation-file-actions.tsx";
 import { OfferPanel, type SavedOffer } from "./offer-panel.tsx";
 import { PriceSplit } from "./price-split.tsx";
 import { QuoteStrip } from "./quote-card.tsx";
+import { Answer, amount, Beside, FailureBanner, FIGURES, failureText, KIND, Lossy, money } from "./record-words.tsx";
 
 // One sales calculation (module 1): its types and their lines, the price by a rule, the key figures and the cost and price
 // per budget line, worked out by @omnie/finance as the portal does on saving, so what the page shows is what is kept. Each
 // change is a step that Undo takes back. Saved as a new version of the record (ADR-0010): one saved from a version that
 // isn't the newest any more says who saved in between and lets the person open theirs or save on top. Approving it, with
 // a reason, freezes it; an approved one is read, and copied to work from.
-
-export const KIND = "calculation" satisfies RecordKind;
 
 /** What the person is working on: the calculation, and the record's title and project. */
 export interface Working {
@@ -171,78 +148,11 @@ const seen = new Map<string, Calculation>();
 const sameWorking = (a: Working, b: Working): boolean =>
   a.title.trim() === b.title.trim() && a.project === b.project && sameCalculation(a.calculation, b.calculation);
 
-export const money = (lang: Lang, d: Dec): ReactNode => <Money rolls lang={lang} amount={d.toDecimalPlaces(2).toFixed()} />;
-/** An amount in a table or a sentence, to the krone where it is whole and to the øre where it isn't, with a true minus. */
-export const amount = (lang: Lang, d: Dec): string =>
-  formatAmount(lang, d.toDecimalPlaces(2).toFixed(), d.toDecimalPlaces(2).isInteger() ? 0 : 2).replace(/^-/, "\u2212");
-
-const CELL = "px-0 py-0.5 align-top";
+const CELL = "px-0 py-0.5 align-top pointer-coarse:px-0.5 pointer-coarse:py-0.5 pointer-coarse:align-middle";
 const HEAD = "px-2 pt-1 pb-1 text-left align-bottom font-normal text-note text-ink-3";
 /** A property beside the work: its word, and what it is. */
 const PROP = "grid grid-cols-[86px_minmax(0,1fr)] items-center gap-x-1 min-h-8";
 const ITEMS_LIST = "calc-known-items";
-
-/** A key figure: its label, the amount large, or a dash with why it isn't known; a line under it. */
-export function Key({ label, value, note }: { label: string; value: ReactNode | null; note: ReactNode }) {
-  return (
-    <div className="kpi min-w-0 px-[18px] pt-[16px] pb-[17px]">
-      <dt className="text-body text-ink-3">{label}</dt>
-      <dd className="m-0 mt-[6px] whitespace-nowrap font-medium text-lead leading-[1.2] tracking-[-0.015em] tabular-nums">
-        {value ?? <span className="text-ink-3">–</span>}
-      </dd>
-      {note ? <dd className={KPI_NOTE}>{note}</dd> : null}
-    </div>
-  );
-}
-
-/** A record's figures in one row: the one it is opened for, and what explains it at the right, on the same line. */
-export const FIGURES = "kpis record-figures m-0 flex flex-wrap items-baseline gap-x-8 gap-y-4";
-
-/** The one figure a page is opened for: its word small over it, the amount the largest thing there is. */
-export function Answer({ label, value, note }: { label: string; value: ReactNode | null; note: ReactNode }) {
-  return (
-    <div className="kpi mr-auto min-w-0 @max-[480px]/work:w-full">
-      <dt className="text-ink-3">{label}</dt>
-      <dd className="m-0 mt-0.5 whitespace-nowrap font-semibold text-answer leading-[1.15] tracking-[-0.028em] tabular-nums @max-[420px]/work:text-[28px]">
-        {value ?? <span className="text-ink-3">–</span>}
-      </dd>
-      {note ? <dd className={KPI_NOTE}>{note}</dd> : null}
-    </div>
-  );
-}
-
-/** What stands beside the answer and explains it: small, so it is second. */
-export function Beside({
-  label,
-  value,
-  note = null,
-  tip,
-}: {
-  label: string;
-  value: ReactNode | null;
-  note?: ReactNode;
-  tip?: string | undefined;
-}) {
-  return (
-    <div className="kpi min-w-0 pb-1" title={tip}>
-      <dt className="text-ink-3 text-note">{label}</dt>
-      <dd className="m-0 mt-0.5 whitespace-nowrap font-medium text-title tabular-nums">{value ?? <span className="text-ink-3">–</span>}</dd>
-      {note ? <dd className={KPI_NOTE}>{note}</dd> : null}
-    </div>
-  );
-}
-
-/** A figure at a loss: in the bad colour beside the attention icon, so the loss isn't said by colour alone. */
-export function Lossy({ loss, children }: { loss: boolean; children: ReactNode }) {
-  return loss ? (
-    <span className="inline-flex items-center gap-1.5 text-bad">
-      <Icon name="attention" size={18} className="shrink-0" />
-      {children}
-    </span>
-  ) : (
-    children
-  );
-}
 
 const why = (t: DesktopUi, figure: Figure<Dec>): string | null =>
   figure.known
@@ -266,6 +176,7 @@ export function CalculationEditor({
   openNew,
   sender,
   toBudgets,
+  toCompany,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -283,6 +194,8 @@ export function CalculationEditor({
   sender: string;
   /** Budgetter, told to make this calculation, once approved, into a budget. */
   toBudgets?: ((target: { readonly kind: "make"; readonly calculation: string }) => void) | undefined;
+  /** Indstillinger, where the organization writes what it is on its offers. */
+  toCompany?: (() => void) | undefined;
 }) {
   const c = t.calculation;
   // Changes kept from before (the list, another place) are put back over what is read.
@@ -613,7 +526,7 @@ export function CalculationEditor({
   const shown =
     head && viewing !== null ? { id: head.id, version: viewing } : head && !dirty ? { id: head.id, version: head.version } : null;
   const summary = head
-    ? fill(c.version, { version: viewing ?? head.version, when: formatDateTime(lang, head.updatedAt), name: nameOf(head.updatedBy) })
+    ? fill(c.version, { version: viewing ?? head.version, when: shortDay(lang, head.updatedAt.slice(0, 10)), name: nameOf(head.updatedBy) })
     : c.notSavedYet;
 
   return (
@@ -623,6 +536,17 @@ export function CalculationEditor({
         parent={{ label: backLabel ?? c.back, go: close }}
         className="mb-0"
         title={working.title.trim() || c.newTitle}
+        rename={
+          editable
+            ? {
+                ref: titleField,
+                label: c.titleLabel,
+                value: working.title,
+                maxLength: 200,
+                change: (value) => step((w) => ({ ...w, title: plain(value, 200) }), "title"),
+              }
+            : undefined
+        }
         beside={
           // A saved draft says nothing here: how far its quote has come is said right under it. Nor does a new one: the line
           // under the title says it isn't saved yet.
@@ -734,18 +658,7 @@ export function CalculationEditor({
       <div className="quote-page grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-7 @min-[960px]/work:grid-cols-[minmax(0,1fr)_260px]">
         {/* What the page is opened for, first: its name, the price, and where the price goes. */}
         <div className="min-w-0">
-          <input
-            ref={titleField}
-            type="text"
-            aria-label={c.titleLabel}
-            placeholder={c.titleLabel}
-            className={cn(FIELD, QUIET_FIELD, "-ml-2 h-10 font-semibold text-figure tracking-[-0.018em]")}
-            maxLength={200}
-            disabled={!editable}
-            value={working.title}
-            onChange={(e) => step((w) => ({ ...w, title: plain(e.target.value, 200) }), "title")}
-          />
-          <dl aria-label={c.figures} className={cn(FIGURES, "quote-figures mt-5")}>
+          <dl aria-label={c.figures} className={cn(FIGURES, "quote-figures")}>
             <Answer
               label={c.price}
               value={figures.price.known ? money(lang, figures.price.value) : null}
@@ -760,11 +673,13 @@ export function CalculationEditor({
             <Beside label={c.cost} value={money(lang, figures.cost)} />
             <Beside
               label={c.margin}
+              short="DB"
               value={figures.margin.known ? <Lossy loss={loss}>{money(lang, figures.margin.value)}</Lossy> : null}
               note={loss ? c.loss : why(t, figures.margin)}
             />
             <Beside
               label={c.ratio}
+              short="DG"
               value={
                 figures.ratio.known ? (
                   <Lossy loss={loss}>{formatPercent(lang, figures.ratio.value.toDecimalPlaces(4).toFixed(), 1)}</Lossy>
@@ -868,6 +783,7 @@ export function CalculationEditor({
           id: head?.id ?? null,
           writes: mayWrite(role),
           erases: holds(role, ["organization-admin"]),
+          toCompany: toCompany && mayWrite(role, "settings") ? toCompany : null,
         }}
         failure={(f) => failureText(t, f)}
         saveFirst={editable && dirty ? () => save() : null}
@@ -1430,6 +1346,9 @@ function Budget({
     setName("");
     setProblem(null);
   };
+  // A small job is priced without budget lines: its budget has one line for all of it, so nothing is amiss,
+  // and there is nothing to list yet.
+  const plainJob = calc.budgetLines.length === 0;
   const off = !figures.undistributed.isZero();
   // Several lines, and every krone on one of several budget lines: more often forgotten than meant, so it is said.
   const used = calc.budgetLines.filter((_, i) => figures.budget[i] !== undefined && !figures.budget[i].cost.isZero());
@@ -1437,81 +1356,87 @@ function Budget({
   return (
     <Panel aria-labelledby="calc-budget">
       <PanelHead id="calc-budget" title={c.budget} info={c.budgetNote} />
-      <ScrollX className="px-3 pb-2">
-        <table className="w-full min-w-[480px] border-collapse">
-          <thead>
-            <tr>
-              <th className={cn(HEAD, "w-[12%]")}>{c.budgetNumber}</th>
-              <th className={HEAD}>{c.budgetName}</th>
-              <th className={cn(HEAD, "text-right")}>{c.budgetCost}</th>
-              <th className={cn(HEAD, "text-right")}>{c.budgetPrice}</th>
-              {editable ? <th className={HEAD} /> : null}
-            </tr>
-          </thead>
-          <tbody>
-            {calc.budgetLines.map((b, i) => {
-              const f = figures.budget[i];
-              return (
-                <tr key={b.number} className="border-border border-t">
-                  <td className={cn(CELL, "px-2 pt-2 tabular-nums")}>{b.number}</td>
-                  <td className={CELL}>
-                    <TextField
-                      className={QUIET_FIELD}
-                      value={b.name}
-                      label={`${c.budgetName}, ${b.number}`}
-                      max={CALCULATION_TEXT}
-                      disabled={!editable}
-                      onValue={(v) =>
-                        change(
-                          (x) =>
-                            setBudgetLines(
-                              x,
-                              x.budgetLines.map((y) => (y.number === b.number ? { ...y, name: v } : y)),
-                            ),
-                          `budget-name:${b.number}`,
-                        )
-                      }
-                    />
-                  </td>
-                  <td className={cn(CELL, "px-2 pt-2 text-right tabular-nums")}>{f ? amount(lang, f.cost) : "–"}</td>
-                  <td className={cn(CELL, "px-2 pt-2 text-right tabular-nums")}>{f?.price.known ? amount(lang, f.price.value) : "–"}</td>
-                  {editable ? (
-                    <td className={cn(CELL, "w-0")}>
-                      <RowButton
-                        aria-label={fill(c.removeBudgetLine, { number: b.number })}
-                        onClick={() =>
-                          change((x) =>
-                            setBudgetLines(
-                              x,
-                              x.budgetLines.filter((y) => y.number !== b.number),
-                            ),
-                          )
-                        }
-                      >
-                        <Icon name="remove" />
-                      </RowButton>
-                    </td>
-                  ) : null}
+      {plainJob ? null : (
+        <>
+          <ScrollX className="px-3 pb-2">
+            <table className="w-full min-w-[480px] border-collapse">
+              <thead>
+                <tr>
+                  <th className={cn(HEAD, "w-[12%]")}>{c.budgetNumber}</th>
+                  <th className={HEAD}>{c.budgetName}</th>
+                  <th className={cn(HEAD, "text-right")}>{c.budgetCost}</th>
+                  <th className={cn(HEAD, "text-right")}>{c.budgetPrice}</th>
+                  {editable ? <th className={HEAD} /> : null}
                 </tr>
-              );
-            })}
-            <tr className={cn("border-border border-t", off && "text-bad")}>
-              <td className={cn(CELL, "px-2 pt-2 pb-2")} colSpan={2}>
-                {c.undistributed}
-              </td>
-              <td className={cn(CELL, "px-2 pt-2 text-right tabular-nums")}>{amount(lang, figures.undistributed)}</td>
-              <td className={CELL} colSpan={editable ? 2 : 1} />
-            </tr>
-          </tbody>
-        </table>
-      </ScrollX>
-      <p className={cn("m-0 px-5 pb-3 text-body", off ? "text-bad" : "text-ink-3")} role="status">
-        {off
-          ? fill(c.undistributedNote, { amount: amount(lang, figures.undistributed) })
-          : only
-            ? fill(c.distributedOne, { line: `${only.number} ${only.name}`.trim() })
-            : c.distributed}
-      </p>
+              </thead>
+              <tbody>
+                {calc.budgetLines.map((b, i) => {
+                  const f = figures.budget[i];
+                  return (
+                    <tr key={b.number} className="border-border border-t">
+                      <td className={cn(CELL, "px-2 pt-2 tabular-nums")}>{b.number}</td>
+                      <td className={CELL}>
+                        <NameField
+                          className={QUIET_FIELD}
+                          value={b.name}
+                          label={`${c.budgetName}, ${b.number}`}
+                          max={CALCULATION_TEXT}
+                          disabled={!editable}
+                          onValue={(v) =>
+                            change(
+                              (x) =>
+                                setBudgetLines(
+                                  x,
+                                  x.budgetLines.map((y) => (y.number === b.number ? { ...y, name: v } : y)),
+                                ),
+                              `budget-name:${b.number}`,
+                            )
+                          }
+                        />
+                      </td>
+                      <td className={cn(CELL, "px-2 pt-2 text-right tabular-nums")}>{f ? amount(lang, f.cost) : "–"}</td>
+                      <td className={cn(CELL, "px-2 pt-2 text-right tabular-nums")}>
+                        {f?.price.known ? amount(lang, f.price.value) : "–"}
+                      </td>
+                      {editable ? (
+                        <td className={cn(CELL, "w-0")}>
+                          <RowButton
+                            aria-label={fill(c.removeBudgetLine, { number: b.number })}
+                            onClick={() =>
+                              change((x) =>
+                                setBudgetLines(
+                                  x,
+                                  x.budgetLines.filter((y) => y.number !== b.number),
+                                ),
+                              )
+                            }
+                          >
+                            <Icon name="remove" />
+                          </RowButton>
+                        </td>
+                      ) : null}
+                    </tr>
+                  );
+                })}
+                <tr className={cn("border-border border-t", off && "text-bad")}>
+                  <td className={cn(CELL, "px-2 pt-2 pb-2")} colSpan={2}>
+                    {c.undistributed}
+                  </td>
+                  <td className={cn(CELL, "px-2 pt-2 text-right tabular-nums")}>{amount(lang, figures.undistributed)}</td>
+                  <td className={CELL} colSpan={editable ? 2 : 1} />
+                </tr>
+              </tbody>
+            </table>
+          </ScrollX>
+          <p className={cn("m-0 px-5 pb-3 text-body", off ? "text-bad" : "text-ink-3")} role="status">
+            {off
+              ? fill(c.undistributedNote, { amount: amount(lang, figures.undistributed) })
+              : only
+                ? fill(c.distributedOne, { line: `${only.number} ${only.name}`.trim() })
+                : c.distributed}
+          </p>
+        </>
+      )}
       {editable ? (
         <form className="flex flex-wrap items-start gap-2 border-border border-t px-5 py-3" onSubmit={add}>
           <input
@@ -1763,134 +1688,6 @@ export function Approve({
       </AlertDialog>
     </>
   );
-}
-
-export function FailureBanner({
-  t,
-  lang,
-  kind = KIND,
-  failure,
-  nameOf,
-  takeTheirs,
-  saveOnTop,
-  busy,
-}: {
-  t: DesktopUi;
-  lang: Lang;
-  kind?: RecordKind;
-  failure: RecordsFailure;
-  nameOf: (person: string | null) => string;
-  takeTheirs: () => void;
-  saveOnTop: (version: number) => void;
-  busy: boolean;
-}) {
-  const c = t.calculation;
-  if (failure.code === "conflict") {
-    const theirs = failure.head;
-    return (
-      <div className="banner warning m-0 calc-conflict" role="alert">
-        <p className="m-0">
-          {fill(c.conflict, {
-            name: failure.names[theirs.updatedBy] ?? nameOf(theirs.updatedBy),
-            version: theirs.version,
-            when: formatDateTime(lang, theirs.updatedAt),
-          })}
-        </p>
-        <p className="m-0 mt-2 flex flex-wrap gap-3">
-          <button type="button" className={LINK} onClick={takeTheirs}>
-            {c.takeTheirs}
-          </button>
-          <button type="button" className={LINK} disabled={busy} onClick={() => saveOnTop(theirs.version)}>
-            {c.saveOnTop}
-          </button>
-        </p>
-      </div>
-    );
-  }
-  return (
-    <div className="banner critical m-0" role="alert">
-      {failureText(t, failure, kind)}
-      {failure.code === "approved" ? (
-        <>
-          {" "}
-          <button type="button" className={LINK} onClick={takeTheirs}>
-            {c.takeTheirs}
-          </button>
-        </>
-      ) : null}
-    </div>
-  );
-}
-
-const isChangeOrderRule = (rule: string): rule is ChangeOrderProblem => (CHANGE_ORDER_PROBLEMS as readonly string[]).includes(rule);
-/** A rule of the hours kinds (module 7): a crew, a timesheet, the rates. */
-const isQuoteRule = (rule: string): rule is QuoteProblem => (QUOTE_PROBLEMS as readonly string[]).includes(rule);
-const isHoursRule = (rule: string): rule is HoursProblem => (HOURS_PROBLEMS as readonly string[]).includes(rule);
-/** A rule of the subcontractor kinds (module 8). */
-const isSubcontractRule = (rule: string): rule is SubcontractProblem => (SUBCONTRACT_PROBLEMS as readonly string[]).includes(rule);
-/** A rule only a payment plan has. */
-const isPlanRule = (rule: string): rule is (typeof PAYMENT_PLAN_PROBLEMS)[number] =>
-  (PAYMENT_PLAN_PROBLEMS as readonly string[]).includes(rule);
-
-/** What a failure says to the person; about a budget, a change order, a payment plan or a stade where `kind` is one. */
-export function failureText(t: DesktopUi, failure: RecordsFailure, kind: RecordKind = KIND): string {
-  const c = t.calculation;
-  if (failure.code === "bad-record") {
-    const fields = failure.problems
-      .slice(0, 5)
-      .map((p) => `${p.path} (${c.fieldProblem[p.problem as keyof DesktopUi["calculation"]["fieldProblem"]] ?? p.problem})`)
-      .join(", ");
-    const said =
-      kind === "budget"
-        ? t.budgets.failure["bad-record"]
-        : kind === "change-order"
-          ? t.changeOrderRecords.failure["bad-record"]
-          : kind === "payment-plan"
-            ? t.paymentPlans.failure["bad-record"]
-            : kind === "stade"
-              ? t.stade.failure["bad-record"]
-              : kind === "timesheet"
-                ? t.timesheets.failure["bad-record"]
-                : kind === "crew"
-                  ? t.fitters.failure["bad-record"]
-                  : kind === "rates"
-                    ? t.hourRates.failure["bad-record"]
-                    : kind === "subcontract"
-                      ? t.subcontracts.failure["bad-record"]
-                      : kind === "subcontract-invoice"
-                        ? t.subcontracts.failure["bad-invoice"]
-                        : kind === "settings"
-                          ? t.workflow.failure["bad-record"]
-                          : kind === "quote"
-                            ? t.quotes.failure["bad-record"]
-                            : c.failure["bad-record"];
-    return fill(said, { fields });
-  }
-  if (failure.code === "bad-basis") {
-    const rule = failure.problem;
-    if (isChangeOrderRule(rule)) return t.changeOrderRecords.rules[rule];
-    if (rule === "stade-exists") return t.stade.rules[rule];
-    if (rule === "settings-exist") return t.workflow.rules[rule];
-    if (rule === "responsible-exists") return t.responsible.notKept;
-    if (isQuoteRule(rule)) return t.quotes.rules[rule];
-    if (isHoursRule(rule)) return t.timesheets.rules[rule];
-    if (isSubcontractRule(rule)) return t.subcontracts.rules[rule];
-    // A payment plan's rules in its own words: a budget's say "budget".
-    if (kind === "payment-plan" || isPlanRule(rule)) return t.paymentPlans.rules[rule as PaymentPlanProblem] ?? c.failure.unexpected;
-    return t.budgets.basis[rule];
-  }
-  if (failure.code === "not-found" && kind === "budget") return t.budgets.failure["not-found"];
-  if (failure.code === "not-found" && kind === "change-order") return t.changeOrderRecords.failure["not-found"];
-  if (failure.code === "not-found" && kind === "payment-plan") return t.paymentPlans.failure["not-found"];
-  if (failure.code === "not-found" && kind === "stade") return t.stade.failure["not-found"];
-  if (failure.code === "not-found" && kind === "timesheet") return t.timesheets.failure["not-found"];
-  if (failure.code === "not-found" && (kind === "subcontract" || kind === "subcontract-invoice"))
-    return t.subcontracts.failure["not-found"];
-  // A subcontractor's invoice approved was decided, and is kept as it was.
-  if (failure.code === "approved" && kind === "subcontract-invoice") return t.subcontracts.failure.approved;
-  // A change order approved is one signed.
-  if (failure.code === "approved" && kind === "change-order") return t.changeOrderRecords.failure.approved;
-  return c.failure[failure.code];
 }
 
 /** An approval's reason as the portal takes it: a line break kept, any other control character a space. */

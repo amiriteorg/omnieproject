@@ -26,7 +26,7 @@ async function page(portfolio = p) {
   await pg.locator(".tl-rows").waitFor();
   // The audit of 2026-12-22: the page had no answer. Of the projects under way, the one whose sheet ends first.
   const says = (await pg.locator(".timeline-says").innerText()).trim();
-  check("the page says first which project ends first, and when", /^Næste, der slutter: .+, [a-zæøå]+ \d{4}$/.test(says), says);
+  check("the page says first which project ends first, and when", /^Slutter: .+, [a-zæøå]+ \d{4}$/.test(says), says);
   check(
     "the timeline is the current place in the sidebar",
     (await pg.locator(".places").getByRole("button", { name: "Tidslinje" }).getAttribute("aria-current")) === "page",
@@ -95,10 +95,7 @@ async function page(portfolio = p) {
   const text = await pg.locator(".view").innerText();
   const danish = ["måneder", "projekter", "Tidslinje", "Kun i gang", "Arkets"].filter((w) => text.includes(w));
   check("in English, no Danish words", danish.length === 0, danish.join(", "));
-  check(
-    "English singular notes",
-    text.includes("1 Budgetark has months without a year") && text.includes("1 project has no Budgetark yet"),
-  );
+  check("English singular notes", text.includes("1 Budgetark has months without a year") && text.includes("1 without a Budgetark"));
   await pg.close();
 }
 {
@@ -125,7 +122,7 @@ async function page(portfolio = p) {
   await pg.getByRole("heading", { name: "Tidslinje", level: 1 }).waitFor();
   check(
     "with no Budgetark at all, it says where Budgetarks go",
-    (await pg.getByText("Læg Budgetarkene i mappen under Indstillinger → Budgetark").count()) === 1,
+    (await pg.getByText("tilføj et Budgetark").count()) === 1 && (await pg.getByRole("button", { name: "Tilføj Budgetark" }).count()) === 1,
   );
   await pg.close();
 }

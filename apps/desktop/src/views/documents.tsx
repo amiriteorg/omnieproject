@@ -46,7 +46,7 @@ const DRAWN: Readonly<Record<DocumentKind | "link", string>> = {
 };
 function Drawn({ of }: { of: DocumentKind | "link" }) {
   return (
-    <span aria-hidden="true" className="grid size-[36px] shrink-0 place-items-center rounded-[10px] bg-[var(--tint)]/14 text-[var(--tint)]">
+    <span aria-hidden="true" className="grid size-[36px] shrink-0 place-items-center rounded-[12px] bg-[var(--tint)]/14 text-[var(--tint)]">
       <svg
         width={20}
         height={20}

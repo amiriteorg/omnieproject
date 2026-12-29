@@ -1,5 +1,6 @@
+import { bySheet } from "./by-sheet.ts";
 import { currentMonth } from "./finances.ts";
-import { forecast } from "./forecast.ts";
+import { forecast, isClosed } from "./forecast.ts";
 import type { Close, ClosedFigure, ClosedProject, Closes, Commitment, CommitmentsUnknown, FingerprintKey, ProjectRow } from "./ipc.ts";
 import { decimal } from "./portfolio-months.ts";
 import { scaled } from "./sort.ts";
@@ -10,8 +11,12 @@ import { scaled } from "./sort.ts";
 // chunk that needs any of it, so the two are apart.
 
 /** The version of the calculation a close was made with: Hvor ender vi?'s rule (lib/forecast.ts), the figures kept and the
- * fingerprint's serialization. A change to any of them is a new version, so an old close is never read by a new rule unawares. */
-export const CALCULATION = 1;
+ * fingerprint's serialization. A change to any of them is a new version, so an old close is never read by a new rule unawares.
+ * 2 (2026-12-27): a project closed in e-conomic ends at what it cost. The figures of any other are as they were (`movedSince`). */
+export const CALCULATION = 2;
+
+/** Whether the calculation has changed for this project since the version a close of it was made with. */
+export const movedSince = (version: number, row: ProjectRow): boolean => version < 2 && isClosed(row);
 
 /** "2026-11" and how many months later: "2027-01" for 2. */
 export function addMonths(period: string, months: number): string {
@@ -30,10 +35,17 @@ export const monthsRead = (now: Date): readonly string[] => Array.from({ length:
 /** The months' files as read, one result each: the closes of every month that could be read, earlier months first, each file's
  * revision, and the name of each that couldn't (closes.rs `closes-2026-11.json`). One that can't be read hides no other (the
  * third review of #50). */
+export interface ReadCloses {
+  readonly closes: readonly Close[];
+  readonly revisions: ReadonlyMap<string, number>;
+  readonly unreadable: readonly string[];
+  /** Every month closed, where only the last ones' closes are read (lib/shared-kept.ts). */
+  readonly months?: readonly string[];
+}
 export function readMonths(
   months: readonly string[],
   got: readonly PromiseSettledResult<Partial<Closes> | null | undefined>[],
-): { readonly closes: readonly Close[]; readonly revisions: ReadonlyMap<string, number>; readonly unreadable: readonly string[] } {
+): ReadCloses {
   const closes: Close[] = [];
   const revisions = new Map<string, number>();
   const unreadable: string[] = [];
@@ -76,46 +88,13 @@ export const units = (f: ClosedFigure): bigint | null => ("known" in f ? scaled(
 /** A project's open commitments as its row carries them: none for a row without any recorded. */
 export const commitmentsOf = (row: ProjectRow): readonly Commitment[] | CommitmentsUnknown => row.commitments ?? [];
 
-/** The text hashed: the calculation's version, the month, the currency and the values, as JSON. A close is rechecked by its own
- * version (`Close.calculation`), so a later one never makes an earlier close look changed. */
-export const fingerprintText = (period: string, currency: string, values: readonly string[], version = CALCULATION): string =>
-  JSON.stringify([`omnie-close-fingerprint/${version}`, period, currency, ...values]);
-
-const hex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
-const fromHex = (text: string): Uint8Array<ArrayBuffer> => {
-  const bytes = new Uint8Array(text.length / 2);
-  for (let i = 0; i < bytes.length; i++) bytes[i] = Number.parseInt(text.slice(i * 2, i * 2 + 2), 16);
-  return bytes;
-};
-
-/** A new key for this installation, from this browser's random bytes: 32 for the key and 8 for its id, which names it in each
- * fingerprint (never derived from the key). Offered to the store, which keeps it only where none is kept yet. */
-export function newFingerprintKey(): FingerprintKey {
-  const take = (n: number) => crypto.getRandomValues(new Uint8Array(n));
-  return { id: hex(take(8)), key: hex(take(32)) };
-}
-
-/** HMAC-SHA256 of a text under a key, as 64 lowercase hex characters; null where this browser has no Web Crypto. */
-export async function hmacSha256(key: FingerprintKey, text: string): Promise<string | null> {
-  const subtle = typeof crypto !== "undefined" ? crypto.subtle : undefined;
-  if (!subtle) return null;
-  const k = await subtle.importKey("raw", fromHex(key.key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return hex(new Uint8Array(await subtle.sign("HMAC", k, new TextEncoder().encode(text))));
-}
-
 /** What makes the fingerprints' MACs under this installation's key: its id, and a MAC of a month's values under it. On the desktop
  * the key stays in Rust, which makes the MAC (`closes_fingerprint`); in the web build it is the key itself, through Web Crypto
- * (`webSigner`). Both over the same text, so a close compares wherever it was made. */
+ * (`webSigner`, lib/close-sign.ts). Both over the same text, so a close compares wherever it was made. */
 export interface FingerprintSigner {
   readonly id: string;
   readonly mac: (period: string, currency: string, values: readonly string[], version: number) => Promise<string | null>;
 }
-
-/** The web build's signer: the key read from its storage, and Web Crypto. */
-export const webSigner = (key: FingerprintKey): FingerprintSigner => ({
-  id: key.id,
-  mac: (period, currency, values, version) => hmacSha256(key, fingerprintText(period, currency, values, version)),
-});
 
 /** Whether a close can be made now: once what it reads besides the list is read, or known not to be readable (then those figures
  * are kept as missing, with why): the budget edits, and the commitments (their `unknown`). Never while one is still being read,
@@ -127,11 +106,12 @@ export const canClose = (edits: { readonly ready: boolean; readonly problem: str
 const HALF_ORE = 5_000_000_000n;
 
 /** How much worse the expected result is than at the close, as a positive amount, where it is worse by an øre or more; null
- * where it isn't, or either isn't known. The list's marker. */
-export function worsened(closed: ClosedProject, row: ProjectRow): string | null {
+ * where it isn't, or either isn't known. The list's marker. By the Budgetark's own figures, as the close was made. */
+export function worsened(closed: ClosedProject, shown: ProjectRow): string | null {
+  const row = bySheet(shown);
   if (!row.plan) return null;
   const then = units(closed.expectedResult);
-  const result = forecast(row.plan, row.costToDate, commitmentsOf(row)).result;
+  const result = forecast(row.plan, row.costToDate, commitmentsOf(row), isClosed(row)).result;
   const now = result.state === "known" ? scaled(result.amount) : null;
   if (then === null || now === null || then - now < HALF_ORE) return null;
   return decimal(then - now);

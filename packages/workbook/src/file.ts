@@ -4,6 +4,7 @@ import { Conditions, type Given } from "./conditions.ts";
 import { type Filter, filterIn, type Shown, withFilter, withHidden } from "./filter.ts";
 import { isDateFormat, show } from "./format.ts";
 import { cellName, columnName, copied, MAX_COLUMNS, MAX_ROWS, pattern, sheetInFormula, tokens } from "./formula.ts";
+import type { MarkName } from "./marks.ts";
 import { type Compression, FileError, Package } from "./package.ts";
 import { type Block, blockOf, placeOf, relations, relationsPart, type Texts } from "./parts.ts";
 import { type Hints, type Lines, placed, type Shape, ShapeError, shaped } from "./shape.ts";
@@ -255,7 +256,15 @@ export class WorkbookFile {
   }
   /** What a cell's own rules make of what it holds, over its look. */
   given(cell: Cell): Given {
-    return this.parts[cell.sheet]?.conditions.at(cell.row, cell.column, cell.value) ?? { change: {}, bar: null };
+    return this.parts[cell.sheet]?.conditions.at(cell.row, cell.column, cell.value) ?? { change: {}, bar: null, icon: null };
+  }
+  /** The cells of a sheet with a sign beside their figure. */
+  signed(sheet: number): readonly Block[] {
+    return this.parts[sheet]?.conditions.signed ?? [];
+  }
+  /** Which marks these cells have (marks.ts). */
+  marks(sheet: number, on: readonly Block[]): readonly MarkName[] {
+    return this.parts[sheet]?.conditions.marks(on) ?? [];
   }
   /** Something has changed: what the rules had worked out no longer stands. */
   moved(): void {

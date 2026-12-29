@@ -14,9 +14,10 @@ import {
 } from "@omnie/finance";
 import { describe, expect, it } from "vitest";
 import { newCalculation } from "../calculation.ts";
-import { DEMO_FITTER, type Records, type Result } from "../records.ts";
+import { DEMO_FITTER, DEMO_PEOPLE, type DemoPerson } from "../demo-people.ts";
+import type { Records, Result } from "../records.ts";
 import { company, toOre } from "./portfolio.ts";
-import { type DemoActor, demoPaymentPlans, demoRecords } from "./records.ts";
+import { demoPaymentPlans, demoRecords } from "./records.ts";
 
 // The demo's records: the portal's rules (versions, conflicts, approval freezes, figures worked out on saving) in the page's
 // memory, starting from two invented calculations.
@@ -83,7 +84,7 @@ describe("the demo's records", () => {
     // The two it is about, and a year of quotes behind Tilbud.
     expect(listed).toHaveLength(18);
     expect(listed[0]).toMatchObject({ title: "Eksempelvej 7, tilbud", state: "draft" });
-    expect(names).toEqual({ demo: "Demo" });
+    expect(names).toEqual({ demo: "Dorthe Dam", "demo-mette": "Mette Krogh" });
     const approved = listed.find((h) => h.project === "048");
     expect(approved).toMatchObject({ project: "048", approvedRole: "management", approvedBy: "demo" });
     expect(approved?.approvedNote).not.toBe("");
@@ -105,7 +106,7 @@ describe("the demo's records", () => {
     const saved = value(await records.save("calculation", head.id, head.version, { title: "Ny", project: "036", body, note: "Ryddet" }));
     expect(saved.record).toMatchObject({ version: 2, title: "Ny", project: "036", updatedAt: NOW.toISOString() });
     const late = await records.save("calculation", head.id, head.version, { title: "Gammel", project: null, body, note: null });
-    expect(late).toEqual({ ok: false, failure: { code: "conflict", head: saved.record, names: { demo: "Demo" } } });
+    expect(late).toEqual({ ok: false, failure: { code: "conflict", head: saved.record, names: { demo: "Dorthe Dam" } } });
     const history = value(await records.history("calculation", head.id));
     expect(history.map((v) => [v.version, v.note])).toEqual([
       [2, "Ryddet"],
@@ -160,7 +161,7 @@ describe("the demo's budgets (module 3)", () => {
     if (!head) throw new Error("no sold calculation");
     const read = readCalculation(value(await records.get("calculation", head.id)).body);
     if (!read.ok) throw new Error("unreadable");
-    const made = budgetFromCalculation(read.calculation, calculate(read.calculation), { id: head.id, version: head.version });
+    const made = budgetFromCalculation(read.calculation, calculate(read.calculation), { id: head.id, version: head.version }, "Rest");
     if (!made.ok) throw new Error(made.reason);
     return { head, budget: made.budget };
   }
@@ -405,12 +406,12 @@ describe("the demo's hours (module 7)", () => {
   // 2026-12-15, a Tuesday, at noon in Copenhagen: the fitter's month so far is 1–14 December.
   const TUESDAY = new Date("2026-12-15T11:00:00Z");
   const seen = () => {
-    let as: DemoActor = "office";
+    let as: DemoPerson = DEMO_PEOPLE[0];
     const records = demoRecords(
       () => TUESDAY,
       () => as,
     );
-    return { records, act: (next: DemoActor) => (as = next) };
+    return { records, act: (next: DemoPerson) => (as = next) };
   };
   type Sheet = { person: string; month: string; days: { date: string; lines: { project: string; hours: string; note: string }[] }[] };
 
@@ -443,7 +444,7 @@ describe("the demo's hours (module 7)", () => {
     expect(cost.people.map((p) => p.name)).toEqual(["Mads Kjær", "Sara Lind"]);
     expect(cost.people.reduce((a, p) => a + Number(p.hours), 0)).toBe(Number(cost.hours));
     expect(value(await records.hoursCost("999"))).toMatchObject({ hours: "0", cost: "0.00", months: [], people: [] });
-    act("fitter");
+    act(DEMO_FITTER);
     expect(await records.fitters()).toEqual({ ok: false, failure: { code: "forbidden" } });
     expect(await records.hoursCost("036")).toEqual({ ok: false, failure: { code: "forbidden" } });
   });
@@ -465,7 +466,7 @@ describe("the demo's hours (module 7)", () => {
     // Saved again from the same revision: refused, with the newest.
     const late = value(await records.keepCrewPlan(revision, plan));
     expect(late).toMatchObject({ kept: false, crew: { revision: revision + 1, plan: { assignments: next.assignments } } });
-    act("fitter");
+    act(DEMO_FITTER);
     const mine = value(await records.myWork());
     expect(mine.work).toContainEqual({ project: "048", projectName: "Lyngby Hovedgade 22", from: "2026-12-14", to: "2026-12-20" });
     // Their own days away, without whose or any ID.
@@ -475,7 +476,7 @@ describe("the demo's hours (module 7)", () => {
   it("a fitter reaches their own hours and the projects they are on, nothing else", async () => {
     const { records, act } = seen();
     const sara = value(await records.list("timesheet", undefined, "demo-sara")).records[0];
-    act("fitter");
+    act(DEMO_FITTER);
     expect(value(await records.myWork())).toEqual({
       work: [
         { project: "036", projectName: "Strandvejen 12", from: "2026-04-01", to: null },
@@ -508,7 +509,7 @@ describe("the demo's hours (module 7)", () => {
 
   it("a fitter's day is kept by the portal's rules: their projects, no day ahead, one sheet a month, never another's", async () => {
     const { records, act } = seen();
-    act("fitter");
+    act(DEMO_FITTER);
     const [december, november] = value(await records.list("timesheet")).records;
     if (!december || !november) throw new Error("no timesheets");
     const body = value(await records.get("timesheet", december.id)).body as Sheet;
@@ -577,7 +578,7 @@ describe("the demo's hours (module 7)", () => {
     expect(await records.save("hours-approval", week.record.id, 1, approval("2026-11-30", "2026-12-06"))).toEqual(rule("approval-kept"));
     expect(await records.approve("hours-approval", week.record.id, 1, "Ja")).toEqual({ ok: false, failure: { code: "forbidden" } });
     // The fitter reads it, makes none, and can't change a day in it; a day after it is theirs to write.
-    act("fitter");
+    act(DEMO_FITTER);
     expect(value(await records.list("hours-approval")).records.map((h) => h.id)).toEqual([week.record.id]);
     expect(await records.create("hours-approval", approval("2026-12-07", "2026-12-13"))).toEqual({
       ok: false,
@@ -685,26 +686,28 @@ describe("the demo's settings (2026-12-21)", () => {
     note: null,
   });
 
-  it("are none to start with, the organization's one once kept, never approved, and not the fitter's", async () => {
-    let as: DemoActor = "office";
+  it("are the organization's one from the start, with who it is on its paper, never approved, and not the fitter's", async () => {
+    let as: DemoPerson = DEMO_PEOPLE[0];
     const records = demoRecords(
       () => NOW,
       () => as,
     );
-    expect(value(await records.list("settings")).records).toEqual([]);
+    const kept = value(await records.list("settings")).records;
+    expect(kept).toHaveLength(1);
+    const id = kept[0]?.id ?? "";
+    expect(value(await records.get("settings", id)).body).toMatchObject({ company: { cvr: "12345678", city: "5000 Odense C" } });
     expect(await records.create("settings", { ...settings("manual"), project: "036" })).toEqual({
       ok: false,
       failure: { code: "bad-input" },
     });
-    const made = value(await records.create("settings", settings("manual")));
     expect(await records.create("settings", settings("economic"))).toEqual({
       ok: false,
       failure: { code: "bad-basis", problem: "settings-exist" },
     });
-    const saved = value(await records.save("settings", made.record.id, 1, settings("economic")));
+    const saved = value(await records.save("settings", id, 1, settings("economic")));
     expect(saved.record.version).toBe(2);
-    expect(await records.approve("settings", made.record.id, 2, "Ok")).toEqual({ ok: false, failure: { code: "forbidden" } });
-    as = "fitter";
+    expect(await records.approve("settings", id, 2, "Ok")).toEqual({ ok: false, failure: { code: "forbidden" } });
+    as = DEMO_FITTER;
     expect(await records.list("settings")).toEqual({ ok: false, failure: { code: "forbidden" } });
   });
 });

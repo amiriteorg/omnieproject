@@ -131,7 +131,7 @@ describe("the original budget a sold calculation makes", () => {
 
   it("is its price and its cost per budget line, to the øre, every line of the firm's kept", () => {
     const c = sold();
-    const made = budgetFromCalculation(c, calculate(c), { id: CALC_ID, version: 4 });
+    const made = budgetFromCalculation(c, calculate(c), { id: CALC_ID, version: 4 }, "Rest");
     expect(made).toEqual({
       ok: true,
       budget: {
@@ -153,15 +153,37 @@ describe("the original budget a sold calculation makes", () => {
     if (made.ok) expect(readBudget(JSON.parse(JSON.stringify(made.budget))).ok).toBe(true);
   });
 
-  it("can't be made from a calculation with no price, or with cost on no budget line", () => {
+  it("can't be made from a calculation with no price", () => {
     const c = sold();
     const free = { ...c, pricing: { rule: "fixed" as const, amount: "1000", roundTo: "1" as const }, groups: [] };
-    expect(budgetFromCalculation(free, calculate(free), { id: CALC_ID, version: 1 })).toEqual({ ok: false, reason: "no-price" });
+    expect(budgetFromCalculation(free, calculate(free), { id: CALC_ID, version: 1 }, "Rest")).toEqual({ ok: false, reason: "no-price" });
+  });
+
+  it("has cost on no budget line on a line of its own, last, with a number no other has: none of it is lost", () => {
+    const c = sold();
     const loose: Calculation = {
       ...c,
       groups: c.groups.map((g) => ({ ...g, lines: g.lines.map((l) => (l.id === "a2" ? { ...l, budgetLine: null } : l)) })),
     };
-    expect(budgetFromCalculation(loose, calculate(loose), { id: CALC_ID, version: 1 })).toEqual({ ok: false, reason: "undistributed" });
+    const made = budgetFromCalculation(loose, calculate(loose), { id: CALC_ID, version: 1 }, "Rest");
+    if (!made.ok) throw new Error(made.reason);
+    // Lines 1, 2 and 12 are the calculation's own.
+    expect(made.budget.lines.at(-1)).toEqual({ number: "3", name: "Rest", cost: "1275" });
+    expect(budgetFigures(made.budget).cost.toFixed()).toBe(calculate(loose).cost.toDecimalPlaces(2).toFixed());
+    expect(readBudget(JSON.parse(JSON.stringify(made.budget))).ok).toBe(true);
+  });
+
+  it("from a small job priced without budget lines, is one line with all of it", () => {
+    const c = sold();
+    const plain: Calculation = {
+      ...c,
+      budgetLines: [],
+      groups: c.groups.map((g) => ({ ...g, lines: g.lines.map((l) => ({ ...l, budgetLine: null })) })),
+    };
+    const made = budgetFromCalculation(plain, calculate(plain), { id: CALC_ID, version: 1 }, "Omkostninger");
+    if (!made.ok) throw new Error(made.reason);
+    expect(made.budget.lines).toEqual([{ number: "1", name: "Omkostninger", cost: "3275" }]);
+    expect(readBudget(JSON.parse(JSON.stringify(made.budget))).ok).toBe(true);
   });
 });
 

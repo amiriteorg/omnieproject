@@ -8,7 +8,8 @@ import { GridComing } from "../components/grid-coming.tsx";
 import { LoadBoundary } from "../components/load-boundary.tsx";
 import { LookPicker } from "../components/look-button.tsx";
 import { Answer, EMPTY, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
-import { KpiStrip, PANEL_FOOT, Panel, QuietButton, Reading, useLate } from "../components/panel.tsx";
+import { KpiStrip, Panel, QuietButton, Reading, useLate } from "../components/panel.tsx";
+import { PickBox, pickedRow } from "../components/pick-box.tsx";
 import { Ring } from "../components/shell/mark.tsx";
 import { type Step, StepTiles } from "../components/step-tiles.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -29,15 +30,17 @@ import {
 import { Icon, type IconName } from "../icons.tsx";
 import { adjustedCount } from "../lib/adjust.ts";
 import { canClose, closedByKey, lastClose, laterUnreadable, worsened } from "../lib/closes.ts";
-import { expectedLoss } from "../lib/forecast.ts";
+import { expectedLoss, isClosed } from "../lib/forecast.ts";
 import { glide } from "../lib/glide.ts";
 import { capabilities, type Figure, type FileCode, type Portfolio, type ProjectRow, type Totals } from "../lib/ipc.ts";
 import { useLook } from "../lib/look.ts";
 import { openAtTop } from "../lib/open-at-top.ts";
 import { findProjects } from "../lib/palette.ts";
 import { currentPhase, inPhaseFilter, PHASE_FILTERS, type PhaseFilter, phaseCounts } from "../lib/phases.ts";
+import { pressRow, usePicked } from "../lib/picked.ts";
 import { decimal } from "../lib/portfolio-months.ts";
 import { problemText } from "../lib/problems.ts";
+import { projectColours } from "../lib/project-colours.ts";
 import { FILTERS, type Filter, inFilter, projectsSays, projectsSaysText } from "../lib/projects-says.ts";
 import { recall, remember } from "../lib/remember.ts";
 import { nextSort, parseSort, type Sort, type SortKey, scaled, sortRows } from "../lib/sort.ts";
@@ -48,7 +51,6 @@ import type { BudgetEditing } from "./budget-edit.tsx";
 import { OtherProjectNote } from "./budget-edit.tsx";
 import type { Closing } from "./closes.tsx";
 import type { Committing } from "./commitments.tsx";
-import { FirstSteps } from "./first-steps.tsx";
 import { exportPhaseOf, PhaseText, type Phasing, phaseFilterLabel } from "./phase.tsx";
 import { ProjectsTiles } from "./projects-tiles.tsx";
 import type { Section } from "./settings.tsx";
@@ -59,9 +61,13 @@ import { worded } from "./worded.ts";
 const AskPanel = worded(() => import("./ask.tsx").then((m) => m.AskPanel));
 /** The grid and its words load when it is shown: a phone never asks for them. */
 const ProjectsGrid = worded(() => import("./projects-grid.tsx").then((m) => m.ProjectsGrid));
+/** What can be done to several, loaded once one is ticked. */
+const ProjectsBar = worded(() => import("./projects-bar.tsx").then((m) => m.ProjectsBar));
 const PhaseFilterSelect = worded(() => import("./phase-filter.tsx").then((m) => m.PhaseFilterSelect));
 // Afslut måned's dialog loads when it is first asked for: it is no part of the first screen either.
 const CloseMonthDialog = worded(() => import("./close-month.tsx").then((m) => m.CloseMonthDialog));
+/** Kom i gang, on the portal alone. */
+const FirstSteps = worded(() => import("./first-steps.tsx").then((m) => m.FirstSteps));
 
 // Projekter: the portfolio's key figures, then one list of every project, by status (the worst first) unless another
 // order is chosen, that can be narrowed to the projects with a problem. Each row reads its budget in one bar: spent
@@ -80,6 +86,8 @@ const PHASE_FILTER_KEY = "omnie.phaseFilter";
 // until it changes, and too many files until the folder is cleaned up, so neither is counted: a filter waiting on
 // them would never be let go, and would come back by itself.
 const SHORT_READ: ReadonlySet<FileCode> = new Set<FileCode>(["folder-unreadable", "reader-not-started"]);
+
+const NONE: readonly string[] = [];
 
 // What the list keeps while the app is open, so coming back from a project finds it as it was left: the search, and
 // where the page was scrolled to (the filter and the order are kept on this computer already). Never stored.
@@ -161,13 +169,15 @@ function FirstRun({ t, data, toSettings }: { t: FirstUi; data: Portfolio; toSett
   const connectHint =
     data.liveProblem === "not-configured"
       ? t.list.emptyConnectHint
-      : data.liveProblem !== null || data.readProblem !== null
-        ? t.sources.economicNotRead
-        : data.connections.length === 0
-          ? t.sources.economicNotConnected
-          : data.connections.some((c) => c.problem !== null)
-            ? t.sources.economicNeedsCare
-            : t.list.emptyConnectNone;
+      : data.liveProblem === "not-connected"
+        ? t.sources.economicNotConnected
+        : data.liveProblem !== null || data.readProblem !== null
+          ? t.sources.economicNotRead
+          : data.connections.length === 0
+            ? t.sources.economicNotConnected
+            : data.connections.some((c) => c.problem !== null)
+              ? t.sources.economicNeedsCare
+              : t.list.emptyConnectNone;
   const needs: readonly Step[] = [
     {
       key: "folder",
@@ -221,24 +231,13 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: FirstUi; lang: Lang; t
   const covers = (count: number, counted: readonly ProjectRow[] = [], after?: string): ShortNote => {
     const flagged = counted.filter((r) => r.plan?.needsAttention).length;
     const line = fill(totals.projects === 1 ? t.kpi.countedOne : t.kpi.counted, { count, total: totals.projects });
+    const short = fill(t.list.found, { count, total: totals.projects });
     const tail = after ? ` · ${after}` : "";
     // Every project counted is what a total is taken to be: only one that leaves some out says so on the page.
     const all = count === totals.projects;
     const attention = fill(flagged === 1 ? t.kpi.attentionOne : t.kpi.attention, { count: flagged });
-    if (flagged === 0 || all)
-      return { shown: all ? (after ?? "") : `${line}${tail}`, said: flagged === 0 ? `${line}${tail}` : `${line} · ${attention}${tail}` };
-    return {
-      shown: (
-        <>
-          {line}{" "}
-          <Counted icon="attention" tone="warn">
-            {flagged}
-          </Counted>
-          {tail}
-        </>
-      ),
-      said: `${line} · ${attention}${tail}`,
-    };
+    // How many of them need attention stands on their own tab: here it is only said.
+    return { shown: all ? (after ?? "") : `${short}${tail}`, said: flagged === 0 ? `${line}${tail}` : `${line} · ${attention}${tail}` };
   };
   const known = (pick: (r: ProjectRow) => Figure) => rows.filter((r) => pick(r).state === "known");
   // The same projects the totals count: cost to date only where the budget is known too.
@@ -257,15 +256,11 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: FirstUi; lang: Lang; t
       ? []
       : [
           {
-            // Only the icon and the count in the count's box; the words after it wrap as text does. Inside the box they
-            // wrapped in English, and the box then lay over the sentence said in its place (axe: partially obscured).
+            // The headline has it short: how many, and the exact amount under the pointer.
             shown: (
-              <span className="font-medium text-ink">
-                <Counted icon="over" tone="bad">
-                  {overruns.length}
-                </Counted>{" "}
-                {fill(t.kpi.overrunsShort, { amount: overAmount })}
-              </span>
+              <Counted icon="over" tone="bad">
+                {overruns.length}
+              </Counted>
             ),
             said: fill(overruns.length === 1 ? t.kpi.overrunOne : t.kpi.overruns, { count: overruns.length, amount: overAmount }),
           },
@@ -277,12 +272,9 @@ function PortfolioFigures({ t, lang, totals, rows }: { t: FirstUi; lang: Lang; t
       ? null
       : {
           shown: (
-            <>
-              <Counted icon="signature" tone="ink">
-                {unsigned.count}
-              </Counted>{" "}
-              {unsigned.shown}
-            </>
+            <Counted icon="signature" tone="ink">
+              {unsigned.count}
+            </Counted>
           ),
           said: unsigned.said,
         };
@@ -444,7 +436,7 @@ export function ProjectsView({
   const [closeOpen, setCloseOpen] = useState(false);
   const [closeAsked, setCloseAsked] = useState(false);
   const closeButton = useRef<HTMLButtonElement>(null);
-  const closeOffered = loaded.data !== null && capabilities.editing && closing.ready && canClose(editing, committing.unknown);
+  const closeOffered = loaded.data !== null && closing.may && closing.ready && canClose(editing, committing.unknown);
   const projects = loaded.data?.projects ?? [];
   useEffect(() => {
     if (!closeWanted || !closeOffered) return;
@@ -534,7 +526,7 @@ export function ProjectsView({
   const losses = useMemo(() => {
     const out = new Map<string, string>();
     for (const p of projects) {
-      const loss = expectedLoss(p.plan, p.costToDate, p.commitments);
+      const loss = expectedLoss(p.plan, p.costToDate, p.commitments, isClosed(p));
       if (loss !== null) out.set(p.key, loss);
     }
     return out;
@@ -572,6 +564,13 @@ export function ProjectsView({
     const matching = findProjects(phased, query).filter((p) => inFilter(filter, p));
     return sortRows(matching, sort);
   }, [phased, query, filter, sort]);
+  const colours = useMemo(() => projectColours(projects.map((p) => p.number)), [projects]);
+  const ids = useMemo(() => shown.map((p) => p.key), [shown]);
+  const picked = usePicked(list ? ids : NONE);
+  // Once asked for it stays: what was done is said there, with its way back, after the ticks are gone.
+  const [barAsked, setBarAsked] = useState(false);
+  if (picked.picking && !barAsked) setBarAsked(true);
+  const pickWord = useMemo(() => ({ find: { pickRow: t.list.pickRow } }), [t]);
   // A press on a tab, a column's sort or the phase moves the rows to their places (lib/glide.ts, the Same Marks Rule), in
   // a list short enough to glide smoothly; each row is known by its place in the read, which no press changes.
   const glides = projects.length <= GLIDE_MAX;
@@ -595,7 +594,8 @@ export function ProjectsView({
           type="button"
           className="sort inline-flex cursor-pointer items-center gap-1 rounded-[4px] border-0 bg-transparent p-0 font-medium text-inherit hover:bg-transparent hover:text-ink [.num_&]:flex-row-reverse"
           onClick={() => glide(() => sortBy(key), glides)}
-          title={fill(t.list.sortBy, { column: label })}
+          // Where its figures are from, for who asks.
+          title={[fill(t.list.sortBy, { column: label }), source].filter(Boolean).join(" · ")}
         >
           {label}
           <Icon
@@ -604,7 +604,11 @@ export function ProjectsView({
             className={cn("sort-icon", sorted ? "text-ink" : "text-ink-3 opacity-55")}
           />
         </button>
-        {source ? <span className={cn("th-source mt-px block font-normal text-note text-ink-3", sourceClass)}>{source}</span> : null}
+        {source ? (
+          <span className={cn(sourceClass ? "th-source mt-px block font-normal text-note text-ink-3" : "sr-only", sourceClass)}>
+            {source}
+          </span>
+        ) : null}
       </th>
     );
   };
@@ -759,7 +763,11 @@ export function ProjectsView({
           </LoadBoundary>
         ) : null}
         {session && loaded.data ? (
-          <FirstSteps t={t} session={session} data={loaded.data} toSettings={toSettings} onShown={setStepsShown} />
+          <LoadBoundary t={t} resetKey="first-steps" compact>
+            <Suspense fallback={null}>
+              <FirstSteps t={t} lang={lang} session={session} data={loaded.data} toSettings={toSettings} onShown={setStepsShown} />
+            </Suspense>
+          </LoadBoundary>
         ) : null}
         {/* The answer first, in solid ink, said to a screen reader as it changes; empty (and of no height) where the tab and
             the phase leave no project, whose own line then speaks. */}
@@ -844,294 +852,332 @@ export function ProjectsView({
             </Suspense>
           </LoadBoundary>
         ) : (
-          <Panel as="div" className="list panel overflow-clip">
-            <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b py-2 pr-2 pl-[16px]">
-              <FilterTabs
-                label={t.filter.label}
-                tabs={tabs.map((tab) => (tab.key === "all" ? tab : { ...tab, icon: FILTER_ICON[tab.key], tone: TAB_TONE[tab.key] }))}
-                counts={counts}
-                chosen={filter}
-                choose={(f) => glide(() => choose(f), glides)}
-                // Escape on a tab puts the list back: every project (the Same Marks Rule's way back).
-                back
-              />
-              {/* The line under the tabs, so the tabs keep the whole row (five fit a 900px window): the phase filter, once the
+          // biome-ignore lint/a11y/noStaticElementInteractions: the keys are for the rows' own buttons in it, and the bar's.
+          <div onKeyDown={picked.keys}>
+            <Panel as="div" className="list panel overflow-clip">
+              <div className="toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border border-b py-2 pr-2 pl-[16px]">
+                <FilterTabs
+                  label={t.filter.label}
+                  tabs={tabs.map((tab) => (tab.key === "all" ? tab : { ...tab, icon: FILTER_ICON[tab.key], tone: TAB_TONE[tab.key] }))}
+                  counts={counts}
+                  chosen={filter}
+                  choose={(f) => glide(() => choose(f), glides)}
+                  // Escape on a tab puts the list back: every project (the Same Marks Rule's way back).
+                  back
+                />
+                {/* The line under the tabs, so the tabs keep the whole row (five fit a 900px window): the phase filter, once the
                   phases are read, and Afslut måned at its right, once the closes are read. A month is closed here, beside the
                   projects it closes; in the page's head its actions would no longer fit beside the title at 1280px. */}
-              {phasing.problem === null || closeOffered ? (
-                // It wraps where the filter and Afslut måned don't both fit (at 320px the button was cut at the panel's edge).
-                <div className="toolbar-under flex basis-full flex-wrap items-center gap-2 @min-[1180px]/work:basis-auto">
-                  {phasesShown ? (
-                    <LoadBoundary t={t} resetKey="phase-filter" compact>
-                      {/* As large as the filter, so nothing moves when it comes: a row of its own, it put Afslut måned on a
+                {phasing.problem === null || closeOffered ? (
+                  // It wraps where the filter and Afslut måned don't both fit (at 320px the button was cut at the panel's edge).
+                  <div className="toolbar-under flex basis-full flex-wrap items-center gap-2 @min-[1140px]/work:basis-auto">
+                    {phasesShown ? (
+                      <LoadBoundary t={t} resetKey="phase-filter" compact>
+                        {/* As large as the filter, so nothing moves when it comes: a row of its own, it put Afslut måned on a
                           second line and the list jumped 40px under the pointer. */}
-                      <Suspense fallback={<div className="phase-filter h-[33px] w-[180px] @min-[1080px]/work:w-[146px]" />}>
-                        <PhaseFilterSelect
-                          t={t}
-                          lang={lang}
-                          value={phaseFilter}
-                          counts={byPhase}
-                          onChange={(f) => glide(() => choosePhase(f), glides)}
-                        />
-                      </Suspense>
-                    </LoadBoundary>
-                  ) : phasing.problem === null ? (
-                    // The phases are still being read: their filter's place, so the list doesn't move when they come.
-                    <div aria-hidden="true" className="h-[33px] w-[180px] @min-[1080px]/work:w-[146px]" />
-                  ) : null}
-                  {closeOffered ? closeAMonth : null}
-                </div>
-              ) : null}
-              {hiddenSort ? (
-                // Sorted by a column a narrow work area hides: then this says so, and how to go back (shown only where
-                // that column is hidden, by the same container query).
-                <p className={cn("sort-note m-0 hidden basis-full px-2 pt-0.5 pb-1 text-note text-ink-3", hiddenSort.note)}>
-                  {fill(sort.descending ? t.list.sortedByLargest : t.list.sortedBySmallest, {
-                    column: sort.key === "revenue" ? t.columns.revenue : t.columns.invoiced,
-                  })}{" "}
-                  <button type="button" className={LINK} onClick={() => sortBy("number")}>
-                    {t.list.sortByNumber}
+                        <Suspense
+                          fallback={<div className="phase-filter h-8 w-[169px] pointer-coarse:h-11 @min-[1080px]/work:w-[135px]" />}
+                        >
+                          <PhaseFilterSelect
+                            t={t}
+                            lang={lang}
+                            value={phaseFilter}
+                            counts={byPhase}
+                            onChange={(f) => glide(() => choosePhase(f), glides)}
+                          />
+                        </Suspense>
+                      </LoadBoundary>
+                    ) : phasing.problem === null ? (
+                      // The phases are still being read: their filter's place, so the list doesn't move when they come.
+                      <div aria-hidden="true" className="h-8 w-[169px] pointer-coarse:h-11 @min-[1080px]/work:w-[135px]" />
+                    ) : null}
+                    {closeOffered ? closeAMonth : null}
+                  </div>
+                ) : null}
+                {hiddenSort ? (
+                  // Sorted by a column a narrow work area hides: then this says so, and how to go back (shown only where
+                  // that column is hidden, by the same container query).
+                  <p className={cn("sort-note m-0 hidden basis-full px-2 pt-0.5 pb-1 text-note text-ink-3", hiddenSort.note)}>
+                    {fill(sort.descending ? t.list.sortedByLargest : t.list.sortedBySmallest, {
+                      column: sort.key === "revenue" ? t.columns.revenue : t.columns.invoiced,
+                    })}{" "}
+                    <button type="button" className={LINK} onClick={() => sortBy("number")}>
+                      {t.list.sortByNumber}
+                    </button>
+                  </p>
+                ) : null}
+              </div>
+              {shown.length === 0 && phaseFilter !== "all" && byPhase[phaseFilter] === 0 ? (
+                // Narrowed to a phase no project at all is in: said, with the way back to every phase.
+                <p className={cn(EMPTY, "phase-no-match")}>
+                  {phaseFilter === "none" ? t.phases.noneMatch : fill(t.phases.noMatch, { phase: phaseFilterLabel(t, lang, phaseFilter) })}{" "}
+                  <button type="button" className={LINK} onClick={() => choosePhase("all")}>
+                    {t.phases.showAll}
                   </button>
                 </p>
-              ) : null}
-            </div>
-            {shown.length === 0 && phaseFilter !== "all" && byPhase[phaseFilter] === 0 ? (
-              // Narrowed to a phase no project at all is in: said, with the way back to every phase.
-              <p className={cn(EMPTY, "phase-no-match")}>
-                {phaseFilter === "none" ? t.phases.noneMatch : fill(t.phases.noMatch, { phase: phaseFilterLabel(t, lang, phaseFilter) })}{" "}
-                <button type="button" className={LINK} onClick={() => choosePhase("all")}>
-                  {t.phases.showAll}
-                </button>
-              </p>
-            ) : shown.length === 0 && query.trim() !== "" && phaseFilter !== "all" ? (
-              // The search and the phase together leave none: said, with the way back to every phase, since the phase may be
-              // what hides the match (the QA run of 2026-12-18).
-              <p className={cn(EMPTY, "phase-no-match")}>
-                {fill(t.phases.noMatchSearch, { query })}{" "}
-                <button type="button" className={LINK} onClick={() => choosePhase("all")}>
-                  {t.phases.showAll}
-                </button>
-              </p>
-            ) : shown.length === 0 && query.trim() !== "" ? (
-              // The search emptied it: the search's own line, with the way back (the audit of 2026-12-21, shell 11).
-              <p className={cn(EMPTY, "search-no-match")}>
-                {fill(t.list.noMatch, { query })}{" "}
-                <button
-                  type="button"
-                  className={LINK}
-                  onClick={() => {
-                    setQuery("");
-                    searchField.current?.focus();
-                  }}
-                >
-                  {t.list.clearSearch}
-                </button>
-              </p>
-            ) : shown.length === 0 && phaseFilter !== "all" ? (
-              // The tab and the phase together leave none: said, with the way back to every phase.
-              <p className={cn(EMPTY, "phase-no-match")}>
-                {fill(t.phases.noMatchTab, { tab: tabs.find((tab) => tab.key === filter)?.label ?? filter })}{" "}
-                <button type="button" className={LINK} onClick={() => choosePhase("all")}>
-                  {t.phases.showAll}
-                </button>
-              </p>
-            ) : shown.length === 0 ? (
-              <p className={EMPTY}>{fill(t.list.noMatch, { query })}</p>
-            ) : (
-              // Positioned, so the screen-reader text in its cells (absolute) is clipped with them rather than widening the
-              // page. It never scrolls sideways (the work area's columns give way first), so its header sticks.
-              <div className="relative overflow-x-visible">
-                {/* A fixed layout: the table is always exactly its panel's width, whatever the names, amounts, language or
+              ) : shown.length === 0 && query.trim() !== "" && phaseFilter !== "all" ? (
+                // The search and the phase together leave none: said, with the way back to every phase, since the phase may be
+                // what hides the match (the QA run of 2026-12-18).
+                <p className={cn(EMPTY, "phase-no-match")}>
+                  {fill(t.phases.noMatchSearch, { query })}{" "}
+                  <button type="button" className={LINK} onClick={() => choosePhase("all")}>
+                    {t.phases.showAll}
+                  </button>
+                </p>
+              ) : shown.length === 0 && query.trim() !== "" ? (
+                // The search emptied it: the search's own line, with the way back (the audit of 2026-12-21, shell 11).
+                <p className={cn(EMPTY, "search-no-match")}>
+                  {fill(t.list.noMatch, { query })}{" "}
+                  <button
+                    type="button"
+                    className={LINK}
+                    onClick={() => {
+                      setQuery("");
+                      searchField.current?.focus();
+                    }}
+                  >
+                    {t.list.clearSearch}
+                  </button>
+                </p>
+              ) : shown.length === 0 && phaseFilter !== "all" ? (
+                // The tab and the phase together leave none: said, with the way back to every phase.
+                <p className={cn(EMPTY, "phase-no-match")}>
+                  {fill(t.phases.noMatchTab, { tab: tabs.find((tab) => tab.key === filter)?.label ?? filter })}{" "}
+                  <button type="button" className={LINK} onClick={() => choosePhase("all")}>
+                    {t.phases.showAll}
+                  </button>
+                </p>
+              ) : shown.length === 0 ? (
+                <p className={EMPTY}>{fill(t.list.noMatch, { query })}</p>
+              ) : (
+                // Positioned, so the screen-reader text in its cells (absolute) is clipped with them rather than widening the
+                // page. It never scrolls sideways (the work area's columns give way first), so its header sticks.
+                <div className="relative overflow-x-visible">
+                  {/* A fixed layout: the table is always exactly its panel's width, whatever the names, amounts, language or
                     the window's width. Number, the amounts and status have widths of their own, budget used a share, and
                     the name the rest, cut with an ellipsis; figures and status words wrap rather than push it wider. */}
-                <table className="list-table w-full table-fixed border-collapse text-body">
-                  <caption className="sr-only">{t.list.caption}</caption>
-                  <thead>
-                    <tr>
-                      {head("number", t.columns.number, undefined, "col-number w-[64px] pr-2 pl-5")}
-                      {head("name", t.columns.name)}
-                      {/* Not a sort: the phase is filtered by, beside the tabs. */}
-                      <th
-                        scope="col"
-                        className={cn(
-                          "sticky-head sticky top-[var(--bar)] z-[1] whitespace-normal bg-card px-3 py-2.5 text-left align-middle font-medium text-note text-ink-3",
-                          "shadow-[inset_0_-1px_0_var(--line)]",
-                          "col-phase w-[120px]",
-                          PHASE_COLUMN,
-                        )}
-                      >
-                        {t.phases.column}
-                      </th>
-                      {head(
-                        "revenue",
-                        t.columns.revenue,
-                        t.source.budgetark,
-                        cn("num optional col-money w-[136px] text-right", HIDES.revenue.cell),
-                      )}
-                      {head("used", t.columns.budgetUsed, `${t.source.economic} · ${t.source.budgetark}`, "col-used w-[27%]")}
-                      {head(
-                        "invoiced",
-                        t.columns.invoiced,
-                        t.source.economic,
-                        cn("num optional col-money w-[136px] text-right", HIDES.invoiced.cell),
-                      )}
-                      {head("status", t.columns.status, t.phases.column, "col-status w-[160px]", PHASE_UNDER)}
-                    </tr>
-                  </thead>
-                  <tbody className="[&>tr+tr>*]:border-border [&>tr+tr>*]:border-t">
-                    {shown.map((p, i) => (
-                      <tr
-                        key={p.key}
-                        data-glide={glideNames.get(p.key)}
-                        onClick={() => open(p.key)}
-                        data-enter={searching && i === 0 && query.trim() !== "" ? "" : undefined}
-                        className="cursor-pointer hover:bg-hover data-[enter]:bg-hover data-[enter]:shadow-[inset_3px_0_0_var(--accent)]"
-                      >
-                        <td className="number w-auto whitespace-nowrap py-3 pr-3 pl-5 align-middle text-ink-3 tabular-nums">{p.number}</td>
-                        <th scope="row" className="name min-w-0 px-3 py-3 text-left align-middle font-normal">
-                          <button
-                            type="button"
-                            className={cn(
-                              "row-link block max-w-full cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-ink",
-                              // A row reached from the keyboard stops below the stuck header, its ring clear of the
-                              // window's bottom edge. A long name takes two lines rather than lose its end, at every
-                              // width: with Solgt and Faktureret shown, the column is narrow at 1280px too (review of #101).
-                              "scroll-mt-[72px] scroll-mb-2 line-clamp-2 whitespace-normal",
-                            )}
-                            title={p.name || p.number}
-                            onClick={() => open(p.key)}
-                          >
-                            {p.name || p.number}
-                          </button>
-                        </th>
-                        <td
+                  <table className="list-table w-full table-fixed border-collapse text-body">
+                    <caption className="sr-only">{`${t.list.caption} ${t.list.rounded}`}</caption>
+                    <thead>
+                      <tr>
+                        {head("number", t.columns.number, undefined, "col-number w-[64px] pr-2 pl-5")}
+                        {head("name", t.columns.name)}
+                        {/* Not a sort: the phase is filtered by, beside the tabs. */}
+                        <th
+                          scope="col"
                           className={cn(
-                            "phase-cell whitespace-normal px-3 py-3 align-middle text-body hyphens-auto [overflow-wrap:anywhere]",
+                            "sticky-head sticky top-[var(--bar)] z-[1] whitespace-normal bg-card px-3 py-2.5 text-left align-middle font-medium text-note text-ink-3",
+                            "shadow-[inset_0_-1px_0_var(--line)]",
+                            "col-phase w-[120px]",
                             PHASE_COLUMN,
                           )}
                         >
-                          <PhaseText t={t} lang={lang} phasing={phasing} number={p.number} />
-                        </td>
-                        <td className={cn(CELL_MONEY, HIDES.revenue.cell)}>
-                          <Amount t={t} lang={lang} figure={p.revenue} expected="budgetark" />
-                        </td>
-                        <td className={CELL_BAR}>
-                          <BudgetBar
-                            t={t}
-                            lang={lang}
-                            part={p.costToDate}
-                            whole={p.costBudget}
-                            rest={p.budgetLeft}
-                            restLabel={t.bar.left}
-                            expected="economic"
-                            drawKey={`list ${p.key}`}
-                            // What is spent, in costs' colour as in every chart (the audit of 2026-12-21, charts 8).
-                            tone="cost"
-                          />
-                          {/* Edits made for another project of the number aren't used until kept: said, in amber with its
+                          {t.phases.column}
+                        </th>
+                        {head(
+                          "revenue",
+                          t.columns.revenue,
+                          t.source.budgetark,
+                          cn("num optional col-money w-[136px] text-right", HIDES.revenue.cell),
+                        )}
+                        {head("used", t.columns.budgetUsed, `${t.source.economic} · ${t.source.budgetark}`, "col-used w-[27%]")}
+                        {head(
+                          "invoiced",
+                          t.columns.invoiced,
+                          t.source.economic,
+                          cn("num optional col-money w-[136px] text-right", HIDES.invoiced.cell),
+                        )}
+                        {head("status", t.columns.status, t.phases.column, "col-status w-[160px]", PHASE_UNDER)}
+                      </tr>
+                    </thead>
+                    <tbody className="[&>tr+tr>*]:border-border [&>tr+tr>*]:border-t">
+                      {shown.map((p, i) => (
+                        <tr
+                          key={p.key}
+                          data-glide={glideNames.get(p.key)}
+                          data-pick={p.key}
+                          onClick={pressRow(picked, p.key, () => open(p.key))}
+                          data-enter={searching && i === 0 && query.trim() !== "" ? "" : undefined}
+                          className={cn(
+                            "relative cursor-pointer data-[enter]:bg-hover data-[enter]:shadow-[inset_3px_0_0_var(--accent)]",
+                            pickedRow(picked, p.key),
+                          )}
+                        >
+                          <td className="number w-auto whitespace-nowrap py-3 pr-3 pl-5 align-middle text-ink-3 tabular-nums">
+                            <PickBox
+                              t={pickWord}
+                              picked={picked}
+                              id={p.key}
+                              name={p.name || p.number}
+                              className="absolute top-1/2 left-[3px] -translate-y-1/2 pointer-coarse:hidden @max-[699px]/work:hidden"
+                            />
+                            {p.number}
+                          </td>
+                          <th scope="row" className="name min-w-0 px-3 py-3 text-left align-middle font-normal">
+                            <button
+                              type="button"
+                              className={cn(
+                                "row-link block max-w-full cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-ink",
+                                // A row reached from the keyboard stops below the stuck header, its ring clear of the
+                                // window's bottom edge. A long name takes two lines rather than lose its end, at every
+                                // width: with Solgt and Faktureret shown, the column is narrow at 1280px too (review of #101).
+                                "scroll-mt-[72px] scroll-mb-2 line-clamp-2 whitespace-normal",
+                              )}
+                              title={p.name || p.number}
+                            >
+                              {/* Its own colour, as wherever else it is drawn. */}
+                              <span
+                                aria-hidden="true"
+                                className="mr-2 inline-block size-[9px] rounded-full"
+                                style={{ background: `var(--project-${colours.get(p.number) ?? 0})` }}
+                              />
+                              {p.name || p.number}
+                            </button>
+                          </th>
+                          <td
+                            className={cn(
+                              "phase-cell whitespace-normal px-3 py-3 align-middle text-body hyphens-auto [overflow-wrap:anywhere]",
+                              PHASE_COLUMN,
+                            )}
+                          >
+                            <PhaseText t={t} lang={lang} phasing={phasing} number={p.number} />
+                          </td>
+                          <td className={cn(CELL_MONEY, HIDES.revenue.cell)}>
+                            <Amount t={t} lang={lang} figure={p.revenue} expected="budgetark" />
+                          </td>
+                          <td className={CELL_BAR}>
+                            <BudgetBar
+                              t={t}
+                              lang={lang}
+                              part={p.costToDate}
+                              whole={p.costBudget}
+                              rest={p.budgetLeft}
+                              restLabel={t.bar.left}
+                              expected="economic"
+                              drawKey={`list ${p.key}`}
+                              // What is spent, in costs' colour as in every chart (the audit of 2026-12-21, charts 8).
+                              tone="cost"
+                            />
+                            {/* Edits made for another project of the number aren't used until kept: said, in amber with its
                               icon, so the figures beside them aren't taken to hold them. */}
-                          <OtherProjectNote t={t} row={p} />
-                          {/* A budget edited in Omnie says so, with the Budgetark's own beside it. */}
-                          {p.costBudget.state === "known" &&
-                          p.costBudget.source === "omnie" &&
-                          p.adjusted?.sheetCostBudget.state === "known" ? (
-                            <p className="bar-edited m-0 mt-[5px] text-note text-ink-3 tabular-nums">
-                              <span className={TAG}>{t.adjust.tag}</span>
-                              {/* A no-break space: WebKit (the Mac app's webview) drops a plain one alone in a hidden span, and its text ran
+                            <OtherProjectNote t={t} row={p} />
+                            {/* A budget edited in Omnie says so, with the Budgetark's own beside it. */}
+                            {p.costBudget.state === "known" &&
+                            p.costBudget.source === "omnie" &&
+                            p.adjusted?.sheetCostBudget.state === "known" ? (
+                              <p className="bar-edited m-0 mt-[5px] text-note text-ink-3 tabular-nums">
+                                <span className={TAG}>{t.adjust.tag}</span>
+                                {/* A no-break space: WebKit (the Mac app's webview) drops a plain one alone in a hidden span, and its text ran
                                   the tag into the figure ("Justeret i Omnie250.000"). */}
-                              <span className="sr-only">{"\u00a0"}</span>
-                              {fill(t.adjust.both, {
-                                amount: formatAmount(lang, p.costBudget.amount),
-                                sheet: formatAmount(lang, p.adjusted.sheetCostBudget.amount),
-                              })}
-                            </p>
-                          ) : null}
-                        </td>
-                        <td className={cn(CELL_MONEY, HIDES.invoiced.cell)}>
-                          <Amount t={t} lang={lang} figure={p.invoiced} expected="economic" />
-                        </td>
-                        <td className="status-cell whitespace-normal px-3 py-3 align-middle [&_.status]:whitespace-normal">
-                          <StatusBadge t={t} status={p.status} />
-                          {/* What needs fixing, in words under the status, so it is seen at a glance and read by a screen reader
+                                <span className="sr-only">{"\u00a0"}</span>
+                                {fill(t.adjust.both, {
+                                  amount: formatAmount(lang, p.costBudget.amount),
+                                  sheet: formatAmount(lang, p.adjusted.sheetCostBudget.amount),
+                                })}
+                              </p>
+                            ) : null}
+                          </td>
+                          <td className={cn(CELL_MONEY, HIDES.invoiced.cell)}>
+                            <Amount t={t} lang={lang} figure={p.invoiced} expected="economic" />
+                          </td>
+                          <td className="status-cell whitespace-normal px-3 py-3 align-middle [&_.status]:whitespace-normal">
+                            <StatusBadge t={t} status={p.status} />
+                            {/* What needs fixing, in words under the status, so it is seen at a glance and read by a screen reader
                               with the row, not only in a hover title a keyboard never reaches (the critique of 2026-12-13). */}
-                          {p.status === "needs-attention" && p.plan?.problems[0] ? (
-                            <span className="status-reason mt-[5px] block text-note text-ink-3 leading-[1.3] hyphens-auto [overflow-wrap:anywhere]">
-                              {/* A separator for a screen reader, which otherwise runs the status into the reason. */}
-                              <span className="sr-only">{":\u00a0"}</span>
-                              {problemText(lang, p.plan.problems[0])}
-                            </span>
-                          ) : null}
-                          {/* A project whose forecast can't be worked out because the commitments aren't known says so, rather
+                            {p.status === "needs-attention" && p.plan?.problems[0] ? (
+                              <span className="status-reason mt-[5px] block text-note text-ink-3 leading-[1.3] hyphens-auto [overflow-wrap:anywhere]">
+                                {/* A separator for a screen reader, which otherwise runs the status into the reason. */}
+                                <span className="sr-only">{":\u00a0"}</span>
+                                {problemText(lang, p.plan.problems[0])}
+                              </span>
+                            ) : null}
+                            {/* A project whose forecast can't be worked out because the commitments aren't known says so, rather
                               than look like one heading for no loss (the second review of #47). Still being read, only once
                               that has taken a second: said for a moment on every row, it made the list jump. */}
-                          {p.plan &&
-                          p.commitments &&
-                          "unknown" in p.commitments &&
-                          (late || p.commitments.unknown !== "commitments-not-read") ? (
-                            <span className="status-forecast-unknown mt-[5px] block text-note text-warn leading-[1.3] hyphens-auto [overflow-wrap:anywhere]">
-                              <span className="sr-only">{":\u00a0"}</span>
-                              {t.commitments.listUnknown[p.commitments.unknown]}
-                            </span>
-                          ) : null}
-                          {losses.has(p.key) ? (
-                            <span className="status-forecast neg mt-[5px] flex items-start gap-[5px] text-note text-bad leading-[1.3] tabular-nums">
-                              <Icon name="over" size={13} className="mt-[1px] shrink-0" />
-                              {/* A long amount breaks where it must rather than leave the cell (the layout sweep's 12 digits). */}
-                              <span className="min-w-0 [overflow-wrap:anywhere]">
+                            {p.plan &&
+                            p.commitments &&
+                            "unknown" in p.commitments &&
+                            // One that has ended counts nothing on order.
+                            !(isClosed(p) && p.costToDate.state === "known") &&
+                            (late || p.commitments.unknown !== "commitments-not-read") ? (
+                              <span className="status-forecast-unknown mt-[5px] block text-note text-warn leading-[1.3] hyphens-auto [overflow-wrap:anywhere]">
                                 <span className="sr-only">{":\u00a0"}</span>
-                                {fill(t.list.expectedLoss, { amount: formatMoney(lang, losses.get(p.key) ?? "0", "DKK") })}
+                                {t.commitments.listUnknown[p.commitments.unknown]}
                               </span>
-                            </span>
-                          ) : null}
-                          {/* Worse than at the last monthly close: by how much, and since which close. */}
-                          {slipped.has(p.key) && last ? (
-                            <span className="status-close-worse mt-[5px] flex items-start gap-[5px] text-note text-warn leading-[1.3] tabular-nums">
-                              <Icon name="attention" size={13} className="mt-[1px] shrink-0" />
-                              <span className="min-w-0 [overflow-wrap:anywhere]">
-                                <span className="sr-only">{":\u00a0"}</span>
-                                {fill(t.closes.listWorse, {
-                                  amount: formatMoney(lang, slipped.get(p.key) ?? "0", "DKK"),
-                                  month: formatMonth(lang, last.period),
-                                })}
-                                {/* A later month whose file can't be read may hold the real last close: said with the note. */}
-                                {unreadableLater !== null ? (
-                                  <span className="status-close-later-unreadable block">
-                                    {fill(t.closes.laterUnreadable, {
-                                      unreadable: formatMonth(lang, unreadableLater),
-                                      month: formatMonth(lang, last.period),
-                                    })}
-                                  </span>
-                                ) : null}
+                            ) : null}
+                            {losses.has(p.key) ? (
+                              <span className="status-forecast neg mt-[5px] flex items-start gap-[5px] text-note text-bad leading-[1.3] tabular-nums">
+                                <Icon name="over" size={13} className="mt-[1px] shrink-0" />
+                                {/* A long amount breaks where it must rather than leave the cell (the layout sweep's 12 digits). */}
+                                <span className="min-w-0 [overflow-wrap:anywhere]">
+                                  <span className="sr-only">{":\u00a0"}</span>
+                                  {fill(isClosed(p) ? t.list.loss : t.list.expectedLoss, {
+                                    amount: formatMoney(lang, losses.get(p.key) ?? "0", "DKK"),
+                                  })}
+                                </span>
                               </span>
-                            </span>
-                          ) : null}
-                          {/* Where the work area has no room for the phase's column, the phase under the status. */}
-                          {phasing.ready || phasing.problem ? (
-                            <span className={cn("phase-under mt-[5px] text-note hyphens-auto [overflow-wrap:anywhere]", PHASE_UNDER)}>
-                              {/* A no-break space: WebKit (the Mac app's webview) drops a plain one at the end of a hidden span,
+                            ) : null}
+                            {/* Worse than at the last monthly close: by how much, and since which close. */}
+                            {slipped.has(p.key) && last ? (
+                              <span className="status-close-worse mt-[5px] flex items-start gap-[5px] text-note text-warn leading-[1.3] tabular-nums">
+                                <Icon name="attention" size={13} className="mt-[1px] shrink-0" />
+                                <span className="min-w-0 [overflow-wrap:anywhere]">
+                                  <span className="sr-only">{":\u00a0"}</span>
+                                  {fill(t.closes.listWorse, {
+                                    amount: formatMoney(lang, slipped.get(p.key) ?? "0", "DKK"),
+                                    month: formatMonth(lang, last.period),
+                                  })}
+                                  {/* A later month whose file can't be read may hold the real last close: said with the note. */}
+                                  {unreadableLater !== null ? (
+                                    <span className="status-close-later-unreadable block">
+                                      {fill(t.closes.laterUnreadable, {
+                                        unreadable: formatMonth(lang, unreadableLater),
+                                        month: formatMonth(lang, last.period),
+                                      })}
+                                    </span>
+                                  ) : null}
+                                </span>
+                              </span>
+                            ) : null}
+                            {/* Where the work area has no room for the phase's column, the phase under the status. */}
+                            {phasing.ready || phasing.problem ? (
+                              <span className={cn("phase-under mt-[5px] text-note hyphens-auto [overflow-wrap:anywhere]", PHASE_UNDER)}>
+                                {/* A no-break space: WebKit (the Mac app's webview) drops a plain one at the end of a hidden span,
                                   and a screen reader then read "Fase:Udførelse". */}
-                              <span className="sr-only">{`${t.phases.column}:\u00a0`}</span>
-                              <PhaseText t={t} lang={lang} phasing={phasing} number={p.number} />
-                            </span>
-                          ) : (
-                            // Still being read: the line's place.
-                            <span aria-hidden="true" className={cn("mt-[5px] text-note", PHASE_UNDER)}>
-                              {"\u00a0"}
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {/* The table's amounts are whole kroner; the key figures above it are to the øre (the owner's decision of
-                    2026-12-13): said, so the two are never taken to disagree. */}
-                <footer className={PANEL_FOOT}>
-                  <p className="rounded-note m-0 text-ink-3">{t.list.rounded}</p>
-                </footer>
-              </div>
-            )}
-          </Panel>
+                                <span className="sr-only">{`${t.phases.column}:\u00a0`}</span>
+                                <PhaseText t={t} lang={lang} phasing={phasing} number={p.number} />
+                              </span>
+                            ) : (
+                              // Still being read: the line's place.
+                              <span aria-hidden="true" className={cn("mt-[5px] text-note", PHASE_UNDER)}>
+                                {"\u00a0"}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Panel>
+            {/* Beside the card, not in it: it hangs from the list's foot, where the card's edge cut it off. */}
+            {barAsked && loaded.data ? (
+              <LoadBoundary t={t} resetKey="projects-bar" compact>
+                <Suspense fallback={null}>
+                  <ProjectsBar
+                    t={t}
+                    lang={lang}
+                    picked={picked}
+                    shown={shown}
+                    phasing={phasing}
+                    session={session}
+                    retrievedAt={loaded.data.retrievedAt}
+                  />
+                </Suspense>
+              </LoadBoundary>
+            ) : null}
+          </div>
         )}
       </div>
       {asking && projects.length > 0 ? (

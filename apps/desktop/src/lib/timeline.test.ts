@@ -58,6 +58,36 @@ function project(number: string, months: PlanMonth[] | null): ProjectRow {
   } as ProjectRow;
 }
 
+describe("a project budgeted in Omnie alone", () => {
+  const own = (number: string, more: Partial<ProjectRow>): ProjectRow => ({ ...project(number, null), ...more });
+
+  it("is laid out by its payment plan, with the invoiced months marked", () => {
+    const row = own("9", {
+      instalmentMonths: ["2026-10", "2026-12", "2027-02"],
+      marks: [
+        { due: "2026-10-15", amount: "100" },
+        { due: null, amount: "50" },
+      ],
+    });
+    const t = timelineOf([row, project("7", null)], "2026-12");
+    expect(t.rows).toHaveLength(1);
+    expect(rowOf(t.rows, 0)).toMatchObject({
+      from: at("2026-10"),
+      to: at("2027-02"),
+      columns: 3,
+      lastRecorded: at("2026-10"),
+      fromPlan: true,
+    });
+    expect(underWay(rowOf(t.rows, 0), "2026-11")).toBe(true);
+    // The one with neither is still the one that is counted out.
+    expect(t.withoutSheet).toBe(1);
+  });
+
+  it("has no place where no instalment has a date", () => {
+    expect(timelineOf([own("9", { marks: [{ due: null, amount: "50" }] })], "2026-12").rows).toEqual([]);
+  });
+});
+
 describe("months", () => {
   it("count across years and back", () => {
     expect(at("2026-12") + 1).toBe(monthIndex("2027-01"));

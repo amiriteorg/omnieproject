@@ -30,7 +30,7 @@ const save = async (pg) => {
 const state = async (pg) => ({
   title: (await pg.locator("h1").first().innerText()).trim(),
   unsaved: await pg.getByText("Ikke gemt endnu", { exact: true }).count(),
-  version1: await pg.getByText(/^Version 1, gemt /).count(),
+  version1: await pg.getByText(/^Version 1 · /).count(),
 });
 
 /** Makes a new record in the place, saves it, goes to Projekter and back: the place is to open on it, as saved. */
@@ -45,7 +45,7 @@ async function reopens(place, nav, editor, make) {
   await toPlace(pg, nav);
   await pg.locator(editor).waitFor({ timeout: 15_000 });
   await pg
-    .getByText(/^Version 1, gemt |^Ikke gemt endnu$/)
+    .getByText(/^Version 1 · |^Ikke gemt endnu$/)
     .first()
     .waitFor({ timeout: 15_000 });
   const after = await state(pg);

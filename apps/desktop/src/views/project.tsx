@@ -11,6 +11,7 @@ import { tint } from "../components/tile.tsx";
 import { BudgetBar, DrawScope, ExportButton, Kpi, Money, StatusBadge, sourceNote } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { contributionRatio, soldAs } from "../lib/contribution.ts";
+import type { CostTypes } from "../lib/cost-types.ts";
 import { financesReport, kalkyleTable } from "../lib/export.ts";
 import { currentMonth } from "../lib/finances.ts";
 import { allOpen, COST_LINES, OPENABLE } from "../lib/folds.ts";
@@ -23,7 +24,9 @@ import { localToday } from "../lib/phases.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { partOf, SECTIONS_OF, type Shown, WHOLE } from "../lib/project-parts.ts";
 import type { RateSize } from "../lib/rate-track.ts";
+import { mayWrite } from "../lib/records.ts";
 import { useResponsible } from "../lib/responsible.ts";
+import { STADE_KIND } from "../lib/stade-record.ts";
 import { fixesOf, moreText } from "../lib/to-fix.ts";
 import { unsignedNote } from "../lib/unsigned.ts";
 import { cn } from "../lib/utils.ts";
@@ -40,13 +43,13 @@ import { useEconomicRead } from "./economic-read.ts";
 import { farOf, SectionBar, WhereWeEnd } from "./ending.tsx";
 import { FinancesSection, ProjectMonths } from "./finances.tsx";
 import { HoursPanel } from "./hours.tsx";
-import { KalkylePanel } from "./kalkyle.tsx";
+import { type Budgets, KalkylePanel } from "./kalkyle.tsx";
 import { OfferPanel } from "./offer.tsx";
 import { Pairing } from "./pairing.tsx";
 import { PaymentPlanPanel } from "./payment-plan.tsx";
 import type { Phasing } from "./phase.tsx";
 import { PhaseChip, PhasePanel } from "./phase-panel.tsx";
-import { ProjectBudgetPanel, type SignedOutside, type ToBudgets } from "./project-budget.tsx";
+import { ProjectBudgetPanel, type SignedOutside } from "./project-budget.tsx";
 import { ProjectFittersPanel } from "./project-fitters.tsx";
 import { type NextRate, ProjectPaymentPlanPanel, type ToPaymentPlans } from "./project-payment-plan.tsx";
 import { ProjectStadePanel, type StadeWord, type ToStade } from "./project-stade.tsx";
@@ -167,6 +170,7 @@ export function ProjectView({
   phasing,
   committing,
   closing,
+  costTypes,
   budgets = null,
   toPaymentPlans = null,
   toStade = null,
@@ -197,13 +201,10 @@ export function ProjectView({
   committing: Committing;
   /** The monthly closes: this project against the last one (views/close-compare.tsx). */
   closing: Closing;
+  /** The lines e-conomic's cost types are counted on (lib/cost-types.ts). */
+  costTypes: CostTypes;
   /** The organization's records, for the project's budget (views/project-budget.tsx), and the way to Budgetter. */
-  budgets?: {
-    readonly orgId: string | null;
-    readonly waiting: boolean;
-    readonly role: string | null;
-    readonly toBudgets: ToBudgets;
-  } | null;
+  budgets?: Budgets | null;
   /** The way to Betalingsplaner, for the project's payment plan kept in Omnie (module 5); where `budgets` is. */
   toPaymentPlans?: ToPaymentPlans | null;
   /** The way to Stade, for the project's stade kept in Omnie (module 6); where `budgets` is. */
@@ -288,7 +289,7 @@ export function ProjectView({
   const told = scale !== null && !odd && farOf(row) !== null;
   // Who is responsible stands beside its name where there is room, and under it where there isn't: on a phone, whose first
   // screen is pictures, with who else is on it (Hold).
-  const whoAt = whole ? "" : cn("min-[1180px]:hidden", part !== "crew" && "max-[620px]:hidden");
+  const whoAt = cn("min-[1180px]:hidden", !whole && part !== "crew" && "max-[620px]:hidden");
   const tiles = asked === null && look === "tiles";
   // Kalkyle is as wide as its sheet: the other projects step aside for it.
   const beside = !whole && part !== "costs";
@@ -303,9 +304,12 @@ export function ProjectView({
   const [rate, setRate] = useState<NextRate | null>(null);
   const [plan, setPlan] = useState<readonly RateSize[] | null>(null);
   const [signed, setSigned] = useState<SignedOutside | null>(null);
-  const tellPlan = useCallback((next: NextRate | null, parts: readonly RateSize[] | null) => {
+  /** It has no payment plan, and one can be made. */
+  const [planToMake, setPlanToMake] = useState(false);
+  const tellPlan = useCallback((next: NextRate | null, parts: readonly RateSize[] | null, make: boolean) => {
     setRate(next);
     setPlan(parts);
+    setPlanToMake(make);
   }, []);
   const colour = useMemo(() => projectColours(data.projects.map((p) => p.number)).get(row.number), [data.projects, row.number]);
   /** Two sections side by side, where both are open: a row beside an open section leaves a hole. */
@@ -349,16 +353,14 @@ export function ProjectView({
                   ) : (
                     <SheetApartNote t={t} lang={lang} row={row} go={() => toPart("costs")} />
                   )}
-                  {who && !whole ? <ResponsibleChips t={t} who={who} project={row.number} className="max-[1180px]:hidden" /> : null}
+                  {who ? <ResponsibleChips t={t} who={who} project={row.number} className="max-[1180px]:hidden" /> : null}
                 </>
               }
               summary={
                 !whole ? undefined : (
-                  <span className="gives-way">
+                  <span className="gives-way block truncate">
                     {t.columns.number} {row.number}
-                    {row.economic
-                      ? ` · ${fill(t.project.economicProject, { number: row.economic.number, company: row.economic.connectionName })}`
-                      : ` · ${t.project.notPaired}`}
+                    {row.economic ? null : ` · ${t.project.notPaired}`}
                   </span>
                 )
               }
@@ -397,7 +399,14 @@ export function ProjectView({
             <div className={whole ? undefined : cn("grid gap-6", beside && "min-[1280px]:grid-cols-[250px_minmax(0,1fr)]")}>
               {!beside ? null : (
                 <div className="beside-at sticky top-[calc(var(--bar)+8px)] max-h-[calc(100dvh-var(--bar)-24px)] self-start overflow-y-auto [scrollbar-width:none] max-[1280px]:hidden">
-                  <ProjectsBeside t={t} lang={lang} projects={data.projects} current={row.key} open={toProject} />
+                  <ProjectsBeside
+                    t={t}
+                    lang={lang}
+                    projects={data.projects}
+                    current={row.key}
+                    open={toProject}
+                    orgId={budgets?.orgId ?? null}
+                  />
                 </div>
               )}
               <div className="@container/work min-w-0">
@@ -416,6 +425,8 @@ export function ProjectView({
                     fixes={row.plan ? fixes.length + row.plan.moreProblems : 0}
                     today={localToday()}
                     go={toPart}
+                    makePlan={planToMake && toPaymentPlans ? () => toPaymentPlans({ kind: "make", project: row.number }) : null}
+                    makeStade={toStade && budgets && mayWrite(budgets.role, STADE_KIND) ? () => toStade(row.number) : null}
                     toPlan={toPaymentPlans ? (id) => toPaymentPlans({ kind: "plan", id }) : null}
                     budgets={budgets}
                   />
@@ -457,6 +468,7 @@ export function ProjectView({
                       editing={whole ? editing.from("kalkyle") : editing}
                       economic={economic}
                       budgets={budgets}
+                      costTypes={costTypes}
                       looked={part === "costs"}
                       main={!whole}
                       toSources={toSources}
@@ -657,6 +669,8 @@ export function ProjectView({
                         project={row.number}
                         revenue={row.revenue}
                         costBudget={row.costBudget}
+                        sheet={(row.plan ?? row.doneWith)?.file ?? null}
+                        done={row.doneWith !== undefined}
                         quiet={!whole}
                         onSigned={setSigned}
                         {...budgets}
@@ -812,7 +826,13 @@ export function ProjectView({
                               </div>
                             </>
                           ) : (
-                            <p className="m-0 text-ink-3">{row.budget ? t.project.ownBudget : t.project.noBudgetark}</p>
+                            <p className="m-0 text-ink-3">
+                              {row.doneWith
+                                ? fill(t.budgets.project.counts.done, { file: row.doneWith.file })
+                                : row.budget
+                                  ? t.project.ownBudget
+                                  : t.project.noBudgetark}
+                            </p>
                           )}
                         </Panel>
                         <Panel as="article" className="grid content-start gap-1.5 px-5 py-4">
@@ -825,7 +845,7 @@ export function ProjectView({
                               </p>
                               {/* A project only in e-conomic isn't paired with anything (the QA run of 2026-12-18 found it said "by hand"). */}
                               <p className="m-0 text-ink-3">
-                                {!row.plan
+                                {!row.plan && !row.doneWith
                                   ? t.project.economicOnly
                                   : row.economic.byNumber
                                     ? t.project.pairedByNumber

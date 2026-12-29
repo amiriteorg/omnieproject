@@ -225,6 +225,29 @@ export {
   zero,
 } from "./money.ts";
 export {
+  type ClosedProjectKept,
+  OFFICE_FORMAT,
+  OFFICE_LIMITS,
+  type OfficeBudgetSource,
+  type OfficeClose,
+  type OfficeCloseKey,
+  type OfficeCostTypes,
+  type OfficeEdit,
+  type OfficeEdits,
+  type OfficeOrder,
+  type OfficeOrders,
+  type OfficePhase,
+  type OfficePhases,
+  type OfficeRead,
+  readOfficeBudgetSource,
+  readOfficeClose,
+  readOfficeCloseKey,
+  readOfficeCostTypes,
+  readOfficeEdits,
+  readOfficeOrders,
+  readOfficePhases,
+} from "./office.ts";
+export {
   addAmounts,
   milestoneTotals,
   PAYMENT_PLAN_ENGINE,
@@ -290,6 +313,9 @@ export {
 } from "./responsible.ts";
 export {
   addDays,
+  COMPANY_FIELDS,
+  COMPANY_MAX,
+  type Company,
   DEFAULT_SETTINGS,
   DUE_DAYS_MAX,
   daysBetween,
@@ -297,6 +323,7 @@ export {
   dueBy,
   type HoursPeriod,
   isCalendarMonths,
+  NO_COMPANY,
   nextPeriod,
   type OrganizationSettings,
   type PaidFrom,

@@ -19,6 +19,7 @@ import {
   type Lang,
   TIME_ZONE,
 } from "@omnie/localization";
+import { besideLines } from "./booked.ts";
 import { type Entry, invoicedText, signedText } from "./change-orders.ts";
 import { columnsOf } from "./finances.ts";
 import type { CostFigures, CostLine, Figure, Finances, MonthFigures, ProjectRow, SheetValue, UnplacedEdit } from "./ipc.ts";
@@ -605,7 +606,7 @@ function monthRows(t: DesktopUi, lang: Lang, finances: Finances, now: string, su
 export function kalkyleSource(t: DesktopUi, k: Kalkyle, step: Step, own: boolean): string {
   const w = t.kalkyle;
   if (step === "sold") return k.soldFrom ? w.from[k.soldFrom] : w.noSold;
-  if (step === "actual") return k.actualFrom === "economic" ? t.project.economic : w.from.sheet;
+  if (step === "actual") return k.ofPlan ? t.source.plan : k.actualFrom === "economic" ? t.project.economic : w.from.sheet;
   return own ? w.from.own : w.from.sheet;
 }
 
@@ -687,7 +688,10 @@ export function financesReport(
       if (line.edit?.changed) notes.push(`${lineName(line)}: ${t.adjust.changed}.`);
     }
   }
-  const total = finances.total;
+  const beside = besideLines(finances);
+  if (beside)
+    costs.push(plain([null, text(t.kalkyle.elsewhere), null, ...withNote(t, [beside.row.budget, beside.row.toDate, beside.row.left])]));
+  const total = beside?.total ?? finances.total;
   costs.push({
     cells: [
       null,
@@ -712,7 +716,7 @@ export function financesReport(
           t.finances.costType,
           t.export.group,
           t.finances.budget,
-          t.finances.spent,
+          row.sheetPlan ? `${t.finances.spent} (${t.source.economic})` : t.finances.spent,
           t.finances.left,
           t.export.note,
           ...(edited ? [t.adjust.exportSheet, t.adjust.exportEdit] : []),
@@ -1060,6 +1064,53 @@ export function changeOrdersReport(t: DesktopUi, lang: Lang, entries: readonly E
         notes,
         freezeColumns: 2,
         reads: { lead: [2], quiet: [0, 3, 5, 9], total: { label: t.export.total, columns: [4, 8] } },
+      },
+    ],
+  };
+}
+
+/** The office's own change orders as shown (Aftalesedler, module 4): what each brings in, costs and leaves, where it stands,
+ * and whether a signed one is in the budget yet. `only` is the tab they are narrowed to. */
+export function changeOrderRecordsReport(
+  t: DesktopUi,
+  orders: readonly {
+    readonly project: string | null;
+    readonly name: string;
+    readonly number: string;
+    readonly description: string;
+    readonly revenue: string;
+    readonly cost: string;
+    readonly margin: string;
+    readonly status: string;
+    readonly inBudget: string;
+  }[],
+  only: string | null,
+): Report {
+  const c = t.changeOrderRecords.columns;
+  return {
+    name: t.app.changeOrders,
+    heading: only === null ? [] : [only],
+    tables: [
+      {
+        sheet: t.app.changeOrders,
+        title: null,
+        header: [t.columns.number, t.columns.name, c.order, t.changeOrders.change, c.revenue, c.cost, c.margin, c.status, t.export.note],
+        rows: orders.map((o) =>
+          plain([
+            o.project === null ? null : text(o.project),
+            text(o.name),
+            text(o.number),
+            text(o.description),
+            amount(o.revenue),
+            amount(o.cost),
+            amount(o.margin),
+            text(o.status),
+            text(o.inBudget),
+          ]),
+        ),
+        notes: [],
+        freezeColumns: 2,
+        reads: { lead: [2], quiet: [0, 8], total: { label: t.export.total, columns: [4, 5, 6] } },
       },
     ],
   };

@@ -15,6 +15,8 @@ export interface ChangeOrderPaper {
   readonly project: { readonly number: string; readonly label: string };
   /** Who it is from: the organization's name. */
   readonly sender: string;
+  /** Its CVR, address and how to reach it, a line each, under its name. */
+  readonly senderLines?: readonly string[];
   /** It is saved as it is shown. */
   readonly saved: boolean;
   /** The day it was signed, YYYY-MM-DD, or null: then there are places to sign. */
@@ -30,7 +32,7 @@ export const canPrint = (order: ProjectChangeOrder, project: string | null): boo
 export function changeOrderDocument(
   p: PaperUi,
   lang: Lang,
-  { order, project, sender, saved, signedOn, today }: ChangeOrderPaper,
+  { order, project, sender, senderLines = [], saved, signedOn, today }: ChangeOrderPaper,
 ): { readonly document: PdfDocument; readonly name: string } {
   const number = order.number.trim();
   const figures = changeOrderFigures(order);
@@ -59,7 +61,7 @@ export function changeOrderDocument(
     document: {
       title,
       lang,
-      sender: { name: sender },
+      sender: { name: sender, lines: senderLines },
       ...(saved ? {} : { mark: p.draft }),
       blocks,
       footer: { text: fill(p.footer, { number, project: project.number }), page: p.page },

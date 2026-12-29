@@ -58,7 +58,7 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
   const figures = await panel.locator(".ending-figures .kpi").evaluateAll((ks) => ks.map((k) => k.innerText.replace(/\s+/g, " ").trim()));
   check(
     "the expected cost: the budget plus each line's overrun so far",
-    figures[0]?.startsWith("Forventet omkostning 1.657.477,75 kr.") && figures[0].includes("Pr. linje") === false,
+    figures[0]?.startsWith("Forventet omkostning 1.657.477,75 kr.") && figures[0].includes("Budget, eller brugt") === false,
     figures[0],
   );
   check(
@@ -89,7 +89,7 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
   const says = panel.locator(".ending-says");
   check(
     "the answer first: where the DG ends against the original budget's, and the cost type that moved it most",
-    (await text(says)) === "Ender på 9,9 % DG: 7,5 procentpoint under budget. Mest flyttet af Egen montage: −70.440 kr." &&
+    (await text(says)) === "DG 9,9 % · 7,5 point under budget . Mest: Egen montage −70.440 kr." &&
       (await says.getAttribute("aria-live")) === "polite",
     await text(says),
   );
@@ -155,7 +155,7 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
     (await panel.locator(".bridge-lines").count()) === 0 &&
       (await altaner.getAttribute("aria-expanded")) === "false" &&
       (await pg.evaluate(() => document.activeElement?.textContent?.replace(/\s+/g, " ").trim())) === "Altaner over budget" &&
-      (await text(says)).startsWith("Ender på 9,9 % DG"),
+      (await text(says)).startsWith("DG 9,9 % · 7,5 point under budget"),
   );
   await altaner.press("Enter");
   check(
@@ -199,7 +199,7 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
   );
   check(
     "where the sheet and e-conomic agree on the cost to date, no note of a difference",
-    !(await panel.locator(".ending-rule").textContent()).includes("Brugt i alt"),
+    !(await panel.locator(".ending-rule").textContent()).includes("Brugt:"),
   );
   // A section well above the page's end, from the keyboard: its heading comes to just below the bar, with the focus.
   await pg.evaluate(() => window.scrollTo(0, 0));
@@ -251,8 +251,10 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
   check("a cost row clicked with the mouse takes no focus", (await pg.evaluate(() => document.activeElement?.tagName)) !== "TR");
   const asked = await pg.evaluate(() => window.__asked);
   check(
-    "nothing beyond the list, the settings, the plan, the budget edits, the phases, the commitments and the monthly closes (all on this computer) was asked for",
-    asked.every((c) => ["portfolio", "settings", "ai_settings", "crew", "budget_edits", "phases", "commitments", "closes"].includes(c)),
+    "nothing beyond the list, the settings, the plan, the budget edits, the phases, the commitments and the monthly closes (all on this computer), and e-conomic's booked costs, was asked for",
+    asked.every((c) =>
+      ["portfolio", "settings", "ai_settings", "crew", "budget_edits", "phases", "commitments", "closes", "economic_project"].includes(c),
+    ),
     asked.join(","),
   );
   await pg.close();
@@ -292,7 +294,7 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
   await pg.locator("section.ending").waitFor();
   check(
     "with two unsigned changes, Hvorfor says what the expected result leaves out",
-    (await text(pg.locator(".ending-unsigned"))) === "Ikke medregnet: 2 ikke underskrevne ændringer på i alt 50.000,50 kr.",
+    (await text(pg.locator(".ending-unsigned"))) === "+ 50.000,50 kr. uden underskrift (2)",
     await text(pg.locator(".ending-why")),
   );
   check("and the expected result is the same: they aren't counted", (await result(pg)) === before, `${await result(pg)} vs ${before}`);
@@ -301,7 +303,7 @@ async function page({ lang = "da", project = "Strandvejen 12", height = 820, dat
   await en.locator("section.ending").waitFor();
   check(
     "in English",
-    (await text(en.locator(".ending-unsigned"))) === "Not counted: 2 unsigned changes totalling DKK 50,000.50",
+    (await text(en.locator(".ending-unsigned"))) === "+ DKK 50,000.50 unsigned (2)",
     await text(en.locator(".ending-unsigned")),
   );
   await en.close();
@@ -356,7 +358,7 @@ function changed(change) {
   await panel.locator(".ending-rule summary").click();
   check(
     "and how the forecast is made says the sheet's own cost to date beside e-conomic's, as the cost table says it",
-    (await text(panel.locator(".ending-rule"))).includes("Brugt i alt: 1.610.450,50 kr. ifølge arket, 2.500.000,00 kr. ifølge e-conomic."),
+    (await text(panel.locator(".ending-rule"))).includes("Brugt: 1.610.450,50 kr. i arket, 2.500.000,00 kr. i e-conomic"),
     await text(panel.locator(".ending-rule")),
   );
   await pg.close();
@@ -412,7 +414,7 @@ function changed(change) {
   const pg = await page();
   const verdict = pg.locator(".ending-verdict");
   const line = await text(verdict.locator(".verdict-line"));
-  check("worse than the original budget, it says so in words", line === "DB ender 137.478 kr. under det oprindelige budget", line);
+  check("worse than the original budget, it says so in words", line === "DB 137.478 kr. under budget", line);
   check("with the warning icon and its colour", (await verdict.locator(".verdict-line.worse svg").count()) === 1);
   check(
     "with the picture above it saying the original DB, not said again under it",
@@ -438,7 +440,7 @@ function changed(change) {
 {
   const pg = await page({ project: "Amagerbrogade 140" });
   const line = await text(pg.locator(".ending-verdict .verdict-line"));
-  check("better than the original budget, it says so", line === "DB ender 590.000 kr. over det oprindelige budget", line);
+  check("better than the original budget, it says so", line === "DB 590.000 kr. over budget", line);
   check("with the on-track icon", (await pg.locator(".ending-verdict .verdict-line.better svg").count()) === 1);
   await pg.close();
 }
@@ -446,7 +448,7 @@ function changed(change) {
 {
   const pg = await page({ lang: "en" });
   const line = await text(pg.locator(".ending-verdict .verdict-line"));
-  check("in English", line === "Contribution ends DKK 137,478 below the original budget", line);
+  check("in English", line === "DB DKK 137,478 under budget", line);
   await pg.close();
 }
 
@@ -510,7 +512,8 @@ function changed(change) {
   // DB's row outlines what is gone, from where its bar ends to where the original's did.
   const looks = await bridge.evaluate((e) => {
     const probe = document.createElement("span");
-    probe.style.color = "var(--bad)";
+    // The red a bar is filled with, which is not the red words are written in.
+    probe.style.color = "var(--bad-fill)";
     e.append(probe);
     const bad = getComputedStyle(probe).color;
     probe.remove();
@@ -594,7 +597,7 @@ function changed(change) {
   // The answer, still first: the expected DB, with no DG to measure from and no bridge to name a cost type by.
   check(
     "and the answer says where the DB ends, without a comparison it can't make",
-    (await text(pg.locator(".ending-says"))) === "Ender på 182.522 kr. i DB",
+    (await text(pg.locator(".ending-says"))) === "DB 182.522 kr.",
     await text(pg.locator(".ending-says")),
   );
   await pg.close();
@@ -644,18 +647,18 @@ const verdictOf = async (data, lang = "da") => {
   const same = await verdictOf(varied((plan) => (plan.costBudgetProject = "1657477.75")));
   check(
     "as the original budget, the answer says so, and no verdict says it again",
-    same.head?.startsWith("Ender på 9,9 % DG, som budgettet") && same.line === null,
+    same.head?.startsWith("DG 9,9 %, som budgettet") && same.line === null,
     JSON.stringify(same),
   );
   // Under half a krone apart: shown as 0 kr., so judged as the same.
   const nearly = await verdictOf(varied((plan) => (plan.costBudgetProject = "1657477.26")));
   check(
     "under half a krone apart is as the original, never '0 kr. under'",
-    nearly.head?.startsWith("Ender på 9,9 % DG, som budgettet") && nearly.line === null,
+    nearly.head?.startsWith("DG 9,9 %, som budgettet") && nearly.line === null,
     JSON.stringify(nearly),
   );
   const oneKrone = await verdictOf(varied((plan) => (plan.costBudgetProject = "1657477.25")));
-  check("…and from half a krone it is a whole one", oneKrone.line === "DB ender 1 kr. under det oprindelige budget", oneKrone.line);
+  check("…and from half a krone it is a whole one", oneKrone.line === "DB 1 kr. under budget", oneKrone.line);
   // The QC of 2026-12-20: "DB ender 706,00 kr. under" in red, with ⚠, beside a green "På sporet". Red only where the DG
   // fell more than Nøgletal's 2 points since it was sold (FELL_POINTS), the rule Nøgletal flags a project by.
   check("a fall of a krone is said in ink, not red", oneKrone.colour === "ink", JSON.stringify(oneKrone));
@@ -663,13 +666,13 @@ const verdictOf = async (data, lang = "da") => {
   const twoPoints = await verdictOf(varied((plan) => (plan.costBudgetProject = "1620677.75")));
   check(
     "a DG 2,0 points down is said in words and ink, not red",
-    twoPoints.line === "DB ender 36.800 kr. under det oprindelige budget" && twoPoints.colour === "ink",
+    twoPoints.line === "DB 36.800 kr. under budget" && twoPoints.colour === "ink",
     JSON.stringify(twoPoints),
   );
   const pastTwo = await verdictOf(varied((plan) => (plan.costBudgetProject = "1618677.75")));
   check(
     "2,1 points down is red, marked worse",
-    pastTwo.line === "DB ender 38.800 kr. under det oprindelige budget" && /\bworse\b/.test(pastTwo.colour ?? ""),
+    pastTwo.line === "DB 38.800 kr. under budget" && /\bworse\b/.test(pastTwo.colour ?? ""),
     JSON.stringify(pastTwo),
   );
 }
@@ -681,18 +684,14 @@ const verdictOf = async (data, lang = "da") => {
     loss.original === "Oprindeligt budget (Budget PROJEKT): tab 5.000 kr., DG −0,3 %.",
     loss.original,
   );
-  check("and the expected measured from it", loss.line === "DB ender 187.522 kr. over det oprindelige budget", loss.line);
+  check("and the expected measured from it", loss.line === "DB 187.522 kr. over budget", loss.line);
   const unsold = await verdictOf(varied((plan) => (plan.revenue = "0")));
   check(
     "nothing sold: a loss with no DG",
     unsold.original === "Oprindeligt budget (Budget PROJEKT): tab 1.520.000 kr.; ingen DG, da intet er solgt.",
     unsold.original,
   );
-  check(
-    "an expected loss is still measured from the original",
-    unsold.line === "DB ender 137.478 kr. under det oprindelige budget",
-    unsold.line,
-  );
+  check("an expected loss is still measured from the original", unsold.line === "DB 137.478 kr. under budget", unsold.line);
 }
 
 {
@@ -719,17 +718,20 @@ const verdictOf = async (data, lang = "da") => {
     // How it is worked out is behind "Sådan regnes det"; opened, it says it.
     const disclosure = pg.locator(".ending-pace details.ending-method");
     let how = null;
+    let shares = null;
     if (await disclosure.count()) {
       await disclosure.locator("summary").click();
-      how = await text(disclosure.locator(".ending-method-text"));
+      how = await text(disclosure.locator(".ending-method-text").last());
+      shares = await text(disclosure.locator(".pace-shares"));
     }
     await pg.close();
-    return { said, how };
+    return { said, how, shares };
   };
   const under = await line("Strandvejen 12");
   check(
     "invoiced behind the work: by cost, named so, what the work is worth past what is invoiced, as an estimate, and not what may be invoiced",
-    under.said === "Efter omkostning: ca. 587.794 kr. udført, ikke faktureret (brugt 97 %, faktureret 65 %)." &&
+    under.said === "Efter omkostning: ca. 587.794 kr. ikke faktureret" &&
+      under.shares === "Brugt 97 % af den forventede omkostning, faktureret 65 % af kontrakten." &&
       (under.how ?? "").startsWith("Et skøn:") &&
       (under.how ?? "").includes("Det siger ikke, hvad der må faktureres"),
     JSON.stringify(under),
@@ -741,11 +743,7 @@ const verdictOf = async (data, lang = "da") => {
     under.how,
   );
   const ahead = await line("Frederiksberg Allé 3, bagbygning");
-  check(
-    "invoiced ahead of the work: said so",
-    (ahead.said ?? "").startsWith("Efter omkostning: ca. 323.695 kr. faktureret forud ("),
-    ahead.said,
-  );
+  check("invoiced ahead of the work: said so", ahead.said === "Efter omkostning: ca. 323.695 kr. faktureret forud", ahead.said);
   check("nothing said where what is invoiced isn't known", (await line("Vesterbrogade 21")).said === null);
   const withInvoiced = async (amount) => {
     const data = structuredClone(p);
@@ -758,14 +756,10 @@ const verdictOf = async (data, lang = "da") => {
   };
   // Strandvejen 12's work so far is worth about 1.783.794 of its 1.840.000 contract.
   const even = await withInvoiced("1783794");
-  check(
-    "within 1 % of the contract: invoicing keeps pace",
-    (even ?? "").startsWith("Efter omkostning: faktureringen følger arbejdet ("),
-    even,
-  );
+  check("within 1 % of the contract: invoicing keeps pace", even === "Efter omkostning: i balance", even);
   check("invoiced past the contract (changes not yet signed may be billed): nothing said", (await withInvoiced("2000000")) === null);
   const english = await line("Strandvejen 12", "en");
-  check("in English", english.said === "By cost: about DKK 587,794 done, not invoiced (spent 97%, invoiced 65%).", english.said);
+  check("in English", english.said === "By cost: about DKK 587,794 not invoiced", english.said);
 }
 
 check("no page errors", errors.length === 0, errors.join(" | "));

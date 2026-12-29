@@ -13,6 +13,7 @@ import {
 } from "@omnie/workbook";
 import {
   type ClipboardEvent,
+  type CSSProperties,
   Fragment,
   type KeyboardEvent,
   type MouseEvent,
@@ -41,27 +42,20 @@ import { cn } from "../lib/utils.ts";
 import { chartFrom } from "../lib/workbooks/chart.ts";
 import { type Block, blockName, type Clip, type Desk, type Edit, type Place, sheetInFormula } from "../lib/workbooks/desk.ts";
 import { byColumn, filterable, filterBy, filterOn, headsOf, inSight, likeliest, showAll, textAt } from "../lib/workbooks/filter.ts";
-import {
-  charactersOf,
-  edgeFrom,
-  fitted,
-  type Geometry,
-  geometryOf,
-  HEAD_HEIGHT,
-  HEAD_WIDTH,
-  indexAt,
-  LAST,
-  mergeAt,
-} from "../lib/workbooks/geometry.ts";
+import { charactersOf, edgeFrom, fitted, fitting, type Geometry, geometryOf, indexAt, LAST, mergeAt } from "../lib/workbooks/geometry.ts";
 import { type Line, linesOf } from "../lib/workbooks/lines.ts";
 import { isWholeColumn } from "../lib/workbooks/list.ts";
+import { markable, markWith } from "../lib/workbooks/marks.ts";
 import { move as moveCells } from "../lib/workbooks/move.ts";
+import { nightFill, nightInk, nightLine } from "../lib/workbooks/night.ts";
+import { type Reading, readingOf, saidAs } from "../lib/workbooks/reading.ts";
 import { type Sortable, sort, sortable } from "../lib/workbooks/sort.ts";
 import { tidied } from "../lib/workbooks/tidy.ts";
 import { useWidth } from "./stade-chart.tsx";
 import { addedTo, boxOf, ChartCard, SheetCharts } from "./workbook-chart.tsx";
 import { type FilterOpen, FilterPanel } from "./workbook-filter.tsx";
 import { cellId, type Frame, SheetGrid, type Sight } from "./workbook-grid.tsx";
+import { Sign } from "./workbook-marks.tsx";
 import {
   ChartButton,
   type Chosen,
@@ -101,6 +95,10 @@ type Drag =
   | { readonly kind: "width"; readonly column: number; readonly from: number; readonly was: number };
 
 const BESIDE_KEY = "omnie.sheet.beside";
+const VIEW_KEY = "omnie.sheet.view";
+const ZOOM_KEY = "omnie.sheet.zoom";
+/** How large a sheet is drawn, in hundredths; "fit" is as large as its columns have room for. */
+const ZOOMS = ["50", "75", "90", "100", "110", "125", "150", "175", "200"] as const;
 const one = (s: Spot): Block => ({ fromRow: s.row, toRow: s.row, fromColumn: s.column, toColumn: s.column });
 const between = (a: Spot, b: Spot): Block => ({
   fromRow: Math.min(a.row, b.row),
@@ -208,7 +206,10 @@ export function WorkbookPage({
     written.current = desk.written;
   }, [changed, desk]);
   const { doubts } = desk.proof;
-  const shaping = useRef(false);
+  /** Another shape on its way. */
+  const shaping = useRef<Promise<unknown> | null>(null);
+  /** Only read: the sheet alone, drawn to be read, with no tools round it. Who may not save begins there. */
+  const [reads, setReads] = useState(() => recall(VIEW_KEY, ["read", "edit"], shared && !shared.save ? "read" : "edit") === "read");
   /** The first cells of these, and how many more there are. */
   const named = (cells: readonly Cell[]) =>
     cells
@@ -228,7 +229,11 @@ export function WorkbookPage({
   };
   /** Rows, columns or sheets put in, taken out or moved. What gives something else for it is told; so is why it can't be done. */
   const reshape: Reshape = async (op) => {
-    if (shaping.current) return false;
+    // A mark asked for while another is put on comes after it; what is counted by its place would hit another by then.
+    while (shaping.current) {
+      if (op.kind !== "mark") return false;
+      await shaping.current;
+    }
     if (op.kind === "remove" && op.axis === "row") {
       const out = desk.filteredOut(op.sheet);
       if (Array.from({ length: op.count }, (_, i) => op.at + i).some((r) => out.has(r))) {
@@ -236,9 +241,10 @@ export function WorkbookPage({
         return false;
       }
     }
-    shaping.current = true;
+    const work = desk.shape(op);
+    shaping.current = work.catch(() => undefined);
     try {
-      const moved = await desk.shape(op);
+      const moved = await work;
       const lost = op.kind === "remove" || op.kind === "remove-sheet";
       setSaid(moved.length === 0 ? null : fill(lost ? w.lines.lost : w.lines.moved, { cells: named(moved) }));
       after();
@@ -248,7 +254,7 @@ export function WorkbookPage({
       setSaid(fill(w.refused[e.problem], { what: e.what }));
       return false;
     } finally {
-      shaping.current = false;
+      shaping.current = null;
     }
   };
   const saveNow = async () => {
@@ -287,6 +293,20 @@ export function WorkbookPage({
         {name}
       </h1>
       <div className="ml-auto flex items-center gap-1.5">
+        {phone ? null : (
+          <QuietButton
+            aria-pressed={reads}
+            title={w.view.readHint}
+            className="aria-pressed:bg-hover aria-pressed:text-ink"
+            onClick={() => {
+              setReads(!reads);
+              remember(VIEW_KEY, reads ? "edit" : "read");
+            }}
+          >
+            <Icon name="read" />
+            {w.view.read}
+          </QuietButton>
+        )}
         <QuietButton
           aria-label={w.undo}
           title={`${w.undo} (${MAC ? "⌘Z" : "Ctrl Z"})`}
@@ -398,6 +418,7 @@ export function WorkbookPage({
           reshape={reshape}
           order={order}
           lookAll={lookAll}
+          reads={reads}
         />
       )}
     </div>
@@ -443,6 +464,7 @@ function SheetDesk({
   reshape,
   order,
   lookAll,
+  reads,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -458,6 +480,8 @@ function SheetDesk({
   reshape: Reshape;
   order: Order;
   lookAll: () => void;
+  /** The sheet is there to be read: nothing round it, and what makes it easy to read drawn over it. */
+  reads: boolean;
 }) {
   const w = t.workbooks;
   const coarse = useMedia("(pointer: coarse)");
@@ -470,11 +494,40 @@ function SheetDesk({
   /** As far out as one has gone on each sheet: there is always room past it, as in Excel. */
   const [gone, setGone] = useState<ReadonlyMap<number, Spot>>(new Map());
   const far = gone.get(id);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a change may be a row of the table.
+  const reading = useMemo(() => (reads ? readingOf(desk, sheet, measure) : null), [reads, desk, sheet, version]);
+  const [zoom, setZoom] = useState<number | "fit">(() => {
+    const kept = recall(ZOOM_KEY, ["fit", ...ZOOMS], "100");
+    return kept === "fit" ? kept : Number(kept);
+  });
+  const [last, across] = [desk.file.book.sheet(sheet).used.column, scroll.width];
   // biome-ignore lint/correctness/useExhaustiveDependencies: a change may widen a column.
-  const g = useMemo(
-    () => geometryOf(desk, sheet, coarse ? 38 : 24, measure, { row: far?.row ?? 0, column: far?.column ?? 0, width: scroll.width }),
-    [desk, sheet, coarse, version, far, scroll.width],
-  );
+  const g = useMemo(() => {
+    const drawn = (scale: number) =>
+      geometryOf(
+        desk,
+        sheet,
+        coarse ? 38 : 24,
+        measure,
+        { row: far?.row ?? 0, column: far?.column ?? 0, width: across },
+        { scale, heads: !reads, ...(reading ? { wider: reading.wider, says: (c: Cell) => saidAs(desk, reading, c) } : {}) },
+      );
+    return drawn(zoom === "fit" ? fitting(drawn(1), last, across) : zoom / 100);
+  }, [desk, sheet, coarse, version, far, across, zoom, last, reads, reading]);
+  /** As chosen by a button, and so for the next workbook too; two fingers' own size is only this one's. */
+  const enlarge = (next: number | "fit") => {
+    setZoom(next);
+    remember(ZOOM_KEY, String(next));
+    if (next === "fit") grid.current?.scrollTo({ left: 0 });
+  };
+  const shownAs = useRef(g.scale);
+  shownAs.current = g.scale;
+  /** The next step up or down from how large it is now. */
+  const step = (up: boolean) => {
+    const now = Math.round(g.scale * 100);
+    const steps = ZOOMS.map(Number);
+    enlarge((up ? steps.find((s) => s > now) : steps.findLast((s) => s < now)) ?? now);
+  };
   /** Where each sheet was left. */
   const left = useRef(new Map<number, { at: Spot; to: Spot; top: number; side: number }>());
   const start = useCallback(
@@ -538,9 +591,9 @@ function SheetDesk({
     const [stillX, stillY] = [g.x[g.frozenColumns] ?? 0, g.y[g.frozenRows] ?? 0];
     return {
       fromColumn: Math.max(g.frozenColumns, indexAt(g.x, scroll.side + stillX)),
-      toColumn: Math.min(g.columns - 1, indexAt(g.x, scroll.side + scroll.width - HEAD_WIDTH) + 1),
+      toColumn: Math.min(g.columns - 1, indexAt(g.x, scroll.side + scroll.width - g.head.width) + 1),
       fromRow: Math.max(g.frozenRows, indexAt(g.y, scroll.top + stillY)),
-      toRow: Math.min(g.rows - 1, indexAt(g.y, scroll.top + scroll.height - HEAD_HEIGHT) + 1),
+      toRow: Math.min(g.rows - 1, indexAt(g.y, scroll.top + scroll.height - g.head.height) + 1),
     };
   }, [g, scroll]);
   const look = useCallback(() => {
@@ -564,13 +617,13 @@ function SheetDesk({
     const [y0, y1] = [geometry.y[s.row] ?? 0, geometry.y[s.row + 1] ?? 0];
     if (s.column >= geometry.frozenColumns) {
       if (x0 - stillX < e.scrollLeft) e.scrollLeft = x0 - stillX;
-      else if (HEAD_WIDTH + x1 > e.scrollLeft + e.clientWidth - 4) e.scrollLeft = HEAD_WIDTH + x1 - e.clientWidth + 14;
+      else if (geometry.head.width + x1 > e.scrollLeft + e.clientWidth - 4) e.scrollLeft = geometry.head.width + x1 - e.clientWidth + 14;
     }
     if (s.row >= geometry.frozenRows) {
-      const out = y0 - stillY < e.scrollTop || HEAD_HEIGHT + y1 > e.scrollTop + e.clientHeight - 4;
+      const out = y0 - stillY < e.scrollTop || geometry.head.height + y1 > e.scrollTop + e.clientHeight - 4;
       if (out && middle) e.scrollTop = Math.max(0, y0 - stillY - e.clientHeight * 0.35);
       else if (y0 - stillY < e.scrollTop) e.scrollTop = y0 - stillY;
-      else if (out) e.scrollTop = HEAD_HEIGHT + y1 - e.clientHeight + 14;
+      else if (out) e.scrollTop = geometry.head.height + y1 - e.clientHeight + 14;
     }
   }, []);
 
@@ -607,6 +660,36 @@ function SheetDesk({
     else if (!was) reveal(g, place);
     look();
   }, [sheet, id, at, to, scroll, typing, setTyping, g, start, reveal, look]);
+
+  // Two fingers, or ⌘ and the wheel, make the sheet larger or smaller, not the page round it.
+  useEffect(() => {
+    const e = grid.current;
+    if (!e) return;
+    const to = (scale: number) => setZoom(Math.round(Math.max(0.5, Math.min(2, scale)) * 100));
+    let from: { apart: number; scale: number } | null = null;
+    const apart = (t: TouchList) => Math.hypot((t[0]?.clientX ?? 0) - (t[1]?.clientX ?? 0), (t[0]?.clientY ?? 0) - (t[1]?.clientY ?? 0));
+    const wheel = (w: WheelEvent) => {
+      if (!w.ctrlKey && !w.metaKey) return;
+      w.preventDefault();
+      to(shownAs.current * Math.exp(-Math.max(-40, Math.min(40, w.deltaY)) / 120));
+    };
+    const begin = (t: globalThis.TouchEvent) => {
+      from = t.touches.length === 2 ? { apart: Math.max(1, apart(t.touches)), scale: shownAs.current } : null;
+    };
+    const move = (t: globalThis.TouchEvent) => {
+      if (!from || t.touches.length !== 2) return;
+      t.preventDefault();
+      to((from.scale * apart(t.touches)) / from.apart);
+    };
+    e.addEventListener("wheel", wheel, { passive: false });
+    e.addEventListener("touchstart", begin, { passive: true });
+    e.addEventListener("touchmove", move, { passive: false });
+    return () => {
+      e.removeEventListener("wheel", wheel);
+      e.removeEventListener("touchstart", begin);
+      e.removeEventListener("touchmove", move);
+    };
+  }, []);
 
   // Opened, the sheet has the keyboard, as in Excel: what is typed goes in the cell chosen (the audit of 2026-12-22: it went
   // nowhere until the sheet was pressed). Never taken from where the person has put it.
@@ -775,7 +858,7 @@ function SheetDesk({
     const all = b.fromRow === 0 && b.toRow >= desk.file.book.sheet(sheet).used.row && column >= b.fromColumn && column <= b.toColumn;
     const columns = all ? Array.from({ length: b.toColumn - b.fromColumn + 1 }, (_, i) => b.fromColumn + i) : [column];
     const widths = columns.flatMap((c) => {
-      const wide = pixels ?? fitted(desk, sheet, c, measure);
+      const wide = pixels === null ? fitted(desk, sheet, c, measure) : pixels / g.scale;
       return wide === null ? [] : [{ column: c, width: charactersOf(wide) }];
     });
     act(() => desk.widen(sheet, widths));
@@ -821,8 +904,8 @@ function SheetDesk({
   const filterHere = () => {
     const box = grid.current?.getBoundingClientRect();
     if (!box) return false;
-    const x = box.left + HEAD_WIDTH + (g.x[at.column] ?? 0) - (at.column < g.frozenColumns ? 0 : scroll.side);
-    return openFilter(at.column, at.row, Math.max(box.left, x), box.top + HEAD_HEIGHT);
+    const x = box.left + g.head.width + (g.x[at.column] ?? 0) - (at.column < g.frozenColumns ? 0 : scroll.side);
+    return openFilter(at.column, at.row, Math.max(box.left, x), box.top + g.head.height);
   };
   const sorting: Sorting = {
     find: () => (end(true) ? sortable(desk, sheet, at, wholeBlock) : null),
@@ -865,11 +948,15 @@ function SheetDesk({
     const b = boxOf(made, g);
     // Only as far as it takes: the list beside or over it is what it is read with.
     const [stillX, stillY] = [g.x[g.frozenColumns] ?? 0, g.y[g.frozenRows] ?? 0];
-    const [right, foot] = [HEAD_WIDTH + b.left + b.width + 16 - e.clientWidth, HEAD_HEIGHT + b.top + b.height + 16 - e.clientHeight];
+    const [right, foot] = [g.head.width + b.left + b.width + 16 - e.clientWidth, g.head.height + b.top + b.height + 16 - e.clientHeight];
     e.scrollLeft = Math.min(Math.max(e.scrollLeft, right), Math.max(0, b.left - stillX - 12));
     e.scrollTop = Math.min(Math.max(e.scrollTop, foot), Math.max(0, b.top - stillY - 12));
     e.querySelector<HTMLElement>(`[data-chart="${charted}"]`)?.focus({ preventScroll: true });
   }, [charted, desk, sheet, g]);
+  const marking = {
+    find: () => (end(true) ? markable(desk, sheet, at, wholeBlock) : null),
+    mark: (what: Parameters<typeof markWith>[0], mark: Parameters<typeof markWith>[1]) => void reshape(markWith(what, mark)),
+  };
   const toGrid = (e: Event) => {
     e.preventDefault();
     grid.current?.focus({ preventScroll: true });
@@ -895,7 +982,7 @@ function SheetDesk({
       ArrowRight: [0, 1],
     };
     const by = arrows[e.key];
-    const page = Math.max(1, Math.floor(scroll.height / (coarse ? 38 : 24)) - 3);
+    const page = Math.max(1, Math.floor(scroll.height / ((coarse ? 38 : 24) * g.scale)) - 3);
     let done = true;
     if (by && !(e.altKey && e.key === "ArrowDown")) {
       const from = e.shiftKey ? to : at;
@@ -974,8 +1061,8 @@ function SheetDesk({
   const under = (e: { clientX: number; clientY: number }, dragged = false): Spot | null => {
     const box = grid.current?.getBoundingClientRect();
     if (!box || !grid.current) return null;
-    const x = e.clientX - box.left - HEAD_WIDTH;
-    const y = e.clientY - box.top - HEAD_HEIGHT;
+    const x = e.clientX - box.left - g.head.width;
+    const y = e.clientY - box.top - g.head.height;
     if (!dragged && (x < 0 || y < 0)) return null;
     return {
       column: indexAt(g.x, Math.max(0, x < (g.x[g.frozenColumns] ?? 0) ? x : x + grid.current.scrollLeft)),
@@ -1183,7 +1270,7 @@ function SheetDesk({
   const frames: Frame[] = [
     ...(filling ? [{ kind: "range" as const, ...filling }] : isOne(block) ? [] : [{ kind: "range" as const, ...block }]),
     { kind: "chosen", ...(merge ?? one(at)) },
-    ...sources.filter((s) => s.sheet === sheet).map((s) => ({ kind: "source" as const, ...s })),
+    ...(reads && !typing ? [] : sources).filter((s) => s.sheet === sheet).map((s) => ({ kind: "source" as const, ...s })),
     ...(lifted && cut && clip.current?.sheet === sheet && cut.version === desk.version ? [{ kind: "cut" as const, ...cut }] : []),
   ];
 
@@ -1211,18 +1298,18 @@ function SheetDesk({
   const typedMerge = typingHere ? mergeAt(g, typingHere.at.row, typingHere.at.column) : null;
   const box = typingHere
     ? {
-        left: HEAD_WIDTH + (g.x[typingHere.at.column] ?? 0) - 1,
-        top: HEAD_HEIGHT + (g.y[typingHere.at.row] ?? 0) - 1,
+        left: g.head.width + (g.x[typingHere.at.column] ?? 0) - 1,
+        top: g.head.height + (g.y[typingHere.at.row] ?? 0) - 1,
         width: Math.max(
           (g.x[(typedMerge?.toColumn ?? typingHere.at.column) + 1] ?? 0) - (g.x[typingHere.at.column] ?? 0) + 1,
-          Math.min(560, measure(typingHere.text, false) + 28),
+          Math.min(560, measure(typingHere.text, false) * g.scale + 28),
         ),
         height: (g.y[(typedMerge?.toRow ?? typingHere.at.row) + 1] ?? 0) - (g.y[typingHere.at.row] ?? 0) + 1,
       }
     : null;
-  const tells =
-    (chosen !== null && (chosen.formula !== null || typeof chosen.value === "number")) ||
-    desk.sheets[sheet]?.notes.get(cellName(at.row, at.column)) !== undefined;
+  const about = aboutCell === true && !reads;
+  const noteHere = desk.sheets[sheet]?.notes.get(cellName(at.row, at.column));
+  const tells = (chosen !== null && (chosen.formula !== null || typeof chosen.value === "number")) || noteHere !== undefined;
   useEffect(() => {
     if (tells) setAboutCell((was) => was ?? true);
   }, [tells]);
@@ -1249,12 +1336,12 @@ function SheetDesk({
       ref={frame}
       className={cn(
         "grid overflow-hidden rounded-xl border border-border bg-surface",
-        aboutCell && "@min-[1080px]/work:grid-cols-[minmax(0,1fr)_280px]",
+        about && "@min-[1080px]/work:grid-cols-[minmax(0,1fr)_280px]",
       )}
       style={{ height }}
     >
       <div className="flex min-h-0 min-w-0 flex-col">
-        <div className="flex flex-none items-center gap-1.5 border-line border-b p-1.5">
+        <div className={cn("flex flex-none items-center gap-1.5 border-line border-b p-1.5", reads && "hidden")}>
           <AddressField key={`${sheet} ${blockName(block)}`} label={w.address} address={blockName(wholeBlock)} find={find} />
           <QuietButton
             aria-label={w.sum}
@@ -1296,17 +1383,20 @@ function SheetDesk({
             <Icon name="info" />
           </QuietButton>
         </div>
-        <LookTools
-          t={t}
-          look={desk.look({ sheet, ...at })}
-          dress={dress}
-          line={(l) => act(() => desk.line(sheet, wholeBlock, l))}
-          tidy={() => {
-            const done = tidied(desk, sheet, measure);
-            say(done === null ? w.look.tidyNone : null);
-            if (done) act(() => desk.dressEach(sheet, done.cells, done.widths));
-          }}
-        />
+        {reads ? null : (
+          <LookTools
+            t={t}
+            marking={marking}
+            look={desk.look({ sheet, ...at })}
+            dress={dress}
+            line={(l) => act(() => desk.line(sheet, wholeBlock, l))}
+            tidy={() => {
+              const done = tidied(desk, sheet, measure);
+              say(done === null ? w.look.tidyNone : null);
+              if (done) act(() => desk.dressEach(sheet, done.cells, done.widths));
+            }}
+          />
+        )}
         {typing?.problem ? (
           <p id="workbook-problem" role="alert" className="m-0 flex-none border-line border-b px-3 py-1.5 text-body text-bad">
             {typing.problem}
@@ -1324,6 +1414,7 @@ function SheetDesk({
           aria-multiselectable="true"
           aria-activedescendant={cellId(at.row, at.column)}
           tabIndex={0}
+          style={g.scale === 1 ? undefined : { fontSize: `calc(var(--type-${coarse ? "title" : "body"}) * ${g.scale})` }}
           className="relative min-h-0 flex-1 cursor-cell select-none overflow-auto overscroll-contain text-body tabular-nums outline-none focus-visible:ring-0 pointer-coarse:text-title"
           onScroll={look}
           onKeyDown={keys}
@@ -1354,8 +1445,10 @@ function SheetDesk({
             chosen={at}
             block={wholeBlock}
             frames={frames}
-            handle={!typing}
+            handle={!typing && !reads}
             measure={measure}
+            reading={reading}
+            plain={reads}
           >
             <SheetCharts
               t={t}
@@ -1374,6 +1467,19 @@ function SheetDesk({
               measure={plain}
               coarse={coarse}
             />
+            {noteHere !== undefined && !typing ? (
+              <p
+                className={cn(
+                  "pointer-events-none absolute z-[6] m-0 max-w-[280px] whitespace-pre-wrap rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-note text-ink-2 shadow-[0_4px_16px_rgb(0_0_0/0.10)]",
+                  // Beside the sheet it is said already.
+                  about && "@min-[1080px]/work:hidden",
+                )}
+                data-note-text=""
+                style={{ left: g.head.width + (g.x[(merge?.toColumn ?? at.column) + 1] ?? 0) + 8, top: g.head.height + (g.y[at.row] ?? 0) }}
+              >
+                {noteHere}
+              </p>
+            ) : null}
             {typingHere && box ? (
               <input
                 ref={over}
@@ -1396,7 +1502,7 @@ function SheetDesk({
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute top-0 bottom-0 z-[6] w-0 border-selected border-l"
-                style={{ left: HEAD_WIDTH + (g.x[widening.column] ?? 0) + widening.pixels }}
+                style={{ left: g.head.width + (g.x[widening.column] ?? 0) + widening.pixels }}
               />
             ) : null}
           </SheetGrid>
@@ -1419,6 +1525,28 @@ function SheetDesk({
               </>
             ) : null}
           </p>
+          <fieldset className="workbook-zoom m-0 flex flex-none items-center border-0 p-0" aria-label={w.view.size}>
+            <QuietButton
+              size="icon-sm"
+              aria-label={w.view.smaller}
+              title={w.view.smaller}
+              disabled={g.scale <= 0.5}
+              onClick={() => step(false)}
+            >
+              <Icon name="minus" size={14} />
+            </QuietButton>
+            <QuietButton
+              title={zoom === "fit" ? w.view.usual : w.view.fit}
+              aria-label={`${Math.round(g.scale * 100)} %, ${zoom === "fit" ? w.view.usual : w.view.fit}`}
+              className={cn("h-7 min-w-[46px] px-1 text-note tabular-nums", zoom === "fit" && "text-selected hover:text-selected")}
+              onClick={() => enlarge(zoom === "fit" ? 100 : "fit")}
+            >
+              {Math.round(g.scale * 100)} %
+            </QuietButton>
+            <QuietButton size="icon-sm" aria-label={w.view.larger} title={w.view.larger} disabled={g.scale >= 2} onClick={() => step(true)}>
+              <Icon name="plus" size={14} />
+            </QuietButton>
+          </fieldset>
         </div>
       </div>
       {filtering ? (
@@ -1455,9 +1583,7 @@ function SheetDesk({
           done={toGrid}
         />
       ) : null}
-      {aboutCell ? (
-        <Beside t={t} desk={desk} sheet={sheet} at={at} cell={chosen} jump={jump} back={trail.length > 0 ? goBack : null} />
-      ) : null}
+      {about ? <Beside t={t} desk={desk} sheet={sheet} at={at} cell={chosen} jump={jump} back={trail.length > 0 ? goBack : null} /> : null}
     </div>
   );
 }
@@ -1663,6 +1789,9 @@ function SheetList({
 }) {
   const w = t.workbooks;
   const { lines, columns, first, nameOf } = linesOf(desk, sheet);
+  const { version } = desk;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a change may be a row of the table.
+  const reading = useMemo(() => readingOf(desk, sheet, measure), [desk, sheet, version]);
   /** A line just put in: it has nothing in it yet, so the list alone wouldn't show it. */
   const [fresh, setFresh] = useState<{ readonly row: number; readonly fields: readonly { column: number; name: string }[] } | null>(null);
   const under = async (row: number) => {
@@ -1837,6 +1966,7 @@ function SheetList({
                 sheet={sheet}
                 line={l}
                 column={column}
+                reading={reading}
                 open={open === l.row}
                 toggle={() => {
                   setOpen(open === l.row ? null : l.row);
@@ -1868,6 +1998,7 @@ function SheetLine({
   sheet,
   line,
   column,
+  reading,
   open,
   toggle,
   after,
@@ -1879,6 +2010,7 @@ function SheetLine({
   sheet: number;
   line: Extract<Line, { kind: "line" }>;
   column: number | null;
+  reading: Reading;
   open: boolean;
   toggle: () => void;
   after: () => void;
@@ -1888,17 +2020,43 @@ function SheetLine({
 }) {
   const w = t.workbooks.lines;
   const shown = line.numbers.find((c) => c.column === column) ?? line.numbers.at(-1) ?? line.cells[0] ?? null;
+  const { look, bar, icon } = desk.appears(shown);
+  // What the sheet's own rules, or a mark, make of the figure: a phone shows one column, so it says it all the more.
+  const ruled = shown !== null && look.fill !== desk.look(shown).fill ? look.fill : null;
+  const ink = shown !== null && look.color !== desk.look(shown).color ? look.color : null;
+  const note = line.cells.map((c) => desk.sheets[sheet]?.notes.get(cellName(c.row, c.column))).find((n) => n !== undefined);
   return (
     <div className="border-line border-b last:border-b-0">
       <button
         type="button"
         aria-expanded={open}
-        className="grid min-h-[52px] w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-0 bg-transparent px-4 py-2.5 text-left text-title"
+        className="relative grid min-h-[52px] w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-0 bg-transparent px-4 py-2.5 text-left text-title"
         onClick={toggle}
       >
-        <span className={cn("[overflow-wrap:anywhere]", line.strong && "font-semibold")}>{line.name}</span>
+        {bar && bar.share > 0 ? (
+          <i
+            aria-hidden="true"
+            data-bar={Math.round(bar.share * 100)}
+            className="absolute bottom-0 left-0 h-[3px] rounded-r-full bg-[var(--bar-day)] dark:bg-[var(--bar-night)]"
+            style={{ width: `${bar.share * 100}%`, "--bar-day": bar.color, "--bar-night": nightLine(bar.color) } as CSSProperties}
+          />
+        ) : null}
+        <span className={cn("[overflow-wrap:anywhere]", line.strong && "font-semibold")}>
+          {line.name}
+          {note === undefined ? null : (
+            <i aria-hidden="true" className="ml-1.5 inline-block size-1.5 rounded-full bg-selected align-middle" />
+          )}
+        </span>
         <span
+          style={
+            {
+              ...(ruled ? { "--fill-behind": ruled, "--fill-night": nightFill(ruled) } : {}),
+              ...(ink ? { "--ink-own": ink, "--ink-night": nightInk(ink, ruled) } : {}),
+            } as CSSProperties
+          }
           className={cn(
+            ruled && "-mr-1.5 rounded-[4px] bg-[var(--fill-behind)] px-1.5 dark:bg-[var(--fill-night)]",
+            ink && "text-[var(--ink-own)] dark:text-[var(--ink-night)]",
             "max-w-[45vw] text-right tabular-nums",
             // Words may take a second line; a number is never broken over two.
             typeof shown?.value === "string" ? "[overflow-wrap:anywhere]" : "truncate",
@@ -1906,11 +2064,15 @@ function SheetLine({
             (isError(shown?.value) || (typeof shown?.value === "number" && shown.value < 0)) && "text-bad",
           )}
         >
-          {desk.shows(shown)}
+          {icon ? <Sign sign={icon} className="mr-1.5 inline-block align-[-1px]" /> : null}
+          {saidAs(desk, reading, shown)}
         </span>
       </button>
       {open ? (
         <div className="grid gap-2.5 bg-surface-2 px-4 pt-1 pb-4">
+          {note === undefined ? null : (
+            <p className="m-0 whitespace-pre-wrap border-selected border-l-2 pl-2.5 text-body text-ink-2">{note}</p>
+          )}
           {line.cells.map((c) => (
             <LineField key={c.column} t={t} desk={desk} at={{ sheet, row: c.row, column: c.column }} after={after} />
           ))}

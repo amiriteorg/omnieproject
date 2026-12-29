@@ -13,16 +13,16 @@ import { mayWrite, type Records, recordsHere } from "../lib/records.ts";
 import {
   economicInvoiced,
   invoicedShare,
+  knownInvoiced,
   readStades,
   STADE_KIND,
   type StadeProject,
   type StadesRead,
-  sheetInvoiced,
   stadeFlaws,
   stadeRows,
 } from "../lib/stade-record.ts";
 import { cn } from "../lib/utils.ts";
-import { Key, money } from "./calculation-editor.tsx";
+import { Key, money } from "./record-words.tsx";
 import { ProgressChart } from "./stade-chart.tsx";
 
 // The project's stade on its page (module 6): its newest month's completion, the work done and what is invoiced, under or
@@ -114,10 +114,8 @@ export function ProjectStadePanel({
   const kept = read.state === "ready" ? (read.kept.find((k) => k.head.project === number) ?? null) : null;
   const rows = useMemo(
     () =>
-      kept
-        ? stadeRows(kept.stade, (month) => (invoices ? economicInvoiced(invoices.invoices, month) : sheetInvoiced(project.plan, month)))
-        : [],
-    [kept, invoices, project.plan],
+      kept ? stadeRows(kept.stade, (month) => (invoices ? economicInvoiced(invoices.invoices, month) : knownInvoiced(project, month))) : [],
+    [kept, invoices, project],
   );
   const newest = rows.at(-1) ?? null;
   const billing = newest?.billing ?? null;
@@ -189,9 +187,11 @@ export function ProjectStadePanel({
   const flaws = stadeFlaws(kept.stade, rows, project, localToday()).length;
   const source = invoices
     ? fill(s.editor.source.economic, { ago: formatAgo(lang, invoices.retrievedAt, new Date()) })
-    : rows.some((r) => r.invoiced)
-      ? s.editor.source.sheet
-      : s.editor.source.noSheet;
+    : rows.some((r) => r.invoiced?.source === "plan")
+      ? s.editor.source.plan
+      : rows.some((r) => r.invoiced)
+        ? s.editor.source.sheet
+        : s.editor.source.noSheet;
   return (
     <Panel aria-labelledby="project-stade" className="project-stade">
       <PanelHead

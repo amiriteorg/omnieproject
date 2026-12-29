@@ -32,6 +32,8 @@ socket), and the e2e makes its own certificate with openssl and tells only its o
 - `bun run portal:e2e`: Playwright (Chromium, CDP virtual authenticator) against `wrangler dev --local`, running `e2e/worker.ts`: the
   Worker, with the stores reached without the EU jurisdiction, which the local runtime doesn't have. Four people share a workbook in it.
   WebKit and Firefox have no CDP, so no virtual authenticator: not run.
+- `node apps/portal/e2e/company-e2e.mjs`: a whole job through the same portal, eight people of the different roles in a browser each: priced,
+  won, approved, budgeted, planned, staffed, changed, invoiced, closed; two saving at once, and one suspended while signed in. About a minute.
 
 ## What is where
 

@@ -66,8 +66,7 @@ export function hoursSays(
     return fill(s.open, {
       period,
       hours: hours(t, lang, total),
-      from: dayMonth(lang, addDays(at.period.to, 1)),
-      date: dayMonth(lang, at.due),
+      days: daySpanText(lang, { from: addDays(at.period.to, 1), to: at.due }),
     });
   }
   const approved = people.reduce((a, p) => a + (p.approved ? p.total : 0), 0);

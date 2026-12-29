@@ -232,19 +232,23 @@ const ore = (d: Dec): string => text(d.toDecimalPlaces(2, Dec.ROUND_HALF_UP));
 export type BudgetFromCalculation =
   | { readonly ok: true; readonly budget: ProjectBudget }
   /** The calculation has no price to sell at (a fixed price over a cost of 0, or a type without a price). */
-  | { readonly ok: false; readonly reason: "no-price" }
-  /** Some of its cost is on no budget line, or on one it doesn't have: a budget would lose it. */
-  | { readonly ok: false; readonly reason: "undistributed" };
+  | { readonly ok: false; readonly reason: "no-price" };
 
 /** The original budget a sold calculation makes: its price as the revenue, and its cost on each of its budget lines, to
- * the øre. Every budget line of the calculation is kept, a line with no cost too, so the budget has the firm's lines. */
+ * the øre. Every budget line of the calculation is kept, a line with no cost too, so the budget has the firm's lines. Cost on
+ * no budget line, or on one the calculation doesn't have, comes last on a line of its own, named by `rest`: a small job is
+ * priced without budget lines, and an approved calculation can't be given them. */
 export function budgetFromCalculation(
   calculation: Calculation,
   figures: CalculationFigures,
   basis: { readonly id: string; readonly version: number },
+  rest: string,
 ): BudgetFromCalculation {
   if (!figures.price.known) return { ok: false, reason: "no-price" };
-  if (!figures.undistributed.isZero()) return { ok: false, reason: "undistributed" };
+  const taken = new Set(calculation.budgetLines.map((l) => l.number));
+  let free = 1;
+  while (taken.has(String(free))) free++;
+  const left = figures.undistributed.isZero() ? [] : [{ number: String(free), name: rest, cost: ore(figures.undistributed) }];
   const costs = new Map(figures.budget.map((b) => [b.number, b.cost]));
   return {
     ok: true,
@@ -254,7 +258,10 @@ export function budgetFromCalculation(
       stage: "original",
       basis: { kind: "calculation", id: basis.id, version: basis.version },
       revenue: ore(figures.price.value),
-      lines: calculation.budgetLines.map((l) => ({ number: l.number, name: l.name, cost: ore(costs.get(l.number) ?? new Dec(0)) })),
+      lines: [
+        ...calculation.budgetLines.map((l) => ({ number: l.number, name: l.name, cost: ore(costs.get(l.number) ?? new Dec(0)) })),
+        ...left,
+      ],
       reason: "",
     },
   };

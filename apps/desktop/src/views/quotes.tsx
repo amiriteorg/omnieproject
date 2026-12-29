@@ -1,11 +1,13 @@
-import { QUOTE_STAGES, type QuoteStage } from "@omnie/finance";
+import { addDays, LOST_REASONS, QUOTE_SOURCES, QUOTE_STAGES, type QuoteStage } from "@omnie/finance";
 import { type DesktopUi, fill, formatAmount, formatMonth, formatPercent, type Lang } from "@omnie/localization";
-import { type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode, Suspense, useEffect, useState } from "react";
+import { type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
 import { DoneBar } from "../components/done-bar.tsx";
 import { EmptyForRole, EmptyPlace } from "../components/empty-place.tsx";
+import { FindBar } from "../components/find-bar.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
-import { Answer, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
+import { ANSWER_ROW, Answer, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
 import { ChartKey, KpiStrip, Panel, PanelHead, QuietButton, Reading, Readout } from "../components/panel.tsx";
+import { type PickAction, PickBar, PickBox } from "../components/pick.tsx";
 import { PieceRing } from "../components/piece-ring.tsx";
 import { CountTile } from "../components/record-tiles.tsx";
 import { Segment, Segmented } from "../components/segmented.tsx";
@@ -16,14 +18,31 @@ import { Icon, type IconName } from "../icons.tsx";
 import { position, type Scale, scaleFor } from "../lib/chart.ts";
 import { useCompact } from "../lib/compact.ts";
 import { headlineAmount, headlineMoney } from "../lib/finances.ts";
+import type { FindIn } from "../lib/find.ts";
 import { leftIn, saidLeft } from "../lib/grid-left.ts";
 import { gridFirst, shownLook, useListed } from "../lib/look.ts";
 import { localToday } from "../lib/phases.ts";
-import { figuresOf, inStage, monthsOf, quotesReport, reasonsOf, type Sale, type SalesMonth, sourcesOf, totalOf } from "../lib/quotes.ts";
+import { type Begun, type Picked, pressRow, usePicked } from "../lib/picked.ts";
+import {
+  figuresOf,
+  inStage,
+  monthsOf,
+  movedTo,
+  quotesReport,
+  reasonsOf,
+  type Sale,
+  type SalesMonth,
+  sourcesOf,
+  totalOf,
+} from "../lib/quotes.ts";
 import { mayApprove, mayWrite, type Records, recordsHere } from "../lib/records.ts";
+import { choices, personName, type Responsibles, useResponsible } from "../lib/responsible.ts";
+import { saveReport } from "../lib/save-report.ts";
+import { useFind } from "../lib/use-find.ts";
 import { cn } from "../lib/utils.ts";
-import { amount, draftKey, failureText, keptDrafts } from "./calculation-editor.tsx";
+import { draftKey, keptDrafts } from "./calculation-editor.tsx";
 import { QuoteActs, QuoteFields, QuoteLine, QuoteTo, type SalesHand, StageMark, useSales, WhyLost } from "./quote-card.tsx";
+import { amount, failureText } from "./record-words.tsx";
 import { retryable } from "./retryable.ts";
 import {
   BOTTOM,
@@ -113,7 +132,11 @@ export function QuotesView({
 
   const writes = mayWrite(role, "quote");
   const today = localToday();
-  const sales = read.state === "ready" ? read.sales : [];
+  const all = read.state === "ready" ? read.sales : NONE_YET;
+  const who = useResponsible({ orgId, role, off: waiting }, t.responsible.title);
+  const inside = useMemo(() => quotesInside(t, who ?? null), [t, who]);
+  const { find, set: setFind, shown: sales } = useFind("quotes", all, inside, (s) => s.head.id);
+  const begun = useState(false);
   const ready = read.state === "ready";
   /** The stage shown where there is room for one. */
   const [picked, setPicked] = useState<QuoteStage>("sent");
@@ -162,7 +185,7 @@ export function QuotesView({
         title={q.title}
         actions={
           <>
-            {sales.length > 0 ? (
+            {all.length > 0 ? (
               <>
                 <Segmented label={q.views.label}>
                   {VIEWS.filter((v) => shownLook(v, listed, compact)).map((v) => (
@@ -211,14 +234,27 @@ export function QuotesView({
         </p>
       ) : !ready ? (
         <Reading>{q.reading}</Reading>
-      ) : sales.length === 0 && fresh.length === 0 ? (
+      ) : all.length === 0 && fresh.length === 0 ? (
         <Panel>
           {writes ? <EmptyPlace icon="quote" says={q.noneWrite} /> : <EmptyForRole t={t} icon="quote" says={q.none} who="sell" />}
         </Panel>
       ) : (
         <>
           {read.cut ? <p className="banner note">{q.cut}</p> : null}
-          {view === "figures" ? null : <Says t={t} lang={lang} sales={sales} today={today} quiet={view === "tiles"} />}
+          <div className={ANSWER_ROW}>
+            {view === "figures" ? null : <Says t={t} lang={lang} sales={sales} today={today} quiet={view === "tiles"} />}
+            {all.length > 0 ? (
+              <FindBar
+                t={t}
+                rows={all}
+                shown={sales.length}
+                inside={inside}
+                find={find}
+                set={setFind}
+                pick={view === "list" || view === "tiles" ? begun : undefined}
+              />
+            ) : null}
+          </div>
           {fresh.length > 0 ? (
             <ul className="quotes-unsaved m-0 mb-4 grid list-none gap-1 p-0 text-body">
               {fresh.map((d) => (
@@ -230,6 +266,11 @@ export function QuotesView({
                 </li>
               ))}
             </ul>
+          ) : null}
+          {all.length > 0 && sales.length === 0 ? (
+            <Panel>
+              <p className="m-0 px-6 py-14 text-center text-ink-3">{t.find.none}</p>
+            </Panel>
           ) : null}
           {view === "grid" ? (
             <Suspense fallback={<GridComing />}>
@@ -250,6 +291,9 @@ export function QuotesView({
               open={open}
               drag={dragOver}
               only={view === "tiles" ? at : null}
+              whole={sales.length < all.length}
+              who={who ?? null}
+              begun={begun}
             />
           ) : view === "grid" ? null : view === "board" ? (
             <>
@@ -339,13 +383,13 @@ function Figures({ t, lang, sales, today }: { t: DesktopUi; lang: Lang; sales: r
         {attention ? <Icon name="attention" size={20} /> : null}
         {value}
       </dd>
-      <dd className={KPI_NOTE}>{note}</dd>
+      {note === "" ? null : <dd className={KPI_NOTE}>{note}</dd>}
     </div>
   );
   return (
     <KpiStrip label={k.label}>
       {figure(k.out, headlineAmount(lang, f.out.value, f.out.value), fill(k.outNote, { count: f.out.count }))}
-      {figure(k.due, String(f.due), f.due > 0 ? k.dueNote : k.dueNone, f.due > 0)}
+      {figure(k.due, String(f.due), "", f.due > 0)}
       {figure(k.won, headlineAmount(lang, f.won.value, f.won.value), fill(k.wonNote, { count: f.won.count }))}
       {figure(
         k.rate,
@@ -361,6 +405,40 @@ function Figures({ t, lang, sales, today }: { t: DesktopUi; lang: Lang; sales: r
     </KpiStrip>
   );
 }
+
+const NONE_YET: readonly Sale[] = [];
+
+/** What Tilbud's line finds in: its words, its price, and whose it is, where it stands and where it came from. */
+function quotesInside(t: DesktopUi, who: Responsibles | null): FindIn<Sale> {
+  const q = t.quotes;
+  return {
+    text: (s) => [s.head.title, s.number, s.customer, s.head.project],
+    amount: (s) => (s.value === null ? null : Number(s.value)),
+    facets: [
+      { key: "stage", label: t.grid.quotes.stage, of: groupOf, name: (v) => q.groups[v as Group], order: GROUPS },
+      ...(who
+        ? [
+            {
+              key: "seller",
+              label: t.responsible.seller,
+              of: (s: Sale) => who.quoteSeller(s.head.id),
+              name: (v: string) => personName(who.people, v, t.responsible.gone),
+              none: t.responsible.none,
+            },
+          ]
+        : []),
+      { key: "customer", label: q.export.customer, of: (s) => s.customer, name: (v) => v },
+      {
+        key: "source",
+        label: q.export.source,
+        of: (s) => s.quote.source,
+        name: (v) => q.sources[v as keyof typeof q.sources],
+        order: QUOTE_SOURCES,
+      },
+    ],
+  };
+}
+const groupOf = (s: Sale): Group => (s.stage === "sent" && s.due ? "due" : s.stage);
 
 /** The list's groups: the stages, those whose day to follow up has come first and apart. */
 const GROUPS = ["due", "sent", "draft", "won", "lost"] as const;
@@ -384,9 +462,8 @@ function Says({
   const w = t.quotes.says;
   const f = figuresOf(sales, today);
   return (
-    <Answer className={cn("quotes-says", quiet && "sr-only")}>
+    <Answer flush className={cn("quotes-says", quiet && "sr-only")}>
       {f.out.count === 0 ? w.none : fill(w.out, { amount: headlineMoney(lang, f.out.value) })}
-      {f.due > 0 ? <span className="text-ink-2"> · {f.due === 1 ? w.dueOne : fill(w.due, { count: f.due })}</span> : null}
     </Answer>
   );
 }
@@ -423,7 +500,7 @@ const LOOK: Record<Group, string | undefined> = {
   due: "var(--lead-warn)",
   sent: "var(--series-invoiced)",
   draft: undefined,
-  won: "var(--gain)",
+  won: "var(--gain-fill)",
   lost: undefined,
 };
 
@@ -471,7 +548,7 @@ function StageTiles({
             className={cn(
               "grid",
               group === "due" && "col-span-2 @min-[860px]/work:col-span-1",
-              d.over && "rounded-[24px] outline-2 outline-accent outline-offset-2 outline-solid",
+              d.over && "rounded-[20px] outline-2 outline-accent outline-offset-2 outline-solid",
             )}
           >
             <CountTile
@@ -491,6 +568,7 @@ function StageTiles({
                 }))
                 .filter((p) => p.size > 0)
                 .sort((a, b) => b.size - a.size)}
+              counted
               beside={
                 <span className={cn("font-semibold text-title tabular-nums", at === group ? "opacity-80" : "text-ink-2")}>{of.length}</span>
               }
@@ -511,6 +589,9 @@ function List({
   sales,
   drag,
   only,
+  whole,
+  who,
+  begun,
   ...row
 }: {
   t: DesktopUi;
@@ -523,6 +604,11 @@ function List({
   drag: (at: Group) => Dragging;
   /** The one group shown, under its tile, which names it; null for every group. */
   only: Group | null;
+  /** Found by a word or a choice: every one of them is shown. */
+  whole: boolean;
+  /** Who can have a quote. */
+  who: Responsibles | null;
+  begun: Begun;
 }) {
   const q = t.quotes;
   const [all, setAll] = useState<ReadonlySet<Group>>(new Set());
@@ -535,9 +621,25 @@ function List({
     e.preventDefault();
     to.focus();
   };
+  const groups = only === null ? GROUPS : [only];
+  const seen = (group: Group) => {
+    const of = inGroup(sales, group);
+    return whole || all.has(group) ? of : of.slice(0, FEW);
+  };
+  const left = groups.flatMap((g) => inGroup(sales, g));
+  const picked = usePicked(
+    groups.flatMap((g) => seen(g).map((s) => s.head.id)),
+    begun,
+    // Every one, those not asked to be shown yet too: they are shown then.
+    () => {
+      setAll(new Set(groups));
+      return left.map((s) => s.head.id);
+    },
+  );
   return (
-    <div className="quote-list grid gap-3">
-      {(only === null ? GROUPS : [only]).map((group) => {
+    // biome-ignore lint/a11y/noStaticElementInteractions: the keys are for the rows' own buttons in it.
+    <div className="quote-list grid gap-3" onKeyDown={picked.keys}>
+      {groups.map((group) => {
         const of = inGroup(sales, group);
         const at = drag(group);
         // An empty group is a place to drop on while something is dragged, and otherwise nothing.
@@ -576,11 +678,11 @@ function List({
               <span className="ml-auto text-ink-3 tabular-nums">{total.isZero() ? "" : headlineAmount(lang, total, total)}</span>
             </header>
             <ul className="m-0 list-none p-0">
-              {(open ? of : of.slice(0, FEW)).map((s) => (
-                <Row key={s.head.id} t={t} lang={lang} sale={s} drag={at} keys={keys} {...row} />
+              {seen(group).map((s) => (
+                <Row key={s.head.id} t={t} lang={lang} sale={s} drag={at} keys={keys} picked={picked} {...row} />
               ))}
             </ul>
-            {of.length > FEW ? (
+            {of.length > FEW && !whole ? (
               <button
                 type="button"
                 className="h-9 cursor-pointer border-0 bg-transparent px-5 text-ink-3 hover:text-ink pointer-coarse:h-[44px]"
@@ -599,7 +701,110 @@ function List({
           </section>
         );
       })}
+      <QuotesPicked t={t} lang={lang} sales={left} picked={picked} hand={row.hand} writes={row.writes} who={who} />
     </div>
+  );
+}
+
+/** What can be done to the quotes picked. Each says how many of them it is for, where some can't be. */
+function QuotesPicked({
+  t,
+  lang,
+  sales,
+  picked,
+  hand,
+  writes,
+  who,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  sales: readonly Sale[];
+  picked: Picked;
+  hand: SalesHand;
+  writes: boolean;
+  who: Responsibles | null;
+}) {
+  const q = t.quotes;
+  if (!picked.picking) return null;
+  const of = picked.ids.flatMap((id) => sales.find((s) => s.head.id === id) ?? []);
+  const today = localToday();
+  const open = of.filter((s) => !s.unread && s.head.state !== "approved");
+  /** Done to those it is for, and all let go of: what was done stands at the foot, with its way back. */
+  const move = (to: readonly Sale[], change: (s: Sale) => Sale["quote"], says: string) => {
+    hand.changeAll(
+      to.map((s) => ({ id: s.head.id, quote: change(s) })),
+      `${fill(t.find.picked, { count: to.length })}: ${says}`,
+    );
+    picked.clear();
+  };
+  const stage = (key: QuoteStage, icon: IconName, label: string): PickAction => {
+    const to = open.filter((s) => s.stage !== key);
+    return { key, icon, label, count: to.length, run: () => move(to, (s) => movedTo(s, key, today), q.stages[key]) };
+  };
+  const sent = open.filter((s) => s.stage === "sent");
+  const undecided = open.filter((s) => s.stage !== "lost");
+  const later = (days: number, name: string) => ({
+    key: String(days),
+    name,
+    run: () => move(sent, (s) => ({ ...s.quote, followUp: addDays(today, days) }), `${q.act.follow} ${name}`),
+  });
+  const total = totalOf(of);
+  return (
+    <PickBar
+      t={t}
+      picked={picked}
+      of={sales.length}
+      sum={total.isZero() ? null : headlineMoney(lang, total)}
+      actions={[
+        writes && stage("sent", "sent", q.act.send),
+        writes && stage("won", "check", q.act.win),
+        writes && {
+          key: "lost",
+          icon: "close",
+          label: q.act.lose,
+          count: undecided.length,
+          choices: LOST_REASONS.map((reason) => ({
+            key: reason,
+            name: q.reasons[reason],
+            run: () =>
+              move(
+                undecided,
+                (s) => ({ ...movedTo(s, "lost", today), decided: { outcome: "lost", on: today, reason } }),
+                `${q.stages.lost}, ${q.reasons[reason]}`,
+              ),
+          })),
+        },
+        writes && {
+          key: "follow",
+          icon: "pending",
+          label: q.act.follow,
+          count: sent.length,
+          choices: [later(1, q.act.tomorrow), later(7, q.act.week), later(14, q.act.weeks), later(30, q.act.month)],
+        },
+        writes && who?.may
+          ? {
+              key: "seller",
+              icon: "people",
+              label: t.responsible.seller,
+              choices: choices(who.people, [], t.responsible.gone).map((p) => ({
+                key: p.key,
+                name: p.name,
+                run: () => {
+                  hand.say(`${fill(t.find.picked, { count: of.length })}: ${p.name}`);
+                  for (const s of of) void who.set({ of: "quote", calculation: s.head.id, person: p.key });
+                  picked.clear();
+                },
+              })),
+            }
+          : null,
+        {
+          key: "export",
+          icon: "export",
+          label: t.find.export,
+          run: () => void saveReport(t, [q.export.fileWord], quotesReport(q, of)).then((said) => (said ? hand.say(said) : undefined)),
+        },
+      ]}
+    />
   );
 }
 
@@ -613,6 +818,7 @@ function Row({
   open,
   drag,
   keys,
+  picked,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -623,6 +829,7 @@ function Row({
   approves: boolean;
   open: (calculation: string) => void;
   drag: Dragging;
+  picked: Picked;
 }) {
   const q = t.quotes;
   const [more, setMore] = useState(false);
@@ -634,7 +841,8 @@ function Row({
   return (
     <li
       data-quote={head.title}
-      draggable={movable && !more}
+      data-pick={head.id}
+      draggable={movable && !more && !picked.tapping}
       onDragStart={(e: DragEvent) => {
         e.dataTransfer.effectAllowed = "move";
         e.dataTransfer.setData("text/plain", head.title);
@@ -643,17 +851,27 @@ function Row({
       }}
       onDragEnd={drag.end}
       className={cn(
-        "quote-row group/quote relative rounded-md border-border border-t px-5 first:border-t-0 hover:bg-hover",
+        "quote-row group/quote group/pick relative border-border border-t pr-5 pl-[47px] first:border-t-0 hover:bg-hover",
+        // Where it is narrow, the ticks' room is there once they are out.
+        !picked.picking && "@max-[700px]/work:pl-5",
+        picked.has(head.id) && "bg-[var(--accent-soft)] hover:bg-[var(--accent-soft)]",
         drag.dragged === head.id && "opacity-50",
       )}
     >
       <div className="grid min-h-[42px] grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto_96px_28px] @min-[700px]/work:pointer-coarse:grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto_96px_44px] items-center gap-x-3 @max-[700px]/work:grid-cols-[minmax(0,1fr)_auto_auto_auto] @max-[700px]/work:gap-y-0 @max-[700px]/work:py-2">
+        <PickBox
+          t={t}
+          picked={picked}
+          id={head.id}
+          name={head.title}
+          className="absolute top-[13px] left-5 @max-[700px]/work:top-5 @max-[700px]/work:left-[14px]"
+        />
         {/* The whole line opens it: the name's button reaches to the line's edges, under what else can be pressed. */}
         <button
           type="button"
-          onClick={() => open(head.id)}
+          onClick={pressRow(picked, head.id, () => open(head.id))}
           onKeyDown={keys}
-          className="quote-name min-h-[24px] min-w-0 @max-[700px]/work:col-span-2 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-medium text-ink after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring focus-visible:after:-outline-offset-2"
+          className="quote-name min-h-[24px] min-w-0 @max-[700px]/work:col-span-2 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-medium text-ink after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring focus-visible:after:-outline-offset-2"
         >
           {head.title}
         </button>
@@ -1052,7 +1270,7 @@ function WhyBars({ t, lang, sales, today }: { t: DesktopUi; lang: Lang; sales: r
 }
 
 /** A ring in the colour of what is won. */
-const GAIN = { "--tint": "var(--gain)" } as CSSProperties;
+const GAIN = { "--tint": "var(--gain-fill)" } as CSSProperties;
 
 /** Under the tiles, how the year has gone: the share won as a ring, what was won and lost month by month, and why it was lost
  * (the audit of 2026-12-24: the page the sale lives on opened on five numbers and nothing to look at). Pressed, the ring
@@ -1130,7 +1348,7 @@ function Bars({
                     <span
                       key={String(p.solid)}
                       className={cn(
-                        "h-full rounded-[3px]",
+                        "h-full rounded-[4px]",
                         p.solid
                           ? "bg-gain forced-colors:bg-[CanvasText]"
                           : "border border-[var(--rim)] bg-[var(--track)] forced-colors:border-[CanvasText]",

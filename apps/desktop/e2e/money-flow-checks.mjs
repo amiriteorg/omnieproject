@@ -76,8 +76,8 @@ const browser = await launch();
   const picks = flow(pg).locator(".flow-pick");
   const whole = async () => flat(await flow(pg).locator(".flow-whole").innerText());
   check(
-    "it opens as one flow: every project's together, six bands, and the seven projects in a row over it",
-    (await bands(pg)) === 6 && (await picks.count()) === 7 && (await whole()).startsWith("Alle projekter 14,2 mio. kr."),
+    "it opens as one flow: every project's together, seven bands, and the seven projects in a row over it",
+    (await bands(pg)) === 7 && (await picks.count()) === 7 && (await whole()).startsWith("Alle projekter 14,2 mio. kr."),
     `${await bands(pg)} bands, ${await picks.count()} projects, ${await whole()}`,
   );
   const lines = new Set(await picks.evaluateAll((l) => l.map((e) => e.offsetTop))).size;
@@ -100,7 +100,7 @@ const browser = await launch();
   await settled(pg);
   check(
     "a band pressed brings its kind forward at once",
-    (await bands(pg, "lit")) === 1 && (await bands(pg, "faded")) === 5,
+    (await bands(pg, "lit")) === 1 && (await bands(pg, "faded")) === 6,
     await says(pg),
   );
   await flow(pg).getByRole("button", { name: "Læg tilbage" }).click();
@@ -108,8 +108,8 @@ const browser = await launch();
   await settled(pg);
   check(
     "a project in the row has the whole picture, and the row stays",
-    (await says(pg)) === "Strandvejen 12: Af hver 100 kr. bliver 13 kr. til DB" &&
-      (await bands(pg)) === 6 &&
+    (await says(pg)) === "Strandvejen 12: 12 % bliver til DB" &&
+      (await bands(pg)) === 7 &&
       (await picks.count()) === 7 &&
       (await flow(pg).getByRole("button", { name: "Åbn projektet" }).isVisible()),
     await says(pg),
@@ -129,7 +129,7 @@ const browser = await launch();
   await settled(pg);
   check(
     "each project beside the others is one press away, and the way back where the finger is",
-    (await bands(pg)) === 42 &&
+    (await bands(pg)) === 47 &&
       (await picks.count()) === 0 &&
       flat(await shown.innerText()) === "Vis samlet" &&
       Math.abs((await shown.boundingBox()).y - at.y) < 1,
@@ -138,10 +138,10 @@ const browser = await launch();
   await pg.reload();
   await flow(pg).first().waitFor();
   await settled(pg);
-  check("and is how it opens the next time", (await bands(pg)) === 42, `${await bands(pg)} bands`);
+  check("and is how it opens the next time", (await bands(pg)) === 47, `${await bands(pg)} bands`);
   await shown.click();
   await settled(pg);
-  check("put together again", (await bands(pg)) === 6 && (await picks.count()) === 7);
+  check("put together again", (await bands(pg)) === 7 && (await picks.count()) === 7);
   await pg.context().close();
 }
 
@@ -150,8 +150,8 @@ const browser = await launch();
   const pg = await open(browser);
   const expected = flat(await pg.locator(".key-figures > .kpi").nth(1).innerText());
   check(
-    "its answer is the page's expected DG, as kroner of every 100",
-    expected.includes("17,1 %") && (await says(pg)) === "Af hver 100 kr. bliver 17 kr. til DB",
+    "its answer is the page's expected DG, as a whole percent",
+    expected.includes("16,3 %") && (await says(pg)) === "16 % bliver til DB",
     `${expected} | ${await says(pg)}`,
   );
   const names = (await flow(pg).locator('.flow-name[data-side="from"] > span:first-child').allInnerTexts()).map(flat);
@@ -163,10 +163,14 @@ const browser = await launch();
   const kinds = (await flow(pg).locator('.flow-name[data-side="to"] > span:first-child').allInnerTexts()).map(flat);
   check(
     "the DB first, then the kinds of cost by size, what is left over last",
-    kinds.join(" | ") === "DB | Egen montage | Altaner | Ekstern håndværker | Øvrige eksterne omkostninger | Øvrige",
+    kinds.join(" | ") === "DB | Egen montage | Altaner | Ekstern håndværker | Øvrige eksterne omkostninger | Øvrige | Ikke på en linje",
     kinds.join(" | "),
   );
-  check("a band from each project to each", (await bands(pg)) === 42, String(await bands(pg)));
+  check(
+    "a band from each project to each it has: Nørre Allé 7, and 041, closed, have nothing on no line",
+    (await bands(pg)) === 47,
+    String(await bands(pg)),
+  );
   check(
     "no key or number is drawn for a screen reader twice",
     (await flow(pg).locator("svg.sankey-reveal").getAttribute("aria-hidden")) === "true",
@@ -197,7 +201,7 @@ const browser = await launch();
   await settled(pg);
   check(
     "a project pressed has the whole picture, and its own answer",
-    (await says(pg)) === "Strandvejen 12: Af hver 100 kr. bliver 13 kr. til DB" && (await bands(pg)) === 6,
+    (await says(pg)) === "Strandvejen 12: 12 % bliver til DB" && (await bands(pg)) === 7,
     `${await says(pg)}, ${await bands(pg)} bands`,
   );
   check("it is said to be chosen", (await from(pg, "Strandvejen 12").getAttribute("aria-pressed")) === "true");
@@ -208,7 +212,7 @@ const browser = await launch();
   await settled(pg);
   check(
     "put back: every project again, and the keyboard is still in the chart",
-    (await bands(pg)) === 42 && (await says(pg)) === "Af hver 100 kr. bliver 17 kr. til DB" && (await focused(pg)) !== "",
+    (await bands(pg)) === 47 && (await says(pg)) === "16 % bliver til DB" && (await focused(pg)) !== "",
     await focused(pg),
   );
 
@@ -217,16 +221,16 @@ const browser = await launch();
   await settled(pg);
   check(
     "a kind of cost pressed: what it takes of every 100, its seven bands forward and the rest back",
-    (await says(pg)) === "Altaner: 32 kr. af hver 100 kr." && (await bands(pg, "lit")) === 7 && (await bands(pg, "faded")) === 35,
+    (await says(pg)) === "Altaner: 32 kr. af hver 100 kr." && (await bands(pg, "lit")) === 7 && (await bands(pg, "faded")) === 40,
     await says(pg),
   );
   const strand = flat(await from(pg, "Strandvejen 12").innerText());
-  check("and what it takes in each project, beside its name", strand === "Strandvejen 12 35 % Altaner af salget", strand);
+  check("and what it takes in each project, beside its name", strand === "Strandvejen 12 34 % Altaner af salget", strand);
   await from(pg, "Strandvejen 12").click();
   await settled(pg);
   check(
     "both at once",
-    (await says(pg)) === "Strandvejen 12, Altaner: 35 kr. af hver 100 kr." && (await bands(pg, "lit")) === 1,
+    (await says(pg)) === "Strandvejen 12, Altaner: 34 kr. af hver 100 kr." && (await bands(pg, "lit")) === 1,
     await says(pg),
   );
 
@@ -265,7 +269,7 @@ const browser = await launch();
   await settled(pg);
   check("Enter brings a kind forward", (await says(pg)).startsWith("Egen montage: ") && (await bands(pg, "lit")) === 7, await says(pg));
   await pg.keyboard.press("Escape");
-  check("Escape puts it back, the focus where it was", (await bands(pg, "plain")) === 42 && (await focused(pg)) === "Egen montage");
+  check("Escape puts it back, the focus where it was", (await bands(pg, "plain")) === 47 && (await focused(pg)) === "Egen montage");
 
   // The mouse on a band: what it is, on the one line, and nothing moves.
   const before = await flow(pg).locator("svg.sankey-reveal").boundingBox();
@@ -306,7 +310,7 @@ const browser = await launch();
   const running = await flow(pg).evaluate((e) => e.getAnimations({ subtree: true }).length);
   check(
     "under reduced motion the next picture is simply there",
-    (await bands(pg)) === 6 && running === 0,
+    (await bands(pg)) === 7 && running === 0,
     `${await bands(pg)} bands, ${running}`,
   );
   await pg.context().close();
@@ -386,8 +390,8 @@ await browser.close();
     if (phone) {
       const said = flat(await flow(pg).locator(".flow-whole").innerText());
       check(
-        `${at} all the projects are one flow, its six bands, and the projects a row to choose from`,
-        (await bands(pg)) === 6 && (await picks.count()) === 7 && said.startsWith("Alle projekter 14,2 mio. kr."),
+        `${at} all the projects are one flow, its seven bands, and the projects a row to choose from`,
+        (await bands(pg)) === 7 && (await picks.count()) === 7 && said.startsWith("Alle projekter 14,2 mio. kr."),
         `${await bands(pg)} bands, ${await picks.count()} projects, ${said}`,
       );
       const seen = await picks.evaluateAll((l) => l.map((e) => e.getBoundingClientRect().height));
@@ -399,7 +403,7 @@ await browser.close();
     await settled(pg);
     check(
       `${at} a tap gives a project the whole picture, and says it is chosen`,
-      (await bands(pg)) === 6 &&
+      (await bands(pg)) === 7 &&
         (await says(pg)).startsWith("Lyngby Hovedgade 22: ") &&
         (await lyngby.getAttribute("aria-pressed")) === "true",
       await says(pg),
@@ -422,7 +426,7 @@ await browser.close();
     .evaluateAll((l) => l.map((e) => e.getBoundingClientRect().height));
   check(
     "at 834px it opens as one flow, each project and the way to all of them with a finger's room",
-    (await bands(tablet)) === 6 && high.length === 8 && Math.min(...high) >= 44,
+    (await bands(tablet)) === 7 && high.length === 8 && Math.min(...high) >= 44,
     `${await bands(tablet)} bands, ${high.join()}`,
   );
   const past = await tablet.evaluate(() => document.documentElement.scrollWidth - innerWidth);

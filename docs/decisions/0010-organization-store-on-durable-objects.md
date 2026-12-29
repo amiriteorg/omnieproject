@@ -69,7 +69,7 @@
     next of the year, once per calculation, and never changes or takes back one (OMN12).
   - Who writes calculations gives it, and who reads them reads it. It says nothing of who the customer is.
   - An offer made before it keeps the code it was sent with on the customer's copy; made again, it takes a number.
-- **Amendment 6, proposed 2026-12-26, waiting for the owner's yes:** who runs each project, who sold it and who has each
+- **Amendment 6, 2026-12-26, the owner's yes the same day:** who runs each project, who sold it and who has each
   quote are kept for the whole organization.
   - One record of its own kind, `responsible`, one for the organization, so Projekter and Tilbud read it once for every row.
     A change made on an older copy is refused (FIN-013), and the page puts it into the newest, so two people choosing at once
@@ -82,6 +82,38 @@
   - It says who is responsible, for finding and filtering. It opens or closes nothing: a project manager still sees every
     project. It is never used to rank people.
   - No store migration: it is one more kind. Code from before it answers the kind as not found, and loses nothing.
+- **Amendment 7, 2026-12-26, the owner's yes the same day:** what is ordered (Disponeret), the projects' phases and the
+  monthly closes are the whole organization's, with who changed them. Until now each computer kept its own, so two people
+  saw two forecasts and two lists of closed months.
+  - Six kinds. `orders` and `phases` are one record per project, so two people at work on two projects never meet.
+    `month-close` is one record per close and `close-key` one for the organization; neither is ever changed (403).
+    `cost-types`, one for the organization, says which of the budget's lines an e-conomic cost type is counted on, and
+    `budget-source` which projects are done with their Budgetark, for a budget approved in Omnie to count instead.
+  - **One at a time.** A kind with one record for a project or the organization refuses a second, and a close of a month that
+    is already closed must name the newest one it restates. Both are checked in the store's transaction, and the one that
+    came second is answered with what is there (FIN-013).
+  - **Who.** Orders and cost types: management, finance and project managers. Phases: sales too. A close, its key and
+    `budget-source`: management and finance. Every office role and an auditor read them all. A fitter reads none, and the MCP
+    server offers none.
+  - **From e-conomic there is still only the fingerprint** (ADR-0002 decision 6). The key it is made with is a record in the
+    same store, so that a colleague's computer can compare a close it didn't make: who can read the whole store has both.
+    On one computer in a browser that was so already.
+  - **What a computer had kept of its own** is never sent by itself. Projekter offers it once, and only what the office
+    doesn't have; the computer's own stays where it was.
+  - Read part by part with their bodies (`GET /api/records/<kind>?after=`), at most a bounded part each time. Someone not
+    signed in, and the desktop app, keep their own on the computer as before.
+  - No store migration.
+- **Amendment 8, 2026-12-27, the owner's yes the same day:** the budgets revised in Omnie (Justér on a cost line) are the
+  whole organization's too. They move the forecast every page and every close counts with, and were the last of it that each
+  computer kept for itself.
+  - One kind, `budget-edits`, one record per project, kept as amendment 7's are: refused where it is a second, offered once
+    from a computer that had its own, read in parts. It names the line by the sheet's own number and name, to the letter.
+  - Management, finance and project managers write it, as they do the orders. Every office role and an auditor read it. A
+    fitter doesn't, and neither the MCP server nor an AI is given it: they have the Budgetarks' own figures.
+  - Two who revise two lines at once both keep theirs. Where it was the same line, nothing is written over it and the person
+    is told; Fortryd too leaves alone a line a colleague has changed since.
+  - The Budgetark is still only read.
+  - No store migration.
 - **Keeps:**
   - ADR-0005 decision 6's rules, enforced by the database: OMN01, OMN03, OMN04, OMN05, OMN06 and OMN07. OMN02 arrives
     with change orders (module 4).
@@ -89,6 +121,31 @@
   - ADR-0003: the customer hosts nothing.
   - FIN-002 (an approval records who, when, the version, the role and why), FIN-013 (a stale save or approval is refused,
     never merged) and FIN-014 (no integration or agent ever approves).
+- **Amendment 9, 2026-12-28, how the page reads (the owner's request that day: speed and feel):** no change to what is kept,
+  who sees it or the store's schema.
+  - **Why:** with an invented firm of 60 projects, I dag asked the portal 1,054 times, one record at a time, and stood ready
+    after 46 s on a phone (60 ms away, 9 Mbit/s, a quarter of a laptop's speed).
+  - **Many at once:** `GET /api/records/<kind>?ids=` gives up to 100 records whole in one answer, by the same rules as each
+    on its own. One that isn't there, or isn't the person's to see, is left out.
+  - **A mark:** every answer to a read has `omnie-mark`, which is another after each write in the organization (records,
+    customers, the crew plan, offer numbers). `GET /api/records-mark` gives it alone. It says that something was written, to
+    anyone signed in to the organization, and nothing of what, by whom or where.
+  - **The page's memory:** what a page read is kept in its memory, never in the browser's storage, and used again only while
+    the mark is what it was. The mark is asked for again when it is more than 15 seconds old, so nothing older is shown; a
+    save is still made from a version. All of it is let go of when the person is signed out, changes organization or loses a
+    role's access.
+  - **A colleague's change** is heard the same way while the page is looked at, and the open page reads again by itself.
+  - **Lists give 10,000 heads, not 500:** the oldest were left out without a word, which a firm's subcontractors' invoices
+    would have passed within a couple of years.
+  - **Historik:** the trail (`GET /api/records-audit`) is shown to the roles that already read it. It now says what each record
+    is called and its project, but only where the person's role reads that kind of record: a timesheet's line is without its
+    name to an administrator. `?before=<seq>` gives the ones before, up to 500 at a time.
+- **Amendment 10, 2026-12-28, who an offer is from:** the organization's `settings` record may hold `company`: its CVR number
+  (eight digits), address, postcode and town, phone and e-mail, written in Indstillinger by who may change the settings and
+  put under the organization's name on its offers and change orders.
+  - **The form is still 1:** the field is left out where nothing is given, so every record kept before reads as it did. A page
+    opened before this was deployed says it can't read a record that has it until it is loaded again.
+  - They are the organization's own details, not a customer's; every version keeps them, as it keeps the rest.
 
 ## Context
 

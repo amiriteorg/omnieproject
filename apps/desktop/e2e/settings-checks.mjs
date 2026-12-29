@@ -96,16 +96,16 @@ const section = (pg, name) => pg.getByRole("region", { name, exact: true });
     "Om Omnie says the version and where things are kept",
     /Omnie Project \d+\.\d+\.\d+/.test(about) &&
       about.includes("/Users/eksempel/.config/omnieproject") &&
-      about.includes("Bliver på denne computer"),
+      about.includes("Kun på denne computer. Aldrig til AI."),
     about.replaceAll("\n", " | "),
   );
   // The audit of 2026-12-21 (shell 7): every row had a sentence under it, most restating its name. What restated is gone;
-  // what promises (where it is kept) stays.
+  // what promises (where it is kept) stays, with the rest of what is kept (28 December 2026).
   const general = await section(pg, "Generelt").innerText();
   check(
-    "no subtitle under Indstillinger, and Generelt says only where it is kept",
+    "no subtitle under Indstillinger, Generelt says nothing its controls do, and Om Omnie where language and theme are kept",
     (await pg.locator(".view-head .subtitle").count()) === 0 &&
-      general.includes("Huskes på denne enhed.") &&
+      about.includes("sprog og tema gemmes i appens indstillinger på denne computer") &&
       !general.includes("Dansk eller engelsk") &&
       !general.includes("Lys som udgangspunkt"),
     general.replaceAll("\n", " | "),

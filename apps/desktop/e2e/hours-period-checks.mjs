@@ -11,6 +11,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { launch } from "./browser.mjs";
+import { seeAs } from "./menu.mjs";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const url = process.argv[2] ?? "http://127.0.0.1:4798/";
@@ -59,8 +60,15 @@ const periods = (pg) =>
     .locator(".workflow-periods li")
     .allInnerTexts()
     .then((all) => all.map(flat));
-const summary = (pg) => pg.locator(".view-body header p").first().innerText().then(flat);
-const kpi = (pg, label) => pg.locator(".kpi").filter({ hasText: label }).innerText().then(flat);
+/** The period shown, as the picker in the page's bar says it, and the sentence that leads the page. */
+const period = (pg) => pg.locator(".view-body header fieldset [aria-live]").innerText().then(flat);
+const answer = (pg) => pg.locator(".hours-says-text").innerText().then(flat);
+/** What the grid says of each person's period: "Godkendt", "Åben", or "Godkend", the press that approves it. */
+const states = (pg) =>
+  pg
+    .locator(".team-table tbody tr td:last-child")
+    .allInnerTexts()
+    .then((all) => all.map(flat).join("|"));
 /** axe-core's WCAG 2.2 A and AA rules on the part of the page the selector names: what they find. */
 const audit = async (pg, within) => {
   await pg.addScriptTag({ content: axe });
@@ -148,8 +156,10 @@ await said(pg, "Timer godkendes nu hver uge.");
 await toHours(pg);
 check(
   "Timer opens on last week: over, and its deadline not passed",
-  /i 7\.–13\. dec\. 2026$/.test(await summary(pg)) && (await kpi(pg, "Godkendt")) === "Godkendt 0 af 5 Frist 18. december",
-  `${await summary(pg)} | ${await kpi(pg, "Godkendt")}`,
+  (await period(pg)) === "7.–13. dec. 2026" &&
+    (await states(pg)) === "Godkend|Godkend|Godkend|Godkend|Godkend" &&
+    /^[\d,]+ t ikke godkendt · frist 18\. december$/.test(await answer(pg)),
+  `${await period(pg)} | ${await answer(pg)} | ${await states(pg)}`,
 );
 {
   const late = (await pg.locator(".banner.warning").allInnerTexts()).map(flat).filter((s) => s.includes("ikke godkendt"));
@@ -175,8 +185,9 @@ await pg.getByRole("status").filter({ hasText: "Godkendt for 1 person." }).waitF
 check(
   "approved: said, the row says so, and one of five",
   flat(await pg.locator(".team-table tbody tr").filter({ hasText: "Mads Kjær" }).innerText()).endsWith("Godkendt") &&
-    (await kpi(pg, "Godkendt")).startsWith("Godkendt 1 af 5"),
-  await kpi(pg, "Godkendt"),
+    (await states(pg)) === "Godkend|Godkendt|Godkend|Godkend|Godkend" &&
+    /^[\d,]+ t ikke godkendt · [\d,]+ t godkendt · frist 18\. december$/.test(await answer(pg)),
+  `${await states(pg)} | ${await answer(pg)}`,
 );
 for (const theme of ["light", "dark"]) {
   await pg.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
@@ -187,21 +198,19 @@ for (const theme of ["light", "dark"]) {
 await pg.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
 
 // ── Mine timer, seen as Mads Kjær ───────────────────────────────────────────────────────────────────────────────────
-await pg
-  .getByRole("button", { name: /^Omnie/ })
-  .first()
-  .click();
-await pg.getByRole("menuitem", { name: "Se som montør" }).click();
+await seeAs(pg, "demo-fitter");
 await pg.getByRole("heading", { name: "Mine timer", exact: true }).waitFor({ timeout: 15_000 });
 await pg.setViewportSize({ width: 390, height: 844 });
 const day = pg.locator(".day-card");
 await day.waitFor();
+// On the day, off who the demo is seen as: there the arrows go on to the next person.
+await day.locator("h2").click();
 for (let i = 0; i < 5; i += 1) await pg.keyboard.press("ArrowLeft");
 await day.getByRole("heading", { name: "Torsdag 10. december" }).waitFor();
 const fields = () => day.locator("input").evaluateAll((es) => es.map((e) => e.disabled || e.readOnly));
 check(
   "a day in the approved week: frozen, with who approved it and when",
-  flat(await day.innerText()).includes("Godkendt af Demo 15. december. Er noget forkert, så tal med kontoret.") &&
+  flat(await day.innerText()).includes("Godkendt af Dorthe Dam 15. december. Er noget forkert, så tal med kontoret.") &&
     (await fields()).length > 0 &&
     (await fields()).every(Boolean),
   flat(await day.innerText()),
@@ -213,9 +222,7 @@ check(
   !flat(await day.innerText()).includes("Godkendt") && (await fields()).length > 0 && !(await fields()).some(Boolean),
 );
 await pg.setViewportSize({ width: 1280, height: 900 });
-await pg.getByRole("button", { name: "Tilbage til kontoret" }).first().click();
-// Back where the office was: Timer.
-await pg.locator(".team-grid").waitFor({ timeout: 15_000 });
+await seeAs(pg, "demo");
 
 // ── Monthly again: Timer is the month, as before ────────────────────────────────────────────────────────────────────
 await toWorkflow(pg);
@@ -224,10 +231,10 @@ await said(pg, "Timer godkendes nu hver måned.");
 await toHours(pg);
 check(
   "monthly again: Timer is December, not over, as before",
-  /i december 2026$/.test(await summary(pg)) &&
-    // The key figure's note (the sentence above says it too, in its own words).
-    (await pg.getByText("Kan godkendes fra 1. januar, senest 5. januar", { exact: true }).isVisible()),
-  await summary(pg),
+  (await period(pg)) === "December 2026" &&
+    // The days it can be approved in: from the day after the month to the deadline.
+    /^[\d,]+ t · godkendes 1\.–5\. januar$/.test(await answer(pg)),
+  `${await period(pg)} | ${await answer(pg)}`,
 );
 // The audit of 2026-12-21: back in the month, Mads's approved week was gone from his row ("Åben", no mark), yet its days
 // stayed locked, said as "En godkendt måned kan ikke rettes". The row says how many days are approved, and the day says
@@ -245,7 +252,7 @@ for (let i = 0; i < 5; i += 1) await officeDay.getByRole("button", { name: "Forr
 await officeDay.getByRole("heading", { name: "Torsdag 10. december" }).waitFor();
 check(
   "…and his Thursday 10 December, opened by the office, says which week is approved",
-  flat(await officeDay.innerText()).includes("7.–13. dec. er godkendt af Demo 15. december og kan ikke rettes."),
+  flat(await officeDay.innerText()).includes("7.–13. dec. er godkendt af Dorthe Dam 15. december og kan ikke rettes."),
   flat(await officeDay.innerText()).slice(0, 200),
 );
 await pg.close();

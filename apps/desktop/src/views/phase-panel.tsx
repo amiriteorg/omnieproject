@@ -8,6 +8,7 @@ import { Button } from "../components/ui/button.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.tsx";
 import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
+import { changedBy } from "../lib/changed-by.ts";
 import type { ProjectRow } from "../lib/ipc.ts";
 import { checkDate, currentPhase, EARLIEST, historyOf, isPhase, localToday, PHASES, type Phase, phaseName } from "../lib/phases.ts";
 import { cn } from "../lib/utils.ts";
@@ -142,10 +143,11 @@ export function PhasePanel({
         id={PHASE_TITLE}
         title={t.phases.title}
         info={t.phases.intro}
-        kept={t.app.keptHere}
+        kept={phasing.shared ? t.app.keptShared : t.app.keptHere}
+        shared={phasing.shared}
         says={current ? phaseName(lang, current.phase) : undefined}
         actions={
-          quiet && !unreadable && phasing.ready ? (
+          quiet && phasing.may && !unreadable && phasing.ready ? (
             <QuietButton
               className="phase-changing"
               aria-expanded={changing}
@@ -171,13 +173,18 @@ export function PhasePanel({
                 <>
                   <span className="font-semibold text-title text-ink">{phaseName(lang, current.phase)}</span>
                   <span className="text-body text-ink-3">{fill(t.phases.since, { date: formatDate(lang, current.from) })}</span>
+                  {phasing.by[project]?.name ? (
+                    <span className="text-body text-ink-3" title={changedBy(t, lang, phasing.by[project])}>
+                      · {phasing.by[project].name}
+                    </span>
+                  ) : null}
                 </>
               ) : (
                 <span className="font-medium text-title text-ink-2">{t.phases.none}</span>
               )}
             </p>
             <form
-              hidden={quiet && !changing}
+              hidden={!phasing.may || (quiet && !changing)}
               className="phase-form flex [&[hidden]]:hidden flex-wrap items-start gap-x-4 gap-y-3"
               noValidate
               onSubmit={(e) => void save(e)}

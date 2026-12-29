@@ -18,6 +18,7 @@ import { monthPoints, percentOf } from "../lib/pictures.ts";
 import { portfolioMonths, withoutMonths } from "../lib/portfolio-months.ts";
 import { problemText } from "../lib/problems.ts";
 import { projectColours } from "../lib/project-colours.ts";
+import { demoPerson } from "../lib/records.ts";
 import { useResponsible } from "../lib/responsible.ts";
 import { STATUS_ORDER } from "../lib/sort.ts";
 import type { PortalSession } from "../lib/web/portal.ts";
@@ -35,6 +36,7 @@ export const STATUS_CHIP: Readonly<Record<Status, ChipTone>> = {
   "economic-not-read": "plain",
   "no-budgetark": "plain",
   "not-in-economic": "plain",
+  "budget-only": "plain",
   closed: "plain",
 };
 
@@ -70,7 +72,7 @@ export function ProjectsGrid({
   }, [projects]);
   const { hand, say } = useDone();
   const who = useResponsible(
-    { orgId: session?.orgId ?? null, role: session ? heldRole(session) : capabilities.demo ? "management" : null },
+    { orgId: session?.orgId ?? null, role: session ? heldRole(session) : capabilities.demo ? demoPerson().role : null },
     t.responsible.title,
   );
   const responsible = useRef(who);
@@ -134,7 +136,7 @@ export function ProjectsGrid({
               options: PHASES.map((key) => ({ key, name: phaseName(lang, key) })),
               value: (p) => currentPhase(phasing.changes, p.number)?.phase ?? null,
               edit: {
-                may: () => true,
+                may: () => phasing.may,
                 save: async (p, phase) => {
                   if (phase === null) return null;
                   const wrong = await setPhase.current(p.number, p.name, phase as Phase, localToday());
@@ -245,7 +247,7 @@ export function ProjectsGrid({
           ]
         : []),
     ];
-  }, [t, lang, w, projects, colours, phasing.changes, phasesKnown, say, who]);
+  }, [t, lang, w, projects, colours, phasing.changes, phasing.may, phasesKnown, say, who]);
 
   return (
     <>

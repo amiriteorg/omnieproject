@@ -387,6 +387,64 @@ describe("a record", () => {
     }
   });
 
+  it("gives these records alone by ID, and leaves out one that isn't there", async () => {
+    const { store } = await memoryStore();
+    const made: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const got = await store.create({ kind: "stade", project: "017", title: "T", body: { i }, note: null, actor: anna, at: AT });
+      if (got.ok) made.push(got.head.id);
+    }
+    const [first, , third] = made;
+    const ids = [first ?? "", third ?? "", crypto.randomUUID()];
+    const read = await store.newest("stade", { ids });
+    expect([read.records.map((r) => (r.body as { i: number }).i).sort(), read.cut]).toEqual([[0, 2], false]);
+    expect((await store.newest("budget", { ids })).records).toEqual([]);
+  });
+
+  it("lists more than 500: the oldest are never left out without a word", async () => {
+    const { store } = await memoryStore();
+    for (let i = 0; i < 520; i++) {
+      await store.create({ kind: "subcontract-invoice", project: "017", title: "T", body: { i }, note: null, actor: anna, at: AT });
+    }
+    expect(await store.list("subcontract-invoice")).toHaveLength(520);
+  });
+
+  it("has another mark after every write there is, and the same while nothing is written", async () => {
+    const { store, id } = await withCalculation();
+    const seen = [await store.mark()];
+    const next = async () => {
+      const mark = await store.mark();
+      expect(await store.mark()).toBe(mark);
+      expect(seen).not.toContain(mark);
+      seen.push(mark);
+    };
+    const { head } = (await store.get("calculation", id)) ?? {};
+    await store.save({
+      kind: "calculation",
+      id,
+      expected: head?.version ?? 0,
+      project: "017",
+      title: "T",
+      body: {},
+      note: null,
+      actor: anna,
+      at: AT,
+    });
+    await next();
+    await store.keepCustomer({ kind: "calculation", id, expected: 0, text: "Kunde", actor: anna, at: AT });
+    await next();
+    await store.giveOfferNumber({ calculation: id, year: 2026, actor: anna, at: AT });
+    await next();
+    await store.keepCrewPlan({ expected: 0, body: {}, actor: anna, at: AT });
+    await next();
+    await store.approve({ kind: "calculation", id, expected: (head?.version ?? 0) + 1, actor: anna, role: "finance", note: "Ja", at: AT });
+    await next();
+    // Nothing is written by a read, or by a save that is refused.
+    await store.list("calculation");
+    await store.save({ kind: "calculation", id, expected: 1, project: "017", title: "T", body: {}, note: null, actor: anna, at: AT });
+    expect(await store.mark()).toBe(seen.at(-1));
+  });
+
   it("is unknown under another kind or ID", async () => {
     const { store, id } = await withCalculation();
     expect(await store.get("change-order", id)).toBeNull();

@@ -38,6 +38,7 @@
 @source "./views/project.tsx";
 @source "./views/documents.tsx";
 @source "./views/to-fix.tsx";
+@source "./views/history.tsx";
 @source "./views/change-orders.tsx";
 @source "./views/change-order-records.tsx";
 @source "./views/change-order-editor.tsx";
@@ -46,6 +47,7 @@
 @source "./views/workbook.tsx";
 @source "./views/workbook-grid.tsx";
 @source "./views/workbook-tools.tsx";
+@source "./views/workbook-marks.tsx";
 @source "./views/workbook-shape.tsx";
 @source "./views/workbook-filter.tsx";
 @source "./views/workbook-chart.tsx";
@@ -55,6 +57,7 @@
 @source "./views/quote-card.tsx";
 @source "./views/calculations.tsx";
 @source "./views/calculation-editor.tsx";
+@source "./views/record-words.tsx";
 @source "./views/calculation-file-actions.tsx";
 @source "./views/as-sheet.tsx";
 @source "./views/calculation-fields.tsx";
@@ -84,6 +87,7 @@
 @source "./views/accuracy.tsx";
 @source "./views/payment-plans.tsx";
 @source "./views/plan-rates.tsx";
+@source "./views/owed.tsx";
 @source "./views/project-stade.tsx";
 @source "./views/project-fitters.tsx";
 @source "./views/hour-rates.tsx";
@@ -95,6 +99,7 @@
 @source "./views/approving.tsx";
 @source "./views/today.tsx";
 @source "./views/unread-banners.tsx";
+@source "./views/own-kept.tsx";
 @source "./views/subcontracts-chart.tsx";
 @source "./views/project-subcontracts.tsx";
 @source "./views/key-figures.tsx";
@@ -173,40 +178,48 @@
     /* The grid's (components/grid.tsx): its head and its foot, the head of what is chosen, and the row under the pointer.
        Solid, as the columns that stay lie over those that move. */
     --grid-head: #f8f8fa;
-    --grid-lit: #e3e9f8;
+    --grid-lit: #e1eafd;
     --grid-hover: #f7f8fa;
     --ink: #17181c;
     --ink-2: #4a4d55;
     --ink-3: #62616a;
     /* The one blue: the selection, the caret, what is held and the keyboard's ring. The primary action is ink. */
-    --accent: #2a5bca;
-    --accent-soft: rgba(45, 95, 208, 0.16);
+    --accent: #2563eb;
+    --accent-soft: rgba(37, 99, 235, 0.16);
+    /* Words in the blue on its own tint: a step deeper, 5:1 or more. */
+    --accent-ink: #1d4ed8;
     --action: #17181c;
     --action-ink: #ffffff;
-    --good: #4a4d55;
-    /* Money earned and a job won (the owner's references, 2026-12-22): the one green, for a figure that is good news. */
-    --gain: #177142;
-    --gain-soft: rgba(23, 113, 66, 0.12);
+    /* All is well, by its icon or its word: the green of money earned, one good. */
+    --good: #0a7a4b;
+    /* Money earned and a job won (the owner's references, 2026-12-22): the one green, for a figure that is good news. A word is
+       deep enough to read at 12px, a bar or a disc is the clear colour itself (`--gain-fill`), and red the same: one step for
+       both made every bar brown or murky (the owner, 2026-12-28: "better looking reds/greens"). Green and red are OKLab ΔE
+       33 apart, 8 or more for red- and green-blind eyes, and never stand without a word or a place. */
+    --gain-fill: #0ea86a;
+    --bad-fill: #d62c3b;
+    --gain: #0a7a4b;
+    --gain-soft: rgba(14, 168, 106, 0.14);
     /* A highlight under words: a chip's, and a whole tile's where it asks for something (components/tone.tsx). */
-    --bad-wash: #fbe6e2;
-    --warn-wash: #fcefd2;
-    --amber: #eeb03c;
+    --bad-wash: #fdeaec;
+    --warn-wash: #fff3d4;
+    --amber: #f7ab1f;
     /* The same four states on the one tile in ink, and the icon on them: the other theme's, as its ground is. */
-    --lead-bad: #f0716a;
-    --lead-warn: #eeb03c;
-    --lead-gain: #4cc283;
-    --lead-out: #7f9ff0;
+    --lead-bad: #f4606a;
+    --lead-warn: #f8b333;
+    --lead-gain: #34c78a;
+    --lead-out: #7ea2ff;
     --lead-ink: #17181c;
     /* A price's costs, largest first (views/price-split.tsx): told apart by lightness, a gap between them, named beside. */
     --split-1: #282a30;
     --split-2: #62646c;
     --split-3: #9a9ba2;
     --split-4: #cdced3;
-    --warn: #8a5200;
-    --bad: #bb2e1c;
-    --bad-soft: rgba(196, 47, 26, 0.06);
-    --warn-soft: rgba(190, 120, 0, 0.08);
-    --good-soft: rgba(0, 0, 0, 0.04);
+    --warn: #8f5400;
+    --bad: #c4222f;
+    --bad-soft: rgba(214, 44, 59, 0.07);
+    --warn-soft: rgba(247, 171, 31, 0.13);
+    --good-soft: rgba(14, 168, 106, 0.08);
     /* A bar is a glass tube: its clear track with the icon's halftone inside, the used share in solid glass. */
     --track: #e4e6eb;
     --dots: rgba(20, 22, 30, 0.2);
@@ -214,14 +227,15 @@
     /* Timer's day shades: how much of the fill each of the four steps mixes into the card. On white the steps are wide
        enough apart to tell in the legend, OKLab lightness 0.06 or more between neighbours (at 12/24/36/50 % they were
        0.047, the review of 2026-12-21), and the hours' ink keeps 7.4:1 on the darkest. */
-    --heat-1: 8%;
-    --heat-2: 20%;
-    --heat-3: 33%;
-    --heat-4: 46%;
+    --heat: #12a39a;
+    --heat-1: 10%;
+    --heat-2: 26%;
+    --heat-3: 48%;
+    --heat-4: 72%;
     /* Chart series: costs grey, invoiced blue, work done ink; never a status colour. Every pair apart, measured
        2026-12-22 (OKLab ΔE ×100): 19.7 or more in normal vision, 13.5 or more for every colour vision. */
-    --series-cost: #8f9097;
-    --series-invoiced: #3b68d4;
+    --series-cost: #8a92a3;
+    --series-invoiced: #2563eb;
     --series-earned: #1f2126;
     /* The Ordrebogen's dots (views/order-book.tsx): the pile at rest in the bars' solid glass (4.1:1 on white), stepped
        back beside a slice, and quieter still under the slice's rows. The slice itself is deep glass blue: selection. */
@@ -233,17 +247,17 @@
     --swarm-coming: #cfe0ff;
     /* A project's colour, on Bemanding and Mine timer (its first three): blue, orange, teal, violet, pink, sky, plum, steel
        (the owner's decision of 2026-12-22; the greys before it looked alike). Every pair, not only neighbours, is OKLab
-       ΔE 15 or more in normal vision, 7.8 or more for red- and green-blind eyes and 6.4 or more for blue-blind ones, in both
-       themes, and 12 or more from amber, red and green, which are status. Some are under 3:1 on the ground, so a colour
+       ΔE 15 or more in normal vision, 8 or more for red- and green-blind eyes and 6.8 or more for blue-blind ones, in both
+       themes, and 11 or more from amber, red and green, which are status (measured 2026-12-28, when each was made clearer). Some are under 3:1 on the ground, so a colour
        never stands alone: its project's number or name is in ink beside it. */
-    --project-1: #006cd3;
-    --project-2: #e96326;
-    --project-3: #419883;
-    --project-4: #6636ae;
-    --project-5: #cc81bc;
-    --project-6: #26a9f1;
-    --project-7: #891844;
-    --project-8: #25526f;
+    --project-1: #2d86ec;
+    --project-2: #f0732b;
+    --project-3: #358986;
+    --project-4: #7f4ec2;
+    --project-5: #f47bc4;
+    --project-6: #19c8fd;
+    --project-7: #7d046f;
+    --project-8: #0239a3;
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235a6674' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
     --chevron-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
     /* Clear glass: a white top highlight, a hairline fall and a soft shadow below. */
@@ -265,8 +279,8 @@
        5.9), so the glass can stay clear enough to show what is behind it and every word on it still clears 4.5:1 over a
        primary button. */
     --glass-ink-3: #5e5d66;
-    --glass-bad: #b32a17;
-    --glass-good: #4a4d55;
+    --glass-bad: #b51e2b;
+    --glass-good: #0a6b42;
     --glass-warn: #7a4800;
     /* Its rim, a lit edge a step darker than white so it shows on a white page: a cool-dark hairline (lighter along
        the top and the left, deeper at the foot and the right), with a white line inside its top and left. */
@@ -308,48 +322,52 @@
     --rim: #4d4f55;
     --hover: rgba(255, 255, 255, 0.05);
     --grid-head: #1c1d21;
-    --grid-lit: #28304a;
+    --grid-lit: #26304d;
     --grid-hover: #1e1f23;
     --ink: #eff0f1;
     --ink-2: #b8bcc4;
     --ink-3: #989ca7;
-    --accent: #7f9ff0;
-    --accent-soft: rgba(94, 128, 220, 0.28);
+    --accent: #82a6ff;
+    --accent-soft: rgba(82, 128, 246, 0.28);
+    --accent-ink: #a5bfff;
     --action: #e5e5e6;
     --action-ink: #08090a;
-    --good: #b8bcc4;
-    --gain: #4cc283;
-    --gain-soft: rgba(76, 194, 131, 0.16);
-    --bad-wash: #3b2222;
-    --warn-wash: #372d19;
-    --amber: #e0ad4c;
-    --lead-bad: #bb2e1c;
-    --lead-warn: #eeb03c;
-    --lead-gain: #177142;
-    --lead-out: #2a5bca;
+    --good: #4ad295;
+    --gain-fill: #2fbd80;
+    --bad-fill: #ee4e55;
+    --gain: #4ad295;
+    --gain-soft: rgba(52, 199, 138, 0.17);
+    --bad-wash: #3d2025;
+    --warn-wash: #392e18;
+    --amber: #f2b544;
+    --lead-bad: #d62c3b;
+    --lead-warn: #f8b333;
+    --lead-gain: #0a8a55;
+    --lead-out: #2563eb;
     --lead-ink: #ffffff;
     --split-1: #e2e3e6;
     --split-2: #9da0a8;
     --split-3: #676a72;
     --split-4: #44464c;
-    --warn: #e0ad4c;
-    --bad: #f0716a;
-    --bad-soft: rgba(255, 107, 94, 0.1);
-    --warn-soft: rgba(232, 176, 74, 0.1);
-    --good-soft: rgba(255, 255, 255, 0.05);
+    --warn: #f0b64f;
+    --bad: #ff8087;
+    --bad-soft: rgba(238, 78, 85, 0.13);
+    --warn-soft: rgba(242, 181, 68, 0.12);
+    --good-soft: rgba(52, 199, 138, 0.1);
     --track: #2b2d33;
     --dots: rgba(255, 255, 255, 0.24);
     --fill: #dfe0e3;
     /* Timer's day shades (as in light): on the dark card these steps are 0.06 or more apart already, and wider ones
        would take the hours' ink toward 4.5:1 on the darkest; here it keeps 5.9:1. */
-    --heat-1: 9%;
-    --heat-2: 18%;
-    --heat-3: 28%;
-    --heat-4: 39%;
+    --heat: #22b8ad;
+    --heat-1: 10%;
+    --heat-2: 22%;
+    --heat-3: 36%;
+    --heat-4: 50%;
     /* Costs a quiet grey: in a light one they were the loudest mark on the page (the audit of 2026-12-20). Every pair of the
        three ΔE 17.7 or more in normal vision, 14.9 or more for every colour vision (measured 2026-12-22). */
-    --series-cost: #686b73;
-    --series-invoiced: #6489e6;
+    --series-cost: #6b7182;
+    --series-invoiced: #5f8dfa;
     --series-earned: #eff0f1;
     /* The Ordrebogen's dots at night: at rest 4.4:1 on the surface, stepped back, quieter still; the slice in ice. */
     --swarm-rest: #d3d4d8;
@@ -357,14 +375,14 @@
     --swarm-quiet: rgba(255, 255, 255, 0.16);
     /* Still to invoice: the ice at 45% on the surface, 3.3:1 from an invoiced dot (3.0:1 on the surface). */
     --swarm-coming: #1c3462;
-    --project-1: #1779e1;
-    --project-2: #a3581e;
-    --project-3: #007468;
-    --project-4: #9887c3;
-    --project-5: #ef97c6;
-    --project-6: #27b8fc;
-    --project-7: #c2428d;
-    --project-8: #bad4f2;
+    --project-1: #2c6cd6;
+    --project-2: #f07a1f;
+    --project-3: #01a38c;
+    --project-4: #977df7;
+    --project-5: #f77dc6;
+    --project-6: #00b9f8;
+    --project-7: #b23a89;
+    --project-8: #b4d6fe;
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238d99a8' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
     --chevron-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
     --shadow: 0 0 0 0 transparent;
@@ -374,8 +392,8 @@
     /* Night glass: what is behind is dimmed rather than lifted; the rim's top is ice-bright. */
     --glass: #1b1c20;
     --glass-ink-3: #989ca5;
-    --glass-bad: #ff7a6e;
-    --glass-good: #b8bcc4;
+    --glass-bad: #ff8a90;
+    --glass-good: #6fdcab;
     --glass-warn: #e8b04a;
     --glass-filter: none;
     --glass-solid: #1b1c20;
@@ -409,6 +427,17 @@
   font-display: swap;
 }
 
+/* Until Inter is here, Arial drawn to its measure: a line breaks and stands where it will, so nothing moves when Inter comes. */
+@font-face {
+  font-family: "Inter Fallback";
+  src: local("Arial");
+  unicode-range: U+0000-024F;
+  size-adjust: 107.4%;
+  ascent-override: 90.2%;
+  descent-override: 22.48%;
+  line-gap-override: 0%;
+}
+
 /* JetBrains Mono, self-hosted (OFL), for machine text only: paths, file names, a setup's JSON or TOML. */
 @font-face {
   font-family: "JetBrains Mono";
@@ -436,6 +465,7 @@
       var(--ground);
     font:
       400 14px / 1.5 Inter,
+      "Inter Fallback",
       -apple-system,
       BlinkMacSystemFont,
       "Segoe UI",
@@ -480,7 +510,7 @@
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
-    border-radius: 6px;
+    border-radius: 8px;
   }
   /* A page's heading takes the focus when the page opens, to start the keyboard there; it is no control, so no ring. */
   h1[tabindex="-1"]:focus {
@@ -553,11 +583,13 @@ html {
 /* An unsaved page's bar (.save-bar) is sticky over the window's foot, 12px up. What the keyboard reaches scrolls clear
    of it, never under it (WCAG 2.4.11): the bar is one row of 51–55px, or up to 93px where it wraps on a phone, and
    16px are left over. */
-html:has(.save-bar) {
+html:has(.save-bar),
+html:has(.pick-bar) {
   scroll-padding-bottom: 84px;
 }
 @media (max-width: 520px) {
-  html:has(.save-bar) {
+  html:has(.save-bar),
+  html:has(.pick-bar) {
     scroll-padding-bottom: 124px;
   }
 }
@@ -565,6 +597,7 @@ html:has(.save-bar) {
 /* While something isn't saved, its bar has the foot of a phone to itself: the places' bar floated over it, and a press on Gem
    opened the menu (the audit of 2026-12-26). The way back stays at the top. Nor is it over a dialog. */
 html:has(.save-bar) .tabbar,
+html:has(.pick-bar) .tabbar,
 html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   display: none;
 }
@@ -603,6 +636,13 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   --animate-rows-in: rows-in 240ms cubic-bezier(0.16, 1, 0.3, 1) 280ms both;
   /* The time left to take something back (views/subcontracts.tsx): a line that runs out; its duration is the clock's. */
   --animate-run-out: run-out linear both;
+  /* A note that something is being read, seen only where it takes longer than a blink (components/panel.tsx). */
+  --animate-late: late 1ms linear 180ms both;
+  @keyframes late {
+    from {
+      opacity: 0;
+    }
+  }
   @keyframes run-out {
     to {
       transform: scaleX(0);
@@ -621,11 +661,13 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
 }
 
 @theme inline {
+  /* The spacing's step: whole pixels, so an edge is never drawn between two. */
+  --spacing: 4px;
   /* Between the usual steps, as the variable face allows: enough to rank a word, never enough to shout it. */
   --font-weight-medium: 510;
   --font-weight-semibold: 590;
   --font-weight-bold: 680;
-  --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-sans: Inter, "Inter Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   /* Six sizes, and no others: a note, the body, a section's title, a chart's sentence, a page's title or a key figure,
      and the one answer a page is opened for. */
   --text-note: var(--type-note);
@@ -635,6 +677,10 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   --text-figure: var(--type-figure);
   --text-answer: var(--type-answer);
   --color-gain: var(--gain);
+  /* A bar or a disc in the clear colour; the words in the deep one. */
+  --background-color-gain: var(--gain-fill);
+  --background-color-bad: var(--bad-fill);
+  --background-color-warn: var(--amber);
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
   --color-background: var(--ground);
   --color-foreground: var(--ink);
@@ -681,16 +727,19 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   --color-project-1: var(--project-1);
   --color-project-2: var(--project-2);
   --color-project-3: var(--project-3);
+  /* Five, and no others: a thin mark 2, a mark or a cell 4, a field 8, what lies inside a tile 12, a tile 20; and a pill for
+     what is pressed. */
   --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 10px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 12px;
 }
 
 /* A status is its mark: the icon wears the hue and its words stay in ink, so a page of them is read and not alarmed at
    (Linear's lists, measured 2026-12-22). A status word with no icon beside it keeps its hue. */
 @layer utilities {
   .text-warn:has(> svg),
+  .text-good:has(> svg),
   .text-bad:has(> svg) {
     color: var(--ink);
   }
@@ -699,6 +748,9 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   }
   .text-bad > svg {
     color: var(--bad);
+  }
+  .text-good > svg {
+    color: var(--good);
   }
 }
 
@@ -751,14 +803,14 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     border-radius: 20px;
   }
   .panel .panel {
-    border-radius: 14px;
+    border-radius: 12px;
     background: var(--surface-2);
   }
   /* What a tile draws with (components/tile.tsx): a project's colour, or ink where it is every project's. */
   .tiles {
     --tint: var(--fill);
     --tint-soft: color-mix(in srgb, var(--tint) 14%, var(--surface));
-    --gone: color-mix(in srgb, var(--bad) 38%, var(--surface));
+    --gone: color-mix(in srgb, var(--bad-fill) 38%, var(--surface));
   }
   .tiles [style*="--tint"] {
     --tint-soft: color-mix(in srgb, var(--tint) 16%, var(--surface));
@@ -794,24 +846,6 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     stroke: var(--surface);
     stroke-width: 2.6;
     paint-order: stroke;
-  }
-  .ring-done-says {
-    position: absolute;
-    inset-inline: 0;
-    top: 68%;
-    font-size: 11px;
-    line-height: 1;
-    font-variant-numeric: tabular-nums;
-  }
-  .ring-done-says::before {
-    content: "";
-    display: inline-block;
-    width: 2px;
-    height: 9px;
-    margin-right: 4px;
-    border-radius: 1px;
-    background: var(--ink);
-    vertical-align: -1px;
   }
   .months-line {
     fill: none;
@@ -858,6 +892,29 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     color: var(--ink-3);
     font-size: var(--type-note);
     text-align: center;
+  }
+  .demo-as {
+    max-width: 100%;
+    margin-left: 8px;
+    padding: 2px 24px 2px 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface) var(--chevron) right 8px center / 12px no-repeat;
+    color: var(--ink);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+    appearance: none;
+    field-sizing: content;
+  }
+  .demo-as:hover {
+    border-color: var(--line-strong);
+  }
+  @media (pointer: coarse) {
+    .demo-as {
+      min-height: 36px;
+      font-size: 16px;
+    }
   }
   .crumb {
     flex: none;
@@ -945,12 +1002,12 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   .banner.warning {
     --banner-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-13v5m0 3.2v.01'/%3E%3C/svg%3E");
     --banner-mark: var(--warn);
-    background: var(--warn-soft);
+    background: var(--warn-wash);
   }
   .banner.critical {
     --banner-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5 2.8 19.5h18.4L12 3.5Zm0 6v4.5m0 3v.01'/%3E%3C/svg%3E");
     --banner-mark: var(--bad);
-    background: var(--bad-soft);
+    background: var(--bad-wash);
   }
   /* A note that is no status (the demo's): neutral, with the circle-i. */
   .banner.note {
@@ -975,7 +1032,7 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     margin: 10px 0 0;
     padding: 5px 8px;
     border: 0;
-    border-radius: 6px;
+    border-radius: 8px;
     background: transparent;
     color: var(--ink-2);
     font-weight: 400;
@@ -1033,7 +1090,7 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     min-width: 0;
     overflow: hidden;
     font-weight: 600;
-    font-size: 15px;
+    font-size: var(--type-title);
     letter-spacing: -0.01em;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1047,7 +1104,7 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     height: 44px;
     margin-left: -14px;
     border: 0;
-    border-radius: 14px;
+    border-radius: 12px;
     background: transparent;
     color: var(--ink);
     cursor: pointer;
@@ -1080,7 +1137,7 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     place-items: center;
     height: 48px;
     border: 0;
-    border-radius: 26px;
+    border-radius: 20px;
     background: transparent;
     color: var(--ink-3);
     cursor: pointer;
@@ -1104,7 +1161,7 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     width: 9px;
     height: 9px;
     border-radius: 50%;
-    background: var(--bad);
+    background: var(--bad-fill);
     box-shadow: 0 0 0 2px var(--surface);
   }
   @media (forced-colors: active) {
@@ -1143,7 +1200,7 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   .drawer .places > [data-slot="button"] {
     height: 44px;
     background-color: var(--surface-2);
-    border-radius: 14px;
+    border-radius: 12px;
   }
   .drawer .places > [data-slot="button"][aria-current="page"] {
     background-color: transparent;
@@ -1289,6 +1346,10 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
         height 160ms var(--lens-size-ease, cubic-bezier(0.3, 1.3, 0.5, 1));
     }
     .lens[data-lens-jump]::before {
+      transition: none;
+    }
+    /* A place is gone to many times an hour: its mark is there at once, and never in two places while it moves. */
+    .lens-place[data-lens]::before {
       transition: none;
     }
   }
@@ -1453,6 +1514,12 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     flex: 1 0 auto;
     max-width: 100%;
   }
+  /* A long name a step smaller, so its buttons stay beside it (Underentreprenører). */
+  .page-bar > .view-title > h1[data-long],
+  .page-bar.of-record > .view-title > h1,
+  .page-bar.of-record > .view-title > .page-rename > * {
+    font-size: 22px;
+  }
   /* Where its records are kept is behind the ⓘ beside it here; a screen reader is still told on the spot. */
   .page-bar > .view-title > .kept {
     position: absolute;
@@ -1527,6 +1594,20 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   }
 }
 
+/* Where a table's rows can be picked: with a mouse the tick stands in the tile's own margin, so the words are as far in as
+   every other table's and nothing moves when it comes out; narrow, or by finger, the row moves aside for it once Vælg is
+   pressed (components/pick.tsx). */
+@container work (max-width: 699.98px) {
+  :is(.panel > table, .panel > .scroll-x > table, .table-edge table) > * > tr > .pick-cell[data-out]:first-child {
+    padding-left: 48px;
+  }
+}
+@media (pointer: coarse) {
+  :is(.panel > table, .panel > .scroll-x > table, .table-edge table) > * > tr > .pick-cell[data-out]:first-child {
+    padding-left: 48px;
+  }
+}
+
 /* A project's costs, a table until the phone's lines (below) take over. */
 @container work (min-width: 600px) {
   .table-edge .costs > * > tr > :first-child {
@@ -1582,6 +1663,15 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   }
   .change-order-table > tbody > tr + tr {
     border-top: 1px solid var(--line);
+  }
+  /* Being picked, the card moves aside for its tick, which is the row's here, not the first cell's. */
+  .change-order-table > tbody > tr:has(> .pick-cell[data-out]) {
+    position: relative;
+    padding-left: 48px;
+  }
+  .change-order-table > tbody > tr > .pick-cell.pick-cell[data-out]:first-child {
+    position: static;
+    padding-left: 0;
   }
   .change-order-table > tbody > tr > * {
     display: block;
@@ -1659,7 +1749,6 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   }
   .payment-plan-rows > tbody > tr > :nth-child(4) {
     grid-area: share;
-    text-align: left;
   }
   .payment-plan-rows > tbody > tr > :nth-child(5) {
     grid-area: amount;
@@ -1700,6 +1789,12 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     display: none;
   }
 }
+/* A tablet: the fields stand in columns, so the words over them are said once, over the first instalment. */
+@container work (min-width: 600px) and (max-width: 959.98px) {
+  .payment-plan-rows > tbody > tr:not(:first-child) > td[data-label]::before {
+    display: none;
+  }
+}
 @container work (max-width: 599.98px) {
   .payment-plan-rows > tbody > tr:not(.payment-plan-total) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1708,6 +1803,10 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
       "phase due"
       "share amount"
       "invoice actions";
+  }
+  /* Its name needs no word over it. */
+  .payment-plan-rows > tbody > tr > td[data-label]:first-child::before {
+    display: none;
   }
 }
 
@@ -1809,7 +1908,7 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   .budget-lines > tbody > tr {
     display: grid;
     align-items: center;
-    gap: 2px 4px;
+    gap: 4px;
     padding: 8px 0;
   }
   .calc-lines > tbody > tr > *,
@@ -1858,12 +1957,14 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     display: none;
   }
   .budget-lines > tbody > tr {
-    grid-template-columns: 30px minmax(0, 1fr) minmax(0, 8.5rem) 36px;
+    grid-template-columns: 22px minmax(0, 1fr) minmax(0, 6.5rem) 32px;
     grid-template-areas: "no name cost act";
+    /* A budget's field is 4px wider than its cell at each side, so its words stand under the head's: 12 leaves 4. */
+    column-gap: 12px;
     padding-inline: 8px 0;
   }
   .budget-lines.compared > tbody > tr {
-    grid-template-columns: 30px minmax(0, 1fr) minmax(0, 8.5rem) 36px;
+    grid-template-columns: 22px minmax(0, 1fr) minmax(0, 8rem) 32px;
     grid-template-areas:
       "no name name act"
       ". before cost ."
@@ -1886,6 +1987,14 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   }
   .budget-lines .budget-cost {
     grid-area: cost;
+  }
+  /* As tall as a name on two or three lines beside it. */
+  .budget-lines > tbody > tr:not(.budget-total) > .budget-cost {
+    align-self: stretch;
+  }
+  .budget-lines .budget-cost > span,
+  .budget-lines .budget-cost > span > input {
+    height: 100%;
   }
   .budget-lines .budget-moved {
     grid-area: moved;
@@ -1970,7 +2079,7 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   overflow: clip;
   margin-block: 0 6px;
   padding-block: 0;
-  border-radius: 16px;
+  border-radius: 12px;
 }
 [data-folded] > :not([data-fold-head]),
 [data-folded] .fold-rest {

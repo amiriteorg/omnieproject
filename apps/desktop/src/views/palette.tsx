@@ -32,6 +32,7 @@ export type PalettePlace =
   | "stade"
   | "hours"
   | "subcontracts"
+  | "history"
   | "sources"
   | "settings";
 
@@ -70,8 +71,10 @@ export function Palette({
   readRecords,
   onRecord,
   calculations = false,
+  tasks = false,
   hours = false,
   crew = true,
+  history = false,
 }: {
   t: FirstUi;
   open: boolean;
@@ -92,10 +95,14 @@ export function Palette({
   onRecord?: (record: PaletteRecord) => void;
   /** Kalkulationer is offered, where the sidebar offers it. */
   calculations?: boolean;
+  /** Whether I dag is offered, as in the menu. */
+  tasks?: boolean;
   /** Timer is offered, where the sidebar offers it (module 7). */
   hours?: boolean;
   /** False where the sidebar leaves Bemanding out. */
   crew?: boolean;
+  /** Historik is offered, where the sidebar offers it. */
+  history?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -146,7 +153,7 @@ export function Palette({
   }, [open]);
 
   const places: readonly Choice[] = [
-    ...(calculations ? [{ kind: "place", place: "today", label: t.app.today, icon: "today", key: null } as const] : []),
+    ...(tasks ? [{ kind: "place", place: "today", label: t.app.today, icon: "today", key: null } as const] : []),
     ...(calculations ? [{ kind: "place", place: "workbooks", label: t.app.workbooks, icon: "sheet", key: null } as const] : []),
     ...(calculations ? [{ kind: "place", place: "quotes", label: t.app.quotes, icon: "quote", key: null } as const] : []),
     ...(calculations ? [{ kind: "place", place: "calculations", label: t.app.calculations, icon: "calculation", key: null } as const] : []),
@@ -168,6 +175,7 @@ export function Palette({
     ...(calculations ? [{ kind: "place", place: "paymentPlans", label: t.app.paymentPlans, icon: "paymentPlan", key: null } as const] : []),
     { kind: "place", place: "toFix", label: t.app.toFix, icon: "attention", key: hint(3) },
     { kind: "place", place: "sources", label: t.app.sources, icon: "sources", key: hint(capabilities.editing ? 6 : 5) },
+    ...(history ? [{ kind: "place", place: "history", label: t.app.history, icon: "history", key: null } as const] : []),
     { kind: "place", place: "settings", label: t.app.settings, icon: "settings", key: SETTINGS_HINT },
     ...(onNewCalculation ? [{ kind: "newCalculation", label: t.calculation.newEstimate } as const] : []),
     ...(onNewChangeOrder ? [{ kind: "newChangeOrder", label: t.palette.newChangeOrder } as const] : []),

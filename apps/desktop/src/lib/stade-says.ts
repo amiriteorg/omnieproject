@@ -35,23 +35,19 @@ export function stadeTotals(newest: readonly (StadeRow | null)[]): StadeTotals |
   };
 }
 
-/** The sentence: who is counted (a project's name, or how many projects), what is still to invoice and what is invoiced
- * ahead, short, in the unit of the larger (headlineMoney). What was done and invoiced are the key figures under it,
+/** The sentence: what is still to invoice and what is invoiced ahead, short, in the unit of the larger (headlineMoney), and
+ * how many it is of where some projects' invoicing isn't known. What was done and invoiced are the key figures under it,
  * exact, and each project's are in the table. */
-export function stadeSays(t: DesktopUi, lang: Lang, totals: StadeTotals | null, stades: number, project?: string): string {
+export function stadeSays(t: DesktopUi, lang: Lang, totals: StadeTotals | null, stades: number): string {
   const s = t.stade.says;
-  const who =
-    project ??
-    (totals && totals.counted < stades
-      ? fill(s.whoOf, { count: totals.counted, total: stades })
-      : stades === 1
-        ? s.whoOne
-        : fill(s.who, { count: stades }));
-  if (!totals) return fill(s.unknown, { who });
+  if (!totals) return s.unknown;
   const largest = totals.under.abs().gt(totals.over.abs()) ? totals.under : totals.over;
   const kr = (d: Dec) => headlineMoney(lang, d, largest);
-  const figures = { who, under: kr(totals.under), over: kr(totals.over) };
   const under = !totals.under.isZero();
   const over = !totals.over.isZero();
-  return fill(under && over ? s.underOver : under ? s.under : over ? s.over : s.even, figures);
+  const said = fill(under && over ? s.underOver : under ? s.under : over ? s.over : s.even, {
+    under: kr(totals.under),
+    over: kr(totals.over),
+  });
+  return totals.counted < stades ? `${said} ${fill(s.whoOf, { count: totals.counted, total: stades })}` : said;
 }

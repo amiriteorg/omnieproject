@@ -158,7 +158,7 @@ function GapRow({ t, lang, r, colour }: { t: DesktopUi; lang: Lang; r: StadeTile
         </span>
         <span
           aria-hidden="true"
-          className="gap-track flex h-[22px] gap-[2px] overflow-clip rounded-[6px] bg-[var(--tint-soft)] @max-[560px]/work:order-last @max-[560px]/work:col-span-2 @max-[560px]/work:h-[18px] forced-colors:border forced-colors:border-[CanvasText]"
+          className="gap-track flex h-[22px] gap-[2px] overflow-clip rounded-[8px] bg-[var(--tint-soft)] @max-[560px]/work:order-last @max-[560px]/work:col-span-2 @max-[560px]/work:h-[18px] forced-colors:border forced-colors:border-[CanvasText]"
         >
           {bar === null || bar.both === 0 ? null : (
             <span className="gap-both h-full bg-[var(--tint)] forced-colors:bg-[GrayText]" style={{ width: `${bar.both}%` }} />

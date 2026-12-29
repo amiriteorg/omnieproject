@@ -14,28 +14,28 @@ colors:
   ink: "#eff0f1"
   ink-2: "#b8bcc4"
   ink-3: "#989ca7"
-  blue: "#7f9ff0"
-  blue-soft: "rgba(94, 128, 220, 0.28)"
+  blue: "#82a6ff"
+  blue-soft: "rgba(82, 128, 246, 0.28)"
   action: "#e5e5e6"
   action-ink: "#08090a"
-  status-good: "#b8bcc4"
-  status-warn: "#e0ad4c"
-  status-bad: "#f0716a"
-  status-good-soft: "rgba(255, 255, 255, 0.05)"
-  status-warn-soft: "rgba(232, 176, 74, 0.1)"
-  status-bad-soft: "rgba(255, 107, 94, 0.1)"
+  status-good: "#4ad295"
+  status-warn: "#f0b64f"
+  status-bad: "#ff8087"
+  status-good-soft: "rgba(52, 199, 138, 0.1)"
+  status-warn-soft: "rgba(242, 181, 68, 0.12)"
+  status-bad-soft: "rgba(238, 78, 85, 0.13)"
   track: "#2b2d33"
   dots: "rgba(255, 255, 255, 0.24)"
   fill: "#dfe0e3"
-  series-cost: "#686b73"
-  series-invoiced: "#6489e6"
+  series-cost: "#6b7182"
+  series-invoiced: "#5f8dfa"
   series-earned: "#eff0f1"
   swarm-rest: "#d3d4d8"
   swarm-aside: "#43454b"
   swarm-quiet: "rgba(255, 255, 255, 0.16)"
   swarm-coming: "#1c3462"
   pane: "#1b1c20"
-  gain: "#4cc283"
+  gain: "#4ad295"
   ground-light: "#f0f1f4"
   sidebar-light: "#ffffff"
   surface-light: "#ffffff"
@@ -48,28 +48,28 @@ colors:
   ink-light: "#17181c"
   ink-2-light: "#4a4d55"
   ink-3-light: "#62616a"
-  blue-light: "#2a5bca"
-  blue-soft-light: "rgba(45, 95, 208, 0.14)"
+  blue-light: "#2563eb"
+  blue-soft-light: "rgba(37, 99, 235, 0.16)"
   action-light: "#17181c"
   action-ink-light: "#ffffff"
-  status-good-light: "#4a4d55"
-  status-warn-light: "#8a5200"
-  status-bad-light: "#bb2e1c"
-  status-good-soft-light: "rgba(0, 0, 0, 0.04)"
-  status-warn-soft-light: "rgba(190, 120, 0, 0.08)"
-  status-bad-soft-light: "rgba(196, 47, 26, 0.06)"
+  status-good-light: "#0a7a4b"
+  status-warn-light: "#8f5400"
+  status-bad-light: "#c4222f"
+  status-good-soft-light: "rgba(14, 168, 106, 0.08)"
+  status-warn-soft-light: "rgba(247, 171, 31, 0.13)"
+  status-bad-soft-light: "rgba(214, 44, 59, 0.07)"
   track-light: "#e4e6eb"
   dots-light: "rgba(20, 22, 30, 0.2)"
   fill-light: "#17181c"
-  series-cost-light: "#8f9097"
-  series-invoiced-light: "#4a76dc"
+  series-cost-light: "#8a92a3"
+  series-invoiced-light: "#2563eb"
   series-earned-light: "#1f2126"
   swarm-rest-light: "#383a41"
   swarm-aside-light: "#d3d4d8"
   swarm-quiet-light: "rgba(20, 22, 30, 0.12)"
   swarm-coming-light: "#cfe0ff"
   pane-light: "#ffffff"
-  gain-light: "#177142"
+  gain-light: "#0a7a4b"
 typography:
   answer:
     fontFamily: "Inter, -apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif"
@@ -120,14 +120,11 @@ typography:
     fontSize: "12px"
     fontWeight: 400
 rounded:
-  bar: "3px"
-  bar-large: "4px"
+  bar: "2px"
   sm: "4px"
-  md: "6px"
-  lg: "8px"
-  xl: "10px"
+  md: "8px"
+  lg: "12px"
   tile: "20px"
-  tile-large: "24px"
   pill: "999px"
 spacing:
   xs: "4px"
@@ -453,7 +450,7 @@ plain key and the light value under `-light`. Contrasts are computed when a valu
   White on dark, black on light.
 - **The blue** (`blue`, CSS `--accent`): the selection, the caret, the keyboard's 2px focus ring (`--color-ring`), a held
   mark, a link's press. Its soft form (`blue-soft`, `--accent-soft`) is the text selection and the highlighted option in a
-  list (`--color-highlight`). As a mark it is a step livelier (`series-invoiced`).
+  list (`--color-highlight`). Words in blue on that soft form are a step deeper (`--accent-ink`): the blue itself was 4.3:1 there.
 
 ### Neutral
 - **Ground** (`ground`): the page, a step from its tiles in both themes. **Sidebar** (`sidebar`): the menu, as the tiles are.
@@ -466,8 +463,9 @@ plain key and the light value under `-light`. Contrasts are computed when a valu
 
 ### Status
 - **Warn** and **Bad** (`status-warn`, `status-bad`), each with a soft wash (`status-*-soft`) for a banner. **Good**
-  (`status-good`) is Ink 2: on track is said by its icon and word, and needs no colour. **Gain** (`gain`) is the one green:
-  money earned, and what is done, won or signed; never a page's "all is well".
+  (`status-good`) and **Gain** (`gain`) are the same green: money earned, and what is done, won, signed or approved; never a page's
+  "all is well". The two were chosen anew on 2026-12-28 ("better looking reds/greens, colors in general really"), a cleaner green and
+  a cooler red, further apart to every eye: ΔE 33 where it was 26, and 8 to the red-green blind, so the icon and the word still carry it.
   **Amber** (`--amber`) is the disc of `warn`; `--bad-wash`, `--warn-wash` and `--gain-soft` are the highlights; `--lead-*` the discs on ink.
 
 ### Bars and charts
@@ -477,7 +475,7 @@ plain key and the light value under `-light`. Contrasts are computed when a valu
   15, 31, 47 and 62 % in light, 12, 24, 36 and 50 % in dark. Neighbours are 0.06 or more apart in OKLab lightness
   (the review of 2026-12-21 found 0.047 on white), and the hours' ink stays 4.5:1 or more on the darkest.
 - **Series** (`series-cost`, `series-invoiced`, `series-earned`): three, told apart by lightness before hue, so they
-  hold for every colour vision and in print: costs mid grey, work done in ink (white on dark, black on light), invoiced in
+  hold for every colour vision and in print: costs a cool mid grey, work done in ink (white on dark, black on light), invoiced in
   blue. Each is 3:1 or more on the surface. A bar of what is spent is in `series-cost` wherever it is; `fill` is for a
   share that measures no series.
 - **Projects** (Bemanding, Tidslinje, Mine timer; `project-*`): eight hues, the one thing in the app that isn't black and
@@ -502,7 +500,7 @@ plain key and the light value under `-light`. Contrasts are computed when a valu
 describes the glass world and waits to be made again.
 
 ### Named Rules
-**The Status Rule.** Red is over budget or overdue, amber needs attention, and on track is grey: always a drawn icon and a
+**The Status Rule.** Red is over budget or overdue, amber needs attention, green is done or earned, and on track is grey: always a drawn icon and a
 word. The icon wears the hue and the word is in ink (`index.css`, `.text-warn:has(> svg)`); a word with no icon beside it
 keeps its hue. An action is never coloured by status; a removal's button is not red.
 
@@ -521,7 +519,8 @@ WCAG 2.2 A/AA audit (`apps/desktop/e2e/axe-audit.mjs`) runs on every place and o
 
 ## Typography
 
-**Body Font:** Inter, self-hosted (OFL, `public/fonts/inter-latin.woff2`), variable, with its optical sizes
+**Body Font:** Inter, self-hosted (OFL, `public/fonts/inter-latin.woff2`), variable, with its optical sizes; asked for with the page, and
+until it is there the system's face drawn to Inter's measures, so no line moves as it comes
 **Label/Mono Font:** JetBrains Mono, self-hosted (OFL), for machine text only: paths, file names, a setup's JSON or TOML
 
 **Character:** One quiet face, slightly tightened (−0.01em). Rank comes from weight and grey before size: 510 (`font-medium`)
@@ -571,7 +570,7 @@ Six sizes, tokens in `index.css` (`--type-*`), and no others:
   underskrift, Timer beside Disponeret, Fase beside Bemanding, Montører beside Datakilder; the owner, 2026-12-21),
   equally wide and as tall as the taller; narrower, one under the other in the same order. Each half is the `work`
   container its section lays itself out by. One alone takes the width.
-- **Rhythm:** 4px steps; 12px between key figures, 16px under the strip, 20px inside a panel's sides.
+- **Rhythm:** 4px steps, on whole pixels (a step was 3.5px until 2026-12-28, so edges blurred and a finger's button was 38.5px, not 44); 12px between key figures, 16px under the strip, 20px inside a panel's sides.
 
 ## Elevation & Depth
 
@@ -587,9 +586,8 @@ inside a CanvasText edge.
 
 ## Shapes
 
-Radii: 4px (a chip, a kbd), 6px (a row in a menu, a field), 8px (a banner, a card on a board), 10px (a dialog), 14px (a tile in a tile), 20px (a section), 24px (a tile), and
-round for what is pressed (buttons, segments). Bars are 6px tall with 3px corners in lists and 8px with 4px corners on a
-project's page. Hairlines are 1px.
+Five radii, and no others: 2px (a bar, a cell), 4px (a chip, a kbd), 8px (a field, a row in a menu, a banner), 12px (a dialog, a tile in a tile), 20px (a tile, a section), and
+round for what is pressed (buttons, segments). Bars are 6px tall in lists and 8px on a project's page. Hairlines are 1px.
 
 ## Components
 
@@ -646,7 +644,7 @@ this computer.
   draws it: the 14px icon in the status's colour , then the word.
 
 ### Navigation
-- **Nav item:** 34px ghost, Ink 2, its 15px icon fainter (18px in the rail); current: on ink, 500, with the places' lens under it, which slides from place to place, `aria-current="page"`, a count at its end in
+- **Nav item:** 34px ghost, Ink 2, its 15px icon fainter (18px in the rail); current: on ink, 500, with the places' lens under it, which is there at once, `aria-current="page"`, a count at its end in
   a 6px chip. Each says its shortcut (`aria-keyshortcuts` and a title).
 - **Segments:** DA/EN and the theme (moon and sun, with a tooltip word), 24px inside a 9px group; pressed is ink under
   the lens. Each theme tooltip sits above its own segment, centred on it, compact (12px on a 16px line, no
@@ -659,7 +657,7 @@ this computer.
 ### The lens
 `.lens` (`lib/lens.ts` measures the chosen button): what marks the chosen option of a row, sliding to the next choice in
 160ms. Under DA/EN, the theme switch and the status filter it is a 1px ink ring. Under the sidebar's places
-(`.lens-place`) it is ink, under the place's own ink fill. Until it is measured,
+(`.lens-place`) it is ink, under the place's own ink fill, and doesn't slide: a place is gone to too often to wait for. Until it is measured,
 and wherever it can't be, the chosen button still says so in its ink and weight. No slide under reduced motion; hidden
 under forced colours, where the chosen button is outlined.
 
@@ -764,6 +762,7 @@ old rules gone from `styles.css`. The pieces they share are in `src/components/p
 #### Hvor ender vi?
 - **Style:** a panel (`Panel`) directly under the project's key figures, before the project panels: a Title heading "Hvor ender vi?" with a "Prognose" tag beside it (the inline tag, 10.5px/600), then two key figures on the key-figure grid, "Forventet omkostning" ("Hver linjes reviderede budget, plus overskridelsen hidtil", or "Mindst det, e-conomic har bogført til dato" where that sets it) and "Forventet dækningsbidrag" with its dækningsgrad; below zero it reads "Forventet tab" in red with the over icon, as a remainder past zero does.
 - **The page's loudest figures:** the two expected figures are 38px/600, the page's largest, as "Hvor ender vi?" answers first; the panels under it (Tilbage af budget, Mangler at fakturere, the original DB) are secondary, their figures 24px like the key figures. How a figure is worked out (the pace line's estimate, the forecast's rule) waits behind one quiet disclosure each, "Sådan regnes det" / "Sådan laves prognosen", 12.5px, the summary in Secondary Ink as every summary is, the text in Tertiary Ink, at most 68ch. Behind them too, since 2026-12-22: what the forecast is measured from, the sheet's cost to date beside e-conomic's (the cost table says it in sight), and the estimate by cost where a stade has said how invoicing stands.
+- **Closed in e-conomic:** the tag says "Lukket", the two figures "Endelig omkostning" and "Dækningsbidrag", and the bridge ends at "DB, den endte på", with what was never spent of the lines within their budget as one hollow step up ("Budget, der ikke blev brugt"). Nothing on the panel says expected or forecast.
 - **The bridge:** right under the answer, before any figure or verdict: the original DB and the expected one in Fill, 20px bars with the amounts at the right, and between them each step from where the one before ended. A step that lowers the DB is red where the DG fell more than Nøgletal's 2 points, else `series-cost`; one that raises it is hollow. The expected DB's row outlines in dashes what is gone. Whole kroner, rounded along the running total (`wholeKroner`), so what is shown adds up; the figures under it have the øre.
 - **It begins at the sale** where the sheet has a Budget SALG that differs from Budget PROJEKT: the DB as sold in Fill, the change orders, what the budget
   changed, then the budget's DB, so the whole way from sale to expected is one picture that adds up (`soldLead`, lib/kalkyle.ts). A step up has a plus.
@@ -889,11 +888,11 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
 - **Under it:** where the figures come from ("Fra Budgetarket …"), and, when the list's cost to date is e-conomic's and the sheet's own differs, both amounts in one sentence that ends on a word, not on "kr.".
 
 #### Økonomi: budget edits ("Justeret i Omnie")
-- **What:** a cost line's revised budget set in Omnie, so a forecast can be brought up to date without opening Excel. It is the amount, an optional note (at most 200 characters) and when it was set; never written to the Budgetark, which Omnie only reads. Kept as `budget-edits.json` beside the settings, readable by the user alone and saved whole or not at all (`budget_edits.rs`), as the crew plan is. It never goes to e-conomic, Omnie Connect, an AI or an agent: the AI and MCP read the Budgetarks' own figures in Rust, a test holds that no module but `budget_edits.rs` and the wiring names the edits, and Spørg AI says so where the figures asked about carry one ("Budgetjusteringer i Omnie sendes ikke med: AI ser Budgetarkenes egne tal.").
-- **Editing:** the cost table has a last column whose header is named for a screen reader only ("Justér"); each line whose own budget is a figure or a blank cell, and whose number and name are the sheet's only, has a ghost "Justér" button there (28px, 13px Ink 2; its name "Justér budgettet for 14 Glas"; 4px sides where the work area is under 820px, so the table still fits a 900px window). It opens the editor as a row under the line, on Surface 2: "Justér budgettet for 14 Glas", that it is kept on this computer and the Budgetark's own figure isn't changed, then "Revideret budget (kr.)" (a field drawn as `FIELD`, right-aligned, tabular, focused and selected on opening) with "Fx 1.234,50" under it, and "Note (valgfri)". Gem (primary), Annullér (quiet), and, on an edited line, "Fjern justering" (quiet, asked first in the Confirm dialog). Escape cancels; the focus goes back to the line's Justér button whichever way it closes. The editor is as wide as the panel shows (at most 760px) and held at its left edge, so it stays whole when the table scrolls sideways.
+- **What:** a cost line's revised budget set in Omnie, so a forecast can be brought up to date without opening Excel. It is the amount, an optional note (at most 200 characters) and when it was set; never written to the Budgetark, which Omnie only reads. Signed in, it is the whole office's (ADR-0010 amendment 8, `lib/shared-kept.ts`): one record per project, changed by those who write the orders; others have no Justér. Not signed in, and in the desktop app, it is kept as `budget-edits.json` beside the settings, readable by the user alone and saved whole or not at all (`budget_edits.rs`). It never goes to e-conomic, Omnie Connect, an AI or an agent: the AI and MCP read the Budgetarks' own figures in Rust, a test holds that no module but `budget_edits.rs` and the wiring names the edits, and Spørg AI says so where the figures asked about carry one ("Budgetjusteringer i Omnie sendes ikke med: AI ser Budgetarkenes egne tal.").
+- **Editing:** the cost table has a last column whose header is named for a screen reader only ("Justér"); each line whose own budget is a figure or a blank cell, and whose number and name are the sheet's only, has a ghost "Justér" button there (28px, 13px Ink 2; its name "Justér budgettet for 14 Glas"; 4px sides where the work area is under 820px, so the table still fits a 900px window). It opens the editor as a row under the line, on Surface 2: "Justér budgettet for 14 Glas", that it counts for the whole office (or, on one computer, is kept there only) and the Budgetark's own figure isn't changed, then "Revideret budget (kr.)" (a field drawn as `FIELD`, right-aligned, tabular, focused and selected on opening) with "Fx 1.234,50" under it, and "Note (valgfri)". Gem (primary), Annullér (quiet), and, on an edited line, "Fjern justering" (quiet, asked first in the Confirm dialog). Escape cancels; the focus goes back to the line's Justér button whichever way it closes. The editor is as wide as the panel shows (at most 760px) and held at its left edge, so it stays whole when the table scrolls sideways.
 - **Amounts:** typed the language's way: "1.234,50" in Danish ("1 234,50" and a trailing "kr." too), "1,234.50" in English; thousands separators must group by threes, or it isn't an amount (a Danish "1.5" is neither 1½ nor 15). Zero or more, at most two decimals and 12 whole digits, parsed exactly (BigInt) and sent to Rust as an exact decimal, which checks it again. A refusal is a critical banner under the fields, in words ("Det er ikke et beløb. Skriv det som 1.234,50.", "Et budget kan ikke være under 0 kr.", "Højst to decimaler (øre)."), the field marked invalid and described by it; nothing is sent. A budget below zero is refused: the model's amounts are signed and a Budgetark may hold a credit line, but a credit belongs in the sheet.
 - **Showing it:** an edited figure carries the "Justeret i Omnie" tag (`TAG`, Ink 3: a source, never a status colour) before it and the Budgetark's own figure under it in 12px Ink 3 ("Budgetark 201.628"); where the work area is under 820px the tag stands over the figure, and the tag and "Budgetark 201.628" wrap to about 6em, so an edited table still fits its panel at 900px. The same on its block's sum and on I alt, which move with it. Under the line's name: "Justeret 15. december 2026 kl. 11.00 · its note". The key figure Omkostningsbudget names "Justeret i Omnie" as its source and "Budgetark 1.520.000,00 kr." under it; Tilbage af budget, the status, Hvor ender vi?, the lines over budget and Penge pr. uge all follow the edit (lib/adjust.ts applies the edits once, to the portfolio every place shows). Hvorfor says how far the edits move the budget ("Justeret i Omnie: budgettet er 48.372,00 kr. højere end Budgetarkets"), apart from the sheet's own regulation. In the list, under the budget bar: the tag, then "1.694.812 · Budgetark 1.520.000"; the list's Tilbage af budget adds the edits in and says on how many projects. Penge pr. uge says "Med budgetjusteringerne i Omnie." where a project it places has one.
-- **Undo:** under the panel's head, a live region says what the last change did ("Budgettet for 14 Glas er justeret.") with "Fortryd", which puts the line back as it was (its edit before, or none) for as long as the app is open; then "Fortrudt: 14 Glas er som før.", and the focus goes to the line's button.
+- **Undo:** under the panel's head, a live region says what the last change did ("Budgettet for 14 Glas er justeret.") with "Fortryd", which puts the line back as it was (its edit before, or none) for as long as the app is open; then "Fortrudt: 14 Glas er som før.", and the focus goes to the line's button. Until something is changed here, the office's has a quiet line there instead: "Sidst justeret 15. december 2026 af Line Brandt" (12px Ink 3). Where a colleague has changed the line since it was opened or changed here, Gem, Fjern justering and Fortryd say so and write nothing over it.
 - **The sheet changed since:** each edit keeps the Budgetark's own figure it was made against. Where that figure has changed, the line says "Budgetarket er ændret siden justeringen" in Warning with its icon, the editor says what the sheet said then and now, and offers "Behold justering" (kept against the sheet as it is now, keeping the time it was made) beside Fjern justering; the edit is used until the person decides. An edit whose line is gone from the sheet, is there twice, or no longer holds a figure is kept but not used, and listed in a warning banner over the table ("Budgetarket er ændret siden disse justeringer") with why, and Fjern justering, asked first. A line the Plan doesn't carry (past the 100 it holds, or every line of a sheet with too much text to list them) is never called gone: "kan ikke vises, arket er for stort til at vise linjerne", not used, and the totals stay the Budgetark's own; on a sheet whose lines are left out, the banner stands in the panel that says so.
 - **Which project:** each edit keeps the project's name and Budgetark file with its number (cleaned as plans.rs cleans a name, so a file named with a mark that reorders text is kept, not refused). Where the project with the number has another name now (another project took the number, or it was renamed), the edit is not used at all until the person keeps it: the line, its sums, the key figures, the status, Hvor ender vi?, the list and the export stay the Budgetark's own. The banner over the table says whom it was made for and who has the number now, with "Behold justering" (kept for the project as named now, against the line's figure now, keeping the time it was made) and Fjern justering; where its line is gone, there twice, not a figure or not shown, it says that instead ("…, og linjen findes ikke i dets Budgetark. Den bruges ikke.") and offers only Fjern justering; the list, under the budget bar in Warning with its icon, and the key figure Omkostningsbudget say "Justeringer lavet for 036 Gammel Kongevej 1 bruges ikke: nummeret hører nu til et andet projekt". Edits for a number no Budgetark in the list has now are listed in Indstillinger → Budgetark, "Justeringer for projekter, der ikke findes nu", by project with their lines. Only where every file's number is known (as plans.rs's `loaded`: no file that couldn't be read, timed out or wasn't reached, and a folder set) is a project said to be gone ("Ikke i mappen nu, eller lagt til side, fordi en anden fil har samme nummer.") and offered "Fjern justeringerne", asked first; otherwise it says the project's own file, or not every Budgetark, can't be read now, and nothing is offered.
 - **Can't be read:** a file of edits that can't be read is said in a warning banner on every place; the sheets' own figures are shown, nothing can be edited, and the file is left as it is. Opening a project's cost table reads it again.
@@ -952,6 +951,13 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
 #### Budgetter
 - **Bars:** each sold calculation waiting for a budget, and each budget in force, is a 14px bar: its cost in `series-cost`, then what is left of its price (DB) in `series-earned`, 2px apart; where it costs more than it is sold for, how far past in the bad colour in DB's place. A job is as long as it is big beside those in its own list, the largest the whole width; the two lists' bars aren't as wide, so they don't share a scale. Price and DG stand at the right; on a phone the bar goes under the name. A calculation that can't be read, or is in another currency, has no bar. Drawn only, aria-hidden. Forced colours: GrayText, CanvasText and Highlight.
 - **The table on a phone** (a work area under 700px): the project, revenue and DG; the budget, what is in progress and what wants a look stand under the project's name.
+
+#### Betalingsplaner: Kunderne skylder
+- **Style:** a Panel over Rater, only where a connection gives invoices one by one: the sum in 34px bold with "inkl. moms", and what is past its date with the
+  attention icon; a 22px bar of it by age, 2px between the parts, pale violet where it isn't due and then redder (42 %, 70 % and all of Bad); the four ages
+  under it, always all four, each with its mark and amount, one that is nothing a dash. As tall while it is read as with its figures: nothing under it moves.
+- **Its invoices:** under a press, remembered. A row each, the longest past its date first: the project's dot and name over the invoice's number, how many days
+  over in Bad, a bar beside the others, and the exact amount. It opens the project's Betaling. On a phone the days stand under the name and the bar is left out.
 
 #### Betalingsplaner: Rater
 - **Held:** where the person may change plans, an instalment not invoiced (in a plan without unsaved changes) is a 24px
@@ -1027,6 +1033,18 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
   kinds as pressed or unpressed buttons in its head; dragged it moves, by its corner it grows, and with the keys: arrows read it, Alt and
   an arrow moves it, with Shift it grows, F2 names it, Delete takes it off, Escape goes back to the cells. A chart another program made
   is moved and deleted here but not remade, as that would lose what was done to it.
+- **Fremhæv (marks):** one icon button; each kind is drawn small in the menu beside its name: Bjælker, Farveskala, lights (high is good,
+  low is good), below zero, the three largest, the three smallest, the same twice. One cell chosen means its whole column of the
+  list, without heads and totals. They are Excel's own conditional formatting, so they are there in Excel too. Never on by itself.
+- **Læs:** the sheet drawn to be read: no tools, letters, numbers or empty cells; heads, totals and columns get the look "Gør pæn" would
+  give them where nobody has styled them. It is drawn, never written in the file. A figure can still be typed: for the one who only
+  has a few numbers to put in, this is the whole tool.
+- **Size:** − 100 % + at the foot, right; the figure itself fits the sheet to the width. Ctrl or ⌘ and the wheel, or two fingers,
+  do the same. The paper grows, not the page. The browser remembers it.
+- **The row one stands in** is lit in the selection's blue at 6% (14% by night), so a figure's name is found across a wide sheet. Not
+  the column: two bands over each other were noise.
+- **Notes** have a small corner in their cell; pointed at or stood in, the note is read on a card beside it.
+- **Phone:** a line keeps the sheet's bars, lights and colours, and its notes under it.
 - **Sheets:** tabs at the foot, the open one bold on the paper with an ink line under it, then +, then ⋯. A name is written
   over in place (press twice, or F2); its tab is as wide as the field meanwhile. Slet stands apart, last.
 - **What changed elsewhere** is one line above the sheet naming the first three cells, not a dialog. A refusal is one line too.
@@ -1087,6 +1105,40 @@ are Primary, Secondary and Tertiary Ink below; Surface 2 is Raised Surface.
   each chunk, and no button is offered meanwhile.
 - **The setting:** Generelt's third row, "Søg automatisk efter opdateringer", a Switch, on by default, remembered as
   the language and the theme are. On, the app checks once at launch, at most once a day; off, only when asked.
+
+#### Few words (2026-12-28)
+The owner: "still wayyyy too much text everywhere if it doesnt make sense with less text then it might just be shit design". So:
+- No sentence beside a page's name, and none on a page that explains it: what a thing is stands behind its ⓘ, in two at most.
+- The answer is a figure and up to four words. A number is said once: not in the title, the answer, a tile and a tab.
+- A tile's note is three words or none. A row doesn't repeat its column's head. No intro in Indstillinger.
+- `e2e/words-checks.mjs` counts the words in sight on every page, on a computer's first screen and a phone's, and holds each to a cap. A cap
+  is only ever lowered.
+
+#### Find, choose, do (2026-12-28)
+- **Find** stands first in a list's row of filters, beside the page's answer (`ANSWER_ROW`), and filters as it is typed.
+- **Choose:** X, or a tick in the tile's margin, there as the row is pointed at, or a press on _Vælg_ with a finger. ⇧ takes the rows between, ⌘A all, Escape none.
+- **Do:** what can be done to several stands on a bar in ink at the foot of the screen, outside the list's tile, which would cut it off; how many, their sum,
+  then the actions. A long list to decide starts with twenty; while several are chosen all of it is in sight.
+- **Said:** what was done, with its Fortryd, on the same bar for twelve seconds (`SaidBar`): nothing on the page moves.
+
+#### Asking first (2026-12-28)
+What can't be taken back is asked in Omnie's own dialog (`lib/ask-first.ts`), never the browser's: the question as its title, what follows in a
+line, Annullér, and the action by its name.
+
+#### Drawn once (2026-12-28)
+- What was read before is drawn at once and then brought up to date; what is new waits up to 0.7 s to be drawn whole, so no figure is shown and then
+  another. A tile not read yet keeps its height.
+- A colleague's change comes by itself within a quarter of a minute, also to the number beside I dag. Someone no longer signed in is taken to the sign-in page,
+  unless they have work not saved.
+- An opened record has its own address, and its name is written in the page's bar.
+- What a new project lacks is a tile drawn in outline with what to press ("Planlæg uger"), not an empty section.
+
+#### Who is here (2026-12-28)
+- **Signed in:** under the company's name, 12.5px Ink 3, first name and role ("Dorthe · Ledelse"), the whole name in the phone's sheet and as the menu opens, whose last line is Log ud.
+- **A place that isn't the role's:** never offered in the menu or Gå til. Come to by a link, it is the place's icon on its disc, "Din rolle har ikke adgang til Budgetter." and whose it is ("Kun for kontoret og revisorer."). Nothing is asked of the portal, and nothing is red: nothing went wrong.
+- **Historik:** a Panel by day, newest first. A line is one press to its record: the kind's icon on a 32px disc, what it is called in 500, then kind · what was done · who, and the time at the right. An approval alone has colour: a green tick and a green word. Alt | Godkendt, one person, and a search stand over it.
+- **Brugere:** one field takes one address or a pasted column of them, a role, and under it, in one line, what that role may. A member is a row: name over address, the role as a select, and ⋯ for a new passkey, suspending and removing. "Suspenderet" is amber, before the address.
+- **The demo** is seen as one of eight people, one for each role: a pill in the line over every page, the system's own list. The keyboard stays on it, so the arrows go on to the next.
 
 #### Disclosures
 - **Style:** (index.css's base) a summary in Secondary Ink, weight 500, with the drawn 16px chevron before it, turned -90° when closed and pointing down when open. No browser marker. A toggle drawn as a button (Indstillinger's "Opsætning til agenter") takes the same look: 14px, 500, Ink 2, a 16px chevron 6px before it.

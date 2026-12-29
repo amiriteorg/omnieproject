@@ -5,11 +5,7 @@ import { choices, keepChange, personName, readAll, soldBy } from "./responsible.
 
 // Against the demo's store, which keeps the portal's rules: a save from a version that is no longer the newest is refused.
 
-const records = () =>
-  demoRecords(
-    () => new Date("2026-12-22T09:00:00Z"),
-    () => "office",
-  );
+const records = () => demoRecords(() => new Date("2026-12-22T09:00:00Z"));
 const value = <T>(r: Result<T>): T => {
   if (!r.ok) throw new Error(JSON.stringify(r.failure));
   return r.value;

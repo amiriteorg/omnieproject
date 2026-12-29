@@ -34,7 +34,18 @@ async function page(data, { width = 1280, lang = "da" } = {}) {
   await pg.locator("h1").first().waitFor();
   return pg;
 }
-const READS = new Set(["portfolio", "settings", "ai_settings", "phases", "closes", "commitments", "budget_edits", "crew", "update_check"]);
+const READS = new Set([
+  "portfolio",
+  "settings",
+  "ai_settings",
+  "phases",
+  "closes",
+  "commitments",
+  "budget_edits",
+  "crew",
+  "economic_project",
+  "update_check",
+]);
 
 {
   const pg = await page(p);

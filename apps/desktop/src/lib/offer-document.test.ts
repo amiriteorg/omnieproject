@@ -244,6 +244,15 @@ describe("an offer from a calculation (module 2)", () => {
     expect(addDays("2028-02-28", 1)).toBe("2028-02-29");
   });
 
+  it("says who it is from as a letterhead does, and asks for it where none of it is given", () => {
+    const company = { cvr: "12345678", address: "Eksempelvej 1", city: "5000 Odense C", phone: "", email: "tilbud@firma.example" };
+    const lines = ["Eksempelvej 1", "5000 Odense C", "CVR 12 34 56 78", "tilbud@firma.example"];
+    const got = offerDocument(c, "da", { ...source(), company });
+    expect(got.ok && got.document.sender).toEqual({ name: "Eksempel Altaner ApS", lines });
+    const asks = (company: OfferSource["company"]) => offerFlaws(c, { ...source(), company }).some((f) => f.code === "no-company");
+    expect([asks(company), asks(null), asks(undefined)]).toEqual([false, true, false]);
+  });
+
   it("is the document Rust writes in its own tests (crates/omnie-wasm tests/export.rs)", () => {
     expect(made().document).toEqual(offerCase);
   });

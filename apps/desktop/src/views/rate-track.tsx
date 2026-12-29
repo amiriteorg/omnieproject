@@ -14,10 +14,10 @@ const PART: Record<TrackState, string> = {
   overdue: "bg-bad forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]",
   // Invoiced, and the money hasn't come: red over the blue it would be, so it isn't one that was never invoiced.
   unpaid:
-    "bg-[repeating-linear-gradient(135deg,var(--bad)_0_7px,color-mix(in_srgb,var(--bad)_72%,var(--surface))_7px_11px)] forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]",
+    "bg-[repeating-linear-gradient(135deg,var(--bad-fill)_0_7px,color-mix(in_srgb,var(--bad-fill)_72%,var(--surface))_7px_11px)] forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]",
   coming: cn("[--part:var(--series-invoiced)]", OPEN_PART),
 };
-const SWATCH = "size-[10px] rounded-[3px]";
+const SWATCH = "size-[10px] rounded-[4px]";
 
 /** A plan's instalments as one bar, each as wide as its amount. */
 export function RateBar({ parts, className }: { parts: readonly RateSize[]; className?: string }) {
@@ -28,7 +28,7 @@ export function RateBar({ parts, className }: { parts: readonly RateSize[]; clas
         <span
           key={p.key}
           data-state={p.state}
-          className={cn("block h-full min-w-[4px] rounded-[6px]", PART[p.state])}
+          className={cn("block h-full min-w-[4px] rounded-[8px]", PART[p.state])}
           style={{ flex: `${p.size} 1 0` }}
         />
       ))}

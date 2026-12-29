@@ -1,5 +1,5 @@
 import type { DesktopUi } from "@omnie/localization";
-import type { Look, Restyle } from "@omnie/workbook";
+import type { Look, MarkName, Restyle } from "@omnie/workbook";
 import type { ReactNode } from "react";
 import { FIELD } from "../components/page.tsx";
 import { ON } from "../components/panel.tsx";
@@ -17,6 +17,8 @@ import { MAC } from "../lib/platform.ts";
 import { cn } from "../lib/utils.ts";
 import type { Lines } from "../lib/workbooks/desk.ts";
 import { decimals, FORMATS, type FormatName, formatNameOf } from "../lib/workbooks/formats.ts";
+import type { Markable } from "../lib/workbooks/marks.ts";
+import { MarkButton } from "./workbook-marks.tsx";
 
 // How the chosen cells look, changed as in Excel's Home tab: its order, its signs and its keys, in one quiet row.
 
@@ -106,7 +108,7 @@ function Palette({
         <button type="button" aria-label={name} title={name} className={TOOL}>
           <span className="grid justify-items-center gap-px leading-none">
             {mark}
-            <span className="h-[3px] w-4 rounded-[1px] border border-line-strong" style={{ background: current ?? "transparent" }} />
+            <span className="h-[3px] w-4 rounded-[2px] border border-line-strong" style={{ background: current ?? "transparent" }} />
           </span>
         </button>
       </DropdownMenuTrigger>
@@ -200,6 +202,7 @@ export function LookTools({
   dress,
   line,
   tidy,
+  marking,
 }: {
   t: DesktopUi;
   /** The look of the cell the block starts from. */
@@ -208,6 +211,8 @@ export function LookTools({
   line: (lines: Lines) => void;
   /** The whole sheet dressed at once. */
   tidy: () => void;
+  /** Figures marked so they are seen before they are read. */
+  marking: { readonly find: () => Markable | null; readonly mark: (what: Markable, mark: MarkName | null) => void };
 }) {
   const w = t.workbooks.look;
   const held = MAC ? "⌘" : "Ctrl ";
@@ -226,6 +231,7 @@ export function LookTools({
           {w.tidy}
         </span>
       </button>
+      <MarkButton t={t} className={TOOL} {...marking} done={toSheet} />
       {rule}
       <select
         aria-label={w.font}

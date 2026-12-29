@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addressOf, atAddress } from "./address.ts";
+import { addressOf, atAddress, recordAddress } from "./address.ts";
 
 describe("addresses", () => {
   it("says a place, and a project by its number", () => {
@@ -22,6 +22,17 @@ describe("addresses", () => {
     expect(atAddress("#/projekter/036/alt")).toEqual({ place: "projects", project: "036", part: "all" });
     expect(atAddress("#/projekter/036/ukendt")).toEqual({ place: "projects", project: "036" });
     expect(atAddress("#/projekter/036")).toEqual({ place: "projects", project: "036" });
+  });
+
+  it("says a kept record of a place by its id, and the list for one with none", () => {
+    const id = "0f9b7a52-6c1e-4d3a-9b8f-1f2e3d4c5b6a";
+    expect(recordAddress("calculations", id)).toBe(`#/kalkulationer/${id}`);
+    expect(atAddress(`#/kalkulationer/${id}`)).toEqual({ place: "calculations", project: null, record: id });
+    expect(recordAddress("budgets", null)).toBe("#/budgetter");
+    // Only a place whose records have a page, and only an id as Omnie makes them: never a name.
+    expect(atAddress(`#/noegletal/${id}`)).toBeNull();
+    expect(atAddress("#/kalkulationer/Skovvej")).toBeNull();
+    expect(recordAddress("budgets", "Skovvej 3")).toBe("#/budgetter");
   });
 
   it("is null for what isn't Omnie's", () => {

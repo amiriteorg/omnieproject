@@ -134,7 +134,19 @@ async function open(lang = "da", start = { revision: 0, closes: [] }, key = null
   );
   await pg.goto(process.argv[2]);
   await pg.locator("table.list-table tbody tr").first().waitFor();
+  await listsOwn(pg);
   return pg;
+}
+
+/** What is read with the list itself: the booked cost, up to today, of the three projects whose Budgetark and e-conomic don't agree
+ * on it (the owner's decision of 2026-12-26). Off the record from here on, which is of what the closes ask for. */
+async function listsOwn(pg) {
+  await pg.waitForFunction(() => window.__asks.length >= 3, null, { timeout: 15_000 });
+  const own = await pg.evaluate(() => window.__asks.splice(0));
+  const said = own.map((a) => `${a.key} ${a.to}`).join(", ");
+  if (said !== "plan:038 2026-12-15, plan:039 2026-12-15, plan:041 2026-12-15") {
+    check("read with the list: only the projects the two don't agree on, up to today", false, said);
+  }
 }
 
 const dialog = (pg) => pg.getByRole("alertdialog");
@@ -183,13 +195,15 @@ let fingerprintKey = null;
   // one press away under Hvad gemmes?.
   check(
     "it says in a line each what is kept, from e-conomic only a fingerprint, on this computer only",
-    said.includes("Gemmer tallene, som de står i dag den 15. december 2026, under november 2026.") &&
+    // The day of the figures in the line, the month they go under on the button (28 December 2026: fewer words).
+    said.includes("Tallene, som de står 15. december 2026") &&
+      said.endsWith("Afslut november 2026") &&
       said.includes("Prognose, budget, omsætning og disponeringer for 7 projekter") &&
       said.includes("Fra e-conomic kun et fingeraftryk, aldrig beløbene") &&
       said.includes("Kun på denne computer, sendes ingen steder"),
     said,
   );
-  check("and that a close can't be changed afterwards", said.includes("Kan ikke ændres eller slettes i Omnie bagefter"));
+  check("and that a close can't be changed afterwards", said.includes("Kan ikke ændres i Omnie bagefter"));
   const before = flat(await dialog(pg).locator(".close-what").innerText());
   // Words only: flat() marks each line's end with a "|".
   const words = before.split(" ").filter((w) => /[\p{L}\d]/u.test(w)).length;
@@ -382,7 +396,7 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
       shown.includes("Afslutningen af november 2026, lavet 1. december 2026") &&
       shown.includes("Forventet omkostning | 1.647.477,75 kr. | 1.657.477,75 kr. | +10.000,00 kr.") &&
       shown.includes("Forventet dækningsbidrag | 662.522,25 kr. | 652.522,25 kr. | −10.000,00 kr.") &&
-      shown.includes("Dækningsgrad | 28,7 % | 28,2 % | −0,5 procentpoint"),
+      shown.includes("Dækningsgrad | 28,7 % | 28,2 % | −0,5 point"),
     shown,
   );
   check(
@@ -521,7 +535,8 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
 // doesn't have, so the comparison says so, and e-conomic isn't read to recheck it.
 {
   const newer = structuredClone(start);
-  newer.closes[0].calculation = 2;
+  // This version's own is 2 (lib/closes.ts, CALCULATION).
+  newer.closes[0].calculation = 3;
   const pg = await open("da", newer, fingerprintKey);
   await toProject(pg, "038");
   const section = pg.locator(".since-close");
@@ -555,7 +570,7 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
     "the dialog, asked as a restatement of November",
     said.startsWith("Close November 2026 again?") &&
       said.includes("never the amounts") &&
-      said.includes("Can't be changed or deleted in Omnie afterwards") &&
+      said.includes("Can't be changed in Omnie afterwards") &&
       (await dialog(pg).getByRole("button", { name: "Close November 2026 again" }).count()) === 1,
     said.slice(0, 200),
   );
@@ -635,6 +650,8 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
     ([pf, s, a, kept]) => {
       localStorage.setItem("omnie.lang", "da");
       localStorage.setItem("omnie.place", "projects");
+      // From the start: the check looks for it before the first is asked.
+      window.__asks = [];
       const answers = {
         portfolio: () => pf,
         settings: () => s,
@@ -645,8 +662,8 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
           const month = kept.closes.filter((c) => c.period === args.period);
           return { revision: month.length, closes: month };
         },
-        economic_project: () => {
-          window.__asks = (window.__asks ?? 0) + 1;
+        economic_project: (args) => {
+          window.__asks.push(args);
           throw "economic-unavailable";
         },
         closes_key_id: () => {
@@ -659,6 +676,7 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
   );
   await pg.goto(process.argv[2]);
   await pg.locator("table.list-table tbody tr").first().waitFor();
+  await listsOwn(pg);
   const note = await noteOn(pg, "038");
   check(
     "with November unreadable, the list's note says it is set against October",
@@ -678,7 +696,7 @@ const start = { revision: 1, closes: [{ ...earlier, madeAt: "2026-12-01T08:00:00
   );
   await dialog(pg).getByRole("button", { name: "Afslut november 2026" }).click({ force: true });
   await pg.waitForTimeout(300);
-  check("and nothing is read from e-conomic for it", (await pg.evaluate(() => window.__asks ?? 0)) === 0);
+  check("and nothing is read from e-conomic for it", (await pg.evaluate(() => window.__asks.length)) === 0);
   await pg.keyboard.press("Escape");
   await toProject(pg, "038");
   const said = flat(await pg.locator(".since-close-later-unreadable").innerText());

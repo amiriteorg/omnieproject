@@ -257,11 +257,9 @@ describe("the list's one sentence", () => {
   const none = { count: 0, revenue: parseDecimal("0") };
   const da = (of: Parameters<typeof changeOrderListSays>[2]) => changeOrderListSays(desktopUi("da"), "da", of).replace(/\u00a0/g, " ");
   it("says what waits for the customer first, then what the budget lacks, then what isn't sent", () => {
-    expect(da({ pending: { count: 2, revenue: parseDecimal("34000") }, notInBudget: 1, drafts: 3 })).toBe(
-      "2 aftalesedler for 34 t kr. venter på kunden",
-    );
-    expect(da({ pending: none, notInBudget: 1, drafts: 3 })).toBe("1 underskreven aftaleseddel er ikke i budgettet endnu");
-    expect(da({ pending: none, notInBudget: 0, drafts: 3 })).toBe("3 aftalesedler er ikke sendt endnu");
-    expect(da({ pending: none, notInBudget: 0, drafts: 0 })).toBe("Ingen aftalesedler venter på kunden");
+    expect(da({ pending: { count: 2, revenue: parseDecimal("34000") }, notInBudget: 1, drafts: 3 })).toBe("34 t kr. venter på kunden");
+    expect(da({ pending: none, notInBudget: 1, drafts: 3 })).toBe("1 underskrevet, ikke i budgettet");
+    expect(da({ pending: none, notInBudget: 0, drafts: 3 })).toBe("3 kladder");
+    expect(da({ pending: none, notInBudget: 0, drafts: 0 })).toBe("Intet venter på kunden");
   });
 });

@@ -40,6 +40,7 @@ export type Place =
   | "stade"
   | "hours"
   | "subcontracts"
+  | "history"
   | "sources"
   | "settings";
 export type Theme = "dark" | "light";
@@ -85,15 +86,14 @@ function NavItem({
       onPointerEnter={warm}
       onFocus={warm}
       className={cn(
-        // The ink changes at once (only the fill eases): the place left is never in the chosen ink beside the lens that
-        // has already arrived (the motion review: ~4 frames).
+        // Ink and fill change at once, as the mark itself does: the place left is never seen chosen beside the one gone to.
         folded ? "h-[38px] justify-center px-0" : "h-[34px] justify-start px-2.5",
         long && "place-long",
-        "group/nav relative w-full gap-2.5 rounded-[10px] font-normal text-ink-2 transition-[background-color,border-color,box-shadow] hover:bg-hover hover:text-ink dark:hover:bg-hover",
+        "group/nav relative w-full gap-2.5 rounded-[12px] font-normal text-ink-2 transition-none hover:bg-hover hover:text-ink dark:hover:bg-hover",
         // Where you are: in ink, 500, under the places' glass lens (index.css's .lens-place: a pane of clear glass on the
-        // frosted sidebar, white in the light theme, ringed in a strong hairline with the panels' light and fall), which
-        // slides from place to place; under forced colours, where the lens is gone, outlined.
-        "aria-[current=page]:transition-none aria-[current=page]:font-medium aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground aria-[current=page]:hover:bg-primary dark:aria-[current=page]:hover:bg-primary",
+        // frosted sidebar, white in the light theme, ringed in a strong hairline with the panels' light and fall),
+        // there at once from place to place; under forced colours, where the lens is gone, outlined.
+        "aria-[current=page]:font-medium aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground aria-[current=page]:hover:bg-primary dark:aria-[current=page]:hover:bg-primary",
         "forced-colors:aria-[current=page]:not-focus-visible:-outline-offset-1 forced-colors:aria-[current=page]:not-focus-visible:outline-1 forced-colors:aria-[current=page]:not-focus-visible:outline-[CanvasText] forced-colors:aria-[current=page]:not-focus-visible:outline-solid",
       )}
     >
@@ -104,8 +104,14 @@ function NavItem({
       />
       <span className={folded ? "sr-only" : "min-w-0 flex-1 truncate text-left"}>{label}</span>
       {folded && count !== undefined && !plain ? (
-        <span className="absolute top-0.5 right-0.5 min-w-[15px] rounded-full bg-primary px-1 text-center font-semibold text-note text-primary-foreground tabular-nums leading-[15px]">
-          {count}
+        <span
+          className={cn(
+            "absolute top-0.5 min-w-[15px] rounded-full bg-primary text-center font-semibold text-note text-primary-foreground tabular-nums leading-[15px]",
+            // Three signs start further out, beside the icon and not over it.
+            count > 99 ? "-right-1.5 px-0.5" : "right-0.5 px-1",
+          )}
+        >
+          {count > 99 ? "99+" : count}
         </span>
       ) : null}
       {count !== undefined && !folded ? (
@@ -169,8 +175,8 @@ function ReadCard({ t, lang, loaded, folded }: { t: FirstUi; lang: Lang; loaded:
           </time>
         ) : (
           <span className="freshness flex items-center gap-1.5 text-ink-3">
-            {problem ? <Icon name="attention" size={14} className="text-warn" /> : null}
-            {t.app.notRead}
+            {problem && problem !== "not-connected" ? <Icon name="attention" size={14} className="text-warn" /> : null}
+            {problem === "not-connected" ? t.app.notConnected : t.app.notRead}
           </span>
         )}
       </span>
@@ -200,10 +206,13 @@ export function Sidebar({
   people = false,
   clients = false,
   calculations = false,
+  tasks = false,
   hours = false,
   crew = true,
+  history = false,
   organizations = [],
-  seeAsFitter,
+  me = null,
+  signOut,
   at,
 }: {
   t: FirstUi;
@@ -214,7 +223,8 @@ export function Sidebar({
   place: Place;
   go: (place: Place, section?: Section) => void;
   loaded: Loaded;
-  toFix: number;
+  /** How many Budgetarks have something to fix; null where there is no Budgetark at all. */
+  toFix: number | null;
   /** How many things wait on I dag; null until it has been read. */
   waits?: number | null;
   openPalette: () => void;
@@ -233,14 +243,20 @@ export function Sidebar({
   /** Where the organization's records can be had (the portal, signed in; the demo): Kalkulationer is offered. It has no
    * ⌘ number, so the places' numbers stay as they were. */
   calculations?: boolean;
+  /** Whether I dag is offered: to who has something to do there. */
+  tasks?: boolean;
   /** Where the person reads everyone's timesheets (module 7): Timer is offered. */
   hours?: boolean;
   /** False where the person's role doesn't read the crew plan: Bemanding is left out. */
   crew?: boolean;
   /** On the portal, the person's other organizations: the menu offers to switch to each, which loads the page again for it. */
   organizations?: readonly { readonly id: string; readonly name: string }[];
-  /** The demo: the menu offers to see it as one of its fitters, whose page is Mine timer (module 7). */
-  seeAsFitter?: (() => void) | undefined;
+  /** Where the person reads what has been done to the records: Historik is offered. */
+  history?: boolean;
+  /** Who is signed in, under the company's name: theirs, and what they are here. */
+  me?: { readonly name: string; readonly role: string } | null;
+  /** Ends the session, where there is one to end. */
+  signOut?: (() => void) | undefined;
   /** The section of Indstillinger shown, if it is shown. */
   at?: Section | undefined;
 }) {
@@ -377,7 +393,7 @@ export function Sidebar({
       className={cn(
         "z-[31] flex min-w-0 flex-col bg-[var(--sidebar)] px-3 pt-3.5 pb-3",
         drawer
-          ? "drawer fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[min(92dvh,960px)] w-full max-w-[560px] rounded-t-[28px] px-4 pt-3 pb-0"
+          ? "drawer fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[min(92dvh,960px)] w-full max-w-[560px] rounded-t-[20px] px-4 pt-3 pb-0"
           : "sticky top-0 h-dvh",
         !drawer && folded && "items-stretch px-2",
         drawer && !open && "drawer-closed",
@@ -398,19 +414,26 @@ export function Sidebar({
             }}
             variant="ghost"
             className={cn(
-              "h-auto min-w-0 flex-1 justify-start gap-2 px-1.5 py-1.5 text-left hover:bg-hover dark:hover:bg-hover",
-              folded && "justify-center px-0",
+              // The mark is over the places' icons, and the name has the rest: a firm sees its own whole.
+              "h-auto min-w-0 flex-1 justify-start gap-2 py-1.5 pr-1 pl-2.5 text-left hover:bg-hover has-[>svg]:pr-1 has-[>svg]:pl-2.5 dark:hover:bg-hover",
+              folded && "justify-center px-0 has-[>svg]:px-0",
             )}
           >
             <Mark className="size-[24px]" />
             {/* The mark stands for the word, which only a screen reader is given. */}
             <span className="sr-only">Omnie</span>
-            <span
-              className={folded ? "sr-only" : "min-w-0 flex-1 truncate font-semibold text-body tracking-[-0.012em]"}
-              title={org ?? undefined}
-            >
-              <span aria-hidden="true">{org ? shortName(org) : null}</span>
-              <span className="sr-only">{org}</span>
+            {/* As high with the person under it as before they are known, so the menu stays where it is. */}
+            <span className={folded ? "sr-only" : "grid min-h-[35px] min-w-0 flex-1 content-center"}>
+              <span className="truncate font-semibold text-body tracking-[-0.012em]" title={org ?? undefined}>
+                <span aria-hidden="true">{org ? shortName(org) : null}</span>
+                <span className="sr-only">{org}</span>
+              </span>
+              {me ? (
+                <span className="signed-in truncate font-normal text-ink-3 text-note leading-[1.3]" title={`${me.name} · ${me.role}`}>
+                  <span className="sr-only">, </span>
+                  {drawer ? me.name : me.name.split(" ")[0]} · {me.role}
+                </span>
+              ) : null}
             </span>
             {/* Only where there is room for the company's name too. */}
             {drawer ? <Icon name="sortBoth" size={14} className="text-ink-3" /> : null}
@@ -431,7 +454,8 @@ export function Sidebar({
               reading={loaded.loading}
               read={() => void loaded.reload()}
               organizations={organizations}
-              seeAsFitter={seeAsFitter}
+              me={me}
+              signOut={signOut}
             />
           ) : null}
         </div>
@@ -464,7 +488,7 @@ export function Sidebar({
         )}
       >
         <nav id="places" ref={followPlace} className="places lens lens-place grid gap-0.5 [--lens-r:10px]" aria-label={t.app.name}>
-          {calculations ? (
+          {tasks ? (
             <NavItem
               folded={folded}
               icon="today"
@@ -613,17 +637,19 @@ export function Sidebar({
                 warm={() => warm("paymentPlans")}
               />
             ) : null}
-            <NavItem
-              folded={folded}
-              icon="attention"
-              label={t.app.toFix}
-              current={place === "toFix"}
-              keys={shortcut(3)}
-              title={hint(3)}
-              count={toFix > 0 ? toFix : undefined}
-              onClick={() => go("toFix")}
-              warm={() => warm("toFix")}
-            />
+            {toFix === null ? null : (
+              <NavItem
+                folded={folded}
+                icon="attention"
+                label={t.app.toFix}
+                current={place === "toFix"}
+                keys={shortcut(3)}
+                title={hint(3)}
+                count={toFix > 0 ? toFix : undefined}
+                onClick={() => go("toFix")}
+                warm={() => warm("toFix")}
+              />
+            )}
           </Group>
           <Group label={t.app.setup} folded={folded}>
             <NavItem
@@ -636,6 +662,16 @@ export function Sidebar({
               onClick={() => go("sources")}
               warm={() => warm("sources")}
             />
+            {history ? (
+              <NavItem
+                folded={folded}
+                icon="history"
+                label={t.app.history}
+                current={place === "history"}
+                onClick={() => go("history")}
+                warm={() => warm("history")}
+              />
+            ) : null}
             {people ? (
               <NavItem
                 folded={folded}

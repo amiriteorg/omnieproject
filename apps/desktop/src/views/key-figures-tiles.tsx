@@ -290,7 +290,7 @@ function Columns({
               onClick={() => open(r.key)}
               title={`${name}: ${pct(r.soldRatio)} → ${pct(r.expectedRatio)}`}
               aria-label={`${name}: ${c.sold} ${pct(r.soldRatio)}, ${c.expected} ${pct(r.expectedRatio)}`}
-              className="-mx-2 grid w-[calc(100%+16px)] min-h-[32px] cursor-pointer grid-cols-[38%_1fr_44px] items-center gap-2.5 rounded-[10px] border-0 bg-transparent px-2 py-0.5 text-left hover:bg-hover pointer-coarse:min-h-[44px]"
+              className="-mx-2 grid w-[calc(100%+16px)] min-h-[32px] cursor-pointer grid-cols-[38%_1fr_44px] items-center gap-2.5 rounded-[12px] border-0 bg-transparent px-2 py-0.5 text-left hover:bg-hover pointer-coarse:min-h-[44px]"
             >
               <span
                 aria-hidden="true"
@@ -301,12 +301,12 @@ function Columns({
               <span aria-hidden="true" className="relative h-[16px]">
                 {r.moved.lt(0) ? (
                   <span
-                    className="absolute inset-y-0 left-0 rounded-[5px] bg-[var(--gone)] forced-colors:border forced-colors:border-[CanvasText]"
+                    className="absolute inset-y-0 left-0 rounded-[4px] bg-[var(--gone)] forced-colors:border forced-colors:border-[CanvasText]"
                     style={{ width: w(sold) }}
                   />
                 ) : null}
                 <span
-                  className="kf-bar absolute inset-y-0 left-0 min-w-[4px] rounded-[5px] bg-[var(--tint)] forced-colors:bg-[CanvasText]"
+                  className="kf-bar absolute inset-y-0 left-0 min-w-[4px] rounded-[4px] bg-[var(--tint)] forced-colors:bg-[CanvasText]"
                   style={{ width: w(now) }}
                 />
                 <span

@@ -1,12 +1,12 @@
 import { type Dec, type ProjectStade, parseDecimal, STADE_LIMITS } from "@omnie/finance";
-import { type DesktopUi, fill, formatAgo, formatDateTime, formatMonth, formatPercent, type Lang } from "@omnie/localization";
+import { type DesktopUi, fill, formatAgo, formatMonth, formatPercent, type Lang } from "@omnie/localization";
 import { type FormEvent, type KeyboardEvent, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { EmptyForRole, EmptyPlace } from "../components/empty-place.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
 import { LookPicker } from "../components/look-button.tsx";
 import { MoreMenu } from "../components/more-menu.tsx";
-import { Answer, EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT, TD, TH } from "../components/page.tsx";
-import { KpiStrip, Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
+import { ANSWER_ROW, Answer, EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT_PILL, TD, TH } from "../components/page.tsx";
+import { Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { ProjectField } from "../components/project-field.tsx";
 import { PINNED, ScrollX } from "../components/scroll-x.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -18,8 +18,11 @@ import { useLook } from "../lib/look.ts";
 import { notBooked, readMarked } from "../lib/marked.ts";
 import { localToday } from "../lib/phases.ts";
 import { MAC } from "../lib/platform.ts";
-import { useRecordHistory } from "../lib/record-history.ts";
+import { projectColours } from "../lib/project-colours.ts";
+import { recordAsked, sayRecord, useRecordHistory } from "../lib/record-history.ts";
 import { mayWrite, type Names, type RecordHead, type Records, type RecordsFailure, recordsHere } from "../lib/records.ts";
+import { useRecordsNews } from "../lib/records-news.ts";
+import { shortDay } from "../lib/short-day.ts";
 import type { StadeFile } from "../lib/stade-file.ts";
 import {
   addMonth,
@@ -27,6 +30,7 @@ import {
   economicInvoiced,
   type Invoiced,
   type KeptStade,
+  knownInvoiced,
   monthToAdd,
   newStade,
   readStades,
@@ -41,7 +45,6 @@ import {
   setMonthNote,
   setPart,
   setPercent,
-  sheetInvoiced,
   stadeFlaws,
   stadeOf,
   stadeRows,
@@ -54,9 +57,9 @@ import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { SAME, SheetMessage, type SheetSaid, useKeepNext, useRecordSheet } from "./as-sheet.tsx";
 import { Look, projectLabel, type Said } from "./budget-editor.tsx";
-import { amount, FailureBanner, failureText, Key, money } from "./calculation-editor.tsx";
 import { fieldInError, NARROW, NumberField, TextField } from "./calculation-fields.tsx";
 import type { PlansTarget } from "./payment-plans.tsx";
+import { amount, FailureBanner, failureText } from "./record-words.tsx";
 import { retryable } from "./retryable.ts";
 import { MoneyPanel, ProgressChart } from "./stade-chart.tsx";
 import { StadeTiles } from "./stade-tiles.tsx";
@@ -95,6 +98,7 @@ holdsUnsaved(() => editing || drafts.size > 0);
 /** What the project's page asked Stade to show when it opens: a project's stade, made where it has none. */
 let askedFor: string | null = null;
 export function showInStade(project: string | null): void {
+  sayRecord("stade", null);
   askedFor = project;
   lastOpened = null;
 }
@@ -102,21 +106,26 @@ export function showInStade(project: string | null): void {
 /** What was invoiced by a month's end, and where the Budgetark ends before that month, the month its figure is from. */
 function InvoicedAmount({ t, lang, invoiced }: { t: DesktopUi; lang: Lang; invoiced: Invoiced | null }) {
   if (!invoiced) return <span className="text-ink-3">–</span>;
+  // From the Budgetark, which knows it up to a month: short under it, in full for who asks.
+  const asOf = invoiced.asOf ? fill(t.stade.asOf, { month: formatMonth(lang, invoiced.asOf) }) : null;
   return (
-    <>
+    <span title={asOf ?? undefined}>
       {amount(lang, invoiced.amount)}
-      {invoiced.asOf ? (
-        <span className="block text-note text-ink-3">{fill(t.stade.asOf, { month: formatMonth(lang, invoiced.asOf) })}</span>
+      {asOf && invoiced.asOf ? (
+        <span className="block text-note text-ink-3">
+          <span className="sr-only">{asOf}</span>
+          <span aria-hidden="true">{formatMonth(lang, invoiced.asOf, "short")}</span>
+        </span>
       ) : null}
-    </>
+    </span>
   );
 }
 
-/** What was invoiced by a month's end for a project: e-conomic's invoices where they were read, else the Budgetark's. */
+/** What was invoiced by a month's end for a project: e-conomic's invoices where they were read, else the Budgetark's, else its payment plan's. */
 const invoicedFor =
   (project: StadeProject | undefined, invoices: readonly EconomicInvoice[] | null) =>
   (month: string): Invoiced | null =>
-    invoices ? economicInvoiced(invoices, month) : sheetInvoiced(project?.plan, month);
+    invoices ? economicInvoiced(invoices, month) : knownInvoiced(project, month);
 
 type List = { readonly state: "loading" } | StadesRead;
 
@@ -148,9 +157,11 @@ export function StadeView({
   // One project's stade taken from the portfolio's (place 5), by its stade's id; every project's while none is.
   const [chosen, setChosen] = useState<string | null>(null);
   const showId = useId();
-  const [opened, setOpenedNow] = useState<{ readonly at: Opened; readonly n: number } | null>(() =>
-    lastOpened ? { at: lastOpened, n: 0 } : null,
-  );
+  const [opened, setOpenedNow] = useState<{ readonly at: Opened; readonly n: number } | null>(() => {
+    const id = recordAsked("stade");
+    const at = id === null ? lastOpened : { kind: "stored" as const, id };
+    return at ? { at, n: 0 } : null;
+  });
   const setOpened = (next: { readonly at: Opened; readonly n: number } | null) => {
     lastOpened = next?.at ?? null;
     setOpenedNow(next);
@@ -178,12 +189,19 @@ export function StadeView({
   useEffect(() => {
     void read();
   }, [read]);
+  useRecordsNews(() => read(true));
 
   const open = (at: Opened) => setOpened({ at, n: (opened?.n ?? 0) + 1 });
   // Back in the browser closes an open one too, to the list (lib/record-history.ts).
-  const close = useRecordHistory(opened !== null, () => {
-    setOpened(null);
-    void read(true);
+  const close = useRecordHistory({
+    place: "stade",
+    open: opened !== null,
+    id: opened?.at.kind === "stored" ? opened.at.id : null,
+    show: (id) => open({ kind: "stored", id }),
+    close: () => {
+      setOpened(null);
+      void read(true);
+    },
   });
   const writes = mayWrite(role, STADE_KIND);
   const ready = list.state === "ready" ? list : null;
@@ -243,6 +261,7 @@ export function StadeView({
           changed={(id) => {
             // Saved, a new one is itself from now on: coming back opens it, not a copy not saved yet (the QC of 2026-12-21).
             lastOpened = { kind: "stored", id };
+            sayRecord("stade", id);
             void read(true);
           }}
         />
@@ -260,11 +279,6 @@ export function StadeView({
   // Work done beside what was invoiced, over the same projects: those whose invoicing is known (lib/stade-says.ts). The
   // key figures and the sentence over them are these sums.
   const totals = stadeTotals(counted.map((r) => r.last));
-  const pickedName = picked
-    ? picked.kept.head.project === null
-      ? s.wholeProject
-      : projectLabel(projects, picked.kept.head.project)
-    : undefined;
   // Hvor er pengene: the portfolio's months, and a chosen project's on the same months, its bars grown out of the
   // portfolio's (the Same Marks Rule).
   const portfolioMoney = whereTheMoneyIs(rows.map((r) => ({ rows: r.months })));
@@ -276,17 +290,6 @@ export function StadeView({
     setChosen(null);
     document.getElementById(showId)?.focus();
   };
-  const due = rows.filter((r) => r.flaws.some((f) => f.kind === "month-missing"));
-  const dueMonth = due.map((r) => r.flaws.find((f) => f.kind === "month-missing")).find(Boolean);
-  const summary =
-    records !== null && rows.length > 0
-      ? [
-          rows.length === 1 ? s.countOne : fill(s.count, { count: rows.length }),
-          ...(due.length > 0 && dueMonth?.kind === "month-missing"
-            ? [fill(s.missing, { count: due.length, month: formatMonth(lang, dueMonth.month) })]
-            : []),
-        ].join(" · ")
-      : null;
   const knownCount = totals?.counted ?? 0;
   const knownNote = knownCount === 1 ? s.projectsNoteOne : fill(s.projectsNote, { count: knownCount });
   const label = (project: string | null) =>
@@ -298,6 +301,7 @@ export function StadeView({
       </>
     );
 
+  const colours = projectColours(projects.map((x) => x.number));
   const lines = latest.map((r) => ({
     key: r.kept.head.id,
     project: r.kept.head.project,
@@ -324,7 +328,6 @@ export function StadeView({
     <div className={PAGE_BODY}>
       <PageHead
         title={t.app.stade}
-        summary={tiles || grid ? null : (summary ?? (records === null || rows.length === 0 ? null : s.note))}
         actions={
           records === null || rows.length === 0 ? null : (
             <>
@@ -384,39 +387,39 @@ export function StadeView({
             <>
               {/* The answer first (DESIGN.md, place 5): what was done and invoiced, and so what is left to invoice; a project
                   chosen, its own, from the portfolio's. */}
-              <div className={cn("stade-says mb-2 grid min-w-0 grid-cols-1 gap-2", tiles && "sr-only")}>
+              <div className={cn("stade-says", ANSWER_ROW, tiles && "sr-only")}>
                 <Answer live flush className="stade-says-text">
-                  {stadeSays(t, lang, totals, counted.length, pickedName)}
+                  {stadeSays(t, lang, totals, counted.length)}
                 </Answer>
+                {latest.length > 1 && !tiles && !grid ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label htmlFor={showId} className="sr-only">
+                      {s.show}
+                    </label>
+                    <select
+                      id={showId}
+                      className={cn(SELECT_PILL, "stade-show")}
+                      value={picked?.kept.head.id ?? ""}
+                      onChange={(e) => setChosen(e.target.value === "" ? null : e.target.value)}
+                      onKeyDown={(e) => {
+                        // Escape puts every project back (the Same Marks Rule).
+                        if (e.key === "Escape" && picked) {
+                          e.preventDefault();
+                          setChosen(null);
+                        }
+                      }}
+                    >
+                      <option value="">{s.allProjects}</option>
+                      {latest.map((r) => (
+                        <option key={r.kept.head.id} value={r.kept.head.id}>
+                          {r.kept.head.project === null ? s.wholeProject : projectLabel(projects, r.kept.head.project)}
+                        </option>
+                      ))}
+                    </select>
+                    {picked ? <QuietButton onClick={putBack}>{s.putBack}</QuietButton> : null}
+                  </div>
+                ) : null}
               </div>
-              {latest.length > 1 && !tiles && !grid ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <label htmlFor={showId} className="text-note text-ink-3">
-                    {s.show}
-                  </label>
-                  <select
-                    id={showId}
-                    className={cn(SELECT, "stade-show h-8 w-auto min-w-[180px] max-w-full py-0 text-body")}
-                    value={picked?.kept.head.id ?? ""}
-                    onChange={(e) => setChosen(e.target.value === "" ? null : e.target.value)}
-                    onKeyDown={(e) => {
-                      // Escape puts every project back (the Same Marks Rule).
-                      if (e.key === "Escape" && picked) {
-                        e.preventDefault();
-                        setChosen(null);
-                      }
-                    }}
-                  >
-                    <option value="">{s.allProjects}</option>
-                    {latest.map((r) => (
-                      <option key={r.kept.head.id} value={r.kept.head.id}>
-                        {r.kept.head.project === null ? s.wholeProject : projectLabel(projects, r.kept.head.project)}
-                      </option>
-                    ))}
-                  </select>
-                  {picked ? <QuietButton onClick={putBack}>{s.putBack}</QuietButton> : null}
-                </div>
-              ) : null}
               {tiles ? (
                 <StadeTiles
                   t={t}
@@ -438,12 +441,6 @@ export function StadeView({
               )}
               {tiles || grid ? null : (
                 <>
-                  <KpiStrip label={s.figures} className="mb-0">
-                    <Key label={s.earned} value={totals ? money(lang, totals.earned) : null} note={`${knownNote} · ${s.exclVat}`} />
-                    <Key label={s.invoiced} value={totals ? money(lang, totals.invoiced) : null} note={knownNote} />
-                    <Key label={s.under} value={totals ? money(lang, totals.under) : null} note={s.underNote} />
-                    <Key label={s.over} value={totals ? money(lang, totals.over) : null} note={s.overNote} />
-                  </KpiStrip>
                   <Panel as="div" className="overflow-clip">
                     <table className="stade-table w-full table-fixed border-collapse text-body">
                       <caption className="sr-only">{s.caption}</caption>
@@ -505,7 +502,12 @@ export function StadeView({
                               </th>
                               <td className={TD}>
                                 {r.last ? (
-                                  <Meter lang={lang} percent={r.last.percent} month={r.last.month} />
+                                  <Meter
+                                    lang={lang}
+                                    percent={r.last.percent}
+                                    month={r.last.month}
+                                    colour={colours.get(r.kept.head.project ?? "")}
+                                  />
                                 ) : (
                                   <span className="text-ink-3">{s.noMonths}</span>
                                 )}
@@ -521,6 +523,25 @@ export function StadeView({
                           );
                         })}
                       </tbody>
+                      {totals && latest.length > 1 ? (
+                        <tfoot>
+                          <tr className="stade-total border-border border-t font-semibold">
+                            <th scope="row" colSpan={2} className={cn(TD, "pl-4 text-left font-normal text-ink-3")}>
+                              {totals.counted < rows.length ? knownNote : s.figures}
+                            </th>
+                            <td className={cn(TD, "text-right tabular-nums", WIDE_COLUMN)}>{amount(lang, totals.earned)}</td>
+                            <td className={cn(TD, "text-right tabular-nums", WIDE_COLUMN)}>{amount(lang, totals.invoiced)}</td>
+                            {/* Narrow, the two columns give way, not what they come to. */}
+                            <td className={cn(TD, "font-normal text-ink-2 text-note tabular-nums")}>
+                              <span className="@min-[900px]/work:hidden">
+                                {s.columns.earned} {amount(lang, totals.earned)}
+                                <br />
+                                {s.columns.invoiced} {amount(lang, totals.invoiced)}
+                              </span>
+                            </td>
+                          </tr>
+                        </tfoot>
+                      ) : null}
                     </table>
                   </Panel>
                 </>
@@ -556,7 +577,7 @@ export function StadeView({
 }
 
 /** A project's completion as a thin meter, its percent and month beside it. */
-function Meter({ lang, percent, month }: { lang: Lang; percent: Dec | null; month: string }) {
+function Meter({ lang, percent, month, colour }: { lang: Lang; percent: Dec | null; month: string; colour?: number | undefined }) {
   const share = percent === null ? 0 : Math.min(100, Math.max(0, Number(percent.toFixed(2))));
   return (
     <span className="grid gap-1">
@@ -568,7 +589,10 @@ function Meter({ lang, percent, month }: { lang: Lang; percent: Dec | null; mont
         <span className="whitespace-nowrap text-note text-ink-3">{formatMonth(lang, month, "short")}</span>
       </span>
       <span className="block h-[6px] overflow-hidden rounded-full bg-[var(--track)]" aria-hidden="true">
-        <span className="block h-full rounded-full bg-series-earned" style={{ width: `${share}%` }} />
+        <span
+          className="block h-full rounded-full bg-series-earned"
+          style={{ width: `${share}%`, ...(colour === undefined ? {} : { background: `var(--project-${colour})` }) }}
+        />
       </span>
     </span>
   );
@@ -1014,7 +1038,7 @@ function StadeEditor({
   };
 
   return (
-    <div ref={root} className="stade-editor grid gap-4 pb-24">
+    <div ref={root} className="stade-editor grid grid-cols-[minmax(0,1fr)] gap-4 pb-24">
       {sheet.parts}
       <PageHead
         parent={{ label: e.back, go: close }}
@@ -1023,7 +1047,7 @@ function StadeEditor({
         beside={dirty && head ? <span className="stade-state font-medium text-body text-ink-2">{c.unsaved}</span> : null}
         summary={
           head
-            ? fill(c.version, { version: head.version, when: formatDateTime(lang, head.updatedAt), name: nameOf(head.updatedBy) })
+            ? fill(c.version, { version: head.version, when: shortDay(lang, head.updatedAt.slice(0, 10)), name: nameOf(head.updatedBy) })
             : c.notSavedYet
         }
         actions={
@@ -1117,9 +1141,11 @@ function StadeEditor({
             description={
               read
                 ? fill(e.source.economic, { ago: formatAgo(lang, read.at, new Date()) })
-                : sheetMonths
-                  ? e.source.sheet
-                  : e.source.noSheet
+                : rows.some((r) => r.invoiced?.source === "plan")
+                  ? e.source.plan
+                  : sheetMonths
+                    ? e.source.sheet
+                    : e.source.noSheet
             }
             actions={
               readable ? (
@@ -1155,17 +1181,21 @@ function StadeEditor({
                     {e.months.month}
                   </th>
                   {stade.parts.map((p) => (
-                    <th key={p.id} scope="col" className={cn(TH, "w-[96px] min-w-[92px] text-right")}>
+                    <th
+                      key={p.id}
+                      scope="col"
+                      className={cn(TH, "w-[96px] min-w-[92px] text-right @max-[900px]/work:w-[76px] @max-[900px]/work:min-w-[76px]")}
+                    >
                       {p.name || "–"}
                     </th>
                   ))}
                   <th scope="col" className={cn(TH, "w-[80px] text-right")}>
                     {e.months.whole}
                   </th>
-                  <th scope="col" className={cn(TH, "w-[120px] text-right")}>
+                  <th scope="col" className={cn(TH, "w-[120px] text-right @max-[900px]/work:w-[92px]")}>
                     {e.months.earned}
                   </th>
-                  <th scope="col" className={cn(TH, "w-[120px] text-right")}>
+                  <th scope="col" className={cn(TH, "w-[120px] text-right @max-[900px]/work:w-[92px]")}>
                     {e.months.invoiced}
                   </th>
                   <th scope="col" className={TH}>
@@ -1184,7 +1214,8 @@ function StadeEditor({
                   return (
                     <tr key={m.month} data-month={m.month}>
                       <th scope="row" className={cn(PINNED, "whitespace-nowrap px-3 py-1.5 pl-5 text-left align-middle font-medium")}>
-                        {monthName}
+                        <span className="@max-[900px]/work:hidden">{monthName}</span>
+                        <span className="hidden @max-[900px]/work:inline">{formatMonth(lang, m.month, "short")}</span>
                       </th>
                       {stade.parts.map((p) => (
                         <td
@@ -1322,7 +1353,7 @@ function StadeEditor({
               <th scope="row" className="px-3 py-2.5 pl-5 text-left font-semibold">
                 {e.parts.total}
               </th>
-              <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{amount(lang, value)}</td>
+              <td className="py-2.5 pr-[21px] pl-3 text-right font-semibold tabular-nums">{amount(lang, value)}</td>
               {editable ? <td /> : null}
             </tr>
           </tfoot>

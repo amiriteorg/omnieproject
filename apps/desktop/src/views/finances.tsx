@@ -20,6 +20,8 @@ import { Button } from "../components/ui/button.tsx";
 import { Amount, ExportButton, Meter } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { editable } from "../lib/adjust.ts";
+import { besideLines } from "../lib/booked.ts";
+import { bySheet } from "../lib/by-sheet.ts";
 import { bar, position, scaleFor } from "../lib/chart.ts";
 import { financesReport } from "../lib/export.ts";
 import {
@@ -64,11 +66,11 @@ import { EditedAmount, EditedNote, EditForm, EditStatus, lineLabel, UnplacedEdit
 // should agree don't, the page names both rather than let one be read for the other. A cell holding an error
 // is a question mark with its reason, never zero.
 
-// The tables' cells: 9px rows (a compact table), 16px sides (10px where the work area is under 820px), parted by
+// The tables' cells: 9px rows (a compact table), 12px sides (8px where the work area is under 820px), parted by
 // hairlines; a block's first row and the total over a strong hairline. Heads are 12.5px/500 Ink 3, parted by vertical
 // hairlines. Amounts are right-aligned and tabular.
 export const CELL =
-  "px-3 py-[9px] text-left align-middle whitespace-nowrap [tr+tr>&]:border-border [tr+tr>&]:border-t [tbody+tbody>tr:first-child>&]:border-line-strong [tbody+tbody>tr:first-child>&]:border-t [tfoot_&]:border-line-strong [tfoot_&]:border-t";
+  "px-3 @max-[820px]/work:px-2 py-[9px] text-left align-middle whitespace-nowrap [tr+tr>&]:border-border [tr+tr>&]:border-t [tbody+tbody>tr:first-child>&]:border-line-strong [tbody+tbody>tr:first-child>&]:border-t [tfoot_&]:border-line-strong [tfoot_&]:border-t";
 export const HEAD = cn(CELL, "py-2.5 border-border border-b font-medium text-note text-ink-3");
 export const NUM = "num text-right";
 export const TABLE = "w-full border-collapse tabular-nums [&_tbody_tr]:hover:bg-hover";
@@ -300,8 +302,9 @@ function CostsPanel({
     if (problem !== null) retry?.();
   }, [problem, retry]);
   // Lines can be edited where the edits were read, and only those the sheet gives a figure and a name of their own.
-  const canEdit = capabilities.editing && editing?.ready === true && editing.problem === null;
-  const withActions = capabilities.editing && editing !== undefined;
+  const canEdit = capabilities.editing && editing?.ready === true && editing.problem === null && editing.may;
+  // No column of Justér for a role that may not.
+  const withActions = capabilities.editing && editing !== undefined && (editing.may || !editing.ready);
   const close = (id: string) => {
     setOpen(null);
     setRefocus(id);
@@ -315,6 +318,8 @@ function CostsPanel({
     });
   };
   const lines = finances.groups.flatMap((g) => g.lines);
+  // Where the lines have e-conomic's booked costs (lib/booked.ts): what of them is on no line, and the total with it.
+  const beside = besideLines(finances);
   const empty = lines.filter((l) => emptyLine(l.figures)).length;
   const counted = lines.length - empty;
   const over = lines.filter((l) => isOver(l.figures)).length;
@@ -353,11 +358,11 @@ function CostsPanel({
         </p>
       </header>
       <AboutText about={about} className="px-5 pb-[10px]">
-        <p>{t.finances.costsNote}</p>
+        <p>{row.sheetPlan ? t.finances.costsNoteBooked : t.finances.costsNote}</p>
       </AboutText>
       {/* Edits the sheet no longer has a place for, and what the last edit did, with Fortryd. */}
       <UnplacedEdits t={t} lang={lang} who={who} unplaced={row.adjusted?.unplaced ?? []} editing={editing} />
-      {editing ? <EditStatus t={t} project={project} editing={editing} undone={undone} /> : null}
+      {editing ? <EditStatus t={t} lang={lang} project={project} editing={editing} undone={undone} /> : null}
       {/* The table scrolls inside its panel rather than widen the page; positioned, so the screen-reader text in its
           cells (absolute) is clipped with them. */}
       <ScrollX className={cn("table-edge relative", !anyShown && "hidden")}>
@@ -378,7 +383,9 @@ function CostsPanel({
                 {t.finances.spent}
                 {/* Where it is from, as the list's columns say theirs: the sheet's own, which can lag e-conomic's (the QC
                     of 2026-12-20: "I alt … over" here was read against Over budget med, from e-conomic). */}
-                <span className="th-source mt-px block font-normal text-note text-ink-3">{t.source.budgetark}</span>
+                <span className="th-source mt-px block font-normal text-note text-ink-3">
+                  {row.sheetPlan ? t.source.economic : t.source.budgetark}
+                </span>
               </th>
               <th scope="col" className={cn(HEAD, NUM)}>
                 {t.finances.left}
@@ -436,7 +443,7 @@ function CostsPanel({
                               type="button"
                               variant="ghost"
                               size="sm"
-                              className="edit-line h-7 rounded-[7px] px-2.5 font-normal text-body text-ink-2 hover:bg-hover hover:text-ink dark:hover:bg-hover @max-[820px]/work:px-1"
+                              className="edit-line h-7 rounded-[8px] px-2.5 font-normal text-body text-ink-2 hover:bg-hover hover:text-ink dark:hover:bg-hover @max-[820px]/work:px-1"
                               aria-expanded={open === id}
                               aria-label={fill(t.adjust.editLabel, { line: label })}
                               onClick={() => {
@@ -459,6 +466,20 @@ function CostsPanel({
               </tbody>
             );
           })}
+          {/* On no line, so not one of those over budget. */}
+          {beside && !onlyOver ? (
+            <tbody className="cost-elsewhere">
+              <CostRow
+                t={t}
+                lang={lang}
+                kind="line"
+                name={t.kalkyle.elsewhere}
+                drawId="elsewhere"
+                figures={beside.row}
+                action={withActions ? null : undefined}
+              />
+            </tbody>
+          ) : null}
           <tfoot>
             <CostRow
               t={t}
@@ -466,7 +487,7 @@ function CostsPanel({
               kind="total"
               name={t.finances.total}
               drawId="total"
-              figures={finances.total}
+              figures={beside?.total ?? finances.total}
               // The sum of every line, so shown under every line.
               hidden={onlyOver}
               action={withActions ? null : undefined}
@@ -800,7 +821,7 @@ function MonthChart({
         {taken ? (
           <div
             aria-hidden="true"
-            className="months-span pointer-events-none absolute inset-y-0 rounded-[6px] bg-hover forced-colors:border-2 forced-colors:border-[Highlight] forced-colors:border-solid"
+            className="months-span pointer-events-none absolute inset-y-0 rounded-[8px] bg-hover forced-colors:border-2 forced-colors:border-[Highlight] forced-colors:border-solid"
             style={{
               left: `${(taken.lo / columns.length) * 100}%`,
               width: `${((taken.hi - taken.lo + 1) / columns.length) * 100}%`,
@@ -848,7 +869,7 @@ function MonthChart({
                 // A month: washed while pointed at or focused; the keyboard's ring drawn inside it (an outline with
                 // forced colours, where shadows vanish).
                 className={cn(
-                  "column relative flex min-w-0 flex-1 basis-0 flex-col rounded-[6px] focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_2px_var(--accent)]",
+                  "column relative flex min-w-0 flex-1 basis-0 flex-col rounded-[8px] focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_2px_var(--accent)]",
                   "forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-[CanvasText] forced-colors:focus-visible:outline-solid forced-colors:focus-visible:-outline-offset-2",
                   // While months are taken, the span is the one wash.
                   !taken && "hover:bg-hover",
@@ -881,7 +902,7 @@ function MonthChart({
                       <span
                         key={series}
                         className={cn(
-                          "bar-unknown absolute h-[18px] w-[min(34%,12px)] min-w-[10px] rounded-[3px] border border-warn border-dashed text-center text-note text-warn leading-[16px]",
+                          "bar-unknown absolute h-[18px] w-[min(34%,12px)] min-w-[10px] rounded-[4px] border border-warn border-dashed text-center text-note text-warn leading-[16px]",
                           series,
                           SIDE[series],
                         )}
@@ -904,7 +925,7 @@ function MonthChart({
                                 "bg-series-invoiced forced-colors:forced-color-adjust-none forced-colors:bg-[Highlight]",
                                 drawn.size > 0 && "forced-colors:border forced-colors:border-[CanvasText]",
                               ),
-                          below(value) ? "below rounded-b-[3px]" : "rounded-t-[3px]",
+                          below(value) ? "below rounded-b-[4px]" : "rounded-t-[4px]",
                         )}
                         style={{ bottom: `${drawn.from * 100}%`, height: `${drawn.size * 100}%` }}
                       />
@@ -1408,7 +1429,8 @@ export function FinancesSection({
 
 /** A project's costs and invoicing month by month, from the Budgetark: with the sections that fold, below the money. */
 export function ProjectMonths({ t, lang, row }: { t: DesktopUi; lang: Lang; row: ProjectRow }) {
-  const finances = row.plan?.finances;
+  // The months are the sheet's, and are held against its own lines.
+  const finances = bySheet(row).plan?.finances;
   if (!finances || finances.leftOut) return null;
   return (
     <MonthsPanel

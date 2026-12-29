@@ -73,7 +73,7 @@ const audit = async (pg) => {
 {
   const pg = await page();
   const said = await sentence(pg);
-  check("the pile says where half the order book's money earns", /^Halvdelen af ordrebogen tjener \d+,\d % eller mere$/.test(said), said);
+  check("the pile says where half the order book's money earns", /^Halvdelen over \d+,\d % DG$/.test(said), said);
   check("its unit is said beside the title", /10\.000 kr\. solgt/.test(flat(await panel(pg).locator("header").innerText())));
   // The audit of 2026-12-22: the piles had no names, so the picture said nothing of whose money stood where.
   const piles = await panel(pg)
@@ -87,7 +87,8 @@ const audit = async (pg) => {
   const named = [...piles].sort((a, b) => a.left - b.left);
   check(
     "each pile says whose it is, no name over another",
-    piles.length === 7 &&
+    // Two at the same DG share a pile, and its name says how many more: every project is in one.
+    piles.reduce((n, x) => n + 1 + Number(/ \+(\d+)$/.exec(x.text)?.[1] ?? 0), 0) === 7 &&
       piles.some((x) => x.text === "Strandvejen 12") &&
       named.every((x, i) => i === 0 || x.left >= named[i - 1].right - 1 || Math.abs(x.y - named[i - 1].y) >= 16),
     JSON.stringify(named.map((x) => x.text)),
@@ -288,7 +289,7 @@ for (const width of [1440, 390]) {
 }
 
 // ── At rest, the DG the sentence names is marked on the pile ─────────────────────────────────────────────────────────
-// The review of 2026-12-21: "Halvdelen af ordrebogen tjener 17,4 % eller mere" named a point the picture didn't show.
+// The review of 2026-12-21: "Halvdelen af ordrebogen tjener 17,4 % eller mere" (now "Halvdelen over 17,4 % DG") named a point the picture didn't show.
 {
   const pg = await page();
   const said = await sentence(pg);
@@ -392,7 +393,7 @@ for (const width of [1440, 390]) {
 {
   const pg = await page({ width: 390, english: true });
   const said = await sentence(pg);
-  check("English: the pile's sentence", /^Half the order book earns \d+\.\d% or more$/.test(said), said);
+  check("English: the pile's sentence", /^Half above \d+\.\d% DG$/.test(said), said);
   const fits = await panel(pg).evaluate((p) => p.scrollWidth <= p.clientWidth + 1);
   // The page too: what a screen reader reads, hidden, mustn't widen it (a table is as wide as its cells, sr-only or not).
   const wide = await pg.evaluate(() => document.documentElement.scrollWidth);

@@ -42,7 +42,7 @@ async function soldCalculation(records: Records, id: string): Promise<Sold | nul
   const got = await records.get("calculation", id);
   const read = got.ok ? calculationOf(got.value.body) : null;
   if (!got.ok || !read) return null;
-  const made = budgetFromCalculation(read.calculation, read.figures, { id, version: got.value.head.version });
+  const made = budgetFromCalculation(read.calculation, read.figures, { id, version: got.value.head.version }, "");
   const { price, cost } = read.figures;
   return {
     from: "calculation",

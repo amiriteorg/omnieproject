@@ -40,6 +40,8 @@ const WEB_BUILD_ONLY = [
   "payment-plan-checks.mjs",
   "stade-checks.mjs",
   "my-hours-checks.mjs",
+  // Everyone in the demo, one for each role, with Historik and Brugere.
+  "roles-checks.mjs",
   "team-hours-checks.mjs",
   "crew-shared-checks.mjs",
   "fitters-checks.mjs",
@@ -50,6 +52,8 @@ const WEB_BUILD_ONLY = [
   "order-book-checks.mjs",
   "money-flow-checks.mjs",
   "accuracy-checks.mjs",
+  // The orders, phases and closes the office shares: the demo's.
+  "shared-checks.mjs",
   // A project's documents, and what a fitter sees of them.
   "documents-checks.mjs",
   // A project's five columns, changed in their cells.
@@ -71,6 +75,10 @@ const WEB_BUILD_ONLY = [
   "marked-checks.mjs",
   // The everyday steps of the demo: approving, ⌘Z, Gå til, Bemanding, filters.
   "everyday-checks.mjs",
+  // Several rows at once: the demo's projects, quotes and invoices.
+  "picking-checks.mjs",
+  // How much there is to read: the demo's pages.
+  "words-checks.mjs",
 ];
 const OTHERS = ["list-sweep2.mjs", "axe-audit.mjs", "axe-unsigned.mjs", "axe-to-sign.mjs", "axe-payments.mjs"];
 const suites = readdirSync(dir)

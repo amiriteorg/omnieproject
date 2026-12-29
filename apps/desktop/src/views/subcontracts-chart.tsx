@@ -154,7 +154,7 @@ export function FirmBars({
           const id = r.firm.head.id;
           const on = chosen === id;
           const grid =
-            "grid grid-cols-[minmax(0,13rem)_minmax(0,1fr)_minmax(0,11rem)] items-center gap-x-4 text-body @max-[700px]/work:grid-cols-[minmax(0,1fr)_minmax(0,9rem)]";
+            "grid grid-cols-[minmax(0,13rem)_minmax(0,1fr)_minmax(0,11rem)] items-center gap-x-4 text-body @max-[400px]/work:gap-x-3 @max-[700px]/work:grid-cols-[minmax(0,1fr)_minmax(0,9rem)]";
           const { left } = r.figures;
           const marks = (
             <>
@@ -263,7 +263,7 @@ export function FirmBars({
                 type="button"
                 className={cn(
                   grid,
-                  "firm-press -mx-2 w-[calc(100%+1rem)] cursor-pointer rounded-[10px] border-0 bg-transparent px-2 py-3 text-left hover:bg-hover",
+                  "firm-press -mx-2 w-[calc(100%+1rem)] cursor-pointer rounded-[12px] border-0 bg-transparent px-2 py-3 text-left hover:bg-hover",
                 )}
                 onClick={() => open(id)}
               >
@@ -277,7 +277,7 @@ export function FirmBars({
                 aria-pressed={on}
                 className={cn(
                   grid,
-                  "firm-press -mx-2 w-[calc(100%+1rem)] cursor-pointer rounded-[6px] border-0 bg-transparent px-2 py-1.5 text-left hover:bg-hover",
+                  "firm-press -mx-2 w-[calc(100%+1rem)] cursor-pointer rounded-[8px] border-0 bg-transparent px-2 py-1.5 text-left hover:bg-hover",
                   on && "bg-hover shadow-[inset_3px_0_0_var(--accent)]",
                 )}
                 onClick={(e) => {

@@ -3,8 +3,10 @@ import {
   approvedDayProblem,
   type BasisProblem,
   basisProblem,
+  type Company,
   changeOrderProblem,
   changeOrdersProblem,
+  DEFAULT_SETTINGS,
   EMPTY_CREW_PLAN,
   forgetAway,
   type HoursApproval,
@@ -12,6 +14,7 @@ import {
   type LostReason,
   newestApproved,
   newQuote,
+  type OfficeClose,
   onCrew,
   oneOf,
   type ProjectCrew,
@@ -27,6 +30,13 @@ import {
   readCrew,
   readCrewPlan,
   readHoursApproval,
+  readOfficeBudgetSource,
+  readOfficeClose,
+  readOfficeCloseKey,
+  readOfficeCostTypes,
+  readOfficeEdits,
+  readOfficeOrders,
+  readOfficePhases,
   readPaymentPlan,
   readQuote,
   readRates,
@@ -54,6 +64,8 @@ import {
   withUsers,
   workOf,
 } from "@omnie/finance";
+import { DEMO_FITTER, DEMO_PEOPLE, type DemoPerson } from "../demo-people.ts";
+import { holds } from "../held.ts";
 import { copenhagenDay } from "../my-hours.ts";
 import type {
   Customer,
@@ -69,9 +81,20 @@ import type {
   VersionInfo,
   Written,
 } from "../records.ts";
-import { DEMO_FITTER } from "../records.ts";
+import {
+  AUDIT_AT_ONCE,
+  AUDIT_READERS,
+  type AuditEvent,
+  CREW_PLAN_ROLES,
+  HOURS_COST_READERS,
+  mayApprove,
+  mayRead,
+  mayWrite,
+  RECORD_KINDS,
+  type RecordKind,
+} from "../records.ts";
 import { holdsUnsaved } from "../unsaved.ts";
-import { company, crew as inventedCrew } from "./portfolio.ts";
+import { commitments, company, crew as inventedCrew, phases } from "./portfolio.ts";
 
 // The demo's records (vite --mode demo): the organization's store as the portal keeps it (ADR-0010), in the page's
 // memory only, with the portal's rules: a save names the version it was made from and is refused as a conflict if that is
@@ -79,7 +102,7 @@ import { company, crew as inventedCrew } from "./portfolio.ts";
 // out by @omnie/finance as the portal does; a budget belongs to a project and is made only from what it may be (module 3,
 // `basisProblem`); a change order belongs to a project, has the project's one number, and isn't signed once decided
 // against (module 4, `changeOrderProblem`); who is on a project, a person's month of hours and what an hour costs (module 7),
-// with a fitter's reach: the demo is seen as the office or as one of its fitters (`DemoActor`, DEMO_FITTER), who reaches
+// with a fitter's reach: the demo is seen as one of its people (lib/demo-people.ts), and a fitter reaches
 // their own timesheets and the projects they are on, nothing else, as the portal has it; subcontracts and their invoices
 // (module 8), an invoice on one of its project's subcontracts, its number once there, approved only with what is approved
 // of it and no hold (`subcontractInvoiceProblem`). Two invented calculations to start from and
@@ -87,10 +110,7 @@ import { company, crew as inventedCrew } from "./portfolio.ts";
 // plan for each of those projects, five fitters on five projects with their hours, six firms with their invoices. Gone
 // when the page is closed.
 
-/** Who the demo is seen as: the office (finance, as the demo has always been) or one of its fitters. */
-export type DemoActor = "office" | "fitter";
-
-export const DEMO_PERSON = { id: "demo", name: "Demo" };
+export const DEMO_PERSON = DEMO_PEOPLE[0];
 const FITTERS = [
   DEMO_FITTER,
   { id: "demo-sara", name: "Sara Lind" },
@@ -101,12 +121,12 @@ const FITTERS = [
   { id: "demo-jonas", name: "Jonas Friis" },
 ] as const;
 /** The office, for who runs a project and who sells. */
-const OFFICE = [
-  DEMO_PERSON,
-  { id: "demo-line", name: "Line Brandt" },
+const PEOPLE = [
+  ...DEMO_PEOPLE.filter((p) => ["management", "finance", "project-manager", "sales"].includes(p.role)),
   { id: "demo-jakob", name: "Jakob Storm" },
-  { id: "demo-mette", name: "Mette Krogh" },
 ] as const;
+/** The one of the demo's people with this role. */
+const personOf = (role: string): DemoPerson => DEMO_PEOPLE.find((p) => p.role === role) ?? DEMO_PERSON;
 /** Who runs each of the invented projects, and who sold it. 046 is without a manager: one to choose. */
 const RESPONSIBLE = [
   { project: "036", manager: "demo-line", seller: "demo-mette" },
@@ -118,12 +138,26 @@ const RESPONSIBLE = [
   { project: "048", manager: "demo-jakob", seller: "demo" },
 ] as const;
 const USERS = FITTERS.map((p) => ({ user: p.id, name: p.name }));
-const NAMES: Names = Object.fromEntries([DEMO_PERSON, ...FITTERS].map((p) => [p.id, p.name]));
+const NAMES: Names = Object.fromEntries([...DEMO_PEOPLE, ...PEOPLE, ...FITTERS].map((p) => [p.id, p.name]));
 
 interface Kept {
   head: RecordHead;
   readonly versions: { readonly info: VersionInfo; readonly body: unknown }[];
 }
+
+/** What the office shares (ADR-0010 amendment 7), as the portal's KINDS have it: one a project or an organization, but for the
+ * closes, each made after the month's last. */
+const OFFICE = {
+  orders: readOfficeOrders,
+  phases: readOfficePhases,
+  "month-close": readOfficeClose,
+  "close-key": readOfficeCloseKey,
+  "cost-types": readOfficeCostTypes,
+  "budget-source": readOfficeBudgetSource,
+  "budget-edits": readOfficeEdits,
+} as const;
+const OF_A_PROJECT: readonly string[] = ["orders", "phases", "budget-edits"];
+const FIXED: readonly string[] = ["month-close", "close-key"];
 
 /** What the portal keeps of a body: for a calculation, the calculation as read with its figures; problems otherwise. */
 function prepare(
@@ -186,6 +220,11 @@ function prepare(
   if (kind === "quote") {
     const read = readQuote(body);
     return read.ok ? { ok: true, body: { ...read.quote } } : { ok: false, problems: [...read.problems] };
+  }
+  const office = OFFICE[kind as keyof typeof OFFICE];
+  if (office) {
+    const read = office(body);
+    return read.ok ? { ok: true, body: { ...read.value } } : { ok: false, problems: [...read.problems] };
   }
   if (kind !== "calculation") return { ok: false, problems: [{ path: "", problem: "unknown" }] };
   const read = readCalculation(body);
@@ -262,6 +301,15 @@ const PLANS: readonly { readonly project: string; readonly ahead: readonly numbe
   { project: "041", ahead: [] },
   { project: "046", ahead: [-12, 75] },
 ];
+
+/** What the invented firm is on its paper. No firm has this CVR number (its last digit doesn't check). */
+const DEMO_COMPANY: Company = {
+  cvr: "12345678",
+  address: "Eksempelvej 1",
+  city: "5000 Odense C",
+  phone: "",
+  email: "tilbud@eksempel-altaner.example",
+};
 
 /** Whether the demo starts with its payment plans: unless the page set `omnie.demo.plans` to "none" (a check of a first
  * plan). Outside a page (the unit tests), it does. */
@@ -847,7 +895,7 @@ const QUOTES: readonly QuoteSpec[] = [
   },
 ];
 
-export function demoRecords(now: () => Date = () => new Date(), actor: () => DemoActor = () => "office"): Records {
+export function demoRecords(now: () => Date = () => new Date(), actor: () => DemoPerson = () => DEMO_PERSON): Records {
   const kept = new Map<string, Kept>();
   // The demo's records are kept in the page: once anything is created, saved or approved, a reload would lose it.
   let changed = false;
@@ -868,16 +916,48 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
   /** The organization's one crew plan (ADR-0010 amendment 4): the invented one to start with, its fitters among its people. */
   let crewPlan: KeptCrew = { plan: withUsers(demoCrewPlan(now()), USERS), revision: 1, at: now().toISOString(), byName: DEMO_PERSON.name };
   const stamp = () => now().toISOString();
-  /** Who is asking, and in what role: the office as finance, or the fitter. */
-  const who = () => (actor() === "fitter" ? { ...DEMO_FITTER, role: "fitter" } : { ...DEMO_PERSON, role: DEMO_ROLE });
-  const fitter = () => actor() === "fitter";
-  /** What the fitter reaches, as the portal's KINDS have it: their own timesheets and the periods approved of them,
-   * nothing else. */
-  const reaches = (kind: string) => !fitter() || kind === "timesheet" || kind === "hours-approval";
-  /** What the fitter may make or change: their timesheets, never an approval. */
-  const writes = (kind: string) => !fitter() || kind === "timesheet";
+  /** Who is asking, and in what role: what they may is what the portal lets the role do (`mayRead`, `mayWrite`, `mayApprove`). */
+  const who = actor;
+  const role = () => who().role;
+  /** Of their own kinds a fitter reaches only what is about them. */
+  const fitter = () => role() === "fitter";
+  const is = (kind: string): kind is RecordKind => (RECORD_KINDS as readonly string[]).includes(kind);
+  /** A kind there is none of has nothing to keep from anyone: its list is empty. */
+  const reaches = (kind: string) => !is(kind) || mayRead(role(), kind);
+  const writes = (kind: string) => is(kind) && mayWrite(role(), kind);
+  /** Everything done to the records since the page was opened, and what the invented ones began with. */
+  const trail: AuditEvent[] = [];
+  const did = (action: AuditEvent["action"], record: Kept) => {
+    const [head, last] = [record.head, record.versions.at(-1)?.info];
+    const approved = action === "approve";
+    trail.push({
+      seq: trail.length + 1,
+      at: (approved ? head.approvedAt : last?.at) ?? head.updatedAt,
+      actor: (approved ? head.approvedBy : last?.by) ?? "",
+      actorName: NAMES[(approved ? head.approvedBy : last?.by) ?? ""] ?? "",
+      action,
+      kind: head.kind,
+      id: head.id,
+      title: head.title,
+      project: head.project,
+      version: head.version,
+      role: approved ? head.approvedRole : null,
+      note: approved ? head.approvedNote : (last?.note ?? null),
+    });
+  };
   const sees = (head: RecordHead) => !fitter() || head.subject === DEMO_FITTER.id;
   const heads = (kind: string) => [...kept.values()].filter((r) => r.head.kind === kind);
+  /** What stands in the way of a new record the office shares: the project's or organization's one, or, for a close, the
+   * month's last where it isn't the one restated. */
+  const standing = (kind: string, body: unknown, project: string | null): RecordHead | null => {
+    if (!Object.hasOwn(OFFICE, kind)) return null;
+    if (kind !== "month-close") return heads(kind).find((r) => r.head.project === project)?.head ?? null;
+    const close = body as OfficeClose;
+    const month = heads(kind).filter((r) => r.head.title === close.period);
+    const said = month.map((r) => ({ head: r.head, close: r.versions.at(-1)?.body as OfficeClose }));
+    const end = said.find((c) => !said.some((o) => o.close.restates === c.close.id));
+    return end && end.close.id !== close.restates ? end.head : null;
+  };
   /** Every project's crew as kept. */
   const crews = () =>
     heads("crew").flatMap((r) => {
@@ -997,6 +1077,7 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
       const problem = quoteProblem(read.quote, of?.head.version ?? null, others, copenhagenDay(now()));
       return problem ? { code: "bad-basis", problem } : null;
     }
+    if (Object.hasOwn(OFFICE, kind)) return (project !== null) === OF_A_PROJECT.includes(kind) ? null : { code: "bad-input" };
     if (kind === "subcontract") return project === null ? { code: "bad-input" } : null;
     if (kind === "subcontract-invoice") {
       if (project === null) return { code: "bad-input" };
@@ -1066,17 +1147,21 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
 
   /** A record as made by `by` (the one asking, or for the invented ones, who would have made it), approved where `approve`
    * says why, by `approver` in their role. */
+  /** The invented ones have the same id each time, so the address of one still opens it once the page is loaded again. */
+  let seeds = 0;
+  let seeding = true;
+  const nextId = () => (seeding ? `00000000-0000-4000-8000-${String(++seeds).padStart(12, "0")}` : crypto.randomUUID());
   async function put(
     kind: string,
     draft: Draft,
     at: string,
     approve?: string,
-    by: { readonly id: string; readonly name: string } = who(),
-    approver: { readonly id: string; readonly role: string } = { id: DEMO_PERSON.id, role: DEMO_ROLE },
+    by: { readonly id: string; readonly name: string } = DEMO_PERSON,
+    approver: { readonly id: string; readonly role: string } = DEMO_PERSON,
   ): Promise<Kept> {
     const prepared = prepare(kind, draft.body);
     if (!prepared.ok) throw new Error("demo record");
-    const id = crypto.randomUUID();
+    const id = nextId();
     const head: RecordHead = {
       kind,
       id,
@@ -1104,7 +1189,24 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
     };
     const record = { head, versions: [{ info, body: prepared.body }] };
     kept.set(key(kind, id), record);
+    did("create", record);
+    if (approve) did("approve", record);
     return record;
+  }
+
+  /** The invented projects' phases, and what is ordered on two of them (demo/portfolio.ts), each kept by who runs it. */
+  async function seedOffice(at: Date) {
+    const by = (project: string) => PEOPLE.find((p) => p.id === RESPONSIBLE.find((r) => r.project === project)?.manager) ?? DEMO_PERSON;
+    for (const { id: _, project, ...change } of phases(at).changes) {
+      const body = { format: 1, nextId: 2, changes: [{ id: 1, ...change }] };
+      await put("phases", { title: `${project} Fase`, project, body, note: null }, change.at, undefined, by(project));
+    }
+    for (const [key, list] of Object.entries(commitments(at).projects)) {
+      const project = key.slice("plan:".length);
+      const body = { format: 1, orders: list.map((o) => ({ ...o, project: key })) };
+      const on = new Date(at.getTime() - 6 * 24 * 3600 * 1000).toISOString();
+      await put("orders", { title: `${project} Disponeret`, project, body, note: null }, on, undefined, by(project));
+    }
   }
 
   /** The invented subcontracts (module 8) and their invoices, each approved one for what the work justified then. */
@@ -1131,6 +1233,8 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
         "subcontract",
         { title: `${spec.project} ${spec.name}`, project: spec.project, body: sc, note: null },
         new Date(at.getTime() - 120 * day).toISOString(),
+        undefined,
+        personOf("project-manager"),
       );
       const read = readSubcontract(sc);
       if (!read.ok) throw new Error("demo subcontract");
@@ -1161,8 +1265,8 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
           { title: `${spec.name} ${inv.number}`, project: spec.project, body: final, note: null },
           new Date(at.getTime() + (inv.date + 1) * day).toISOString(),
           inv.approved ? "Godkendt efter stade" : undefined,
-          DEMO_PERSON,
-          { id: DEMO_PERSON.id, role: "project-manager" },
+          personOf("project-manager"),
+          personOf("project-manager"),
         );
         kept.push({ id: r.head.id, invoice: final, approved: Boolean(inv.approved) });
       }
@@ -1187,14 +1291,16 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
     const sellers: { calculation: string; seller: string }[] = [];
     for (const spec of QUOTES) {
       const on = (ago: number) => copenhagenDay(new Date(now().getTime() - ago * day));
+      const seller = sellers.length % 3 === 2 ? DEMO_PERSON : personOf("sales");
       const calculation = await put(
         "calculation",
         { title: spec.title, project: null, body: balconies(spec.count, spec.glass, spec.dg), note: null },
         new Date(now().getTime() - spec.made * day).toISOString(),
         // Approved when it was won, but for the newest, which waits for it.
         spec.won !== undefined && spec.won > 7 ? "Solgt til kunden" : undefined,
+        seller,
       );
-      customers.set(calculation.head.id, { text: spec.customer, revision: 1, at: calculation.head.createdAt, byName: DEMO_PERSON.name });
+      customers.set(calculation.head.id, { text: spec.customer, revision: 1, at: calculation.head.createdAt, byName: seller.name });
       const quote: Quote = {
         ...newQuote(calculation.head.id),
         source: spec.source,
@@ -1207,9 +1313,9 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
               ? { outcome: "lost", on: on(spec.lost), reason: spec.reason ?? null }
               : null,
       };
-      await put("quote", { title: spec.title, project: null, body: quote, note: null }, calculation.head.createdAt);
+      await put("quote", { title: spec.title, project: null, body: quote, note: null }, calculation.head.createdAt, undefined, seller);
       if (quote.sent) sentOn.set(calculation.head.id, quote.sent.on);
-      sellers.push({ calculation: calculation.head.id, seller: sellers.length % 3 === 2 ? DEMO_PERSON.id : "demo-mette" });
+      sellers.push({ calculation: calculation.head.id, seller: seller.id });
     }
     await put(
       "responsible",
@@ -1218,6 +1324,15 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
       undefined,
       DEMO_PERSON,
     );
+    // What the invented firm is on its offers and change orders (docs/plans/org-settings.md), none of it a real one's.
+    await put(
+      "settings",
+      { title: "Arbejdsgang", project: null, body: { ...DEFAULT_SETTINGS, company: DEMO_COMPANY }, note: null },
+      new Date(now().getTime() - 60 * day).toISOString(),
+      undefined,
+      DEMO_PERSON,
+    );
+    await seedOffice(now());
     // Each numbered the day it was sent.
     for (const [id, day] of [...sentOn].sort((a, b) => a[1].localeCompare(b[1]))) giveNumber(id, day.slice(0, 4));
     // Four projects under way with a stade each (module 6), measured to the month just ended; the rest have none yet.
@@ -1226,6 +1341,8 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
         "stade",
         { title: `${spec.project} ${spec.name}, stade`, project: spec.project, body: demoStade(spec, now()), note: null },
         new Date(now().getTime() - 3 * day).toISOString(),
+        undefined,
+        personOf("project-manager"),
       );
     }
     // A payment plan for each project under way (module 5), as its Faktureringsskema has it, so Nøgletal's Til
@@ -1236,6 +1353,8 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
         "payment-plan",
         { title: `${plan.project} ${plan.name}, betalingsplan`, project: plan.project, body: plan.body, note: null },
         new Date(now().getTime() - 30 * day).toISOString(),
+        undefined,
+        personOf("finance"),
       );
     }
     await seedSubcontracts(now(), day);
@@ -1266,7 +1385,7 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
           months === -1 ? closed : new Date(now().getTime() - day).toISOString(),
           approved ? "Gennemgået og godkendt" : undefined,
           person,
-          { id: DEMO_PERSON.id, role: "project-manager" },
+          personOf("project-manager"),
         );
       }
     }
@@ -1290,8 +1409,12 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
       },
       new Date(now().getTime() - 90 * day).toISOString(),
       undefined,
-      DEMO_PERSON,
+      personOf("finance"),
     );
+    // Told as it happened, not as it was put in here.
+    trail.sort((a, b) => a.at.localeCompare(b.at));
+    for (const [i, e] of trail.entries()) trail[i] = { ...e, seq: i + 1 };
+    seeding = false;
   })();
 
   const ok = <T>(value: T): Result<T> => ({ ok: true, value });
@@ -1319,6 +1442,14 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
       return ok({ records, names: namesOf(...records) });
     },
+    async whole(kind) {
+      await ready;
+      if (!reaches(kind)) return forbidden();
+      const records = heads(kind)
+        .filter((r) => sees(r.head))
+        .map((r) => ({ head: r.head, body: structuredClone(r.versions.at(-1)?.body) }));
+      return ok({ records, names: namesOf(...records.map((r) => r.head)) });
+    },
     async get(kind, id, version) {
       await ready;
       if (!reaches(kind)) return forbidden();
@@ -1342,13 +1473,21 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
       if (fitter() && (prepared.body as { person?: unknown }).person !== DEMO_FITTER.id) return forbidden();
       const no = refused(kind, prepared.body, draft.project, null);
       if (no) return { ok: false, failure: no };
-      const record = await put(kind, draft, stamp());
+      const there = standing(kind, prepared.body, draft.project);
+      if (there) return { ok: false, failure: { code: "conflict", head: there, names: namesOf(there) } };
+      const record = await put(
+        kind,
+        kind === "month-close" ? { ...draft, title: (prepared.body as OfficeClose).period } : draft,
+        stamp(),
+        undefined,
+        who(),
+      );
       changed = true;
       return ok<Written>({ record: record.head, names: namesOf(record.head) });
     },
     async save(kind, id, version, draft) {
       await ready;
-      if (!reaches(kind) || !writes(kind)) return forbidden();
+      if (!reaches(kind) || !writes(kind) || FIXED.includes(kind)) return forbidden();
       const record = kept.get(key(kind, id));
       if (!record || !sees(record.head)) return missing();
       if (record.head.state === "approved")
@@ -1378,28 +1517,14 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
         body: prepared.body,
       });
       record.head = { ...record.head, version: next, title: draft.title, project: draft.project, updatedAt: at, updatedBy: by.id };
+      did("save", record);
       changed = true;
       return ok<Written>({ record: record.head, names: namesOf(record.head) });
     },
     async approve(kind, id, version, note) {
       await ready;
-      // No one approves a payment plan (module 5): the portal answers 403 before it looks for the record.
-      // Nor a stade (module 6), a crew or the rates (module 7); and a fitter approves nothing, their own hours least.
-      // Nor a subcontract (module 8): only its invoices are approved; nor the organization's settings; nor hours approved
-      // by a period: kept as made.
-      if (
-        kind === "payment-plan" ||
-        kind === "stade" ||
-        kind === "crew" ||
-        kind === "rates" ||
-        kind === "quote" ||
-        kind === "subcontract" ||
-        kind === "settings" ||
-        kind === "responsible" ||
-        kind === "hours-approval" ||
-        fitter()
-      )
-        return forbidden();
+      // The portal answers 403 before it looks for the record: many kinds no one approves.
+      if (!is(kind) || !mayApprove(role(), kind)) return forbidden();
       const record = kept.get(key(kind, id));
       if (!record) return missing();
       if (record.head.state === "approved")
@@ -1415,10 +1540,11 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
         ...record.head,
         state: "approved",
         approvedAt: stamp(),
-        approvedBy: DEMO_PERSON.id,
-        approvedRole: DEMO_ROLE,
+        approvedBy: who().id,
+        approvedRole: role(),
         approvedNote: note.trim(),
       };
+      did("approve", record);
       changed = true;
       return ok<Written>({ record: record.head, names: namesOf(record.head) });
     },
@@ -1433,11 +1559,11 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
       return ok({ work: workOf(me, crews(), crewPlan.plan), away });
     },
     async crewPlan() {
-      if (fitter()) return forbidden();
+      if (!holds(role(), CREW_PLAN_ROLES.read)) return forbidden();
       return ok(structuredClone(crewPlan));
     },
     async keepCrewPlan(revision, plan) {
-      if (fitter()) return forbidden();
+      if (!holds(role(), CREW_PLAN_ROLES.write)) return forbidden();
       const read = readCrewPlan(plan);
       if (!read.ok) return { ok: false, failure: { code: "bad-record", problems: read.problems } };
       if (revision !== crewPlan.revision) return ok({ kept: false, crew: structuredClone(crewPlan) });
@@ -1446,9 +1572,26 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
       changed = true;
       return ok({ kept: true, crew: structuredClone(crewPlan) });
     },
+    async audit(before = Number.POSITIVE_INFINITY) {
+      await ready;
+      if (!holds(role(), AUDIT_READERS)) return forbidden();
+      const shown = trail
+        .filter((e) => e.seq < before)
+        .reverse()
+        .slice(0, AUDIT_AT_ONCE);
+      return ok(
+        shown.map((e) => {
+          // A record's title is what it is now, as the portal has it.
+          const head = kept.get(key(e.kind, e.id))?.head;
+          return reaches(e.kind)
+            ? { ...e, title: head?.title ?? e.title, project: head?.project ?? null }
+            : { ...e, title: null, project: null, note: null };
+        }),
+      );
+    },
     async quotes() {
       await ready;
-      if (fitter()) return forbidden();
+      if (!reaches("calculation")) return forbidden();
       const quotes = new Map(
         heads("quote").map((r) => {
           const body = r.versions.at(-1)?.body as { calculation: string };
@@ -1474,26 +1617,28 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
     },
     async offerNumber(calculation) {
       await ready;
-      if (fitter()) return forbidden();
+      if (!reaches("calculation")) return forbidden();
       if (!kept.has(key("calculation", calculation))) return { ok: false, failure: { code: "not-found" } };
       return ok(offerNumbers.get(calculation) ?? null);
     },
     async giveOfferNumber(calculation) {
       await ready;
-      if (fitter()) return forbidden();
+      if (!writes("calculation")) return forbidden();
       if (!kept.has(key("calculation", calculation))) return { ok: false, failure: { code: "not-found" } };
       changed = true;
       return ok(giveNumber(calculation, copenhagenDay(now()).slice(0, 4)));
     },
     async customer(calculation) {
       await ready;
-      if (fitter()) return { ok: false, failure: { code: "forbidden" } };
+      if (!reaches("calculation")) return { ok: false, failure: { code: "forbidden" } };
       if (!kept.has(key("calculation", calculation))) return { ok: false, failure: { code: "not-found" } };
       return ok(customers.get(calculation) ?? { text: null, revision: 0, at: null, byName: null });
     },
     async keepCustomer(calculation, revision, text) {
       await ready;
-      if (fitter()) return { ok: false, failure: { code: "forbidden" } };
+      // An administrator, who writes none, may still blank it.
+      if (!writes("calculation") && !(text === null && role() === "organization-admin"))
+        return { ok: false, failure: { code: "forbidden" } };
       if (!kept.has(key("calculation", calculation))) return { ok: false, failure: { code: "not-found" } };
       const now = customers.get(calculation) ?? { text: null, revision: 0, at: null, byName: null };
       if (now.revision !== revision) return ok({ kept: false, customer: now });
@@ -1504,19 +1649,19 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
     },
     async office() {
       await ready;
-      if (fitter()) return forbidden();
-      return ok(OFFICE.map((p) => ({ user: p.id, name: p.name, active: true })).sort((a, b) => a.name.localeCompare(b.name, "da")));
+      if (!reaches("responsible")) return forbidden();
+      return ok(PEOPLE.map((p) => ({ user: p.id, name: p.name, active: true })).sort((a, b) => a.name.localeCompare(b.name, "da")));
     },
     async fitters() {
       await ready;
-      if (fitter()) return { ok: false, failure: { code: "forbidden" } };
+      if (!reaches("crew")) return { ok: false, failure: { code: "forbidden" } };
       return ok([...FITTERS].map((p) => ({ user: p.id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name, "da")));
     },
     // As the portal works it out (apps/portal/src/records.ts): the project's lines from every timesheet, at each person's
     // rate on each day; by person, hours only.
     async hoursCost(project) {
       await ready;
-      if (fitter()) return { ok: false, failure: { code: "forbidden" } };
+      if (!holds(role(), HOURS_COST_READERS)) return { ok: false, failure: { code: "forbidden" } };
       const sheets: Timesheet[] = [];
       for (const r of heads("timesheet")) {
         const read = readTimesheet(r.versions.at(-1)?.body);
@@ -1545,6 +1690,3 @@ export function demoRecords(now: () => Date = () => new Date(), actor: () => Dem
     },
   };
 }
-
-/** The demo person's role: management, who may do all the office does (app.tsx says the same). */
-export const DEMO_ROLE = "management";

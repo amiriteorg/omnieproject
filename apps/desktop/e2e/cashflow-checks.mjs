@@ -141,7 +141,8 @@ const said = (pg, side) =>
   check(
     "projects with money to come but no crew are named",
     body.includes(
-      "Mangler at fakturere eller bruge, men ingen er sat på fra denne uge: 041 Frederiksberg Allé 3, bagbygning, 044 Nørre Allé 7, 47 Valby Langgade 60.",
+      // Up to the next note, so the list is these three and no more.
+      "Uden hold: 041 Frederiksberg Allé 3, bagbygning, 044 Nørre Allé 7, 47 Valby Langgade 60 Tal mangler",
     ),
     body,
   );
@@ -160,8 +161,10 @@ const said = (pg, side) =>
   );
   const asked = await pg.evaluate(() => window.__asked);
   check(
-    "nothing beyond the list, the plan, the budget edits, the phases, the commitments and the monthly closes (all on this computer) was asked for",
-    asked.every((c) => ["portfolio", "settings", "ai_settings", "crew", "budget_edits", "phases", "commitments", "closes"].includes(c)),
+    "nothing beyond the list, the plan, the budget edits, the phases, the commitments and the monthly closes (all on this computer), and e-conomic's booked costs, was asked for",
+    asked.every((c) =>
+      ["portfolio", "settings", "ai_settings", "crew", "budget_edits", "phases", "commitments", "closes", "economic_project"].includes(c),
+    ),
     asked.join(","),
   );
 

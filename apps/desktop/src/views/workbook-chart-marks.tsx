@@ -13,7 +13,7 @@ export type Active = number | null;
 export const inked = ([day, night]: readonly [string, string]) => ({ "--day": day, "--night": night }) as CSSProperties;
 export const FILL = "fill-[var(--day)] dark:fill-[var(--night)] forced-colors:fill-[CanvasText]";
 const STROKE = "stroke-[var(--day)] dark:stroke-[var(--night)] forced-colors:stroke-[CanvasText]";
-const WORD = "fill-ink-3 text-[11px] tabular-nums";
+const WORD = "fill-ink-3 text-note tabular-nums";
 
 interface Drawing {
   readonly plot: Plot;

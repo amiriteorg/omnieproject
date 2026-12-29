@@ -1,14 +1,24 @@
 import { parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatMoney, formatMonth, formatPercent, formatPoints, type Lang } from "@omnie/localization";
 import { type CSSProperties, Fragment, type RefObject, useState } from "react";
-import { FromExcel, twoSources } from "../components/from-excel.tsx";
+import { FromExcel, sheetLines } from "../components/from-excel.tsx";
 import { Answer, H3 } from "../components/page.tsx";
 import { AboutButton, AboutText, ChartKey, Panel, useAbout } from "../components/panel.tsx";
 import { bringTo, SectionsBar } from "../components/section-bar.tsx";
 import { Kpi, TAG } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { contribution, contributionRatio, originalBudget } from "../lib/contribution.ts";
-import { type Bridge, type BridgeStep, bridge, costRowId, type Forecast, forecast, overruns, wholeKroner } from "../lib/forecast.ts";
+import {
+  type Bridge,
+  type BridgeStep,
+  bridge,
+  costRowId,
+  type Forecast,
+  forecast,
+  isClosed,
+  overruns,
+  wholeKroner,
+} from "../lib/forecast.ts";
 import type { ProjectRow } from "../lib/ipc.ts";
 import { soldLead } from "../lib/kalkyle.ts";
 import { FELL_POINTS } from "../lib/key-figures.ts";
@@ -50,7 +60,9 @@ type Says = { readonly head: string; readonly most: string | null };
  * and the cost type that moved it most; with a cost type taken hold of, what that type's lines come to. Null where the
  * expected contribution isn't known: the figures below say why. */
 function endSays(t: DesktopUi, lang: Lang, row: ProjectRow, f: Forecast, b: Bridge | null, open: number | null): Says | null {
-  const s = t.project.endSays;
+  const w = t.project.endSays;
+  // A job closed in e-conomic has ended.
+  const s = f.setBy === "closed" ? { ...w, under: w.underClosed, over: w.overClosed, same: w.sameClosed, db: w.dbClosed } : w;
   const plan = row.plan;
   if (!plan) return null;
   const name = (group: number) => {
@@ -130,11 +142,14 @@ function Verdict({
   row,
   expected,
   pictured,
+  ended,
 }: {
   t: DesktopUi;
   lang: Lang;
   row: ProjectRow;
   expected: ProjectRow["revenue"];
+  /** Closed in e-conomic: it ended there. */
+  ended: boolean;
   /** A picture stands over it: what it is measured from waits with how the forecast is made, and that it ends as budgeted,
    * which the answer says, isn't said again. */
   pictured: boolean;
@@ -146,6 +161,8 @@ function Verdict({
   const diff = now === null || was === null ? null : toKrone(now - was);
   if (pictured && diff === 0n) return null;
   const amount = diff === null ? "" : kroner(lang, decimalOf(diff < 0n ? -diff : diff));
+  const p = t.project;
+  const worse = fill(ended ? p.verdictWorseClosed : p.verdictWorse, { amount });
   return (
     // A status line, 14px/500: the words carry it, the colour (with its icon) only repeats them; under it, in Ink 3,
     // what it is measured from.
@@ -153,17 +170,17 @@ function Verdict({
       {diff === null ? null : diff < 0n && fellFar(row, expected) ? (
         <p className={cn(VERDICT, "worse text-bad")}>
           <Icon name="over" size={15} />
-          {fill(t.project.verdictWorse, { amount })}
+          {worse}
         </p>
       ) : diff > 0n ? (
         <p className={cn(VERDICT, "better text-good")}>
           <Icon name="onTrack" size={15} />
-          {fill(t.project.verdictBetter, { amount })}
+          {fill(ended ? p.verdictBetterClosed : p.verdictBetter, { amount })}
         </p>
       ) : diff < 0n ? (
-        <p className={VERDICT}>{fill(t.project.verdictWorse, { amount })}</p>
+        <p className={VERDICT}>{worse}</p>
       ) : (
-        <p className={VERDICT}>{t.project.verdictSame}</p>
+        <p className={VERDICT}>{ended ? p.verdictSameClosed : p.verdictSame}</p>
       )}
       {pictured ? null : <p className="verdict-original m-0 text-note text-ink-3 tabular-nums">{originalSays(t, lang, row)}</p>}
     </div>
@@ -197,9 +214,13 @@ function Pace({
   const measured = stade !== null && typeof stade !== "string";
   const byCost = p
     ? fill(p.state === "under" ? t.project.paceUnder : p.state === "ahead" ? t.project.paceAhead : t.project.paceEven, {
+        amount: kroner(p.amount),
+      })
+    : null;
+  const shares = p
+    ? fill(t.project.paceShares, {
         invoiced: formatPercent(lang, p.invoicedPercent, 0),
         progress: formatPercent(lang, p.progressPercent, 0),
-        amount: kroner(p.amount),
       })
     : null;
   return (
@@ -227,6 +248,7 @@ function Pace({
           <details className={METHOD}>
             <summary>{t.project.howWorked}</summary>
             {measured ? <p className={cn(METHOD_TEXT, "pace-line tabular-nums")}>{byCost}</p> : null}
+            <p className={cn(METHOD_TEXT, "pace-shares tabular-nums")}>{shares}</p>
             <p className={METHOD_TEXT}>{t.project.paceHow}</p>
           </details>
         </>
@@ -328,7 +350,7 @@ function BridgeRow({
               ? // DB is green wherever it is drawn, and red under nothing.
                 cn(to < 0 ? "bg-bad" : "bg-gain", "forced-colors:bg-[CanvasText]")
               : up
-                ? "border border-series-cost bg-transparent forced-colors:border-[CanvasText]"
+                ? "bg-gain/45 forced-colors:border forced-colors:border-[CanvasText]"
                 : cn(bad ? "bg-bad" : "bg-series-cost", "forced-colors:bg-[GrayText]"),
             // A type's line: lighter than its type, and drawn out of the type's bar into its own share of it (the Same
             // Marks Rule): from the type's left and width to its own, on the draw-in's curve.
@@ -376,6 +398,7 @@ function DbBridge({
   b: exact,
   row,
   bad,
+  ended,
   open,
   setOpen,
 }: {
@@ -385,6 +408,8 @@ function DbBridge({
   row: ProjectRow;
   /** The DG fell far: what lowered it is red. */
   bad: boolean;
+  /** The job has ended: nothing is expected of it any more. */
+  ended: boolean;
   /** The cost type taken hold of, by its group's index, or none. */
   open: number | null;
   setOpen: (group: number | null) => void;
@@ -428,10 +453,10 @@ function DbBridge({
     >
       <div className="flex items-center gap-1">
         <h3 id="ending-bridge-title" className={H3}>
-          {lead ? x.titleSold : x.title}
+          {ended ? (lead ? x.titleSoldClosed : x.titleClosed) : lead ? x.titleSold : x.title}
         </h3>
         <AboutButton about={about} of="ending-bridge-title" />
-        {twoSources(row) ? <FromExcel word={t.kalkyle.excel} className="ml-auto" /> : null}
+        {sheetLines(row) ? <FromExcel word={t.kalkyle.excel} className="ml-auto" /> : null}
       </div>
       <AboutText about={about} className="mt-[2px] mb-[8px] text-note">
         <p>{x.note}</p>
@@ -533,7 +558,15 @@ function DbBridge({
             </Fragment>
           );
         })}
-        <BridgeRow label={x.end} amount={kroner(lang, b.end)} kind="total" from={0} to={Number(b.end)} at={at} was={start} />
+        <BridgeRow
+          label={ended ? x.endClosed : x.end}
+          amount={kroner(lang, b.end)}
+          kind="total"
+          from={0}
+          to={Number(b.end)}
+          at={at}
+          was={start}
+        />
       </ol>
     </figure>
   );
@@ -542,7 +575,7 @@ function DbBridge({
 /** How far the job is, where nothing moves its DB: what it is sold for as one bar (spent, still to spend, what is left),
  * and what is invoiced under it on the same scale, each with its amount. A project on its budget had no picture at all
  * (the owner's recording of 2026-12-22). The words carry it; the bars are hidden from a screen reader. */
-function HowFar({ t, lang, s }: { t: DesktopUi; lang: Lang; s: Standing }) {
+function HowFar({ t, lang, s, ended }: { t: DesktopUi; lang: Lang; s: Standing; ended: boolean }) {
   const x = t.project.standing;
   const part = "h-full min-w-[2px] first:rounded-l-[4px] last:rounded-r-[4px]";
   const row = "col-span-3 grid grid-cols-subgrid items-center py-[3px] @max-[520px]/work:col-span-2";
@@ -593,7 +626,10 @@ function HowFar({ t, lang, s }: { t: DesktopUi; lang: Lang; s: Standing }) {
         className="mt-[8px] tabular-nums"
         keys={[
           ["size-[10px] bg-series-cost", `${x.spent} ${kroner(lang, s.spent)}`],
-          ["size-[10px] border border-series-cost bg-series-cost/20", `${x.toSpend} ${kroner(lang, s.toSpend)}`],
+          // A job that has ended has nothing left to spend.
+          ...(ended
+            ? []
+            : [["size-[10px] border border-series-cost bg-series-cost/20", `${x.toSpend} ${kroner(lang, s.toSpend)}`] as const]),
           ["size-[10px] bg-gain", `${x.left} ${kroner(lang, s.left)}`],
         ]}
       />
@@ -606,8 +642,8 @@ const NOTE = "ending-note py-[4px] text-body tabular-nums";
 
 /** How far the job is, where nothing moves its DB: drawn under the answer in the bridge's place. Null where there is a bridge. */
 export function farOf(row: ProjectRow): Standing | null {
-  if (!row.plan || bridge(row.plan, row.costToDate, row.commitments) !== null) return null;
-  return standing(row.revenue, row.invoiced, row.costToDate, forecast(row.plan, row.costToDate, row.commitments).cost);
+  if (!row.plan || bridge(row.plan, row.costToDate, row.commitments, undefined, isClosed(row)) !== null) return null;
+  return standing(row.revenue, row.invoiced, row.costToDate, forecast(row.plan, row.costToDate, row.commitments, isClosed(row)).cost);
 }
 
 export function WhereWeEnd({
@@ -633,8 +669,9 @@ export function WhereWeEnd({
     setOpen(null);
   }
   if (!row.plan) return null;
-  const f = forecast(row.plan, row.costToDate, row.commitments);
-  const b = bridge(row.plan, row.costToDate, row.commitments);
+  const f = forecast(row.plan, row.costToDate, row.commitments, isClosed(row));
+  const b = bridge(row.plan, row.costToDate, row.commitments, undefined, isClosed(row));
+  const ended = f.setBy === "closed";
   const says = endSays(t, lang, row, f, b === null ? null : wholeKroner(b), open);
   const { top, count, unknown, complete } = overruns(row.plan);
   const more = count - top.length;
@@ -675,7 +712,7 @@ export function WhereWeEnd({
         <Kpi
           t={t}
           lang={lang}
-          label={t.project.endCost}
+          label={ended ? t.project.closedCost : t.project.endCost}
           figure={f.cost}
           notes={[
             // The rule that set it (the review of #47): the floor (what is spent to date, e-conomic's booked cost or the sheet's
@@ -697,8 +734,8 @@ export function WhereWeEnd({
         <Kpi
           t={t}
           lang={lang}
-          label={t.project.endResult}
-          overLabel={t.project.endLoss}
+          label={ended ? t.project.closedResult : t.project.endResult}
+          overLabel={ended ? t.project.closedLoss : t.project.endLoss}
           figure={f.result}
           notes={[f.ratio === null ? t.project.contributionNoRatio : fill(t.project.endRatio, { ratio: ratioText(lang, f.ratio) })]}
         />
@@ -712,7 +749,7 @@ export function WhereWeEnd({
         <h2 id="ending-title" className="m-0 scroll-mt-[64px] font-semibold text-title text-ink tracking-[-0.005em]">
           {t.project.endTitle}
         </h2>
-        <span className={TAG}>{t.project.endForecast}</span>
+        <span className={TAG}>{ended ? t.status.closed : t.project.endForecast}</span>
       </header>
       {/* The answer, first: said again to a screen reader as it changes, when a cost type is taken hold of. */}
       {says === null ? null : (
@@ -720,18 +757,21 @@ export function WhereWeEnd({
           {says.head}
           {says.most === null ? null : (
             <>
-              . <span className="mt-0.5 block font-normal text-body text-ink-2 leading-[1.5] tracking-normal">{says.most}</span>
+              <span className="sr-only">. </span>
+              <span className="mt-0.5 block font-normal text-body text-ink-2 leading-[1.5] tracking-normal">{says.most}</span>
             </>
           )}
         </Answer>
       )}
       {/* The picture right under the answer: what moved it, before any other figure (the audit of 2026-12-22), and what it
           comes to under it. */}
-      {b === null ? null : <DbBridge t={t} lang={lang} b={b} row={row} bad={fellFar(row, f.result)} open={open} setOpen={setOpen} />}
-      {far === null ? null : <HowFar t={t} lang={lang} s={far} />}
+      {b === null ? null : (
+        <DbBridge t={t} lang={lang} b={b} row={row} bad={fellFar(row, f.result)} ended={ended} open={open} setOpen={setOpen} />
+      )}
+      {far === null ? null : <HowFar t={t} lang={lang} s={far} ended={ended} />}
       {tucked ? null : (
         <>
-          <Verdict t={t} lang={lang} row={row} expected={f.result} pictured={pictured} />
+          <Verdict t={t} lang={lang} row={row} expected={f.result} pictured={pictured} ended={ended} />
           {figures}
         </>
       )}
@@ -818,7 +858,7 @@ export function WhereWeEnd({
       <div className={cn("ending-rule px-5 pb-4 text-note text-ink-3", why && "pt-3")}>
         {/* How the forecast is made, and the two costs to date it had to choose between (the cost table says them too). */}
         <details className={METHOD}>
-          <summary>{tucked ? t.project.endBehind : t.project.howForecast}</summary>
+          <summary>{tucked ? t.project.endBehind : ended ? t.project.howWorked : t.project.howForecast}</summary>
           {tucked ? <div className="-mx-5 text-ink">{figures}</div> : null}
           {original === null ? null : <p className={cn(METHOD_TEXT, "verdict-original tabular-nums")}>{original}</p>}
           {differs ? (
@@ -826,7 +866,7 @@ export function WhereWeEnd({
               {fill(t.finances.sheetVsEconomic, { sheet: formatMoney(lang, sheet, "DKK"), economic: formatMoney(lang, economic, "DKK") })}
             </p>
           ) : null}
-          <p className={METHOD_TEXT}>{t.project.endRule}</p>
+          <p className={METHOD_TEXT}>{ended ? t.project.closedRule : t.project.endRule}</p>
         </details>
       </div>
     </Panel>

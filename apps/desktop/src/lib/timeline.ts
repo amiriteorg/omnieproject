@@ -3,7 +3,8 @@ import { recorded as recordsSomething } from "./finances.ts";
 import type { ProjectRow } from "./ipc.ts";
 
 // Tidslinje: every project laid out over the months its Budgetark has columns for, with the months that record
-// anything marked. Read from the sheets only; nothing here is a plan the person made in Omnie (yet).
+// anything marked. One budgeted in Omnie alone is laid out over the months of its payment plan's instalments, with the
+// invoiced ones marked.
 
 const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
@@ -35,6 +36,8 @@ export interface TimelineRow {
   readonly columns: number;
   /** Month columns past the 120 a Plan carries, not shown. */
   readonly moreMonths: number;
+  /** From its payment plan in Omnie, not a sheet: `recorded` are the months with an invoiced instalment. */
+  readonly fromPlan?: true;
 }
 
 export interface Timeline {
@@ -47,11 +50,30 @@ export interface Timeline {
   readonly withoutMonths: readonly ProjectRow[];
   /** Projects whose Budgetark holds so much text that its lines and months were left out. */
   readonly leftOut: readonly ProjectRow[];
-  /** Projects without a Budgetark: nothing to lay out yet. */
+  /** Projects with neither a Budgetark nor a dated payment plan: nothing to lay out yet. */
   readonly withoutSheet: number;
   /** The months shown: the earliest first month to the latest last month, this month included. */
   readonly from: number;
   readonly to: number;
+}
+
+const indexesOf = (months: readonly string[]): number[] => months.flatMap((m) => monthIndex(m.slice(0, 7)) ?? []);
+
+/** A project by its payment plan's instalments; null where none has a date. */
+function planRow(row: ProjectRow): TimelineRow | null {
+  const months = indexesOf(row.instalmentMonths ?? []);
+  if (months.length === 0) return null;
+  const recorded = new Set(indexesOf((row.marks ?? []).flatMap((m) => m.due ?? [])));
+  return {
+    row,
+    from: Math.min(...months),
+    to: Math.max(...months),
+    recorded,
+    lastRecorded: recorded.size > 0 ? Math.max(...recorded) : null,
+    columns: months.length,
+    moreMonths: 0,
+    fromPlan: true,
+  };
 }
 
 /** Lays the projects out by their sheets' months, earliest start first, then by number. */
@@ -65,7 +87,9 @@ export function timelineOf(projects: readonly ProjectRow[], now: string): Timeli
   for (const row of projects) {
     const finances = row.plan?.finances;
     if (!finances) {
-      withoutSheet += 1;
+      const planned = planRow(row);
+      if (planned) rows.push(planned);
+      else withoutSheet += 1;
       continue;
     }
     const months = finances.months;

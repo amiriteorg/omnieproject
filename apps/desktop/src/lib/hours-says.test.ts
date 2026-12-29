@@ -43,25 +43,19 @@ const at = (today: string) => ({ name: "december 2026", period: DECEMBER, due: D
 
 describe("what Timer says", () => {
   it("an open period: its hours so far, and when it can be approved", () => {
-    expect(spaced(hoursSays(da, "da", at("2026-12-15"), people))).toBe(
-      "December 2026: 37,25 t indtil nu, kan godkendes fra 1. januar, senest 5. januar",
-    );
-    expect(spaced(hoursSays(en, "en", at("2026-12-15"), people))).toMatch(/^December 2026: 37\.25 h so far, can be approved from /u);
+    expect(spaced(hoursSays(da, "da", at("2026-12-15"), people))).toBe("37,25 t · godkendes 1.–5. januar");
+    expect(spaced(hoursSays(en, "en", at("2026-12-15"), people))).toMatch(/^37\.25 h · to approve /u);
   });
 
   it("a period over: approved and waiting to the quarter, the deadline, and when it is passed", () => {
-    expect(spaced(hoursSays(da, "da", at("2027-01-02"), people))).toBe(
-      "December 2026: 14,5 t godkendt og 22,75 t venter, senest 5. januar",
-    );
-    expect(spaced(hoursSays(da, "da", at("2027-01-06"), people))).toBe(
-      "December 2026: 14,5 t godkendt og 22,75 t venter, fristen var 5. januar",
-    );
+    expect(spaced(hoursSays(da, "da", at("2027-01-02"), people))).toBe("22,75 t ikke godkendt · 14,5 t godkendt · frist 5. januar");
+    expect(spaced(hoursSays(da, "da", at("2027-01-06"), people))).toBe("22,75 t ikke godkendt · 14,5 t godkendt · fristen var 5. januar");
     const none = monthPeople("2026-12", [IDA], []);
-    expect(spaced(hoursSays(da, "da", at("2027-01-02"), none))).toBe("December 2026: 22,75 t venter på godkendelse, senest 5. januar");
-    expect(spaced(hoursSays(da, "da", at("2027-01-06"), none))).toBe("December 2026: 22,75 t venter på godkendelse, fristen var 5. januar");
+    expect(spaced(hoursSays(da, "da", at("2027-01-02"), none))).toBe("22,75 t ikke godkendt · frist 5. januar");
+    expect(spaced(hoursSays(da, "da", at("2027-01-06"), none))).toBe("22,75 t ikke godkendt · fristen var 5. januar");
     const all = monthPeople("2026-12", [BO], []);
-    expect(spaced(hoursSays(da, "da", at("2027-01-06"), all))).toBe("December 2026: alle 14,5 t er godkendt");
-    expect(spaced(hoursSays(da, "da", at("2027-01-06"), []))).toBe("December 2026: ingen timer");
+    expect(spaced(hoursSays(da, "da", at("2027-01-06"), all))).toBe("14,5 t godkendt");
+    expect(spaced(hoursSays(da, "da", at("2027-01-06"), []))).toBe("Ingen timer");
   });
 
   it("days taken: their hours, each person's and in all, and from how many people", () => {

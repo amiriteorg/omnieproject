@@ -1,5 +1,6 @@
 import { type DesktopUi, fill, formatDateTime, formatMoney, formatMonth, formatPercent, type Lang, LOCALES } from "@omnie/localization";
 import { useState } from "react";
+import { FromExcel } from "../components/from-excel.tsx";
 import { H3 } from "../components/page.tsx";
 import { Panel, PanelHead, QuietButton } from "../components/panel.tsx";
 import { errorText } from "../components.tsx";
@@ -79,8 +80,12 @@ export function SinceClose({
   const closed = close.projects.find((p) => p.key === row.key) ?? null;
   const unreadableLater = laterUnreadable(close, closing.unreadable);
   const month = formatMonth(lang, close.period);
-  const when = fill(close.restates === null ? t.closes.closedOn : t.closes.restatedOn, {
+  const says = close.madeBy
+    ? { first: t.closes.closedBy, again: t.closes.restatedBy }
+    : { first: t.closes.closedOn, again: t.closes.restatedOn };
+  const when = fill(close.restates === null ? says.first : says.again, {
     month,
+    name: close.madeBy ?? "",
     date: formatDateTime(lang, close.madeAt),
   });
   const thenText = (f: ClosedFigure, show: (amount: string) => string) =>
@@ -120,7 +125,13 @@ export function SinceClose({
 
   return (
     <Panel className="since-close mb-4" aria-labelledby="since-close-title">
-      <PanelHead id="since-close-title" title={t.closes.sectionTitle} description={when} />
+      <PanelHead
+        id="since-close-title"
+        title={t.closes.sectionTitle}
+        description={when}
+        // Both are by the Budgetark's own lines, as a close keeps nothing of e-conomic's.
+        actions={row.sheetPlan ? <FromExcel word={t.kalkyle.excel} /> : undefined}
+      />
       <div className="px-5 pt-3 pb-4">
         {/* A later month whose file can't be read may hold the real last close: what this is set against is said. */}
         {unreadableLater !== null ? (
@@ -163,7 +174,7 @@ export function SinceClose({
               ) : check?.state === "newer" ? (
                 <p className="fingerprint-newer m-0 text-ink-3">{t.closes.newerCalculation}</p>
               ) : check?.state === "no-key" ? (
-                <p className="fingerprint-no-key m-0 text-ink-3">{t.closes.noKey}</p>
+                <p className="fingerprint-no-key m-0 text-ink-3">{closing.shared ? t.closes.noKeyShared : t.closes.noKey}</p>
               ) : check?.state === "not-read-now" ? (
                 <p className="m-0 text-ink-3">{t.closes.notReadNow}</p>
               ) : check?.state === "failed" ? (

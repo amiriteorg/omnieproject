@@ -1,7 +1,7 @@
 import { DOCUMENT_LIMITS, type DocumentAbout, type DocumentType, documentType } from "@omnie/finance";
 import type { DocumentResult, Documents, ErasedDocument, ProjectDocument } from "../documents.ts";
+import { demoPerson } from "../records.ts";
 import { holdsUnsaved } from "../unsaved.ts";
-import { DEMO_PERSON } from "./records.ts";
 
 // The demo's documents (ADR-0013): a few invented ones, drawn when they are opened, and what the person adds, kept in the
 // page's memory with the portal's rules. Nothing is sent, and all of it is gone when the page is.
@@ -101,18 +101,18 @@ const SEEDS: readonly Seed[] = [
     kind: "drawing",
     crew: true,
     daysAgo: 34,
-    by: "Demo",
+    by: "Line Brandt",
     type: "pdf",
     file: drawing("Strandvejen 12", "Altan type A, snit"),
   },
-  { project: "036", name: "Facade mod gården.png", kind: "photo", crew: true, daysAgo: 6, by: "Demo", type: "png", file: facade },
+  { project: "036", name: "Facade mod gården.png", kind: "photo", crew: true, daysAgo: 6, by: "Line Brandt", type: "png", file: facade },
   {
     project: "036",
     name: "Entreprisekontrakt.pdf",
     kind: "contract",
     crew: false,
     daysAgo: 81,
-    by: "Demo",
+    by: "Line Brandt",
     type: "pdf",
     file: contract("Strandvejen 12"),
   },
@@ -122,7 +122,7 @@ const SEEDS: readonly Seed[] = [
     kind: "other",
     crew: false,
     daysAgo: 80,
-    by: "Demo",
+    by: "Line Brandt",
     link: "https://arkitekt.example.com/strandvejen-12",
   },
   {
@@ -131,7 +131,7 @@ const SEEDS: readonly Seed[] = [
     kind: "drawing",
     crew: true,
     daysAgo: 21,
-    by: "Demo",
+    by: "Line Brandt",
     type: "pdf",
     file: drawing("Østerbrogade 88", "Altan type B, snit"),
   },
@@ -141,7 +141,7 @@ const SEEDS: readonly Seed[] = [
     kind: "contract",
     crew: false,
     daysAgo: 60,
-    by: "Demo",
+    by: "Line Brandt",
     type: "pdf",
     file: contract("Østerbrogade 88"),
   },
@@ -151,7 +151,7 @@ const SEEDS: readonly Seed[] = [
     kind: "drawing",
     crew: true,
     daysAgo: 12,
-    by: "Demo",
+    by: "Line Brandt",
     type: "pdf",
     file: drawing("Valby Langgade 60", "Værn og beslag"),
   },
@@ -215,7 +215,7 @@ export function demoDocuments(now: () => Date): Documents {
         type,
         size: copy?.length ?? null,
         createdAt: now().toISOString(),
-        createdByName: DEMO_PERSON.name,
+        createdByName: demoPerson().name,
         mine: true,
       };
       kept.set(id, { head, file: copy ? () => copy : null });
@@ -232,7 +232,7 @@ export function demoDocuments(now: () => Date): Documents {
       const it = kept.get(id);
       if (!it) return gone();
       kept.delete(id);
-      erased.unshift({ id, project: it.head.project, at: now().toISOString(), byName: DEMO_PERSON.name, note });
+      erased.unshift({ id, project: it.head.project, at: now().toISOString(), byName: demoPerson().name, note });
       return { ok: true, value: null };
     },
   };

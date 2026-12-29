@@ -7,7 +7,7 @@ import type { Phase, Phases } from "./phases.ts";
 
 /** "omnie": a revised budget set in Omnie in place of the Budgetark's own (lib/adjust.ts); "budget": the project's budget
  * approved in Omnie, where it has no Budgetark (lib/own-projects.ts). The webview's alone, never sent by Rust. */
-export type Source = "budgetark" | "economic" | "calculated" | "omnie" | "budget";
+export type Source = "budgetark" | "economic" | "calculated" | "omnie" | "budget" | "plan";
 /** "commitments-unreadable" and "commitments-not-read": the webview's alone, never sent by Rust: a forecast while the
  * commitments it counts can't be read, or aren't read yet (lib/forecast.ts). */
 export type Missing =
@@ -24,7 +24,16 @@ export type Missing =
 export type Figure =
   | { readonly state: "known"; readonly amount: string; readonly source: Source }
   | { readonly state: "missing"; readonly reason: Missing };
-export type Status = "over-budget" | "needs-attention" | "economic-not-read" | "no-budgetark" | "not-in-economic" | "closed" | "on-track";
+export type Status =
+  | "over-budget"
+  | "needs-attention"
+  | "economic-not-read"
+  | "no-budgetark"
+  | "not-in-economic"
+  /** The webview's alone (lib/unconnected.ts): a budget, and nothing that says what is spent. */
+  | "budget-only"
+  | "closed"
+  | "on-track";
 
 export interface Plan {
   readonly number: string;
@@ -341,6 +350,9 @@ export interface PlanMonth {
 }
 
 export interface Finances {
+  /** What e-conomic has booked on none of the lines, where theirs are its own (lib/booked.ts); null where all of it is on one,
+   * and absent where the lines are the sheet's. Never from Rust. */
+  readonly unplaced?: string | null;
   readonly groups: readonly CostGroup[];
   readonly total: CostFigures;
   /** Every line's steps added up; absent as a line's are. */
@@ -379,6 +391,12 @@ export interface EconomicRef {
   readonly byNumber: boolean;
 }
 
+/** An instalment marked invoiced: how much, and the day it was planned for ("YYYY-MM-DD"), or null. */
+export interface PlanMark {
+  readonly due: string | null;
+  readonly amount: string;
+}
+
 export interface ProjectRow {
   readonly key: string;
   readonly number: string;
@@ -398,9 +416,19 @@ export interface ProjectRow {
   /** The project's open commitments recorded in Omnie (commitments.rs, lib/commitments.ts), which its forecast counts, or why
    * they aren't known; the webview's alone, never from Rust and never sent anywhere. */
   readonly commitments?: readonly Commitment[] | CommitmentsUnknown;
-  /** What the project's budget approved in Omnie sells it for and lets it cost, where it has no Budgetark
+  /** The Budgetark's plan as it is, where `plan` has e-conomic's booked costs on its lines (lib/booked.ts); the webview's
+   * alone, never from Rust. */
+  readonly sheetPlan?: Plan;
+  /** What the project's budget approved in Omnie sells it for and lets it cost, where it counts by no Budgetark
    * (lib/own-projects.ts); the webview's alone, never from Rust. */
   readonly budget?: { readonly revenue: Figure; readonly cost: Figure };
+  /** The instalments its payment plan in Omnie has marked invoiced, where nothing else says what is (lib/own-projects.ts). */
+  readonly marks?: readonly PlanMark[];
+  /** The months ("2026-11") its payment plan in Omnie has instalments in, invoiced or not, each once (lib/own-projects.ts). */
+  readonly instalmentMonths?: readonly string[];
+  /** Its Budgetark, where the office is done with it and its budget in Omnie counts (lib/own-projects.ts): nothing here is
+   * from it. The webview's alone, never from Rust. */
+  readonly doneWith?: Plan;
 }
 
 /** A project's budget edits: what the Budgetark itself says, and the edits that can't be used. */
@@ -707,8 +735,10 @@ export interface NewClose {
   readonly projects: readonly ClosedProject[];
 }
 export interface Close extends NewClose {
-  /** When it was made, in UTC ("2026-12-13T10:40:12Z"); no person's name. */
+  /** When it was made, in UTC ("2026-12-13T10:40:12Z"). */
   readonly madeAt: string;
+  /** Who made it, where the closes are the organization's (lib/shared-kept.ts); on a computer's own, no one is named. */
+  readonly madeBy?: string | null;
 }
 /** Every close, in the order made, never changed or removed, and which save of the file they are. */
 export interface Closes {
@@ -754,10 +784,11 @@ export interface LineRef {
   readonly number: string | null;
   readonly name: string;
 }
-/** A line's revised budget set in Omnie (budget_edits.rs), kept on this computer only: the project's number, with its
+/** A line's revised budget set in Omnie, the organization's where someone is signed in (lib/shared-kept.ts), else on this computer
+ * only (budget_edits.rs): the project's number, with its
  * name and Budgetark file as they were then, the amount (an exact decimal, zero or more, to the øre), an optional
  * note, the Budgetark's own figure when it was set (null for a blank cell), and when (UTC). Never written to the
- * Budgetark, never sent anywhere. */
+ * Budgetark, never sent to e-conomic or an AI. */
 export interface BudgetEdit {
   readonly project: string;
   readonly projectName: string;

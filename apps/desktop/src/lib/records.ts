@@ -10,8 +10,10 @@ import type {
   StadeProblem,
   SubcontractProblem,
 } from "@omnie/finance";
-import { holds } from "./held.ts";
+import { DEMO_PEOPLE, type DemoPerson } from "./demo-people.ts";
 import { capabilities } from "./ipc.ts";
+
+export * from "./record-roles.ts";
 
 // The organization's records (ADR-0010), from the page: a calculation and its offer, a budget and its revisions, a change
 // order, a payment plan, a stade, a project's crew and a person's hours. On the portal (the web build) they are the
@@ -188,6 +190,27 @@ export interface QuoteRow {
   readonly number: string | null;
 }
 
+/** Something done to a record (`/api/records-audit`): made, saved or approved, by whom and when. `title`, `project` and `note`
+ * null where the role doesn't read the kind. */
+export interface AuditEvent {
+  readonly seq: number;
+  readonly at: string;
+  readonly actor: string;
+  readonly actorName: string;
+  readonly action: "create" | "save" | "approve";
+  readonly kind: string;
+  readonly id: string;
+  readonly title: string | null;
+  readonly project: string | null;
+  readonly version: number;
+  /** An approval's: the role it was made in. */
+  readonly role: string | null;
+  /** A save's note, or why it was approved. */
+  readonly note: string | null;
+}
+/** The most of them the portal gives at once. */
+export const AUDIT_AT_ONCE = 500;
+
 export interface Records {
   /** A kind's records, of one project and about one person (`subject`, module 7) where asked; a role that reaches only its
    * own records of the kind gets those, whatever was asked. */
@@ -196,6 +219,10 @@ export interface Records {
     project?: string,
     subject?: string,
   ): Promise<Result<{ readonly records: readonly RecordHead[]; readonly names: Names }>>;
+  /** Every record of a kind as it stands, with its body: for what a list needs of all projects at once. */
+  whole(
+    kind: string,
+  ): Promise<Result<{ readonly records: readonly { readonly head: RecordHead; readonly body: unknown }[]; readonly names: Names }>>;
   get(kind: string, id: string, version?: number): Promise<Result<StoredRecord>>;
   history(kind: string, id: string): Promise<Result<readonly VersionInfo[]>>;
   create(kind: string, draft: Draft): Promise<Result<Written>>;
@@ -217,6 +244,9 @@ export interface Records {
   hoursCost(project: string): Promise<Result<HoursCost>>;
   /** Every calculation with its quote, newest first. `cut`: there are more than were read. */
   quotes(): Promise<Result<{ readonly quotes: readonly QuoteRow[]; readonly cut: boolean; readonly names: Names }>>;
+  /** What has been done to the organization's records, newest first, `AUDIT_AT_ONCE` at a time: `before` a `seq`, what was done
+   * before that. */
+  audit(before?: number): Promise<Result<readonly AuditEvent[]>>;
   /** The number a calculation's offers have, "2026-014"; null until one is made. */
   offerNumber(calculation: string): Promise<Result<string | null>>;
   /** The same, given now if it has none: the year's next, once and for good. */
@@ -232,132 +262,15 @@ export interface Records {
   ): Promise<Result<{ readonly kept: boolean; readonly customer: Customer }>>;
 }
 
-/** The roles that may change and approve calculations, as the portal has them (apps/portal/src/records.ts). The page
- * offers by these; the portal decides. */
-export const CALCULATION_ROLES = {
-  write: ["management", "finance", "project-manager", "sales"],
-  approve: ["management", "finance"],
-} as const satisfies Record<string, readonly string[]>;
-
-/** And where a calculation's quote stands: by who writes calculations, never approved. */
-export const QUOTE_ROLES = {
-  write: CALCULATION_ROLES.write,
-  approve: [],
-} as const satisfies Record<string, readonly string[]>;
-
-/** And a project's budgets (module 3): kept by who runs the project, approved by management or finance. */
-export const BUDGET_ROLES = {
-  write: ["management", "finance", "project-manager"],
-  approve: ["management", "finance"],
-} as const satisfies Record<string, readonly string[]>;
-
-/** And a project's change orders (module 4): kept by who runs the project, and signed (approved) by them too, or by
- * management or finance. */
-export const CHANGE_ORDER_ROLES = {
-  write: ["management", "finance", "project-manager"],
-  approve: ["management", "finance", "project-manager"],
-} as const satisfies Record<string, readonly string[]>;
-
-/** And a project's payment plan (module 5): kept by who runs the project and who invoices. Never approved: it is kept as
- * it changes, each save a version, as the invoicing it plans goes on. */
-export const PAYMENT_PLAN_ROLES = {
-  write: ["management", "finance", "project-manager"],
-  approve: [],
-} as const satisfies Record<string, readonly string[]>;
-
-/** And a project's stade (module 6): kept by who runs the project, and finance. Never approved: each month adds to it,
- * each save a version; the monthly close keeps what a month's figures were. */
-export const STADE_ROLES = {
-  write: ["management", "finance", "project-manager"],
-  approve: [],
-} as const satisfies Record<string, readonly string[]>;
-
-/** Who is on a project (module 7): kept by who runs it. Never approved. */
-export const CREW_ROLES = {
-  write: ["management", "project-manager"],
-  approve: [],
-} as const satisfies Record<string, readonly string[]>;
-
-/** The organization's crew plan (Bemanding): changed by who runs the projects and finance, read by sales too, as the
- * portal has it (PLAN_READERS, PLAN_WRITERS). One plan, so no kind of record. */
-export const CREW_PLAN_ROLES = {
-  read: ["management", "finance", "project-manager", "sales"],
-  write: ["management", "finance", "project-manager"],
-} as const satisfies Record<string, readonly string[]>;
-
-/** A person's month of hours (module 7): a fitter keeps their own, who runs the projects anyone's; approved by them, never
- * by the fitter, and frozen once approved. */
-export const TIMESHEET_ROLES = {
-  write: ["management", "project-manager", "fitter"],
-  approve: ["management", "project-manager"],
-} as const satisfies Record<string, readonly string[]>;
-
-/** A person's hours approved by a period other than the month (the organization's settings): made by who approves a
- * month, kept as made, never approved again. */
-export const HOURS_APPROVAL_ROLES = {
-  write: ["management", "project-manager"],
-  approve: [],
-} as const satisfies Record<string, readonly string[]>;
-
-/** Who in the office reads everyone's timesheets (Timer): the portal gives a fitter only their own. */
-export const TIMESHEET_READERS: readonly string[] = ["management", "finance", "project-manager", "auditor"];
-
-/** What an hour costs (module 7): kept by management and finance alone. */
-export const RATES_ROLES = {
-  write: ["management", "finance"],
-  approve: [],
-} as const satisfies Record<string, readonly string[]>;
-
-/** A firm's subcontract on a project (module 8): kept by who runs the project and finance. Never approved. */
-export const SUBCONTRACT_ROLES = {
-  write: ["management", "finance", "project-manager"],
-  approve: [],
-} as const satisfies Record<string, readonly string[]>;
-
-/** A subcontractor's invoice (module 8): approved for what the work justifies, which freezes it, by the same. */
-export const SUBCONTRACT_INVOICE_ROLES = {
-  write: ["management", "finance", "project-manager"],
-  approve: ["management", "finance", "project-manager"],
-} as const satisfies Record<string, readonly string[]>;
-
-/** How the organization works (2026-12-21): kept by its administrator and management, read by the office. Never
- * approved. */
-export const SETTINGS_ROLES = {
-  write: ["organization-admin", "management"],
-  approve: [],
-} as const satisfies Record<string, readonly string[]>;
-
-const ROLES = {
-  calculation: CALCULATION_ROLES,
-  quote: QUOTE_ROLES,
-  budget: BUDGET_ROLES,
-  "change-order": CHANGE_ORDER_ROLES,
-  "payment-plan": PAYMENT_PLAN_ROLES,
-  stade: STADE_ROLES,
-  crew: CREW_ROLES,
-  timesheet: TIMESHEET_ROLES,
-  "hours-approval": HOURS_APPROVAL_ROLES,
-  rates: RATES_ROLES,
-  subcontract: SUBCONTRACT_ROLES,
-  "subcontract-invoice": SUBCONTRACT_INVOICE_ROLES,
-  settings: SETTINGS_ROLES,
-} as const;
-export type RecordKind = keyof typeof ROLES;
-
-export const mayWrite = (role: string | null, kind: RecordKind = "calculation"): boolean => holds(role, ROLES[kind].write);
-export const mayApprove = (role: string | null, kind: RecordKind = "calculation"): boolean => holds(role, ROLES[kind].approve);
-
 let demo: Promise<Records> | null = null;
-/** The fitter the demo can be seen as (module 7): invented, as the demo's four other fitters are. */
-export const DEMO_FITTER = { id: "demo-fitter", name: "Mads Kjær" } as const;
+/** Who the demo is seen as (demo/records.ts). */
+let demoActor: DemoPerson = DEMO_PEOPLE[0];
 
-/** Who the demo is seen as (demo/records.ts): the office, or the fitter whose page is Mine timer (module 7). */
-let demoActor: "office" | "fitter" = "office";
-
-/** The demo only: sees it as the office or as its fitter from the next request on. */
-export function actInDemo(as: "office" | "fitter"): void {
+/** The demo only: sees it as this person from the next request on. */
+export function actInDemo(as: DemoPerson): void {
   demoActor = as;
 }
+export const demoPerson = (): DemoPerson => demoActor;
 
 /** The records this build has: the demo's, the portal's for the organization the page shows (`orgId`, from the portal
  * session), or none (the desktop app, or a web page with no one signed in). Loaded when first asked for, so the first screen
@@ -373,6 +286,18 @@ export async function recordsHere(orgId: string | null): Promise<Records | null>
     );
     return demo;
   }
-  if (capabilities.browserStorage && orgId !== null) return (await import("./web/records.ts")).webRecords(orgId);
+  if (capabilities.browserStorage && orgId !== null) {
+    const [{ keptRecords }, { watchRecords }] = await Promise.all([import("./web/kept-records.ts"), import("./web/watch-records.ts")]);
+    // One for the page, so what one place read the next has; another organization's, and the one before is let go of.
+    if (portal?.orgId !== orgId) {
+      portal?.stop();
+      const records = keptRecords(orgId);
+      portal = { orgId, records, stop: watchRecords(records) };
+    }
+    return portal.records;
+  }
+  portal?.stop();
+  portal = null;
   return null;
 }
+let portal: { readonly orgId: string; readonly records: Records; readonly stop: () => void } | null = null;

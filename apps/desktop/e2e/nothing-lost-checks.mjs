@@ -131,8 +131,7 @@ await part("rows from Excel", async () => {
 
 await part("a filter's two limits", async () => {
   const pg = await open("projekter");
-  const list = pg.getByRole("button", { name: /som ark/i }).first();
-  if (await list.count()) await list.click();
+  await pg.getByRole("button", { name: "Vis som ark" }).click();
   await pg.getByRole("grid").waitFor();
   await pg.locator('.grid-head button[title="Solgt"]').click();
   await pg.locator('input[name="from"]').fill("1.000.000");

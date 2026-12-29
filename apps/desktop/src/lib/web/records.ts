@@ -11,6 +11,7 @@ import {
   SUBCONTRACT_PROBLEMS,
 } from "@omnie/finance";
 import type {
+  AuditEvent,
   AwayDays,
   Customer,
   Draft,
@@ -30,13 +31,25 @@ import type {
   Work,
   Written,
 } from "../records.ts";
+import { AUDIT_AT_ONCE } from "../records.ts";
 
 // The organization's records on the portal (ADR-0010), from the web build's page: /api/records, same origin, with the
 // session's cookie. The browser adds the portal's Origin to every write, which the portal requires. Every request names the
 // organization the page shows; if another tab has switched the session since, the portal refuses it before anything is read
 // or written ("organization-changed"), and an answer for another organization is not taken. Nothing is kept here.
 
-type Fetch = (url: string, init: RequestInit) => Promise<Response>;
+export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
+
+/** The portal's records, and what lib/web/kept-records.ts asks of it for the pages' sake. */
+export interface PortalRecords extends Records {
+  /** These records whole, by ID; one that isn't there, or isn't the person's to see, is left out. `cut`: ask again for the
+   * rest. At most `AT_ONCE`. */
+  many(kind: string, ids: readonly string[]): Promise<Result<{ readonly records: readonly StoredRecord[]; readonly cut: boolean }>>;
+  /** Asks whether anything has been written: the answer is its mark (`omnie-mark`), and nothing else. */
+  mark(): Promise<Result<true>>;
+}
+/** As many records as the portal gives by ID at once. */
+export const AT_ONCE = 100;
 
 const base: RequestInit = { credentials: "same-origin", cache: "no-store", redirect: "error" };
 const KIND = /^[a-z-]{1,40}$/;
@@ -108,11 +121,14 @@ async function call<T>(
   return { ok: true, value: read(body) };
 }
 
-const json = (method: string, payload: unknown): RequestInit => ({
-  method,
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify(payload),
-});
+/** What a browser sends on after its page is gone: 64 kB of it in all. */
+const KEPT_ALIVE = 60_000;
+const json = (method: string, payload: unknown): RequestInit => {
+  const body = JSON.stringify(payload);
+  // Saved as the page is put away (Mine timer on a phone locked): sent whole, though the page sleeps meanwhile.
+  const away = typeof document !== "undefined" && document.visibilityState === "hidden" && body.length < KEPT_ALIVE;
+  return { method, headers: { "content-type": "application/json" }, body, ...(away ? { keepalive: true } : {}) };
+};
 
 /** A project the person is on, as the portal answers it; anything else is left out. */
 function work(item: unknown): Work[] {
@@ -212,12 +228,40 @@ function quoteRow(item: unknown): QuoteRow[] {
   ];
 }
 
+const ACTIONS: ReadonlySet<unknown> = new Set(["create", "save", "approve"]);
+/** Something done to a record as the portal answers it; anything else is left out. */
+function auditEvent(item: unknown): AuditEvent[] {
+  const e = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+  const text = (v: unknown) => (typeof v === "string" ? v : null);
+  return Number.isSafeInteger(e.seq) &&
+    Number.isInteger(e.version) &&
+    ACTIONS.has(e.action) &&
+    [e.at, e.actor, e.actorName, e.kind, e.id].every((v) => typeof v === "string")
+    ? [
+        {
+          seq: e.seq as number,
+          at: e.at as string,
+          actor: e.actor as string,
+          actorName: e.actorName as string,
+          action: e.action as AuditEvent["action"],
+          kind: e.kind as string,
+          id: e.id as string,
+          title: text(e.title),
+          project: text(e.project),
+          version: e.version as number,
+          role: text(e.role),
+          note: text(e.note),
+        },
+      ]
+    : [];
+}
+
 const names = (body: Record<string, unknown>): Names => (typeof body.names === "object" && body.names ? (body.names as Names) : {});
 const written = (body: Record<string, unknown>): Written => ({ record: body.record as RecordHead, names: names(body) });
 
 /** The portal's records for the page showing organization `orgId`. A kind or ID the portal wouldn't take is refused here,
  * before any request. */
-export function webRecords(orgId: string, fetcher: Fetch = (url, init) => fetch(url, init)): Records {
+export function webRecords(orgId: string, fetcher: Fetch = (url, init) => fetch(url, init)): PortalRecords {
   const path = (kind: string, id?: string, action?: string) => {
     if (!KIND.test(kind) || (id !== undefined && !ID.test(id))) return null;
     return `/api/records/${kind}${id ? `/${id}` : ""}${action ? `/${action}` : ""}`;
@@ -236,6 +280,26 @@ export function webRecords(orgId: string, fetcher: Fetch = (url, init) => fetch(
         names: names(b),
       }));
     },
+    async whole(kind) {
+      const at = path(kind);
+      if (!at) return refused();
+      const records: { head: RecordHead; body: unknown }[] = [];
+      const known: Record<string, string> = {};
+      // A part at a time, each after the last ID of the one before.
+      for (let after = ""; ; after = records.at(-1)?.head.id ?? "") {
+        const part = await call(fetcher, orgId, `${at}?after=${after}`, {}, (b) => ({
+          records: (b.records ?? []) as { head: RecordHead; body: unknown }[],
+          names: names(b),
+          cut: b.cut === true,
+        }));
+        if (!part.ok) return part;
+        records.push(...part.value.records);
+        Object.assign(known, part.value.names);
+        if (!part.value.cut) return { ok: true, value: { records, names: known } };
+        // Said to be more, and none given: not taken for the whole.
+        if (part.value.records.length === 0) return { ok: false, failure: { code: "unexpected" } };
+      }
+    },
     get(kind, id, version) {
       const at = path(kind, id);
       if (!at) return Promise.resolve(refused());
@@ -246,6 +310,17 @@ export function webRecords(orgId: string, fetcher: Fetch = (url, init) => fetch(
         body: b.body,
         names: names(b),
       })) as Promise<Result<StoredRecord>>;
+    },
+    many(kind, ids) {
+      const at = path(kind);
+      if (!at || ids.length === 0 || ids.length > AT_ONCE || !ids.every((id) => ID.test(id))) return Promise.resolve(refused());
+      return call(fetcher, orgId, `${at}?ids=${ids.join(",")}`, {}, (b) => ({
+        records: (Array.isArray(b.records) ? b.records : []).map((r) => ({ ...(r as StoredRecord), names: names(b) })),
+        cut: b.cut === true,
+      }));
+    },
+    mark() {
+      return call(fetcher, orgId, "/api/records-mark", {}, () => true as const);
     },
     history(kind, id) {
       const at = path(kind, id, "history");
@@ -316,6 +391,10 @@ export function webRecords(orgId: string, fetcher: Fetch = (url, init) => fetch(
         cut: b.cut === true,
         names: names(b),
       }));
+    },
+    audit(before) {
+      const query = `limit=${AUDIT_AT_ONCE}${before === undefined ? "" : `&before=${before}`}`;
+      return call(fetcher, orgId, `/api/records-audit?${query}`, {}, (b) => (Array.isArray(b.events) ? b.events.flatMap(auditEvent) : []));
     },
     async offerNumber(calculation) {
       if (!ID.test(calculation)) return refused();

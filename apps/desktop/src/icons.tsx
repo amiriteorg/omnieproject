@@ -29,8 +29,11 @@ const PATHS = {
   sources: "M8 3.5v5m8-5v5M6 8.5h12v3a6 6 0 0 1-12 0Zm6 9v3",
   ask: "M4.5 5.5h15v10h-8l-4.5 3.5v-3.5H4.5Z",
   refresh: "M20 12a8 8 0 1 1-2.3-5.7M20 4v4.5h-4.5",
+  history: "M4 12a8 8 0 1 0 2.300-5.700L4 8.500M4 4v4.500h4.500M12 8v4.500l3 1.800",
   back: "m14.5 6-6 6 6 6",
   forward: "m9.5 6 6 6-6 6",
+  // A paper plane: sent.
+  sent: "M20.500 3.500 3.500 10.500l6.500 3 3 6.500ZM10 13.500l4.500-4.500",
   // Two people, one behind the other: the crew.
   // A person and a plus: the organization's people, and inviting more.
   people: "M10 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm-6 8.5a6 6 0 0 1 12 0M19 8v6m-3-3h6",
@@ -74,6 +77,7 @@ const PATHS = {
   keyFigures: "M4 17a8 8 0 0 1 16 0M12 17l4.5-5M3.5 20.5h17",
   // A hard hat: another firm's crew on the job, a subcontractor (module 8).
   subcontract: "M3.5 18h17M5.5 18v-2.5a6.5 6.5 0 0 1 13 0V18M10 9.2V6.5h4v2.7",
+  passkey: "M15 4a5 5 0 1 1-4.4 7.4L4 18v2.5h3V18h2.5v-2.5l2.4-2.2M16.2 7.8h.01",
   remove: "M4.5 7h15M9.5 7V4.5h5V7m-8 0 1 13h9l1-13",
   // A row with one more under it.
   rows: "M4 4.500h16v6H4Zm0 6v6h7M17 14.500v6M14 17.500h6",

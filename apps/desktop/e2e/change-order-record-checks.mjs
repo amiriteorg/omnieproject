@@ -37,7 +37,17 @@ const toPlace = async (pg, name) => {
 };
 const toChangeOrders = async (pg) => {
   await toPlace(pg, /^Tillæg|^Change orders/);
-  await pg.locator(".change-order-records, .change-order-none, .change-order-editor").first().waitFor({ timeout: 15_000 });
+  // Read: until there are own ones the page is the Budgetarks' alone, and it says that it reads while it does.
+  await pg.waitForFunction(
+    () =>
+      document.querySelector(".change-order-records, .change-order-editor") !== null ||
+      (document.querySelector("table.change-order-table") !== null &&
+        ![...document.querySelectorAll("main [role=status]")].some((e) =>
+          /^(Læser aftalesedlerne|Reading the change orders)/.test(e.textContent),
+        )),
+    undefined,
+    { timeout: 15_000 },
+  );
 };
 const kpis = (pg) =>
   pg
@@ -106,24 +116,33 @@ async function approvedBudget(pg) {
   const pg = await page();
   await toChangeOrders(pg);
   const head = await pg.locator(".view-head").first().innerText();
+  const theirs = await pg.locator("table.change-order-table tbody tr").count();
+  const counted = await pg.locator("table.change-order-table tfoot th").innerText();
   check(
-    "Tillæg: no change orders yet, the button to write one, and the Budgetarks' change orders the page's own, their summary and export in the bar",
-    (await pg.getByText("Ingen skrevet i Omnie endnu.").count()) === 1 &&
+    "Tillæg: no change orders yet, the button to write one, and the Budgetarks' change orders the page's own, how many they are in their foot and their export in the bar",
+    (await pg.locator(".change-order-records").count()) === 0 &&
+      (await pg.getByRole("button", { name: "Ny aftaleseddel" }).count()) === 1 &&
       (await pg.getByRole("heading", { name: "I Budgetarkene", level: 2 }).count()) === 1 &&
-      (await pg.locator("table.change-order-table tbody tr").count()) > 0 &&
+      theirs > 0 &&
       (await pg.getByRole("button", { name: /^Eksportér/ }).count()) === 1 &&
       (await pg
         .locator(".page-bar")
         .getByRole("button", { name: /^Eksportér/ })
         .count()) === 1 &&
-      /tillæg i \d+ projekter/.test(head),
-    head,
+      counted === `${theirs} tillæg`,
+    `${head} | ${theirs} | ${counted}`,
   );
-
-  const [none, sheets] = await Promise.all(
-    [pg.locator(".change-order-none"), pg.locator("table.change-order-table")].map((x) => x.evaluate((e) => e.getBoundingClientRect().top)),
+  const [says, sheets] = await Promise.all(
+    [pg.locator(".change-orders-say"), pg.locator("table.change-order-table")].map((x) => x.evaluate((e) => e.getBoundingClientRect().top)),
   );
-  check("…and what the Budgetarks say comes first, the line that none is written yet under it", sheets < none, `${sheets} ${none}`);
+  check("…and what the Budgetarks say comes first, their list under it", says < sheets, `${says} ${sheets}`);
+  // Who presses Ny aftaleseddel, or looks for one they wrote, is told that Omnie has none: the list shown is the Budgetarks'.
+  check(
+    "…and it is said that none is written in Omnie yet",
+    // Whose the list is stands over it: the Budgetarks', the only heading there is, and nothing of Omnie's.
+    (await pg.locator("main h2:visible").allInnerTexts()).join() === "I Budgetarkene",
+    (await pg.locator("main h2:visible").allInnerTexts()).join(),
+  );
 
   // The audit of 2026-12-22: 036's Budgetark has nr. 1 and nr. 02, and a new one was given 1 again.
   await pg.getByRole("button", { name: "Ny aftaleseddel" }).click();
@@ -138,9 +157,18 @@ async function approvedBudget(pg) {
   // Written: the project chosen gives its next number, the first; the line the budget has is named as the budget names it.
   await pg.getByRole("button", { name: "Ny aftaleseddel" }).click();
   await pg.locator(".change-order-editor").waitFor();
+  const number = pg.getByLabel("Nummer", { exact: true });
   check(
-    "a new one starts without a project, and says so",
-    (await flaws(pg)).join(",") === "no-project,no-number",
+    "a new one starts without a project, and nothing is found wrong before a word is written",
+    (await pg.getByLabel("Projekt", { exact: true }).inputValue()) === "" &&
+      (await flaws(pg)).length === 0 &&
+      (await number.getAttribute("aria-invalid")) === null,
+    (await flaws(pg)).join(","),
+  );
+  await pg.getByRole("textbox", { name: "Hvad der er aftalt" }).fill("Ekstra");
+  check(
+    "a word written, it says that it has no project and no number",
+    (await flaws(pg)).join(",") === "no-project,no-number" && (await number.getAttribute("aria-invalid")) === "true",
     (await flaws(pg)).join(","),
   );
   await pg.getByLabel("Projekt", { exact: true }).selectOption({ label: "048 Lyngby Hovedgade 22" });
@@ -294,7 +322,7 @@ async function approvedBudget(pg) {
   const answer = pg.locator(".change-order-records-say");
   check(
     "the page's answer comes first, over both lists, and larger than the Budgetarks' own",
-    (await answer.innerText()) === "1 underskreven aftaleseddel er ikke i budgettet endnu" &&
+    (await answer.innerText()) === "1 underskrevet, ikke i budgettet" &&
       (await answer.evaluate((el) => {
         const theirs = document.querySelector(".change-orders-say");
         const size = (e) => Number.parseFloat(getComputedStyle(e).fontSize);
@@ -302,8 +330,8 @@ async function approvedBudget(pg) {
       })),
     await answer.innerText(),
   );
-  const summary = await pg.locator(".view-head").first().innerText();
-  check("the page says how many, and the drafts", summary.includes("2 aftalesedler") && summary.includes("1 kladde"), summary);
+  const summary = (await pg.locator(".change-order-records .tabs").innerText()).replace(/\s+/g, " ");
+  check("the page says how many, and the drafts", /^Alle 2 /.test(summary) && /(^| )Kladder 1$/.test(summary), summary);
   await pg
     .getByRole("radio", { name: /Underskrevet/ })
     .or(pg.getByRole("button", { name: /^Underskrevet\s*1/ }))
@@ -374,11 +402,11 @@ async function approvedBudget(pg) {
   );
   await toList(pg);
   const row = await pg.locator('table.change-order-records-table tbody tr[data-status="signed"]').innerText();
-  const listHead = await pg.locator(".view-head").first().innerText();
+  const listSays = await pg.locator(".change-order-records-say").innerText();
   check(
     "the list says it isn't in the budget, and how many signed aren't",
-    row.includes("Ikke i budgettet endnu") && listHead.includes("1 underskreven ikke i budgettet"),
-    `${row} | ${listHead}`,
+    row.includes("Ikke i budgettet endnu") && listSays === "1 underskrevet, ikke i budgettet",
+    `${row} | ${listSays}`,
   );
 
   // The project's page: what isn't in the budget, what it would do, and the press that makes the revision.
@@ -441,17 +469,17 @@ async function approvedBudget(pg) {
   // Approved: in the budget, on Tillæg and the project's page alike.
   await toChangeOrders(pg);
   const inBudget = await pg.locator('table.change-order-records-table tbody tr[data-status="signed"]').innerText();
-  const headNow = await pg.locator(".view-head").first().innerText();
+  const saysNow = await pg.locator(".change-order-records-say").innerText();
   await pg.locator("table.change-order-records-table").getByRole("button", { name: "1", exact: true }).click();
   await pg.locator(".change-order-budget").waitFor();
   const said = await pg.locator(".change-order-budget").innerText();
   check(
-    "approved, it is in the budget: the list, the page's summary and the change order say so",
+    "approved, it is in the budget: the list, the page's answer and the change order say so",
     inBudget.includes("I budgettet") &&
-      !headNow.includes("ikke i budgettet") &&
+      saysNow === "Intet venter på kunden" &&
       said.includes("Den er med i projektets budget, Revision 1.") &&
       (await pg.getByRole("button", { name: "Lav revision med den" }).count()) === 0,
-    `${inBudget} | ${said}`,
+    `${inBudget} | ${saysNow} | ${said}`,
   );
   await toPlace(pg, /^Projekter/);
   await pg.getByRole("heading", { name: "Projekter", level: 1 }).waitFor();
@@ -472,14 +500,14 @@ async function approvedBudget(pg) {
   await pg.getByRole("button", { name: "EN", exact: true }).click();
   await toChangeOrders(pg);
   await pg.getByRole("heading", { name: "Change orders", level: 1 }).waitFor();
-  const list = await pg.locator(".change-order-none").innerText();
+  const list = await pg.locator(".change-order-list thead").innerText();
   await pg.getByRole("button", { name: "New change order" }).click();
   await pg.locator(".change-order-editor").waitFor();
   await pg.getByLabel("Project", { exact: true }).selectOption({ label: "048 Lyngby Hovedgade 22" });
   const editor = await pg.locator(".change-order-editor").innerText();
   check(
     "in English",
-    list.includes("None written in Omnie yet") &&
+    /Project\s+Change order\s+Amount\s+Signed\s+Invoiced/.test(list) &&
       (await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: change order 1" }).count()) === 1 &&
       editor.includes("Price to the customer") &&
       editor.includes("Nothing to look at."),

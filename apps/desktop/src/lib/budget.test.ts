@@ -316,7 +316,7 @@ describe("a budget's signed change orders (module 4)", () => {
     const got = sold ? await records.get("calculation", sold.id) : null;
     const read = got?.ok ? readCalculation(got.value.body) : null;
     if (!sold || !read?.ok) throw new Error("no sold calculation");
-    const made = budgetFromCalculation(read.calculation, calculate(read.calculation), { id: sold.id, version: sold.version });
+    const made = budgetFromCalculation(read.calculation, calculate(read.calculation), { id: sold.id, version: sold.version }, "Rest");
     if (!made.ok) throw new Error(made.reason);
     expect(await budgetsInForce(records)).toEqual(new Map());
     const first = await records.create("budget", { title: "Budget", project: "048", body: made.budget, note: null });

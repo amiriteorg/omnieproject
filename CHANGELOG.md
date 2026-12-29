@@ -6,6 +6,54 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **The app hands the job on.** I dag shows each role what the one before them left: a won offer without a budget, a signed extra missing from the budget,
+  an instalment to invoice, invoices and hours to approve. All that needs no look is approved in one press. It is offered to the four office roles; an auditor
+  opens on Projekter.
+- **Pages open at once.** What was read is drawn from memory and a colleague's change comes by itself. With 60 projects, I dag on a slow phone made 1,416
+  requests and took 46 seconds; it now takes under half a second with none.
+- **Omnie works with neither e-conomic nor a Budgetark.** A project has a page from the day it is won, and its plan, stade and crew are made from there. The
+  figures are what its own budget, payment plan and stade say. A calculation approved without budget lines becomes a budget too, where it was refused.
+- **Find, tick and act on several.** Tilbud, Kalkulationer, Tillæg, Stade, Betalingsplaner and Underentreprenører are searched by a word or an amount
+  (">500 t") and filtered by what their rows have in common. Several rows are ticked and given a salesperson, a follow-up day or an approval together, with
+  Fortryd. The export has what is shown and says so. The office's own change orders can be exported.
+- **A spreadsheet that is quick to read.** Fremhæv marks a column with bars, colours, lights, the largest or what stands twice, as Excel's own rules. Læs
+  gives a bare sheet heads, totals and columns that stand out without changing the file. A project's Budgetark opens the same way, its heads in sight as it
+  is scrolled.
+- **Fewer words, clearer colours, one scale.** New green, red and chart colours, checked for contrast and colour blindness; one 4px step, five corner sizes
+  and six type sizes. A page has about a fifth fewer words on its first screen. A project's ring says one figure; the work done stands under its name.
+- **Who an offer is from.** CVR number, address, phone and e-mail are written once in Indstillinger and stand on offers and change orders (ADR-0010,
+  amendment 10).
+- **An offer can be sent as a link.** An opened offer, calculation, budget, plan, stade or change order has its own address, and a reload stays on it.
+- **Eight people in the demo.** It is seen as any of them, by the portal's own role rules. The menu says who is signed in, a place that isn't the role's says
+  whose it is, and Historik shows what has been done.
+- **Omnie asks in its own dialog** before anything that can't be taken back, where it used the browser's. A person who is suspended is sent to the sign-in page
+  at once, and a fitter's page hears of the office's changes. A fitter's typed hours are saved when the phone is put away.
+- **A budget line's whole name on a phone.** In a budget, a calculation's budget lines and an aftaleseddel, a long name takes another line where it was cut.
+- **A budget revised in Omnie counts for the whole office.** What is changed with Justér on a cost line was kept on the computer it was made on, so its
+  forecast was that computer's alone. Signed in, everyone now has it, with who changed the project's budgets last and when. Two people on the same line at once
+  are told, and nothing is written over. What a computer has from before is offered to the office once, on Projekter. The Budgetark is never changed.
+- **A closed project ends at what it cost.** Once a project is closed in e-conomic, its page, Projekter, Nøgletal and the closed months count what it cost,
+  and no longer expect the rest of its budget to be spent or anything on order to come. The page says Lukket instead of Prognose, and what was never spent is
+  a step of its own on the way from the budget to the result. Opened again in e-conomic, it is a forecast again. A month closed before this says where the
+  way of counting has changed.
+- **Orders, phases and closed months are the whole office's.** What is written under Disponeret, a project's phase and Afslut måned were kept on the computer
+  they were made on, so two people saw two forecasts. Signed in, everyone now sees the same, and who changed it and when. Two people on the same project at
+  once are told, and nothing is written over. What a computer has from before is offered to the office once, on Projekter. The cost types put on a budget line
+  in Kalkyle are shared too. Only the fingerprint is still kept of e-conomic's figures in a closed month.
+- **Where Excel and e-conomic disagree, e-conomic's figure shows.** Kalkyle had what is booked in e-conomic on each line, while Overblik, Resultat and
+  every forecast counted with the sheet's own, which may be weeks behind. Now all of them have e-conomic's, and the DG a project is expected to end at counts
+  a line that is already over. What is booked on no line has a row of its own. How far the sheet is behind stands by the project's name as before, and
+  Kalkyle can still show the sheet's own.
+- **The Budgetark's budget counts until you are done with it.** Where a project has both a Budgetark and a budget approved in Omnie, its Budget section now
+  says which of the two counts, and Ledelse and Økonomi can change it in a press. With Omnie's, everything on the project is counted by that budget, for the
+  whole office, and nothing is read from the sheet. The file is left as it is, and a press goes back to it. A closed month now keeps the forecast of a
+  project budgeted in Omnie too.
+- **What the customers owe.** Betalingsplaner says how much is invoiced and not paid over all projects, incl. VAT, and how much of it is past its date: not
+  due, 1 to 30, 31 to 60 or over 60 days. A press lists the invoices, the longest overdue first, and each opens its project's payments. Read from
+  e-conomic as the page opens and not kept. A project that can't be read is named.
+- **Free weeks are seen in Bemanding.** A week someone is free in has a mark on their row, the same as the one by Ledige, so a free person is no longer an
+  empty row. What is booked on no budget line has one name everywhere, Ikke på en linje. Kalkyle's key keeps its colours in Windows' high contrast.
+- **Omnie opens faster.** The first page's code comes in one file and weighs a twelfth less.
 - **A project's documents, built and switched off** (ADR-0013). A project's Filer opens on its contract, drawings and photos: files dropped or
   picked, or a link, their kind guessed and shown before anything is kept. A press on a document shows it to the crew, who find it under their hours. A
   picture opens in the page, any other file is saved, and one is erased only with a reason. The demo has it, in the page's memory. The portal keeps none

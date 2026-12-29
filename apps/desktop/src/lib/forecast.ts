@@ -18,7 +18,8 @@ import { scaled } from "./sort.ts";
 // whether invoiced or booked in e-conomic yet or not, and an unsigned one left out until it is signed (FIN-004; the
 // Betalingsplan's change orders carry no signature and aren't added, which would count a signed one twice). The revised
 // budget may differ from the original one the approved revenue was sold against; that regulation is said as a reason of
-// its own. Exact (BigInt over 10⁻¹² units). A line that can't be read, a total row that can't, lines that don't add up
+// its own. A job closed in e-conomic has ended: it ends at what it cost, with nothing left of its budgets to spend and nothing on
+// order (the owner's decision of 2026-12-27; `isClosed`). Exact (BigInt over 10⁻¹² units). A line that can't be read, a total row that can't, lines that don't add up
 // to it, or a sum beyond 18 whole digits make the forecast missing, never 0 (FIN-011). Worked out here, sent nowhere.
 
 /** The largest sum the reading process holds: 18 whole digits, in 10⁻¹² units (as plans.rs refuses beyond). */
@@ -56,8 +57,20 @@ export interface Forecast {
    * expected cost; null where there is none. */
   readonly unplaced: string | null;
   /** What set the expected cost, for the note under it: the lines (each at its budget, or what it has spent and has on order if
-   * more), e-conomic's booked cost, or the floor of what is booked plus every open commitment. Null where it is missing. */
-  readonly setBy: "lines" | "economic" | "floor" | null;
+   * more), e-conomic's booked cost, or the floor of what is booked plus every open commitment; "closed" where the job has ended,
+   * at what it cost. Null where it is missing. */
+  readonly setBy: "lines" | "economic" | "floor" | "closed" | null;
+}
+
+/** Whether e-conomic has closed the project: it ends at what it cost, wherever that is said. */
+export const isClosed = (row: ProjectRow): boolean => row.economic?.closed === true;
+
+/** What a closed job cost, in units: its cost to date, as its key figure has it. Null where that isn't known, or where nothing was
+ * ever spent on it: a job closed before it was begun didn't end at 0 with all of its sale left, so it is as the plain rule says. */
+function costOfClosed(closed: boolean, spent: Figure | undefined): bigint | null {
+  if (!closed || spent?.state !== "known") return null;
+  const cost = scaled(spent.amount);
+  return cost !== null && cost > 0n ? cost : null;
 }
 
 const none = (cost: Figure, result: Figure): Forecast => ({
@@ -84,17 +97,24 @@ const sameLine = (
 ) => lineKey(a) === lineKey(b);
 
 /** The expected cost and result; `spent` is the project's cost to date as its key figure shows it, and `commitments` the
- * project's open commitments (`ProjectRow.commitments`), or why they aren't known. */
-export function forecast(plan: Plan | null, spent?: Figure, given: readonly Commitment[] | CommitmentsUnknown = []): Forecast {
+ * project's open commitments (`ProjectRow.commitments`), or why they aren't known; `closed` whether the job has ended (`isClosed`). */
+export function forecast(
+  plan: Plan | null,
+  spent?: Figure,
+  given: readonly Commitment[] | CommitmentsUnknown = [],
+  closed = false,
+): Forecast {
   if (!plan) {
     const missing: Figure = { state: "missing", reason: "no-budgetark" };
     return none(missing, missing);
   }
-  if ("unknown" in given) {
+  // Nothing is ordered on a job that has ended, so what is on order needn't be known either.
+  const final = costOfClosed(closed, spent);
+  if (final === null && "unknown" in given) {
     const missing: Figure = { state: "missing", reason: given.unknown };
     return none(missing, missing);
   }
-  const commitments: readonly Commitment[] = given;
+  const commitments: readonly Commitment[] = final !== null || "unknown" in given ? [] : given;
   const f = plan.finances;
   const lines = f.groups.flatMap((g) => g.lines);
   // A sheet whose lines weren't all read, or whose total row can't be, can't be added up line by line.
@@ -151,6 +171,15 @@ export function forecast(plan: Plan | null, spent?: Figure, given: readonly Comm
   if ((f.total.budget.state === "amount" && budget !== totalBudget) || (f.total.toDate.state === "amount" && used !== totalSpent)) {
     return none(incomplete, incomplete);
   }
+  // What e-conomic has booked on none of the lines, where theirs are its own (lib/booked.ts): it has no budget to end within, so
+  // it is added in full, as what is ordered on a line the sheet no longer has is. A credit there takes nothing off the lines.
+  const loose = f.unplaced ? scaled(f.unplaced) : 0n;
+  if (loose === null) return none(incomplete, incomplete);
+  used += loose;
+  if (loose > 0n) {
+    cost += loose;
+    withCommitments += loose;
+  }
   // Never below what e-conomic has booked to date, where the key figure is e-conomic's.
   let raisedTo: string | null = null;
   let booked: bigint | null = null;
@@ -185,6 +214,12 @@ export function forecast(plan: Plan | null, spent?: Figure, given: readonly Comm
   } else {
     withCommitments = cost;
   }
+  if (final !== null) {
+    withCommitments = final;
+    cost = final;
+    raisedTo = null;
+    setBy = "closed";
+  }
   const committed = withCommitments > cost ? decimal(withCommitments - cost) : null;
   cost = withCommitments;
   if (cost >= LIMIT || cost <= -LIMIT) {
@@ -206,8 +241,9 @@ export function forecast(plan: Plan | null, spent?: Figure, given: readonly Comm
  * ends at the budget, or at what is spent and on order if that is more (the audit of 2026-12-26: such a job was in what is sold,
  * and never in the DG). */
 export function forecastOf(row: ProjectRow): Forecast {
-  if (row.plan || !row.budget) return forecast(row.plan, row.costToDate, row.commitments);
-  const given = row.commitments ?? [];
+  if (row.plan || !row.budget) return forecast(row.plan, row.costToDate, row.commitments, isClosed(row));
+  const final = costOfClosed(isClosed(row), row.costToDate);
+  const given = final === null ? (row.commitments ?? []) : [];
   if ("unknown" in given) {
     const missing: Figure = { state: "missing", reason: given.unknown };
     return none(missing, missing);
@@ -222,16 +258,16 @@ export function forecastOf(row: ProjectRow): Forecast {
     if (u === null || u <= 0n) return none(incomplete, incomplete);
     ordered += u;
   }
-  const booked = spent > budget ? spent : budget;
+  const booked = final ?? (spent > budget ? spent : budget);
   const cost = spent + ordered > booked ? spent + ordered : booked;
   const said = {
     regulated: null,
     adjusted: null,
-    raisedTo: spent > budget ? decimal(spent) : null,
+    raisedTo: final === null && spent > budget ? decimal(spent) : null,
     committed: cost > booked ? decimal(cost - booked) : null,
     unplaced: null,
-    setBy: cost > booked ? ("floor" as const) : spent > budget ? ("economic" as const) : ("lines" as const),
-  };
+    setBy: final !== null ? "closed" : cost > booked ? "floor" : spent > budget ? "economic" : "lines",
+  } as const;
   if (revenue === null) return { cost: known(cost), result: incomplete, ratio: null, ...said };
   const result = known(revenue - cost);
   return { cost: known(cost), result, ratio: contributionRatio(result, known(revenue)), ...said };
@@ -239,21 +275,28 @@ export function forecastOf(row: ProjectRow): Forecast {
 
 /** The expected cost by cost type, by the forecast's own rule: what each group's lines end at (each at its budget, or what
  * it has spent and has on order if more), and what of the expected cost is on no line: booked in e-conomic above the lines,
- * or ordered without one. They add up to `forecast`'s cost exactly; null where that isn't known. */
+ * or ordered without one. A job that has ended: what each group cost. They add up to `forecast`'s cost exactly; null where that
+ * isn't known, or where the lines come to more than the job is booked at. */
 export interface CostEnds {
   /** One per group of the plan, in its order. */
   readonly groups: readonly string[];
   readonly unplaced: string;
 }
 
-export function costEnds(plan: Plan | null, spent?: Figure, given: readonly Commitment[] | CommitmentsUnknown = []): CostEnds | null {
-  const f = forecast(plan, spent, given);
-  if (!plan || "unknown" in given || f.cost.state !== "known") return null;
+export function costEnds(
+  plan: Plan | null,
+  spent?: Figure,
+  given: readonly Commitment[] | CommitmentsUnknown = [],
+  closed = false,
+): CostEnds | null {
+  const f = forecast(plan, spent, given, closed);
+  if (!plan || f.cost.state !== "known") return null;
+  const ended = f.setBy === "closed";
   const total = scaled(f.cost.amount);
   if (total === null) return null;
   const lines = plan.finances.groups.flatMap((g) => g.lines);
   const onLine = new Map<CostLine, bigint>();
-  for (const c of given) {
+  for (const c of ended || "unknown" in given ? [] : given) {
     const line = c.line;
     if (line === null) continue;
     const at = lines.filter((l) => sameLine(l, line));
@@ -269,7 +312,7 @@ export function costEnds(plan: Plan | null, spent?: Figure, given: readonly Comm
       const s = units(line.figures.toDate);
       if (b === null || s === null) return null;
       const stands = s + (onLine.get(line) ?? 0n);
-      ends += stands > b ? stands : b;
+      ends += ended || stands > b ? stands : b;
     }
     groups.push(decimal(ends));
     rest -= ends;
@@ -288,9 +331,9 @@ export interface BridgeLine {
 
 /** A step from the original budget's DB to the expected one: what moves it, by how much (signed: below 0 lowers it). */
 export type BridgeStep =
-  /** The sheet's own budget regulated from the original; Omnie's budget edits; e-conomic's booked cost above the lines;
-   * the open commitments (Disponeret), the floor they set included. */
-  | { readonly kind: "regulated" | "adjusted" | "economic" | "committed"; readonly amount: string }
+  /** The sheet's own budget regulated from the original; Omnie's budget edits; what a job that has ended never spent of the lines
+   * within their budget; e-conomic's booked cost above the lines; the open commitments (Disponeret), the floor they set included. */
+  | { readonly kind: "regulated" | "adjusted" | "unspent" | "economic" | "committed"; readonly amount: string }
   /** A cost type (the cost table's group, by its index) with lines past their budget: what they move the DB by together,
    * and its lines, the furthest first (the `max` furthest, the rest as `more`). Pressed, the bridge draws them from its bar. */
   | {
@@ -319,9 +362,11 @@ export function bridge(
   spent?: Figure,
   commitments: readonly Commitment[] | CommitmentsUnknown = [],
   max = 5,
+  closed = false,
 ): Bridge | null {
   if (!plan || plan.revenue == null || plan.costBudgetProject == null) return null;
-  const f = forecast(plan, spent, commitments);
+  const f = forecast(plan, spent, commitments, closed);
+  const ended = f.setBy === "closed";
   if (f.cost.state !== "known" || f.result.state !== "known") return null;
   const revenue = scaled(plan.revenue);
   const original = scaled(plan.costBudgetProject);
@@ -341,7 +386,7 @@ export function bridge(
   ) {
     return null;
   }
-  // Each line where the forecast ends it: past its budget, at what it has spent.
+  // Each line where the forecast ends it: past its budget, at what it has spent; every line there once the job has ended.
   const over: {
     readonly group: number;
     readonly line: number;
@@ -350,6 +395,7 @@ export function bridge(
     readonly by: bigint;
   }[] = [];
   let lines = 0n;
+  let unspent = 0n;
   for (const [gi, g] of plan.finances.groups.entries()) {
     for (const [li, l] of g.lines.entries()) {
       const b = units(l.figures.budget);
@@ -359,7 +405,10 @@ export function bridge(
       if (s > b) {
         lines += s;
         over.push({ group: gi, line: li, number: l.number, name: l.name, by: s - b });
-      } else lines += b;
+      } else {
+        lines += ended ? s : b;
+        if (ended) unspent += b - s;
+      }
     }
   }
   // Stable sorts: two as far keep the sheet's order.
@@ -384,6 +433,7 @@ export function bridge(
       more: rest.length > 0 ? { count: rest.length, amount: decimal(-rest.reduce((n, o) => n + o.by, 0n)) } : null,
     });
   }
+  if (unspent !== 0n) steps.push({ kind: "unspent", amount: decimal(unspent) });
   // What e-conomic has booked above the lines: the cost before the commitments, less the lines.
   const booked = cost - committed - lines;
   if (booked < 0n) return null;
@@ -440,8 +490,9 @@ export function expectedLoss(
   plan: Plan | null,
   spent?: Figure,
   commitments: readonly Commitment[] | CommitmentsUnknown = [],
+  closed = false,
 ): string | null {
-  const result = forecast(plan, spent, commitments).result;
+  const result = forecast(plan, spent, commitments, closed).result;
   if (result.state !== "known") return null;
   const units = scaled(result.amount);
   return units !== null && units <= -HALF_ORE ? decimal(-units) : null;

@@ -2,7 +2,7 @@ import { budgetFigures, budgetFromCalculation, calculate, readCalculation, revis
 import { describe, expect, it } from "vitest";
 import { soldAs } from "./contribution.ts";
 import { demoRecords } from "./demo/records.ts";
-import type { EconomicRef, Figure, Plan, Portfolio, ProjectRow } from "./ipc.ts";
+import type { Adjusted, EconomicRef, Figure, Plan, Portfolio, ProjectRow } from "./ipc.ts";
 import { readOwnBudgets } from "./own-budgets.ts";
 import { type OwnBudget, withOwnProjects } from "./own-projects.ts";
 
@@ -63,6 +63,23 @@ describe("a project budgeted in Omnie alone", () => {
     expect(p.totals.costBudget).toMatchObject({ amount: "1600" });
   });
 
+  it("has what its payment plan has marked invoiced, until e-conomic says", () => {
+    const marks = [
+      { due: "2026-10-01", amount: "400.25" },
+      { due: null, amount: "100" },
+    ];
+    const [own] = withOwnProjects(portfolio([]), [budget("048", { marks })]).projects;
+    expect(own).toMatchObject({ invoiced: { state: "known", amount: "500.25", source: "plan" }, marks });
+    expect(own?.leftToInvoice).toMatchObject({ state: "known", amount: "1500.25" });
+    // Marked none yet is a known nothing; no plan at all isn't.
+    expect(withOwnProjects(portfolio([]), [budget("048", { marks: [] })]).projects[0]?.invoiced).toMatchObject({ amount: "0" });
+    expect(withOwnProjects(portfolio([]), [budget("048")]).projects[0]?.invoiced.state).toBe("missing");
+    const billed = { ...inEconomic("48"), invoiced: known("700", "economic") };
+    const [paired] = withOwnProjects(portfolio([billed]), [budget("048", { marks })]).projects;
+    expect(paired?.invoiced).toEqual(known("700", "economic"));
+    expect(paired).not.toHaveProperty("marks");
+  });
+
   it("gives way to a Budgetark of its number, however that writes it", () => {
     const before = portfolio([row("48")]);
     expect(withOwnProjects(before, [budget("048")])).toBe(before);
@@ -78,6 +95,28 @@ describe("a project budgeted in Omnie alone", () => {
     expect(withOwnProjects(portfolio([inEconomic("48"), inEconomic("48", "e-2")]), [budget("048")]).projects).toHaveLength(3);
   });
 
+  it("counts instead of the project's Budgetark once the office is done with that, and nothing of the sheet's is left", () => {
+    const sheets = portfolio([row("036", { costToDate: known("300", "economic"), adjusted: {} as Adjusted }), row("050")]);
+    const read = structuredClone(sheets);
+    // By number, however either writes it; the sheet's until then.
+    expect(withOwnProjects(sheets, [budget("036")])).toBe(sheets);
+    const [it, other] = withOwnProjects(sheets, [budget("36")], ["036"]).projects;
+    expect(other).toBe(sheets.projects[1]);
+    // The same project under the same key, so what is ordered on it and its closes stay with it.
+    expect(it).toMatchObject({ key: "plan:036", number: "036", name: "Projekt 036", plan: null, doneWith: { number: "036" } });
+    expect(it).toMatchObject({ revenue: { amount: "2000.5", source: "budget" }, costBudget: { amount: "1500", source: "budget" } });
+    // e-conomic's cost is held against it; what the sheet said is invoiced isn't known any more.
+    expect(it).toMatchObject({ costToDate: { amount: "300" }, budgetLeft: { amount: "1200" }, invoiced: { state: "missing" } });
+    expect(it?.adjusted).toBeUndefined();
+    expect(sheets).toEqual(read);
+  });
+
+  it("leaves a project its Budgetark where Omnie has no budget to count by", () => {
+    const sheets = portfolio([row("036"), row("050")]);
+    expect(withOwnProjects(sheets, [], ["036"])).toBe(sheets);
+    expect(withOwnProjects(sheets, [budget("048")], ["036"]).projects.map((p) => p.plan !== null)).toEqual([true, false, true]);
+  });
+
   it("never adds an amount it doesn't have", () => {
     const [it] = withOwnProjects(portfolio([]), [budget("048", { revenue: "", cost: "" })]).projects;
     expect(it?.revenue).toEqual({ state: "missing", reason: "incomplete" });
@@ -91,7 +130,7 @@ describe("a project budgeted in Omnie alone", () => {
     const got = sold ? await records.get("calculation", sold.id) : null;
     const read = got?.ok ? readCalculation(got.value.body) : null;
     if (!sold || !read?.ok) throw new Error("no sold calculation");
-    const made = budgetFromCalculation(read.calculation, calculate(read.calculation), { id: sold.id, version: sold.version });
+    const made = budgetFromCalculation(read.calculation, calculate(read.calculation), { id: sold.id, version: sold.version }, "Rest");
     if (!made.ok) throw new Error(made.reason);
     expect(await readOwnBudgets(records, [])).toEqual([]);
     const draft = await records.create("budget", { title: "Budget", project: "060", body: made.budget, note: null });
@@ -108,5 +147,7 @@ describe("a project budgeted in Omnie alone", () => {
     expect((await records.approve("budget", next.value.record.id, 1, "Aftalt")).ok).toBe(true);
     expect(await readOwnBudgets(records, [])).toEqual([{ ...mine, revenue: "3000000" }]);
     expect(await readOwnBudgets(records, [row("60")])).toEqual([]);
+    // With a Budgetark, but one the office is done with.
+    expect(await readOwnBudgets(records, [row("60")], ["060"])).toEqual([{ ...mine, revenue: "3000000" }]);
   });
 });

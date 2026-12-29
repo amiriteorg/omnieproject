@@ -32,9 +32,19 @@ export interface PartOf {
   readonly name?: string | undefined;
 }
 
+/** More than the bar has room for are its largest, where they stand, and the rest in one, in grey. */
+const MOST_PARTS = 16;
+function fewer(parts: readonly PartOf[]): readonly PartOf[] {
+  if (parts.length <= MOST_PARTS) return parts;
+  const largest = new Set([...parts].sort((a, b) => b.size - a.size).slice(0, MOST_PARTS - 1));
+  const rest = parts.reduce((sum, p) => (largest.has(p) ? sum : sum + p.size), 0);
+  return [...parts.filter((p) => largest.has(p)), { colour: undefined, size: rest }];
+}
+
 /** Whose an amount is: a bar with a part for each project, or the one it is by its mark and name. Its height is the same with many, one
  * or none left, so nothing under it moves. */
-function Parts({ parts }: { parts: readonly PartOf[] }) {
+function Parts({ parts: all }: { parts: readonly PartOf[] }) {
+  const parts = fewer(all);
   const [only, more] = parts;
   // With no project it is grey, on paper and on ink.
   const look = (p: PartOf) =>
@@ -80,6 +90,7 @@ export function CountTile({
   marks = [],
   parts,
   beside,
+  counted = false,
   className,
   children,
 }: {
@@ -97,6 +108,8 @@ export function CountTile({
   parts?: readonly PartOf[] | undefined;
   /** A small drawing at the right, in the marks' place. */
   beside?: ReactNode;
+  /** `beside` is a count: the amount leaves room for it with two tiles on a phone's row. */
+  counted?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -111,7 +124,14 @@ export function CountTile({
       className={cn("min-h-[116px]", pressed && !dark && "outline-2 outline-ink -outline-offset-2 outline-solid", className)}
     >
       <span className="mt-auto flex items-end justify-between gap-3 pt-2.5">
-        <span className="font-bold text-[clamp(26px,9cqw,40px)] leading-none tracking-[-0.04em] tabular-nums">{children}</span>
+        <span
+          className={cn(
+            "font-bold leading-none tracking-[-0.04em] tabular-nums",
+            counted ? "whitespace-nowrap text-[clamp(22px,6.8cqw,40px)]" : "text-[clamp(26px,9cqw,40px)]",
+          )}
+        >
+          {children}
+        </span>
         {beside ?? (
           <span aria-hidden="true" className="flex flex-wrap justify-end gap-1 pb-0.5">
             {[...new Set(marks)].slice(0, 8).map((colour, i) => (
@@ -162,7 +182,7 @@ export function RingTile({
         type="button"
         onClick={go}
         className={cn(
-          "tile tile-press flex min-w-0 cursor-pointer flex-col items-center gap-3 rounded-[24px] border-0 bg-card px-3 pt-4 pb-3.5 text-center font-normal text-ink",
+          "tile tile-press flex min-w-0 cursor-pointer flex-col items-center gap-3 rounded-[20px] border-0 bg-card px-3 pt-4 pb-3.5 text-center font-normal text-ink",
           tone === "bad" && WASH.bad,
         )}
       >
@@ -200,19 +220,19 @@ export function SplitBar({
   const drawn = parts.filter((p) => p.size > 0);
   if (drawn.length < 2) return null;
   return (
-    <div aria-hidden="true" className="split tile rounded-[24px] bg-card p-4 min-[900px]:p-5">
+    <div aria-hidden="true" className="split tile rounded-[20px] bg-card p-4 min-[900px]:p-5">
       <div className="split-bar flex h-[28px] gap-[3px]">
         {drawn.map((p) => (
           <span
             key={p.key}
             data-part={p.key}
             title={p.name}
-            className={cn("block h-full min-w-[4px] rounded-[7px] forced-colors:border forced-colors:border-[CanvasText]", p.look)}
+            className={cn("block h-full min-w-[4px] rounded-[8px] forced-colors:border forced-colors:border-[CanvasText]", p.look)}
             style={{ flex: `${p.size} 1 0` }}
           />
         ))}
       </div>
-      {keys ? <ChartKey className="mt-3" keys={drawn.map((p) => [cn("size-[10px] rounded-[3px]", p.look), p.name] as const)} /> : null}
+      {keys ? <ChartKey className="mt-3" keys={drawn.map((p) => [cn("size-[10px] rounded-[4px]", p.look), p.name] as const)} /> : null}
     </div>
   );
 }
@@ -290,10 +310,14 @@ function stayAt(id: string): () => void {
 export function useSectionFromTile(): { readonly at: string | null; readonly to: (id: string) => void; readonly back: () => void } {
   const [at, setAt] = useState<string | null>(null);
   const scroll = useRef(0);
-  const back = useRecordHistory(at !== null, () => {
-    setAt(null);
-    // The tiles where they were left.
-    requestAnimationFrame(() => window.scrollTo(0, scroll.current));
+  const back = useRecordHistory({
+    place: null,
+    open: at !== null,
+    close: () => {
+      setAt(null);
+      // The tiles where they were left.
+      requestAnimationFrame(() => window.scrollTo(0, scroll.current));
+    },
   });
   useEffect(() => {
     if (at === null) return;

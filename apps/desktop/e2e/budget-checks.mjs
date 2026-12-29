@@ -74,7 +74,7 @@ const toList = async (pg) => {
   const ready = await pg.locator(".budgets-ready").innerText();
   check(
     "the sold calculation waits for a budget, with its project; the page says so first, and never that there is nothing",
-    /Lyngby Hovedgade 22, solgt\s*048 Lyngby Hovedgade 22/.test(ready) &&
+    /Lyngby Hovedgade 22, solgt\s*048\s/.test(ready) &&
       (await pg.getByText("Ingen budgetter endnu").count()) === 0 &&
       /^\d+ solgte? kalkulation(er)? mangler et budget$/.test(await pg.locator(".budgets-says").innerText()) &&
       !ready.includes("Eksempelvej 7"),
@@ -156,7 +156,7 @@ const toList = async (pg) => {
   );
   check(
     "it says what it is made from, and has nothing to look at",
-    (await pg.locator(".budget-basis").innerText()).includes("kalkulationen “Lyngby Hovedgade 22, solgt”, version 1") &&
+    (await pg.locator(".budget-basis").innerText()) === "Fra “Lyngby Hovedgade 22, solgt”, version 1" &&
       (await pg.getByText("Intet at se på.").count()) === 1,
   );
 
@@ -452,6 +452,36 @@ function unzip(file) {
       current.includes("Omnie ændrer ikke Budgetarket."),
     current,
   );
+  // Of the two the Budgetark's counts, until the office says it is done with it (the owner's decision of 2026-12-26).
+  const counts = pg.locator(".project-budget-counts");
+  const says = async (name) => (await counts.getByRole("button", { name, exact: true }).getAttribute("aria-pressed")) === "true";
+  check("the Budgetark's budget counts, though one is approved in Omnie", await says("Budgetarket"), await counts.innerText());
+  if (pictures) await pg.locator(".project-budget").screenshot({ path: `${pictures}/counts-sheet.png` });
+  await counts.getByRole("button", { name: "Omnies", exact: true }).click();
+  await pg.locator(".project-budget-differs").waitFor({ state: "detached", timeout: 15_000 });
+  const left = await panel();
+  check(
+    "a press, and Omnie's counts: nothing disagrees any more, and the sheet is said to be left as it is",
+    (await says("Omnies")) &&
+      /Intet på siden er fra .+\.xlsx mere\. Filen er ikke ændret\./.test(left) &&
+      !left.includes("siger ikke det samme"),
+    left,
+  );
+  const page048 = async () => (await pg.locator("section.view").innerText()).replace(/\s+/g, " ");
+  const own = await page048();
+  if (pictures) await pg.screenshot({ path: `${pictures}/counts-omnie.png`, fullPage: true });
+  check(
+    "the page has its price, 2.547.200, and none of the sheet's 2.540.000",
+    own.includes("2.547.200") && !own.includes("2.540.000"),
+    own.slice(0, 400),
+  );
+  await toBudgets(pg);
+  await toProject();
+  check("it still does when the project is opened again", (await says("Omnies")) && !(await page048()).includes("2.540.000"));
+  await counts.getByRole("button", { name: "Budgetarket", exact: true }).click();
+  await pg.locator(".project-budget-differs").waitFor({ timeout: 15_000 });
+  check("and the Budgetark's is back in a press", (await says("Budgetarket")) && (await page048()).includes("2.540.000"));
+
   await pg.locator(".project-budget").getByRole("button", { name: "Åbn i Budgetter" }).click();
   await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: Oprindeligt budget", level: 1 }).waitFor();
   check("Åbn i Budgetter opens the budget in force", (await pg.locator(".budget-state").innerText()) === "Gældende");
@@ -703,7 +733,17 @@ for (const theme of ["light", "dark"]) {
   await pg.locator(".budgets-ready li", { hasText: "Nørre Alle 23" }).getByRole("button", { name: "Lav budget" }).click();
   await pg.getByRole("combobox", { name: "Projekt" }).selectOption({ label: "Nyt projektnummer…" });
   await pg.keyboard.insertText("060");
-  await save(pg);
+  // One press, straight from the number: the page may not move under it as the number is taken.
+  await pg.getByRole("button", { name: "Gem", exact: true }).click();
+  const saved = await pg
+    .locator(".save-bar")
+    .waitFor({ state: "detached", timeout: 5_000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  check("a new project number written, one press on Gem saves the budget", saved);
+  if (!saved) await save(pg);
   await approve(pg, "Overdraget");
   await toPlace(pg, /^Projekter/);
   const listed = pg.locator("main tbody tr", { hasText: "Nørre Alle 23" });
@@ -739,6 +779,22 @@ for (const theme of ["light", "dark"]) {
     location.hash = "#/budgetter";
   });
   await pg.locator(".budgets-ready li", { hasText: "Lyngby Hovedgade 22" }).getByRole("button", { name: "Lav budget" }).click();
+  // V20 of the audit of 2026-12-26: names were cut at 13 letters here. Each takes the lines it needs, and Enter adds none.
+  const long = pg.getByLabel("Budgetlinje, 9", { exact: true });
+  await long.waitFor();
+  const cut = await pg.evaluate(() =>
+    [...document.querySelectorAll('.budget-lines [aria-label^="Budgetlinje, "]')]
+      .filter((f) => f.scrollWidth > f.clientWidth + 1 || f.scrollHeight > f.clientHeight + 1)
+      .map((f) => f.value),
+  );
+  const was = await long.inputValue();
+  await long.press("End");
+  await long.press("Enter");
+  check(
+    "on a phone no line's name is cut, and Enter puts no new line in one",
+    cut.length === 0 && was.length > 20 && (await long.inputValue()) === was,
+    `${cut.join(", ")} | ${was}`,
+  );
   await save(pg);
   await approve(pg, "Overdraget");
   await pg.getByRole("button", { name: "Revidér" }).click();

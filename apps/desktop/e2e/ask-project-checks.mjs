@@ -187,10 +187,10 @@ async function ask(pg, scope, question) {
   const { panel } = await ask(pg, pg.locator(".view-actions"), "Hvorfor?");
   await panel.locator(".preview").waitFor();
   await panel.getByRole("button", { name: "Send", exact: true }).click();
-  await pg.getByRole("button", { name: /^Alle projekter/ }).focus();
+  await pg.getByRole("button", { name: /^Alle\s*\d+$/ }).focus();
   await panel.locator(".answer").waitFor();
-  const at = await pg.evaluate(() => document.activeElement?.textContent?.trim().slice(0, 14));
-  check("a slow answer leaves the focus where the person went", at === "Alle projekter", at);
+  const at = await pg.evaluate(() => document.activeElement?.textContent?.trim() ?? "");
+  check("a slow answer leaves the focus where the person went", /^Alle\s*\d+$/.test(at), at);
   // Staying in the panel, it goes to the answer.
   await panel.getByRole("button", { name: /Vis hvad der sendes/ }).click();
   await panel.locator(".preview").waitFor();

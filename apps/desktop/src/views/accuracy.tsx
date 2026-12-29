@@ -176,7 +176,7 @@ function KindRow({
           <span
             data-over={k.ratio.gt(0) || undefined}
             className={cn(
-              "hit-bar -translate-y-1/2 absolute top-1/2 h-[10px] rounded-[3px] forced-colors:bg-[Highlight]",
+              "hit-bar -translate-y-1/2 absolute top-1/2 h-[10px] rounded-[4px] forced-colors:bg-[Highlight]",
               k.ratio.isNegative() ? "bg-gain" : "bg-bad",
             )}
             style={bar}
@@ -236,7 +236,7 @@ function JobRow({
       <button
         type="button"
         onClick={() => open(j.key)}
-        className="-mx-2.5 flex min-h-[44px] w-[calc(100%+20px)] cursor-pointer items-center gap-2.5 rounded-[10px] border-0 bg-transparent px-2.5 py-1.5 text-left font-normal text-body text-ink hover:bg-hover"
+        className="-mx-2.5 flex min-h-[44px] w-[calc(100%+20px)] cursor-pointer items-center gap-2.5 rounded-[12px] border-0 bg-transparent px-2.5 py-1.5 text-left font-normal text-body text-ink hover:bg-hover"
       >
         <span
           aria-hidden="true"

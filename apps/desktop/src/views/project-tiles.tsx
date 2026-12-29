@@ -1,17 +1,18 @@
 import { parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatDate, formatPercent, formatPoints, type Lang } from "@omnie/localization";
-import { type CSSProperties, type ReactNode, useMemo } from "react";
-import { FromExcel, twoSources } from "../components/from-excel.tsx";
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from "react";
+import { FromExcel, sheetLines, twoSources } from "../components/from-excel.tsx";
 import { SmallPapers } from "../components/sheet-pictures.tsx";
 import { Ring, Tile, tint } from "../components/tile.tsx";
 import { Gauge, TwoBars } from "../components/tile-charts.tsx";
 import { Months } from "../components/tile-months.tsx";
 import { dgTone } from "../components/tone.tsx";
-import { Icon } from "../icons.tsx";
+import { Icon, type IconName } from "../icons.tsx";
 import { currentMonth, headlineAmount } from "../lib/finances.ts";
-import { bridge, forecast } from "../lib/forecast.ts";
+import { bridge, forecast, isClosed } from "../lib/forecast.ts";
 import type { ProjectRow } from "../lib/ipc.ts";
 import { type Kalkyle, kalkyle } from "../lib/kalkyle.ts";
+import { localToday } from "../lib/phases.ts";
 import { margin, monthPoints, percentOf } from "../lib/pictures.ts";
 import { projectColours } from "../lib/project-colours.ts";
 import { PARTS, type Part, type Shown, WHOLE } from "../lib/project-parts.ts";
@@ -20,6 +21,7 @@ import { soldOffer } from "../lib/sold.ts";
 import { initials, lastSpan, type Moves, moves, worstLine } from "../lib/tile-sums.ts";
 import { SOON } from "../lib/today.ts";
 import { cn } from "../lib/utils.ts";
+import type { WorkDone } from "../lib/work-done.ts";
 import { fellFar } from "./ending.tsx";
 import { groupName } from "./finances.tsx";
 import { type Budgets, ColumnBar, Dg, DRAWN, Key, tallest, useFromRecords } from "./kalkyle.tsx";
@@ -63,6 +65,8 @@ export function ProjectTiles({
   today,
   go,
   toPlan,
+  makePlan,
+  makeStade,
   budgets,
 }: {
   t: DesktopUi;
@@ -85,6 +89,9 @@ export function ProjectTiles({
   go: (part: Part) => void;
   /** To the plan the next instalment is in. */
   toPlan: ((id: string) => void) | null;
+  /** To make its payment plan, or its stade, where there is none yet and the person may. */
+  makePlan: (() => void) | null;
+  makeStade: (() => void) | null;
   /** Where the organization's records are; null where there are none. */
   budgets: Budgets | null;
 }) {
@@ -99,7 +106,7 @@ export function ProjectTiles({
   const months = useMemo(() => monthPoints(row.plan?.finances, currentMonth(new Date(`${today}T12:00:00Z`))), [row, today]);
   // The same bridge as Resultat draws, by the same rule.
   const moved = useMemo(() => {
-    const b = bridge(row.plan, row.costToDate, row.commitments);
+    const b = bridge(row.plan, row.costToDate, row.commitments, undefined, isClosed(row));
     return b && moves(b);
   }, [row]);
   const used = percentOf(row.costToDate, row.costBudget);
@@ -109,13 +116,20 @@ export function ProjectTiles({
   const short = (amount: string) => headlineAmount(lang, parseDecimal(amount), parseDecimal(amount));
   const days = rate?.due ? Math.round((Date.parse(rate.due) - Date.parse(today)) / DAY) : null;
   const now = days !== null && days <= SOON;
-  const behind = stade !== null && typeof stade === "object" && stade.state !== "even" ? stade : null;
+  const behind = stade !== null && typeof stade === "object" ? stade : null;
+  // A project that lives in Omnie alone says what it lacks, each as the way to make it: its page is never only a DG.
+  const ownOnly = row.plan === null && budgets !== null;
+  const noStade = ownOnly && stade === "none" ? makeStade : null;
+  const noCrew = ownOnly && crew !== null && crew.length === 0 && !isClosed(row);
   // The last tile takes the room left in its row, two across on a phone and four on a wide window, so no hole is left.
   // Without a sheet there is no budget to have spent of: no ring for it.
   const budgeted = worst !== null || used !== null || row.plan !== null;
   // The sheet's own figures say so where e-conomic has the project's too: Kalkyle's are e-conomic's, and the two need not agree.
   const excel = twoSources(row) ? <FromExcel word={t.kalkyle.excel} /> : null;
-  const small = [budgeted, signed !== null, fixes > 0, crew && crew.length > 0, behind, row.plan].filter(Boolean).length;
+  const linesExcel = sheetLines(row) ? excel : null;
+  const small = [budgeted, signed !== null, fixes > 0, (crew && crew.length > 0) || noCrew, behind || noStade, row.plan].filter(
+    Boolean,
+  ).length;
   // Two pictures stand side by side, over the small tiles; one alone has them beside it.
   const pictures = (moved ? 1 : 0) + (months.length > 1 ? 1 : 0);
   const beside = pictures === 1;
@@ -192,35 +206,42 @@ export function ProjectTiles({
         name={w.parts.money}
         icon="paymentPlan"
         tone={days !== null && days < 0 ? "bad" : now ? "warn" : "out"}
-        go={() => (now && rate && toPlan ? toPlan(rate.id) : go("money"))}
+        go={() => (ownOnly && makePlan ? makePlan() : now && rate && toPlan ? toPlan(rate.id) : go("money"))}
         dark={now}
         className="tile-money col-span-2"
       >
-        <span className="mt-auto flex items-end justify-between gap-3 pt-2">
-          <span className="tile-invoiced flex items-baseline gap-1.5">
-            <span className="font-bold text-[28px] leading-none tracking-[-0.04em] tabular-nums">
-              {invoiced === null ? "–" : formatPercent(lang, String(invoiced), 0)}
-            </span>
-            <span className={cn("text-body", now ? "opacity-80" : "text-ink-2")}>{t.columns.invoiced.toLocaleLowerCase(lang)}</span>
+        {ownOnly && makePlan ? (
+          <span className="mt-auto flex items-center gap-2 pt-2 font-semibold text-lead text-ink">
+            <Icon name="plus" size={18} />
+            {t.paymentPlans.project.make}
           </span>
-          {rate ? (
-            <span className="tile-rate grid min-w-0 justify-items-end gap-0.5 text-right">
-              <span className={cn("font-semibold text-body leading-tight", !now && "@max-[560px]/work:sr-only")}>
-                {fill(now ? w.send : w.rate, { number: rate.number })}
+        ) : (
+          <span className="mt-auto flex items-end justify-between gap-3 pt-2">
+            <span className="tile-invoiced flex items-baseline gap-1.5">
+              <span className="font-bold text-[28px] leading-none tracking-[-0.04em] tabular-nums">
+                {invoiced === null ? "–" : formatPercent(lang, String(invoiced), 0)}
               </span>
-              <span className={cn("text-note tabular-nums", now ? "opacity-80" : "text-ink-3")}>
-                {short(rate.amount)}
-                {rate.due ? ` · ${formatDate(lang, rate.due).replace(/\s?\d{4}$/, "")}` : null}
-              </span>
+              <span className={cn("text-body", now ? "opacity-80" : "text-ink-2")}>{t.columns.invoiced.toLocaleLowerCase(lang)}</span>
             </span>
-          ) : null}
-        </span>
+            {rate ? (
+              <span className="tile-rate grid min-w-0 justify-items-end gap-0.5 text-right">
+                <span className={cn("font-semibold text-body leading-tight", !now && "@max-[560px]/work:sr-only")}>
+                  {fill(now ? w.send : w.rate, { number: rate.number })}
+                </span>
+                <span className={cn("text-note tabular-nums", now ? "opacity-80" : "text-ink-3")}>
+                  {short(rate.amount)}
+                  {rate.due ? ` · ${formatDate(lang, rate.due).replace(/\s?\d{4}$/, "")}` : null}
+                </span>
+              </span>
+            ) : null}
+          </span>
+        )}
         {plan && plan.length > 0 ? (
           <RateBar parts={plan} className="mt-3" />
         ) : invoiced === null ? null : (
-          <span aria-hidden="true" className="mt-3 block h-[32px] overflow-clip rounded-[6px] bg-[var(--track)]">
+          <span aria-hidden="true" className="mt-3 block h-[32px] overflow-clip rounded-[8px] bg-[var(--track)]">
             <span
-              className="block h-full rounded-[6px] bg-series-invoiced forced-colors:bg-[Highlight]"
+              className="block h-full rounded-[8px] bg-series-invoiced forced-colors:bg-[Highlight]"
               style={{ width: `${Math.min(100, invoiced)}%` }}
             />
           </span>
@@ -229,7 +250,7 @@ export function ProjectTiles({
 
       {moved ? (
         <Tile
-          name={t.project.bridge.title}
+          name={isClosed(row) ? t.project.bridge.titleClosed : t.project.bridge.title}
           icon="chartBar"
           go={() => go("ending")}
           className={cn(
@@ -238,7 +259,7 @@ export function ProjectTiles({
             beside ? "@min-[860px]/work:col-start-3" : "@min-[860px]/work:col-start-1",
           )}
         >
-          <Why t={t} lang={lang} row={row} m={moved} from={excel} />
+          <Why t={t} lang={lang} row={row} m={moved} from={linesExcel} />
         </Tile>
       ) : null}
 
@@ -257,7 +278,7 @@ export function ProjectTiles({
               +{short(worst.over)}
               <span className="sr-only"> {t.status["over-budget"]}</span>
             </span>
-            {excel}
+            {linesExcel}
           </span>
         </Tile>
       ) : !budgeted ? null : (
@@ -326,6 +347,14 @@ export function ProjectTiles({
             </span>
           )}
         </Tile>
+      ) : noCrew ? (
+        <ToMake
+          name={w.parts.crew}
+          icon="crew"
+          make={t.crew.planOnProject}
+          go={() => go("crew")}
+          className={behind || noStade || row.plan ? undefined : last}
+        />
       ) : null}
 
       {months.length > 1 ? (
@@ -352,7 +381,7 @@ export function ProjectTiles({
           icon="stade"
           tone={behind.state === "under" ? "warn" : "out"}
           go={() => go("stade")}
-          className="tile-stade"
+          className={cn("tile-stade", !row.plan && last)}
         >
           {behind.shares ? (
             // The work done over what is invoiced of it: how far apart they are is what the amount under them says.
@@ -379,15 +408,26 @@ export function ProjectTiles({
             </span>
           ) : null}
           <span className="mt-auto grid gap-0.5">
-            <span className="font-bold text-[24px] leading-tight tracking-[-0.03em] tabular-nums">{short(behind.amount)}</span>
-            <span className={cn("text-body", behind.state === "under" ? "text-warn" : "text-ink-3")}>
-              {behind.state === "under" ? w.behind : w.ahead}
-            </span>
+            {behind.state === "even" ? (
+              <span className="flex items-center gap-1.5 text-body text-good">
+                <Icon name="check" size={15} />
+                {t.stade.tiles.even}
+              </span>
+            ) : (
+              <>
+                <span className="font-bold text-[24px] leading-tight tracking-[-0.03em] tabular-nums">{short(behind.amount)}</span>
+                <span className={cn("text-body", behind.state === "under" ? "text-warn" : "text-ink-3")}>
+                  {behind.state === "under" ? w.behind : w.ahead}
+                </span>
+              </>
+            )}
             {behind.unbooked ? (
               <span className="stade-unbooked text-body text-ink-2">{fill(t.stade.unbooked, { amount: short(behind.unbooked) })}</span>
             ) : null}
           </span>
         </Tile>
+      ) : noStade ? (
+        <ToMake name={t.app.stade} icon="stade" make={t.stade.waiting.make} go={noStade} className={last} />
       ) : null}
 
       {row.plan ? (
@@ -400,6 +440,35 @@ export function ProjectTiles({
         </Tile>
       ) : null}
     </div>
+  );
+}
+
+/** Something the project hasn't got yet, as the way to it: an outline where its tile will be. */
+function ToMake({
+  name,
+  icon,
+  make,
+  go,
+  className,
+}: {
+  name: string;
+  icon: IconName;
+  make: string;
+  go: () => void;
+  className?: string | undefined;
+}) {
+  return (
+    <Tile
+      name={name}
+      icon={icon}
+      go={go}
+      className={cn("tile-make bg-transparent shadow-[inset_0_0_0_1.5px_var(--line-strong)]", className)}
+    >
+      <span className="mt-auto flex items-center gap-1.5 pt-2 font-semibold text-body text-ink">
+        <Icon name="plus" size={16} />
+        {make}
+      </span>
+    </Tile>
   );
 }
 
@@ -475,7 +544,7 @@ function Why({ t, lang, row, m, from }: { t: DesktopUi; lang: Lang; row: Project
   // One unit for all of it, said once, with what it comes to.
   const said = (v: number) => headlineAmount(lang, parseDecimal(String(v)), parseDecimal(m.unit === 1 ? "1" : "10000"));
   const digits = (v: number) => said(v).replace(/DKK\s/, "").split(/\s/)[0];
-  const bad = fellFar(row, forecast(row.plan, row.costToDate, row.commitments).result);
+  const bad = fellFar(row, forecast(row.plan, row.costToDate, row.commitments, isClosed(row)).result);
   const by = m.end - m.start;
   const nameOf = (step: Moves["steps"][number]["step"]) => {
     if (step === null) return w.rest;
@@ -492,7 +561,7 @@ function Why({ t, lang, row, m, from }: { t: DesktopUi; lang: Lang; row: Project
       to: s.to,
       amount: s.by,
     })),
-    { key: "end", name: w.end, from: 0, to: m.end, amount: m.end },
+    { key: "end", name: isClosed(row) ? w.endClosed : w.end, from: 0, to: m.end, amount: m.end },
   ];
   return (
     <span className="flex flex-1 flex-col">
@@ -550,7 +619,11 @@ function Why({ t, lang, row, m, from }: { t: DesktopUi; lang: Lang; row: Project
                     "why-bar",
                     total
                       ? cn(
-                          c.to < 0 ? "bg-bad" : c.key === "start" ? "bg-[color-mix(in_srgb,var(--gain)_45%,var(--surface))]" : "bg-gain",
+                          c.to < 0
+                            ? "bg-bad"
+                            : c.key === "start"
+                              ? "bg-[color-mix(in_srgb,var(--gain-fill)_45%,var(--surface))]"
+                              : "bg-gain",
                           "forced-colors:bg-[CanvasText]",
                         )
                       : up
@@ -582,7 +655,7 @@ function Why({ t, lang, row, m, from }: { t: DesktopUi; lang: Lang; row: Project
 
 /** A bar from --from to --to of what there is room for: along the row on a phone, up the column elsewhere. */
 const WHY_BAR =
-  "absolute inset-y-0 left-[calc(var(--from)*100%)] w-[calc((var(--to)-var(--from))*100%)] min-w-[2px] rounded-[5px] @min-[560px]/tiles:inset-x-0 @min-[560px]/tiles:top-auto @min-[560px]/tiles:bottom-[calc(var(--from)*var(--tall))] @min-[560px]/tiles:h-[calc((var(--to)-var(--from))*var(--tall))] @min-[560px]/tiles:min-h-[2px] @min-[560px]/tiles:w-auto";
+  "absolute inset-y-0 left-[calc(var(--from)*100%)] w-[calc((var(--to)-var(--from))*100%)] min-w-[2px] rounded-[4px] @min-[560px]/tiles:inset-x-0 @min-[560px]/tiles:top-auto @min-[560px]/tiles:bottom-[calc(var(--from)*var(--tall))] @min-[560px]/tiles:h-[calc((var(--to)-var(--from))*var(--tall))] @min-[560px]/tiles:min-h-[2px] @min-[560px]/tiles:w-auto";
 
 /** The project's tabs, in one quiet row under its name: its tiles, its parts, and all of them on one page ("Alt"). */
 export function PartsBar({ t, part, go }: { t: DesktopUi; part: Shown | null; go: (part: Shown | null) => void }) {
@@ -621,18 +694,37 @@ export function ProjectsBeside({
   projects,
   current,
   open,
+  orgId,
 }: {
   t: DesktopUi;
   lang: Lang;
   projects: readonly ProjectRow[];
   current: string;
   open: (key: string) => void;
+  /** Whose records the work done is read from. */
+  orgId: string | null;
 }) {
   const colours = projectColours(projects.map((p) => p.number));
+  // As on Projekter: where nobody knows what is spent, a ring is how far the work is.
+  const unspent = projects.some((p) => percentOf(p.costToDate, p.costBudget) === null);
+  const [done, setDone] = useState<ReadonlyMap<string, WorkDone>>();
+  useEffect(() => {
+    if (!unspent) return;
+    let live = true;
+    import("../lib/work-done.ts")
+      .then((m) => m.workDone(orgId, projects, localToday()))
+      .then((read) => live && setDone(read))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [orgId, projects, unspent]);
   return (
     <nav aria-label={t.app.projects} className="tiles beside grid content-start gap-1">
       {projects.map((p) => {
         const used = percentOf(p.costToDate, p.costBudget);
+        const worked = used === null ? done?.get(p.number) : undefined;
+        const percent = worked ? Number(worked.percent) : used;
         const here = p.key === current;
         return (
           <button
@@ -642,12 +734,12 @@ export function ProjectsBeside({
             onClick={() => (here ? undefined : open(p.key))}
             style={tint(colours.get(p.number))}
             className={cn(
-              "flex min-w-0 cursor-pointer items-center gap-3 rounded-[18px] border-0 bg-transparent px-3 py-2.5 text-left font-medium text-body text-ink hover:bg-hover",
+              "flex min-w-0 cursor-pointer items-center gap-3 rounded-[20px] border-0 bg-transparent px-3 py-2.5 text-left font-medium text-body text-ink hover:bg-hover",
               here && "bg-card hover:bg-card",
             )}
           >
             <Ring
-              percent={used}
+              percent={percent}
               over
               stroke={14}
               // On the page's own ground, not on a tile: what is left of the ring a shade deeper, so a small share is still in a ring.
@@ -655,7 +747,8 @@ export function ProjectsBeside({
             />
             <span className="line-clamp-2 min-w-0 flex-1">{p.name || p.number}</span>
             <span className={cn("tabular-nums", used !== null && used > 100 ? "text-bad" : "text-ink-3")}>
-              {used === null ? "–" : formatPercent(lang, String(used), 0)}
+              {percent === null ? "–" : formatPercent(lang, String(percent), 0)}
+              {worked ? <span className="sr-only"> {t.tiles.ofDone}</span> : null}
             </span>
           </button>
         );

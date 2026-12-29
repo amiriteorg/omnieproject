@@ -62,6 +62,11 @@ const focused = (pg) => pg.evaluate(() => `${document.activeElement?.tagName}:${
 
 {
   const pg = await page({ people: [], assignments: [] });
+  // The plan is read before anything is said of it.
+  await pg
+    .getByText("Ingen på holdet endnu")
+    .waitFor({ timeout: 10_000 })
+    .catch(() => {});
   const body = await text(pg.locator("main"));
   check(
     "with no one yet it says what to do, and that the plan stays here",
@@ -212,6 +217,17 @@ const focused = (pg) => pg.evaluate(() => `${document.activeElement?.tagName}:${
   );
   // Who is free: Bo all twelve weeks, Ida none of 51–53.
   const free = await pg.locator(".crew-free .crew-free-week .sr-only").allInnerTexts();
+  // A week someone is free in is marked on their row: as many in each week as Ledige counts.
+  const marked = await pg.evaluate(() => {
+    const rows = [...document.querySelectorAll(".crew-rows > li")].map((li) => [...li.querySelectorAll(".crew-cell")]);
+    const counted = [...document.querySelectorAll(".crew-free .crew-free-week [aria-hidden]")].map((e) => Number(e.textContent));
+    return { counted, seen: counted.map((_, i) => rows.filter((cells) => cells[i]?.querySelector(".crew-open")).length) };
+  });
+  check(
+    "a free week is marked on its person's row, as many as Ledige counts",
+    marked.counted.some((n) => n > 0) && marked.counted.join() === marked.seen.join(),
+    JSON.stringify(marked),
+  );
   check(
     "under the crew, who is free each week, said in full",
     free.length === 12 && free[0] === "1 ledig i uge 51" && free[3] === "2 ledige i uge 1",
@@ -338,7 +354,15 @@ const focused = (pg) => pg.evaluate(() => `${document.activeElement?.tagName}:${
     },
     { lang: "en", width: 900 },
   );
-  check("in English it is Crew", (await kept(pg)) === "On this computer only" && (await text(pg.locator(".subtitle"))) === "1 on the crew");
+  // The title has no line under it (28 December 2026): the crew is its rows, and the answer says who is free.
+  const answer = await text(pg.locator(".crew-says-text"));
+  check(
+    "in English it is Crew",
+    (await kept(pg)) === "On this computer only" &&
+      answer === "Week 51: Ida Holm is on a project, free from week 52" &&
+      (await pg.locator(".crew-rows > li").count()) === 1,
+    answer,
+  );
   check(
     "a one-week plan is said in the singular",
     (await pg.getByRole("button", { name: "041 Frederiksberg Allé 3, bagbygning: week 51, 1 week. Change" }).count()) === 1,
@@ -454,15 +478,14 @@ for (const [width, named] of [
   await section.waitFor();
   check(
     "one with no one on it says so, and still offers Åbn Bemanding",
-    (await text(section)).includes("Ingen er sat på projektet endnu.") &&
-      (await section.getByRole("button", { name: "Åbn Bemanding" }).isVisible()),
+    (await text(section)).includes("Ingen uger planlagt.") && (await section.getByRole("button", { name: "Åbn Bemanding" }).isVisible()),
   );
   // Put someone on it from here: the plan dialog with the project chosen, the panel says them after.
-  await pressButton(section.getByRole("button", { name: "Sæt på projektet" }));
+  await pressButton(section.getByRole("button", { name: "Planlæg uger" }));
   const planDialog = pg.locator("dialog.crew-dialog");
   await planDialog.waitFor();
   check(
-    "Sæt på projektet opens the plan dialog with this project chosen",
+    "Planlæg uger opens the plan dialog with this project chosen",
     (await planDialog.getByRole("combobox", { name: "Projekt", exact: true }).inputValue()) === "039",
   );
   await planDialog.getByRole("spinbutton", { name: "Antal uger", exact: true }).fill("2");
@@ -474,7 +497,7 @@ for (const [width, named] of [
     added?.weeks === 2 && added?.projectName === "Amagerbrogade 140" && (await text(section)).includes("Ida Holm Tømrer"),
     JSON.stringify(added),
   );
-  check("the focus goes back to Sæt på projektet", (await focused(pg)) === "BUTTON:Sæt på projektet", await focused(pg));
+  check("the focus goes back to Planlæg uger", (await focused(pg)) === "BUTTON:Planlæg uger", await focused(pg));
   await pg.close();
   pg = await page({ people: [], assignments: [] }, { place: "projects" });
   await pg.getByRole("button", { name: "Strandvejen 12" }).click();
@@ -954,6 +977,13 @@ for (const [width, named] of [
   const settled = () => pg.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
   const byName = "Alma Eksempel, Bo Prøve, Carl Demo, Ida Testesen";
   const rest = "Uge 51: Alma Eksempel og Carl Demo er ledige";
+  const underlined = () =>
+    pg.evaluate(() =>
+      [...document.querySelectorAll(".crew-head .crew-week")]
+        .filter((w) => getComputedStyle(w).boxShadow.includes("inset"))
+        .map((w) => w.querySelector("button[data-week]")?.getAttribute("data-week"))
+        .join(", "),
+    );
   check("Bemanding leads with its answer: who is free this week, by name", (await says()) === rest, await says());
   check(
     "…the same people the plan has on no project, and as many as Ledige counts",
@@ -1020,13 +1050,16 @@ for (const [width, named] of [
   check("Escape puts the crew back", (await says()) === rest && (await order()) === byName, await says());
   await pg.keyboard.press("Enter");
   const one = await says();
+  const oneWeek = await underlined();
   await pg.keyboard.press("Enter");
   check(
     "Enter takes the week, and again puts the crew back",
     one === "Uge 53: Alma Eksempel, Carl Demo og Ida Testesen er ledige" &&
+      oneWeek === "2026-12-28" &&
+      (await underlined()) === "" &&
       freeHere("2026-12-28", 1).length === 3 &&
       (await says()) === rest,
-    `${one} · ${await says()}`,
+    `${one} · ${oneWeek} · ${await says()}`,
   );
   await settled();
 

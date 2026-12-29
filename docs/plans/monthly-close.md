@@ -58,6 +58,10 @@ Not kept:
 - Project names and line names. Lines are named by a hash, which is all the split needs.
 - The sheet's own cost to date and months.
 
+**Version 2 (2026-12-27).** A project closed in e-conomic ends at what it cost (`isClosed`, lib/forecast.ts). It is kept at the
+sheet's own cost to date where e-conomic says the same, and is otherwise missing as below. No other project's figures changed, so
+only a closed one says its close was made with an older calculation (`movedSince`). The fingerprint's rule is version 1's.
+
 **The forecast set by e-conomic.** Hvor ender vi? never ends below what e-conomic has booked. Where that floor sets the
 expected cost, the cost would be e-conomic's own amount, and the floor case adds only Omnie's commitments to it. So the
 forecast is worked out a second time without e-conomic's figure. Where the two differ, the expected cost, contribution and
@@ -74,7 +78,7 @@ ratio are kept as missing, `economic-figure`.
   not one of those, and the list works it out from e-conomic's cost to date. The owner may revisit this (the second review of
   #50 recorded it as the coordinator's decision for now).
 
-**Budget edits not read.** Where budget-edits.json can't be read, the budget, the edits and the forecast they go into are kept
+**Budget edits not read.** Where the budget edits (the office's, or this computer's budget-edits.json) can't be read, the budget, the edits and the forecast they go into are kept
 as missing with its code. They are never kept as the sheet's alone with the edits as 0.
 
 ## The fingerprint
@@ -145,6 +149,10 @@ the closes:
     where one copy makes a close before the other's key lands, that close's fingerprints were made with a key that is no
     longer kept: comparing them says "kan ikke sammenlignes", never "ændret". That is accepted as residual risk.
 - **Web build:** its own file in OPFS, `closes.key`, beside the closes' files, by the same rules as the other records.
+- **On the portal** (ADR-0010 amendment 7, 2026-12-26): the closes and the key are the organization's records, so every
+  office computer compares under the same key. The first close makes the key; where two are made at once, the second is
+  refused and the first one is used. A close made by a computer on its own keeps its own key, and one offered to the office
+  is compared only where that key is.
 - **Comparing:** only a fingerprint with the scheme `hmac-sha256/1` under the key this computer has. With no key (a new
   computer, a cleared keychain) or another key, the page says "kan ikke sammenlignes: nøglen til fingeraftrykket findes ikke
   på denne computer", never "ændret". A fingerprint is always keyed: plain ones existed only inside the unreleased change that

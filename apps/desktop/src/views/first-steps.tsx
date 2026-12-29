@@ -1,4 +1,4 @@
-import { type FirstUi, fill } from "@omnie/localization";
+import { type DesktopUi, fill, type Lang } from "@omnie/localization";
 import { useEffect, useId, useState } from "react";
 import { QuietButton } from "../components/panel.tsx";
 import { type Step, StepTiles } from "../components/step-tiles.tsx";
@@ -16,6 +16,7 @@ import type { Section } from "./settings.tsx";
 // by what is actually there, never by a click: e-conomic by a connection read for the organization, the Budgetark by one read
 // in this browser, the first offer by one kept, the colleagues by another member or an open invitation. A step the person's
 // role can't take says who can.
+// Once there are projects from Omnie's own budgets, e-conomic and the Budgetark are no longer steps: a firm may have neither.
 // It goes away when every step is done, or when the person hides it (remembered in this browser, for that person).
 
 /** Where hiding it is remembered: per person, so a shared browser still shows it to the next one. */
@@ -32,7 +33,9 @@ export function FirstSteps({
   toSettings,
   onShown,
 }: {
-  t: FirstUi;
+  t: DesktopUi;
+  /** Asked for by the view's loader (views/worded.ts). */
+  lang: Lang;
   session: PortalSession;
   data: Portfolio;
   toSettings: (section: Section) => void;
@@ -73,7 +76,9 @@ export function FirstSteps({
   const org = session.orgName;
   const economic = data.connections.length > 0;
   const budgetark = data.files.read > 0;
-  const steps: readonly Step[] = [
+  // A firm at work in Omnie alone has shown it needs neither e-conomic nor a Budgetark to begin: those aren't asked for.
+  const alone = !economic && !budgetark && data.projects.some((p) => p.plan === null && p.economic === null);
+  const every: readonly Step[] = [
     {
       key: "economic",
       icon: "sources",
@@ -119,6 +124,7 @@ export function FirstSteps({
         ]
       : []),
   ];
+  const steps = alone ? every.filter((s) => s.key !== "economic" && s.key !== "budgetark") : every;
   const done = steps.filter((s) => s.done).length;
   // Not while the colleagues or the offers are still asked for: it would show, then go, when they turn out to be there.
   const shown = !hidden && colleagues !== "asking" && offers !== "asking" && done < steps.length;

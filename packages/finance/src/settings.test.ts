@@ -53,6 +53,31 @@ describe("the organization's settings", () => {
     expect(settingsProblem("s1", ["s1"])).toBeNull();
   });
 
+  it("keeps what the organization is on its paper, and is as it was where none of it is given", () => {
+    const old = body({ period: month, dueDays: 5 });
+    const read = (company: unknown) => readSettings({ ...old, company });
+    const before = readSettings(old);
+    expect(before.ok && "company" in before.settings).toBe(false);
+    const given = { cvr: "12345678", address: "Eksempelvej 1", city: "5000 Odense C", phone: "", email: "" };
+    const got = read(given);
+    expect(got.ok && got.settings.company).toEqual(given);
+    const none = read({ cvr: "", address: "", city: "", phone: "", email: "" });
+    expect(none.ok && none.settings).toEqual(before.ok && before.settings);
+  });
+
+  it("refuses a CVR number that isn't eight digits, a field too long and one it doesn't know", () => {
+    const problems = (company: unknown) => {
+      const read = readSettings({ ...body({ period: month, dueDays: 5 }), company });
+      return read.ok ? [] : read.problems.map((p) => `${p.path}:${p.problem}`);
+    };
+    const all = { cvr: "", address: "", city: "", phone: "", email: "" };
+    expect(problems({ ...all, cvr: "1234567" })).toEqual(["company.cvr:out-of-range"]);
+    expect(problems({ ...all, cvr: "1234567a" })).toEqual(["company.cvr:out-of-range"]);
+    expect(problems({ ...all, address: "x".repeat(121) })).toHaveLength(1);
+    expect(problems({ ...all, ean: "1" })).toEqual(["company.ean:unknown"]);
+    expect(problems("12345678")).toEqual(["company:unknown"]);
+  });
+
   it("refuses an unknown source of Betalt and anything else", () => {
     const read = readSettings({ ...body({ period: month, dueDays: 5 }, { from: "bank" }), extra: 1 });
     expect(read.ok ? [] : read.problems.map((p) => `${p.path}:${p.problem}`).sort()).toEqual(["extra:unknown", "paid.from:unknown"]);

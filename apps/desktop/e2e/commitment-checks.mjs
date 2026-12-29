@@ -220,7 +220,7 @@ const panel = async (pg) => flat(await pg.locator(".commitments-panel").innerTex
     after.includes("Åbne disponeringer | −997.795 kr."),
     after,
   );
-  check("the expected cost says it counts what is on order", after.includes("Pr. linje: revideret budget, eller brugt + bestilt"), after);
+  check("the expected cost says it counts what is on order", after.includes("Budget, eller brugt + bestilt"), after);
   await toList(pg);
   const listed = await lossOnList(pg);
   check("the list's loss line for 038 says the same loss", listed.endsWith("Forventet tab 345.272,75 kr."), listed);
@@ -496,7 +496,7 @@ const one = (id, description, amount, line = null, month = null) => ({ id, descr
     e.includes("Forventet omkostning | –") && e.includes("Disponeringerne kan ikke læses, så prognosen kan ikke regnes"),
     e,
   );
-  check("with no rule said under the missing cost", !e.includes("Pr. linje: revideret budget") && !e.includes("Brugt til dato"), e);
+  check("with no rule said under the missing cost", !e.includes("Budget, eller brugt + bestilt") && !e.includes("Brugt til dato"), e);
   await pg.close();
 }
 

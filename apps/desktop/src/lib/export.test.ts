@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import bookCase from "./book-case.json";
 import {
   amountCell,
+  changeOrderRecordsReport,
   exportName,
   financesCsv,
   financesReport,
@@ -430,6 +431,33 @@ describe("reportBook", () => {
     const csv = reportCsv(stadesReport(t, "da", STADES), "da");
     expect(csv).toContain('"Østerbro";"november 2026";52,5;');
     expect(csv).not.toContain("I alt");
+  });
+
+  it("lists the office's own change orders, under the tab they are narrowed to, their sums at the foot", () => {
+    const t = desktopUi("da");
+    const order = { project: "036", name: "Strandvejen 12", description: "Ekstra gelænder", status: "Underskrevet", inBudget: "" };
+    const book = reportBook(
+      changeOrderRecordsReport(
+        t,
+        [
+          { ...order, number: "1", revenue: "44000", cost: "30000", margin: "14000" },
+          { ...order, number: "2", revenue: "-1000.5", cost: "0", margin: "-1000.5" },
+        ],
+        "Underskrevet",
+      ),
+    ).sheets[0];
+    expect(book?.rows[1]?.cells[0]).toEqual({ kind: "text", text: "Underskrevet" });
+    expect(book?.rows.at(-1)?.cells.map((c) => (c?.kind === "formula" ? c.amount : null))).toEqual([
+      null,
+      null,
+      null,
+      null,
+      "42999.5",
+      "30000",
+      "12999.5",
+      null,
+      null,
+    ]);
   });
 
   it("adds up no column a figure is missing from, and nothing where there is one row", () => {

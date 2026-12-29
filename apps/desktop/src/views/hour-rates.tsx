@@ -8,7 +8,7 @@ import { amountForInput } from "../lib/adjust.ts";
 import { newRates, parseRate, type RateRow, rateRows, withoutRate, withoutRates, withRate } from "../lib/hour-rates.ts";
 import type { Fitter, RecordHead, Records, RecordsFailure } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
-import { failureText } from "./calculation-editor.tsx";
+import { failureText } from "./record-words.tsx";
 
 // Timesatser (module 7), on Timer for management and finance: what an hour of each person's costs, from a day. Everyone
 // who registers hours is listed by name with their rate now and any set ahead; one with none is said above the list,

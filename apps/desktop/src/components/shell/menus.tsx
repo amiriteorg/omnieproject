@@ -30,7 +30,8 @@ export function OrgMenu({
   reading,
   read,
   organizations,
-  seeAsFitter,
+  me,
+  signOut,
 }: {
   t: FirstUi;
   /** The menu's name, its button's. */
@@ -45,7 +46,9 @@ export function OrgMenu({
   reading: boolean;
   read: () => void;
   organizations: readonly { readonly id: string; readonly name: string }[];
-  seeAsFitter: (() => void) | undefined;
+  /** Who is signed in. */
+  me: { readonly name: string; readonly role: string } | null;
+  signOut: (() => void) | undefined;
 }) {
   return (
     <DropdownMenu open={open} onOpenChange={(next) => (next ? undefined : close())}>
@@ -63,6 +66,15 @@ export function OrgMenu({
           back();
         }}
       >
+        {me ? (
+          <>
+            <DropdownMenuLabel className="grid font-normal">
+              <span className="truncate font-medium text-ink">{me.name}</span>
+              <span className="truncate text-ink-3 text-note">{me.role}</span>
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
         <DropdownMenuItem onSelect={() => go("settings")}>
           <Icon name="settings" />
           {t.app.settings}
@@ -98,20 +110,17 @@ export function OrgMenu({
             ))}
           </>
         ) : null}
-        {seeAsFitter ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={seeAsFitter}>
-              <Icon name="people" />
-              {t.myHours.asFitter}
-            </DropdownMenuItem>
-          </>
-        ) : null}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => go("settings", "about")}>
           <Mark className="size-4" />
           {t.settings.about}
         </DropdownMenuItem>
+        {signOut ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={signOut}>{t.portal.signOut}</DropdownMenuItem>
+          </>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );

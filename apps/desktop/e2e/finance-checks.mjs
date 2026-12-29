@@ -35,7 +35,7 @@ async function page(p) {
     (await pg.locator("table.costs .over-mark .sr-only").count()) === 9,
     String(await pg.locator("table.costs .over-mark .sr-only").count()),
   );
-  check("no note about e-conomic when the two agree", (await pg.getByText("e-conomic siger").count()) === 0);
+  check("no note about e-conomic when the two agree", (await pg.getByText("i arket,").count()) === 0);
   // The keyboard reaches a month and the readout follows it.
   await pg.locator(".column").nth(2).focus();
   const readout = await pg.locator(".readout").innerText();
@@ -62,11 +62,11 @@ async function page(p) {
   await pg.getByRole("button", { name: "Strandvejen 12" }).click();
   await pg.getByRole("heading", { name: "Økonomi" }).waitFor();
   // In the cost table's own panel: Hvor ender vi? says the same where it applies (views/ending.tsx).
-  const note = pg.locator("section.finance").getByText("ifølge arket", { exact: false });
+  const note = pg.locator("section.finance").getByText("i arket,", { exact: false });
   const said = (await note.innerText().catch(() => "")).replaceAll("\u00a0", " ");
   check(
     "a sheet that disagrees with e-conomic is pointed out",
-    said === "Brugt i alt: 1.610.450,50 kr. ifølge arket, 1.650.000,00 kr. ifølge e-conomic.",
+    said === "Brugt: 1.610.450,50 kr. i arket, 1.650.000,00 kr. i e-conomic",
     said,
   );
   // The QC of 2026-12-20: the table's "I alt … over" (the sheet's) was read against Over budget med (e-conomic's). The
@@ -303,7 +303,7 @@ async function page(p) {
     check(
       "the readout gives the totals and how far they are towards budget and sold",
       drawn.readout?.startsWith(
-        "november 2026 Omkostninger i alt til da 1.580.450,50 · 104 % af budget Faktureret i alt til da 1.200.000 · 65 % af solgt",
+        "november 2026 Omkostninger i alt 1.580.450,50 · 104 % af budget Faktureret i alt 1.200.000 · 65 % af solgt",
       ) === true,
       drawn.readout,
     );
@@ -321,7 +321,7 @@ async function page(p) {
     }));
     check(
       "Home: Før opstart, its cost alone, and its point at the first column",
-      home.readout?.startsWith("Før opstart Omkostninger i alt til da 30.000 · 2 % af budget") === true &&
+      home.readout?.startsWith("Før opstart Omkostninger i alt 30.000 · 2 % af budget") === true &&
         home.points.length === 1 &&
         Math.abs(home.points[0] - drawn.columns[0].x) <= 1,
       `${home.readout} // ${home.points.join(",")}`,

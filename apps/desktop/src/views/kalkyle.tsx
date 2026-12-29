@@ -19,7 +19,9 @@ import { Button } from "../components/ui/button.tsx";
 import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { amountForInput, editable, lineRef, parseTypedNumber, sheetFigure } from "../lib/adjust.ts";
-import { placed, recallPlacing } from "../lib/cost-types.ts";
+import { bySheet } from "../lib/by-sheet.ts";
+import { withoutUnsigned } from "../lib/change-orders.ts";
+import type { CostTypes } from "../lib/cost-types.ts";
 import { kalkyleSource } from "../lib/export.ts";
 import { COST_LINES } from "../lib/folds.ts";
 import { costRowId } from "../lib/forecast.ts";
@@ -106,6 +108,9 @@ export interface Budgets {
   readonly waiting: boolean;
   readonly role: string | null;
   readonly toBudgets: ToBudgets;
+  /** Says whether the office is done with a project's Budgetark, by its number, so its budget in Omnie counts; null where the
+   * person may not. */
+  readonly doneWith: ((project: string, done: boolean) => Promise<void>) | null;
 }
 
 export function KalkylePanel({
@@ -115,6 +120,7 @@ export function KalkylePanel({
   editing,
   economic,
   budgets,
+  costTypes,
   looked,
   main,
   toSources,
@@ -126,6 +132,8 @@ export function KalkylePanel({
   editing: BudgetEditing;
   economic: EconomicRead;
   budgets: Budgets | null;
+  /** The lines the cost types are on. */
+  costTypes: CostTypes;
   /** The person has opened this part of the project: e-conomic is read for it, once. */
   looked: boolean;
   /** The page's one cost table: what leads to a cost line leads here. Not on Alt, where that is the sheet's own table. */
@@ -140,7 +148,9 @@ export function KalkylePanel({
   const shown = looked || (folds?.only === null && folds.open.has(id));
   const from = useFromRecords(row.number, shown, budgets);
   const [actual, setActual] = useState<ActualFrom>(() => recall(ACTUAL_KEY, ["economic", "sheet"], "economic"));
-  const [placing, setPlacing] = useState(recallPlacing);
+  const { placing } = costTypes;
+  /** Why a cost type wasn't put on a line. */
+  const [notPlaced, setNotPlaced] = useState<string | null>(null);
   const { read, reading, error, gives, fetchNow } = economic;
   // Opened, its realised costs are read in e-conomic, line by line: the one read opening the page is (ADR-0002).
   const asked = useRef(false);
@@ -153,14 +163,14 @@ export function KalkylePanel({
 
   const sold = from?.sold ?? soldOffer(row);
   const k = useMemo(
-    () => kalkyle({ row, own: from?.budget ?? null, sold, booked: read, actual, placing }),
+    () => kalkyle({ row: bySheet(row), own: from?.budget ?? null, sold, booked: read, actual, placing }),
     [row, from, sold, read, actual, placing],
   );
   const [box, wide] = useWide();
   const [at, setAt] = useState<At | null>(null);
   const [showEmpty, setShowEmpty] = useState(false);
   const who: ProjectId = { project: row.plan?.number ?? row.number, projectName: row.plan?.name ?? row.name, file: row.plan?.file ?? "" };
-  const canEdit = capabilities.editing && row.plan !== null && editing.ready && editing.problem === null;
+  const canEdit = capabilities.editing && row.plan !== null && editing.ready && editing.problem === null && editing.may;
   // A read of the edits that failed is tried again when this is opened (a file moved aside since, say).
   const { problem, retry } = editing;
   useEffect(() => {
@@ -203,9 +213,9 @@ export function KalkylePanel({
     />
   );
   const place = (type: EconomicCostLine, line: KalkyleLine | null) => {
-    if (type.number) setPlacing((was) => placed(was, type.number ?? "", line?.source ?? null));
+    if (type.number) void costTypes.place(type.number, line?.source ?? null).then(setNotPlaced);
   };
-  const parts = { t, lang, k, most, row, groups, visible, idOf, cell, who, editing, place, lines } as const;
+  const parts = { t, lang, k, most, row, groups, visible, idOf, cell, who, editing, place: costTypes.may ? place : null, lines } as const;
   const both = k !== null && row.plan !== null && row.costToDate.state === "known" && row.costToDate.source === "economic";
 
   return (
@@ -242,15 +252,15 @@ export function KalkylePanel({
           </>
         }
       />
-      {error ? (
+      {error || notPlaced ? (
         <p className="banner critical mx-5 mt-3 mb-0" role="alert">
-          {errorText(t, error)}
+          {errorText(t, error ?? notPlaced ?? "")}
         </p>
       ) : null}
       <div className="mt-3 grid gap-2 empty:hidden">
         {/* On Alt the cost table over it says them. */}
         {main ? <UnplacedEdits t={t} lang={lang} who={who} unplaced={row.adjusted?.unplaced ?? []} editing={editing} /> : null}
-        <EditStatus t={t} project={who.project} editing={editing} undone={undone} />
+        <EditStatus t={t} lang={lang} project={who.project} editing={editing} undone={undone} />
       </div>
       <div ref={box} className="min-w-0">
         {k === null ? (
@@ -528,11 +538,11 @@ export function Key({ t, className }: { t: DesktopUi; className?: string }) {
   return (
     <span aria-hidden="true" className={cn("text-note text-ink-2", className)}>
       <span className="flex items-center gap-2">
-        <span className="size-[10px] rounded-[3px] bg-gain" />
+        <span className="size-[10px] rounded-[4px] bg-gain forced-colors:bg-[GrayText]" />
         {t.kalkyle.db}
       </span>
       <span className="flex items-center gap-2">
-        <span className="size-[10px] rounded-[3px] bg-[var(--tint)]" />
+        <span className="size-[10px] rounded-[4px] bg-[var(--tint)] forced-colors:bg-[CanvasText]" />
         {t.kalkyle.costs}
       </span>
     </span>
@@ -553,7 +563,7 @@ function Move({ lang, value }: { lang: Lang; value: SheetValue }) {
   if (n === null || n === 0) return null;
   return (
     <span className={cn("inline-flex items-center gap-1.5 font-semibold text-body tabular-nums", n > 0 ? "text-warn" : "text-gain")}>
-      <span aria-hidden="true" className={cn("text-[10px]", n > 0 && "rotate-180")}>
+      <span aria-hidden="true" className={cn("text-note", n > 0 && "rotate-180")}>
         ▼
       </span>
       {minus(formatSignedAmount(lang, (value as { amount: string }).amount))}
@@ -577,7 +587,8 @@ interface Parts {
   readonly cell: (line: KalkyleLine, step: Typed, className?: string) => ReactNode;
   readonly who: ProjectId;
   readonly editing: BudgetEditing;
-  readonly place: (type: EconomicCostLine, line: KalkyleLine | null) => void;
+  /** Puts a cost type on a line, for who may. */
+  readonly place: ((type: EconomicCostLine, line: KalkyleLine | null) => void) | null;
 }
 
 const TD = "h-[38px] px-3 py-1.5 text-right align-middle tabular-nums whitespace-nowrap";
@@ -633,7 +644,7 @@ function Sheet({
               <Key t={t} className="grid gap-1.5 pb-3" />
             </td>
             {STEPS.map((step) => (
-              <td key={step} className={cn("px-3 pt-4 pb-3 align-bottom", step === "actual" && cn(ACTUAL, "rounded-t-[14px]"))}>
+              <td key={step} className={cn("px-3 pt-4 pb-3 align-bottom", step === "actual" && cn(ACTUAL, "rounded-t-[12px]"))}>
                 <span aria-hidden="true" className="ml-auto grid w-[72px] justify-items-center gap-1.5">
                   {step === "correction" ? (
                     <span className="grid h-[120px] place-items-center whitespace-nowrap">
@@ -691,7 +702,7 @@ function Sheet({
           {k.income.map((l) => (
             <tr key={`${l.label} ${l.signed}`} className={l.signed ? undefined : "text-ink-3"}>
               <th scope="row" className={NAME}>
-                {l.label || w.contract}
+                {(l.signed ? l.label : withoutUnsigned(l.label)) || w.contract}
                 {l.signed ? null : (
                   <span className="mt-0.5 flex items-center gap-1.5 text-note text-warn">
                     <Icon name="signature" size={13} />
@@ -827,7 +838,7 @@ function Sheet({
               {w.dg}
             </th>
             {STEPS.map((step) => (
-              <td key={step} className={cn(TD, step === "actual" && cn(ACTUAL, "rounded-b-[14px]"))}>
+              <td key={step} className={cn(TD, step === "actual" && cn(ACTUAL, "rounded-b-[12px]"))}>
                 {step === "correction" ? null : k.dg[step] === null ? (
                   <Figure t={t} lang={lang} value={{ state: "blank" }} />
                 ) : (
@@ -886,7 +897,7 @@ function Track({ used, most, gain = false, className }: { used: number; most: nu
       </span>
       {used > 100 ? (
         <span
-          className="used-over -inset-y-[2px] absolute ml-px min-w-[2px] rounded-r-[1px] bg-bad forced-colors:bg-[Highlight]"
+          className="used-over -inset-y-[2px] absolute ml-px min-w-[2px] rounded-r-[2px] bg-bad forced-colors:bg-[Highlight]"
           style={{ left: at(100), width: `calc(${at(used)} - ${at(100)})` }}
         />
       ) : null}
@@ -949,7 +960,7 @@ function PlaceSelect({ t, type, lines, place, back = false }: PlaceProps & { typ
       title={w.elsewhereHint}
       className={cn(SELECT, "h-[32px] w-[210px] max-w-full font-normal text-body pointer-coarse:h-[44px]")}
       value=""
-      onChange={(e) => place(type, to[Number(e.target.value)] ?? null)}
+      onChange={(e) => place?.(type, to[Number(e.target.value)] ?? null)}
     >
       <option value="" disabled>
         {w.choose}
@@ -979,7 +990,7 @@ function Place({ t, k, lines, place }: PlaceProps & { k: Kalkyle }) {
       {types.map((type) => (
         <span key={typeName(t, type)} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-2">
           <span className="min-w-[180px]">{typeName(t, type)}</span>
-          {type.number ? <PlaceSelect t={t} type={type} lines={lines} place={place} /> : null}
+          {type.number && place ? <PlaceSelect t={t} type={type} lines={lines} place={place} /> : null}
         </span>
       ))}
     </span>
@@ -992,10 +1003,12 @@ function Placed({ t, type, lines, place }: PlaceProps & { type: EconomicCostLine
   return (
     <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 font-normal text-note text-ink-3">
       <span>{typeName(t, type)}</span>
-      <button type="button" aria-expanded={moving} onClick={() => setMoving((m) => !m)} className={SMALL}>
-        {t.kalkyle.move}
-        <span className="sr-only"> {typeName(t, type)}</span>
-      </button>
+      {place ? (
+        <button type="button" aria-expanded={moving} onClick={() => setMoving((m) => !m)} className={SMALL}>
+          {t.kalkyle.move}
+          <span className="sr-only"> {typeName(t, type)}</span>
+        </button>
+      ) : null}
       {moving ? <PlaceSelect t={t} type={type} lines={lines} place={place} back /> : null}
     </span>
   );
@@ -1241,7 +1254,7 @@ function Five({
   tone?: boolean;
 }) {
   return (
-    <dl className="m-0 grid gap-0 rounded-[14px] bg-surface-2 px-3.5 py-1.5 text-body">
+    <dl className="m-0 grid gap-0 rounded-[12px] bg-surface-2 px-3.5 py-1.5 text-body">
       {STEPS.map((step) => {
         const v = cells[step];
         return (

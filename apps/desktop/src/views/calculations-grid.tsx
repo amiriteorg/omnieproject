@@ -60,7 +60,7 @@ export function CalculationsGrid({
         options: states.map((name) => ({ key: name, name })),
         value: (l) => l.state,
         cell: (l) => (
-          <StateChip tone={l.stage === "won" || l.stage === "sent" ? "good" : "plain"} className="-ml-1">
+          <StateChip tone={l.stage === "won" ? "good" : l.stage === "sent" ? "out" : "plain"} className="-ml-1">
             <span className="flex items-center gap-1.5">
               <StageMark stage={l.stage} className="size-[13px]" />
               {l.state}

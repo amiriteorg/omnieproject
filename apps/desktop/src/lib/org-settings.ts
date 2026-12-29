@@ -1,4 +1,12 @@
-import { DEFAULT_SETTINGS, type OrganizationSettings, type PaidFrom, type Period, readSettings } from "@omnie/finance";
+import {
+  type Company,
+  DEFAULT_SETTINGS,
+  NO_COMPANY,
+  type OrganizationSettings,
+  type PaidFrom,
+  type Period,
+  readSettings,
+} from "@omnie/finance";
 import { type Lang, LOCALES } from "@omnie/localization";
 import { useEffect, useState } from "react";
 import type { RecordHead, RecordKind, Records, RecordsFailure, Result, Written } from "./records.ts";
@@ -57,6 +65,16 @@ export function useOrgSettings(records: Records | null): SettingsRead {
     };
   }, [records]);
   return read;
+}
+
+/** What the organization is on its own paper; null where none of it is given; undefined while it isn't known. */
+export const companyOf = (read: SettingsRead): Company | null | undefined =>
+  read.state === "ready" ? (read.settings.company ?? null) : undefined;
+
+/** The lines under the organization's name on its paper, as a letterhead has them. */
+export function senderLines(company: Company | null | undefined): string[] {
+  const { cvr, address, city, phone, email } = company ?? NO_COMPANY;
+  return [address, city, cvr && `CVR ${cvr.replace(/(\d{2})(?=\d)/g, "$1 ")}`, phone, email].filter((line) => line !== "");
 }
 
 /** The settings' hours, or the defaults while they are being read or where they can't be. */

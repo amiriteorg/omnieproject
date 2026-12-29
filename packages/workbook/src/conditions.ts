@@ -1,5 +1,6 @@
 import type { Book } from "./book.ts";
 import { copied } from "./formula.ts";
+import type { MarkName } from "./marks.ts";
 import type { Block } from "./parts.ts";
 import type { Restyle, Styles } from "./styles.ts";
 import { compare, isError, type Value } from "./value.ts";
@@ -7,7 +8,7 @@ import { attribute, type Element, element, elements, isOn, numberAttribute, unes
 
 // Looks that hang on what a cell holds (Excel's conditional formatting): red below zero, a bar behind a share, a colour for
 // where a figure lies between the lowest and the highest. Read, and drawn as the figures change; never written, as the file
-// keeps its own. A kind Omnie doesn't know (a set of icons) is left out, not guessed at.
+// keeps its own (marks.ts puts new ones in). A kind Omnie doesn't know is left out, not guessed at.
 
 /** A bar behind a figure. */
 export interface Bar {
@@ -17,13 +18,26 @@ export interface Bar {
   /** Excel's older bars fade out; its newer may be one colour throughout. */
   readonly fades: boolean;
 }
+/** A sign beside a figure for where it lies among the others. */
+export interface Icon {
+  /** What Excel calls the set: "3TrafficLights1", "5Arrows". */
+  readonly set: string;
+  /** Which of its signs, 0 the lowest, and how many it has. */
+  readonly nth: number;
+  readonly of: number;
+  /** The sign stands alone, without its figure. */
+  readonly alone: boolean;
+}
 export interface Given {
   readonly change: Restyle;
   readonly bar: Bar | null;
+  readonly icon: Icon | null;
 }
 interface Bound {
   readonly type: string;
   readonly value: string;
+  /** Only what lies over it is past it, not what is just as large. */
+  readonly over: boolean;
 }
 interface Rule {
   readonly on: readonly Block[];
@@ -36,14 +50,23 @@ interface Rule {
   readonly bounds: readonly Bound[];
   readonly colors: readonly string[];
   readonly fades: boolean;
+  /** Its set of signs, where it has one. */
+  readonly signs: { readonly set: string; readonly reverse: boolean; readonly alone: boolean } | null;
   /** The figures it looks at, in order, until one of them changes. */
   sorted: readonly number[] | null;
   readonly known: Map<number, boolean>;
 }
-const NONE: Given = { change: {}, bar: null };
+const NONE: Given = { change: {}, bar: null, icon: null };
 
 const holds = (b: Block, row: number, column: number) =>
   row >= b.fromRow && row <= b.toRow && column >= b.fromColumn && column <= b.toColumn;
+
+/** The figure this share of the way up them, between two where it falls between them, as Excel reckons it. */
+const percentile = (all: readonly number[], share: number): number => {
+  const at = (Math.max(0, all.length - 1) * share) / 100;
+  const [low = 0, high = low] = [all[Math.floor(at)], all[Math.ceil(at)]];
+  return low + (high - low) * (at - Math.floor(at));
+};
 
 export class Conditions {
   private readonly rules: Rule[] = [];
@@ -69,7 +92,7 @@ export class Conditions {
   }
   private add(on: readonly Block[], r: Element, styles: Styles, plain: ReadonlySet<string>): void {
     const kind = attribute(r.attributes, "type") ?? "";
-    const drawn = element(r.inside, kind === "dataBar" ? "dataBar" : "colorScale");
+    const drawn = element(r.inside, kind === "dataBar" || kind === "iconSet" ? kind : "colorScale");
     this.rules.push({
       on,
       kind,
@@ -81,12 +104,52 @@ export class Conditions {
       bounds: [...elements(drawn?.inside ?? "", "cfvo")].map((v) => ({
         type: attribute(v.attributes, "type") ?? "",
         value: attribute(v.attributes, "val") ?? "",
+        over: attribute(v.attributes, "gte") === "0",
       })),
       colors: [...elements(drawn?.inside ?? "", "color")].flatMap((c) => styles.color(c.attributes) ?? "#000000"),
       fades: !plain.has(/<x14:id>([^<]*)</.exec(r.inside)?.[1] ?? "-"),
+      signs:
+        kind === "iconSet" && drawn
+          ? {
+              set: attribute(drawn.attributes, "iconSet") ?? "3TrafficLights1",
+              reverse: isOn(attribute(drawn.attributes, "reverse")),
+              alone: attribute(drawn.attributes, "showValue") === "0",
+            }
+          : null,
       sorted: null,
       known: new Map(),
     });
+  }
+
+  /** The cells with a sign beside their figure, which takes room. */
+  get signed(): readonly Block[] {
+    return this.rules.flatMap((r) => (r.signs && !r.signs.alone ? r.on : []));
+  }
+  /** Which marks hold for all of these cells. */
+  marks(on: readonly Block[]): readonly MarkName[] {
+    const all = (r: Rule) =>
+      on.every((b) =>
+        r.on.some((x) => x.fromRow <= b.fromRow && x.toRow >= b.toRow && x.fromColumn <= b.fromColumn && x.toColumn >= b.toColumn),
+      );
+    const named = (r: Rule): MarkName | null => {
+      switch (r.kind) {
+        case "dataBar":
+          return "bars";
+        case "colorScale":
+          return "shades";
+        case "iconSet":
+          return r.signs?.reverse ? "low-good" : "high-good";
+        case "duplicateValues":
+          return "same";
+        case "top10":
+          return isOn(attribute(r.about, "bottom")) ? "smallest" : "largest";
+        case "cellIs":
+          return attribute(r.about, "operator") === "lessThan" && r.formulas[0] === "0" ? "below-zero" : null;
+        default:
+          return null;
+      }
+    };
+    return [...new Set(this.rules.filter(all).flatMap((r) => named(r) ?? []))];
   }
 
   /** A figure has changed: what was worked out from them no longer stands. */
@@ -105,6 +168,10 @@ export class Conditions {
         if (typeof value !== "number") continue;
         if (r.kind === "dataBar") given = given.bar ? given : { ...given, bar: this.bar(r, value) };
         else given = { ...given, change: { fill: this.shade(r, value), ...given.change } };
+        continue;
+      }
+      if (r.signs) {
+        if (typeof value === "number" && given.icon === null) given = { ...given, icon: this.sign(r, r.signs, value) };
         continue;
       }
       if (!this.fits(r, row, column, value)) continue;
@@ -134,7 +201,7 @@ export class Conditions {
       case "percent":
         return low + ((high - low) * n) / 100;
       case "percentile":
-        return all[Math.round(((all.length - 1) * n) / 100)] ?? 0;
+        return percentile(all, n);
       case "formula": {
         const [first] = r.on;
         const v = first ? this.book.ask(this.sheet, first.fromRow, first.fromColumn, b.value) : null;
@@ -150,6 +217,17 @@ export class Conditions {
     const most = this.bound(r, r.bounds[1], true);
     const share = most > least ? Math.max(0, Math.min(1, (value - least) / (most - least))) : 0;
     return { share, color: r.colors[0] ?? "#d9d9d9", fades: r.fades };
+  }
+  /** The last of its steps the figure reaches; the first is where all begin. */
+  private sign(r: Rule, signs: NonNullable<Rule["signs"]>, value: number): Icon | null {
+    const of = r.bounds.length;
+    if (of < 2) return null;
+    let nth = 0;
+    for (let i = 1; i < of; i += 1) {
+      const least = this.bound(r, r.bounds[i], false);
+      if (r.bounds[i]?.over ? value > least : value >= least) nth = i;
+    }
+    return { set: signs.set, nth: signs.reverse ? of - 1 - nth : nth, of, alone: signs.alone };
   }
   private shade(r: Rule, value: number): string {
     const points = r.bounds.map((b, i) => this.bound(r, b, i === r.bounds.length - 1));

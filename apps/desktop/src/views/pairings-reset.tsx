@@ -2,6 +2,7 @@ import type { DesktopUi } from "@omnie/localization";
 import { useState } from "react";
 import { Button } from "../components/ui/button.tsx";
 import { errorText } from "../components.tsx";
+import { askFirst } from "../lib/ask-first.ts";
 import { api, capabilities, errorCode, type LiveProblem } from "../lib/ipc.ts";
 
 // Why e-conomic isn't read, as a banner (Indstillinger, Kilder). In the web build, a pairings file that can't be read
@@ -25,8 +26,8 @@ export function LiveProblemBanner({ t, problem, reload }: { t: DesktopUi; proble
         variant="outline"
         className="justify-self-start"
         disabled={busy}
-        onClick={() => {
-          if (!window.confirm(t.portal.pairingsResetConfirm)) return;
+        onClick={async () => {
+          if (!(await askFirst({ text: t.portal.pairingsResetConfirm, action: t.portal.pairingsReset, cancel: t.portal.cancel }))) return;
           setBusy(true);
           setError(null);
           api

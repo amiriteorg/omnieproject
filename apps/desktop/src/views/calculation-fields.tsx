@@ -23,6 +23,8 @@ export function fieldInError(): string | null {
 /** A number typed in the language's way, or a sum of them ("2,4*3,1"), worked out exactly as it is typed, the result
  * beside it: kept once it reads, said why where it doesn't. A value changed from elsewhere (Undo, another rule) shows as
  * it is now; leaving the field shows what is kept. With a `range`, a number outside it is said and not kept. */
+const IN_COLUMNS: ReadonlySet<Field> = new Set<Field>(["amount", "budgetCost", "unitCost", "percent"]);
+
 export function NumberField({
   t,
   lang,
@@ -48,13 +50,15 @@ export function NumberField({
   // Grouped by thousands while it isn't being typed in ("2.547.200"), as typed while it is ("2547200") (the QC of
   // 2026-12-20).
   const [typing, setTyping] = useState(false);
-  const [text, setText] = useState(() => forReading(value, lang));
+  // Kroner and shares stand in columns: "97.533,80" as its neighbours, never "97.533,8". A quantity is as it was written.
+  const read = (v: string) => forReading(IN_COLUMNS.has(field) ? v.replace(/\.(\d)$/, ".$10") : v, lang);
+  const [text, setText] = useState(() => read(value));
   const [problem, setProblem] = useState<AmountProblem | "range" | null>(null);
   const [computed, setComputed] = useState(false);
   const [shown, setShown] = useState(`${lang}:${value}`);
   if (shown !== `${lang}:${value}`) {
     setShown(`${lang}:${value}`);
-    setText(typing ? forInput(value, lang) : forReading(value, lang));
+    setText(typing ? forInput(value, lang) : read(value));
     setProblem(null);
     setComputed(false);
   }
@@ -122,7 +126,7 @@ export function NumberField({
         onBlur={() => {
           setTyping(false);
           if (problem !== null) return;
-          setText(forReading(value, lang));
+          setText(read(value));
           setComputed(false);
         }}
       />
@@ -176,6 +180,44 @@ export function TextField({
       value={value}
       list={list}
       placeholder={placeholder}
+      onChange={(e) => onValue(plain(e.target.value, max))}
+    />
+  );
+}
+
+/** A name in a narrow cell, a line's on a phone: one line of text, as TextField's, but where the cell is narrower than the name it
+ * takes another line rather than cut it (the audit of 2026-12-26, V20). Enter adds none. */
+export function NameField({
+  value,
+  label,
+  max,
+  disabled,
+  onValue,
+  className,
+}: {
+  value: string;
+  label: string;
+  max: number;
+  disabled: boolean;
+  onValue: (value: string) => void;
+  className?: string;
+}) {
+  return (
+    <textarea
+      aria-label={label}
+      maxLength={max}
+      disabled={disabled}
+      rows={1}
+      className={cn(
+        FIELD,
+        NARROW,
+        "block h-auto min-h-8 resize-none overflow-hidden py-[5px] leading-[20px] pointer-coarse:min-h-11 pointer-coarse:py-[10px] pointer-coarse:leading-[22px] [field-sizing:content] [overflow-wrap:anywhere]",
+        className,
+      )}
+      value={value}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !e.nativeEvent.isComposing) e.preventDefault();
+      }}
       onChange={(e) => onValue(plain(e.target.value, max))}
     />
   );

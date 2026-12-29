@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, firefox, webkit } from "playwright-core";
 import { WEB_CSP } from "../web-csp.ts";
-import { ENGINE, launch, leftAs, OUT } from "./browser.mjs";
+import { answered, ENGINE, launch, leftAs, OUT } from "./browser.mjs";
 import { chunkFailureChecks } from "./chunk-failure.mjs";
 import { reloadMidReadChecks } from "./reload-mid-read.mjs";
 
@@ -230,6 +230,30 @@ async function child(url, fixtures) {
   // "… violates the following Content Security Policy directive …", Firefox's "Content-Security-Policy: …".
   const trying = new Set();
   const REFUSAL = /\bcontent[ -]security[ -]policy\b/i;
+  // Presses what asks before it is done, and answers. The question is a Radix modal: its scroll lock's <style> is refused by
+  // the CSP and the stylesheet's rules hold it (8c). That one alone, as many times as it was added, is let pass here.
+  const questioned = async (pg, press, yes) => {
+    const styles = () => pg.evaluate(() => [...document.querySelectorAll("style")].map((el) => el.textContent ?? ""));
+    const before = await styles();
+    const from = await pg.evaluate(() => window.__violations.length);
+    trying.add(pg);
+    await press();
+    await pg.getByRole("alertdialog").waitFor({ timeout: 10_000 });
+    // The refusal is reported when the browser gets to it, later on a busy machine: waited for, then a little for any other.
+    await pg.waitForFunction((n) => window.__violations.length > n, from, { timeout: 10_000 }).catch(() => {});
+    await pg.waitForTimeout(300);
+    const added = (await styles()).filter((text) => !before.includes(text));
+    const refused = await pg.evaluate((n) => window.__violations.splice(n), from);
+    if (
+      added.length !== 1 ||
+      !/^\s*\.with-scroll-bars-hidden[\s\S]*body\[data-scroll-locked\]/.test(added[0]) ||
+      refused.length !== 1 ||
+      refused[0] !== "style-src-elem inline"
+    )
+      problems.push(`a question under the CSP: ${added.length} <style> added, refused ${JSON.stringify(refused)}`);
+    await answered(pg, yes);
+    trying.delete(pg);
+  };
   // For each watched page, marks the document it shows as one these checks are leaving: by a reload or a goto, or by pressing
   // something that navigates (Log ud).
   const leaving = new WeakMap();
@@ -297,7 +321,8 @@ async function child(url, fixtures) {
       // 2026-12-21, 1 run in 3): a file of the driver's, never one of Omnie's. That line exactly; any other is a problem.
       if (text === DRIVER_CUT_SHORT) return;
       if (m.type() === "error") problems.push(`${label} console: ${text}`);
-      if (refusal) violations.push(`${label}: ${text}`);
+      // With the check just before, so a refusal seen only on CI can be placed.
+      if (refusal) violations.push(`${label}, after "${results.at(-1)?.slice(6, 90) ?? "the start"}": ${text}`);
     });
     pg.on("response", (r) => responses.push({ url: r.url(), type: r.request().resourceType(), headers: r.headers() }));
     // What the CSP refuses in the page's worker: Chromium logs it to the page's DevTools log as the worker's, which Playwright
@@ -633,9 +658,13 @@ async function child(url, fixtures) {
   await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
   const shows = async (pg, label) => {
     // The page writes "4.500,00 kr." with a non-breaking space.
-    const body = (await pg.locator("main").innerText()).replace(/[^\S\n]+/g, " ");
+    const lines = await pg
+      .locator("table.list-table tbody tr")
+      .evaluateAll((l) =>
+        l.map((tr) => ({ number: tr.querySelector("td.number").innerText.trim(), said: tr.innerText.replace(/\s+/g, " ") })),
+      );
     for (const row of rows.projects) {
-      const line = body.split("\n\n").find((block) => block.startsWith(row.number)) ?? "";
+      const line = lines.find((l) => l.number === row.number)?.said ?? "";
       const figures = [row.name, whole(row.revenue.amount), whole(row.costToDate.amount), whole(row.costBudget.amount)];
       const missing = figures.filter((f) => !line.includes(f));
       check(
@@ -650,7 +679,7 @@ async function child(url, fixtures) {
     // The rows, and the Alle tab's count (the head says its title alone since Projekter's answer came first, place 3).
     const listed = await pg.locator("table.list-table tbody tr").count();
     const all = (await pg.locator(".tabs .tab").first().innerText()).replace(/\s+/g, " ").trim();
-    check(`${label}: exactly the three projects are listed`, listed === 3 && /^Alle projekter 3$/.test(all), `${listed} rows · ${all}`);
+    check(`${label}: exactly the three projects are listed`, listed === 3 && /^Alle 3$/.test(all), `${listed} rows · ${all}`);
   };
   await shows(page, "after adding");
 
@@ -694,7 +723,7 @@ async function child(url, fixtures) {
   }
 
   // Tillæg, from the browser's Budgetarks through the WebAssembly reader: each change order as the native reader gives
-  // it (portfolio.plans.json), and the sheets without any said in words.
+  // it (portfolio.plans.json), in whole kroner; and in its export, exact, with the sheets without any said in words.
   const expectedOrders = rows.projects.flatMap((r) => (r.plan?.changeOrders?.items ?? []).map((o) => ({ row: r, o })));
   await page
     .locator(".places")
@@ -702,17 +731,37 @@ async function child(url, fixtures) {
     .click();
   await page.getByRole("heading", { name: "Tillæg", level: 1 }).waitFor({ timeout: 15_000 });
   const ordersListed = (await page.locator("table.change-order-table tbody tr").allTextContents()).map((s) => s.replace(/\s+/g, " "));
-  const ordersFoot = (await page.locator(".view-body > .finance-foot").innerText()).replace(/\s+/g, " ");
+  await page.evaluate(() => {
+    window.showSaveFilePicker = undefined;
+  });
+  const [ordersFile] = await Promise.all([
+    page.waitForEvent("download", { timeout: 15_000 }),
+    (async () => {
+      await page.getByRole("button", { name: "Eksportér" }).click();
+      await page.getByRole("menuitem", { name: "CSV-fil (.csv)" }).click();
+    })(),
+  ]);
+  const ordersCsv = readFileSync(await ordersFile.path(), "utf8");
+  // "(ikke underskrevet)" after its words is said by the Underskrevet column.
+  const orderWords = (o) => o.label.replace(/\s*\([^()]*underskr[^()]*\)\s*$/iu, "");
   const withNone = rows.projects.filter((r) => r.plan?.changeOrders && r.plan.changeOrders.items.length === 0).length;
   check(
     "Tillæg lists the change orders the browser's Budgetarks hold, as the native reader reads them",
     expectedOrders.length > 0 &&
       ordersListed.length === expectedOrders.length &&
       expectedOrders.every(({ row, o }) =>
-        ordersListed.some((l) => l.includes(row.number) && l.includes(o.label) && l.includes(money(o.amount.amount))),
-      ) &&
-      ordersFoot.includes(`${withNone} projekter har ingen tillæg i Budgetarket`),
-    `${ordersListed.join(" // ")} || ${ordersFoot}`,
+        ordersListed.some((l) => l.includes(row.number) && l.includes(`${orderWords(o)}${whole(o.amount.amount)}`)),
+      ),
+    ordersListed.join(" // "),
+  );
+  check(
+    "and its export has them exact, and says which sheets have none",
+    expectedOrders.every(({ row, o }) =>
+      ordersCsv
+        .split(/\r?\n/)
+        .some((l) => l.includes(row.number) && l.includes(o.label) && l.includes(`;${String(Number(o.amount.amount)).replace(".", ",")};`)),
+    ) && ordersCsv.includes(`${withNone} projekter har ingen tillæg i Budgetarket`),
+    JSON.stringify(ordersCsv),
   );
   // The web build keeps the crew plan too (`capabilities.editing`), so its places are numbered as the desktop's: Bemanding ⌘4,
   // Tillæg ⌘5, Datakilder ⌘6, and Tillæg's key goes there.
@@ -1843,6 +1892,12 @@ async function child(url, fixtures) {
     );
     return torn;
   };
+  // As they are before they are spoilt, for 8i.
+  const own = {
+    "commitments.json": currentOf(await keptFile("commitments.json"), "commitments.json"),
+    "phases.json": currentOf(await keptFile("phases.json"), "phases.json"),
+    "budget-edits.json": currentOf(await keptFile("budget-edits.json"), "budget-edits.json"),
+  };
   const crewBefore = await keptFile("crew.json");
   const phasesTorn = await refusals(
     "phases",
@@ -2228,8 +2283,7 @@ async function child(url, fixtures) {
         "a pairings file that can't be read is said in the web build's words, with a way to start over",
         offered && (await page.locator("main").innerText()).includes("Parringerne i denne browser kan ikke læses"),
       );
-      page.once("dialog", (dialog) => dialog.accept());
-      await page.getByRole("button", { name: "Start parringerne forfra" }).first().click();
+      await questioned(page, () => page.getByRole("button", { name: "Start parringerne forfra" }).first().click(), true);
       await toList(page);
       const paired = await page
         .getByText("Invented Unpaired Vej")
@@ -2296,7 +2350,8 @@ async function child(url, fixtures) {
       // the answers asked for here, and are taken off the page's problems below.
       for (const [status, words] of [
         [401, "Du er blevet logget ud"],
-        [409, "ikke forbundet for organisationen"],
+        // Calm: a firm without e-conomic is no fault, so its card in the sidebar says it and nothing asks for anything.
+        [409, "Ikke forbundet"],
       ]) {
         connectionsStatus = status;
         await settle();
@@ -2557,8 +2612,12 @@ async function child(url, fixtures) {
       }
       // Arbejdsgang reads the organization's settings: none saved yet, so the defaults.
       if (path === "/api/quotes") return route.fulfill({ json: { quotes: [], cut: false, names: {} } });
+      // Who a project's manager or salesperson may be.
+      if (path === "/api/office") return route.fulfill({ json: { people: [] } });
       if (path === "/api/crew-plan") portal.plans++;
       if (path === "/api/records/settings" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
+      // Whether anyone has written since the page read (lib/web/kept-records.ts): no one has.
+      if (path === "/api/records-mark") return route.fulfill({ json: { ok: true } });
       // Every other kind of record, asked for when the page is idle (I dag's count in the menu): none kept.
       if (path.startsWith("/api/records/") && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
       return route.fulfill({ status: 404, json: { error: "not_found" } });
@@ -2697,8 +2756,7 @@ async function child(url, fixtures) {
       await shows("e-conomic er forbundet. Listen læses igen."),
       `${portal.polls} polls`,
     );
-    page.once("dialog", (dialog) => dialog.accept());
-    await page.getByRole("button", { name: "Afbryd forbindelsen" }).click();
+    await questioned(page, () => page.getByRole("button", { name: "Afbryd forbindelsen" }).click(), true);
     check(
       "disconnecting asks first, deletes the token in the portal, and says to revoke it in Connect",
       (await shows("Forbindelsen er afbrudt")) && portal.deletes === 1,
@@ -2781,8 +2839,7 @@ async function child(url, fixtures) {
         () => true,
         () => false,
       );
-    page.once("dialog", (dialog) => dialog.accept());
-    await page.getByRole("button", { name: "Giv samtykke til gendannelsen for Pia Invented" }).click();
+    await questioned(page, () => page.getByRole("button", { name: "Giv samtykke til gendannelsen for Pia Invented" }).click(), true);
     const given = await page
       .getByText("Samtykket er givet.")
       .waitFor({ timeout: 10_000 })
@@ -2818,12 +2875,37 @@ async function child(url, fixtures) {
         () => true,
         () => false,
       );
+    // What can be done with a member is behind one press, "Mere om Bo Invented".
+    const boMore = page.getByRole("button", { name: "Mere om Bo Invented", exact: true });
+    const boActions = async () => {
+      trying.add(page);
+      await boMore.click();
+      const offered = (await page.getByRole("menuitem").allInnerTexts()).map((x) => x.trim());
+      await page.keyboard.press("Escape");
+      await page.getByRole("menu").waitFor({ state: "detached" });
+      await page.evaluate(() => window.__violations.splice(0));
+      trying.delete(page);
+      return offered;
+    };
+    // The menu, and the question it may lead to: a modal each, with its scroll lock refused (8c), and nothing else refused.
+    const boChoose = async (name, yes) => {
+      trying.add(page);
+      await boMore.click();
+      await page.getByRole("menuitem", { name, exact: true }).click();
+      await page.getByRole("menu").waitFor({ state: "detached" });
+      if (yes !== undefined) await answered(page, yes);
+      await page.waitForTimeout(300);
+      const refused = await page.evaluate(() => window.__violations.splice(0));
+      if (!refused.every((r) => r === "style-src-elem inline")) problems.push(`${name} under the CSP: refused ${JSON.stringify(refused)}`);
+      trying.delete(page);
+    };
+    const offeredForBo = bo ? await boActions() : [];
     check(
-      "an administrator sees the organization's members, with a new passkey and removing offered for others but not themselves",
-      bo &&
-        (await page.getByRole("button", { name: "Fjern Bo Invented fra Testorg" }).count()) === 1 &&
-        (await page.getByRole("button", { name: "Fjern Test fra Testorg" }).count()) === 0 &&
+      "an administrator sees the organization's members, with a new passkey, suspending and removing offered for others but not themselves",
+      JSON.stringify(offeredForBo) === JSON.stringify(["Ny adgangsnøgle", "Suspendér", "Fjern Bo Invented fra Testorg"]) &&
+        (await page.getByRole("button", { name: "Mere om Test", exact: true }).count()) === 0 &&
         (await page.getByText("Test (dig)").count()) === 1,
+      JSON.stringify(offeredForBo),
     );
     // A role (W7): the member's menu asks first; declined, nothing is sent and the menu still shows the role he has.
     const boRole = page.getByRole("combobox", { name: "Rolle for Bo Invented", exact: true });
@@ -2835,9 +2917,9 @@ async function child(url, fixtures) {
         window.__violations.length = 0;
       });
       trying.add(page);
-      page.once("dialog", (dialog) => (answer ? dialog.accept() : dialog.dismiss()));
       await boRole.click();
       await page.getByRole("option", { name, exact: true }).click();
+      await answered(page, answer);
       await page.getByRole("listbox").waitFor({ state: "detached" });
       await page.waitForTimeout(300);
       roleRefusals.push(...(await page.evaluate(() => window.__violations.splice(0))));
@@ -2863,17 +2945,14 @@ async function child(url, fixtures) {
       `declined ${declinedRole}, said ${roleSaid}, sent ${JSON.stringify(memberChanges)}`,
     );
     // Suspending asks first, and the row then says so and offers to lift it, which asks nothing.
-    page.once("dialog", (dialog) => dialog.accept());
-    await page.getByRole("button", { name: "Suspendér Bo Invented i Testorg", exact: true }).click();
-    const lift = page.getByRole("button", { name: "Ophæv suspenderingen af Bo Invented i Testorg", exact: true });
-    const suspendedShown = await lift.waitFor({ timeout: 10_000 }).then(
+    await boChoose("Suspendér", true);
+    const suspendedRow = page.locator(".portal-people .member").filter({ hasText: "Bo Invented" }).filter({ hasText: "Suspenderet" });
+    const suspendedShown = await suspendedRow.waitFor({ timeout: 10_000 }).then(
       () => true,
       () => false,
     );
-    const rowSays = suspendedShown
-      ? (await page.locator(".portal-people .member").filter({ hasText: "Bo Invented" }).innerText()).replace(/\s+/g, " ")
-      : "";
-    await lift.click();
+    const liftOffered = suspendedShown ? await boActions() : [];
+    await boChoose("Ophæv suspendering");
     const liftedSaid = await page
       .getByText("Bo Invented kan logge ind i Testorg igen.")
       .waitFor({ timeout: 10_000 })
@@ -2882,21 +2961,20 @@ async function child(url, fixtures) {
         () => false,
       );
     // The row is read again after the message: waited for, not looked at once (Firefox drew it a moment later).
-    const offeredAgain = await page
-      .getByRole("button", { name: "Suspendér Bo Invented i Testorg", exact: true })
-      .waitFor({ timeout: 10_000 })
-      .then(
+    const offeredAgain =
+      (await suspendedRow.waitFor({ state: "detached", timeout: 10_000 }).then(
         () => true,
         () => false,
-      );
+      )) && (await boActions()).includes("Suspendér");
     check(
       "suspending asks first, the row then says suspended and offers to lift it, and lifting it is sent and said",
       suspendedShown &&
-        rowSays.includes("Salg, suspenderet") &&
+        liftOffered.includes("Ophæv suspendering") &&
+        !liftOffered.includes("Suspendér") &&
         liftedSaid &&
         JSON.stringify(memberChanges.slice(1)) === JSON.stringify(["suspend", "unsuspend"]) &&
         offeredAgain,
-      `shown ${suspendedShown}, row ${rowSays}, said ${liftedSaid}, offered again ${offeredAgain}, sent ${JSON.stringify(memberChanges)}`,
+      `shown ${suspendedShown}, offered ${JSON.stringify(liftOffered)}, said ${liftedSaid}, offered again ${offeredAgain}, sent ${JSON.stringify(memberChanges)}`,
     );
     check(
       "the only thing the CSP refused while the role menu was open is the select's run-time style elements, as in 8c",
@@ -2907,7 +2985,8 @@ async function child(url, fixtures) {
     await pickRole("Administrator + Projektleder", true);
     const boRow = page.locator(".portal-people .member").filter({ hasText: "Bo Invented" });
     const bothSaid = await boRow
-      .getByText("bo@example.test · Administrator + Projektleder", { exact: true })
+      .getByRole("combobox")
+      .filter({ hasText: "Administrator + Projektleder" })
       .waitFor({ timeout: 10_000 })
       .then(
         () => true,
@@ -2936,7 +3015,7 @@ async function child(url, fixtures) {
           "Administrator + Økonomi",
           "Administrator + Projektleder",
           "Administrator + Salg",
-        ]) && (await page.getByRole("button", { name: "Suspendér Test i Testorg", exact: true }).count()) === 0,
+        ]) && (await page.getByRole("button", { name: "Mere om Test", exact: true }).count()) === 0,
       JSON.stringify(ownRoles),
     );
     await page.getByLabel("E-mailadresse").fill("Ny@Example.Test");
@@ -2965,8 +3044,7 @@ async function child(url, fixtures) {
         () => true,
         () => false,
       );
-    page.once("dialog", (dialog) => dialog.accept());
-    await page.getByRole("button", { name: "Træk invitationen til venter@example.test tilbage" }).click();
+    await questioned(page, () => page.getByRole("button", { name: "Træk tilbage: venter@example.test" }).click(), true);
     const withdrawnSaid = await page
       .getByText("Invitationen til venter@example.test er trukket tilbage.")
       .waitFor({ timeout: 10_000 })
@@ -3034,18 +3112,16 @@ async function child(url, fixtures) {
         /Adgangsnøgle 1/.test(rowsText[0]) &&
         /oprettet 1\. dec\. 2026/.test(rowsText[0]) &&
         /senest brugt 18\. dec\. 2026/.test(rowsText[0]) &&
-        /synkroniseres mellem dine enheder/.test(rowsText[0]) &&
-        /ikke brugt til at logge ind endnu/.test(rowsText[1]) &&
-        /på én enhed eller sikkerhedsnøgle/.test(rowsText[1]),
+        /· på dine enheder/.test(rowsText[0]) &&
+        /ikke brugt endnu/.test(rowsText[1]) &&
+        /· på én enhed/.test(rowsText[1]),
       JSON.stringify(rowsText),
     );
     const removeSecond = page.getByRole("button", { name: "Fjern adgangsnøgle 2, oprettet 10. dec. 2026", exact: true });
-    page.once("dialog", (dialog) => dialog.dismiss());
-    await removeSecond.click();
+    await questioned(page, () => removeSecond.click(), false);
     await settle();
     const declinedKept = portal.removedPasskeys.length === 0 && (await passkeyRows.count()) === 2;
-    page.once("dialog", (dialog) => dialog.accept());
-    await removeSecond.click();
+    await questioned(page, () => removeSecond.click(), true);
     const removedSaid = await page
       .getByText("Adgangsnøglen er fjernet, og du er logget ud alle andre steder end her.")
       .waitFor({ timeout: 10_000 })
@@ -3070,7 +3146,7 @@ async function child(url, fixtures) {
           .locator(".portal-account")
           .getByRole("button", { name: /^Fjern adgangsnøgle/ })
           .count()) === 0 &&
-        (await page.getByText("Det er din eneste adgangsnøgle, så den kan ikke fjernes.", { exact: false }).count()) === 1,
+        (await page.getByText("Din eneste. Tilføj en til, fx på din telefon.", { exact: false }).count()) === 1,
     );
     // Agenter (module 10a): the administrator sees the organization's consent as a switch, the address an agent is given, and
     // every agent in the organization: whose (another person's), when allowed and last used (not again when that is the
@@ -3113,12 +3189,10 @@ async function child(url, fixtures) {
     }
     // Fjern asks first, naming the agent; declined, nothing is sent; accepted, that one goes and the page says so.
     const removeOles = agentsSection.getByRole("button", { name: "Fjern Kodeeditoren", exact: true });
-    page.once("dialog", (dialog) => dialog.dismiss());
-    await removeOles.click();
+    await questioned(page, () => removeOles.click(), false);
     await settle();
     const agentKept = agents.sent.length === 0 && (await agentRows.count()) === 2;
-    page.once("dialog", (dialog) => dialog.accept());
-    await removeOles.click();
+    await questioned(page, () => removeOles.click(), true);
     const agentRemovedSaid = await agentsSection
       .getByRole("status")
       .getByText("Kodeeditoren har ikke længere adgang.", { exact: true })
@@ -3136,12 +3210,10 @@ async function child(url, fixtures) {
       `kept ${agentKept}, said ${agentRemovedSaid}, sent ${JSON.stringify(agents.sent)}`,
     );
     // Turning agents off asks first; declined, nothing is sent and the switch stays on; accepted, every agent goes with it.
-    page.once("dialog", (dialog) => dialog.dismiss());
-    await consentSwitch.click();
+    await questioned(page, () => consentSwitch.click(), false);
     await settle();
     const offKept = agents.sent.length === 1 && (await consentSwitch.getAttribute("aria-checked")) === "true";
-    page.once("dialog", (dialog) => dialog.accept());
-    await consentSwitch.click();
+    await questioned(page, () => consentSwitch.click(), true);
     const offSaid = await agentsSection
       .getByRole("status")
       .getByText("Agenter er slået fra, og alle agenter har mistet adgangen.", { exact: true })
@@ -3179,15 +3251,14 @@ async function child(url, fixtures) {
       `said ${onRefused}, sent ${JSON.stringify(agents.sent)}`,
     );
     // Log ud på alle enheder asks first; declined, nothing is sent and the person stays.
-    page.once("dialog", (dialog) => dialog.dismiss());
-    await page.getByRole("button", { name: "Log ud på alle enheder", exact: true }).click();
+    await questioned(page, () => page.getByRole("button", { name: "Log ud på alle enheder", exact: true }).click(), false);
     await settle();
     check(
       "Log ud på alle enheder asks first, and declined, sends nothing",
       portal.everywhere === 0 && portal.signedOut === 0 && (await page.getByRole("button", { name: "Log ud", exact: true }).count()) === 1,
       `everywhere ${portal.everywhere}, signed out ${portal.signedOut}`,
     );
-    await page.getByLabel("Ryd mine filer i denne browser", { exact: false }).check();
+    await page.getByRole("checkbox", { name: "Ryd mine filer i denne browser" }).check();
     // Log ud goes to the portal's sign-in (here this origin's /, where the app is again): a navigation these checks start. The app
     // then opens where it was left and puts that in the address, before or after the load event as the engine has it, so the
     // address is watched from before the press, and the load is the new document's.
@@ -3299,6 +3370,8 @@ async function child(url, fixtures) {
       if (path === "/api/agents") return route.fulfill({ json: { consent: null, administrator: true, agents: [] } });
       // Arbejdsgang reads the organization's settings: none saved yet, so the defaults.
       if (path === "/api/records/settings" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
+      // Whether anyone has written since the page read (lib/web/kept-records.ts): no one has.
+      if (path === "/api/records-mark") return route.fulfill({ json: { ok: true } });
       // Every other kind of record: the list asks which jobs were budgeted in Omnie (the audit of 2026-12-22, U1), and I dag's count the rest.
       if (path.startsWith("/api/records/") && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
       unanswered.push(`${request.method()} ${path}`);
@@ -3404,6 +3477,8 @@ async function child(url, fixtures) {
         asked.lists.push(where.search);
         return route.fulfill({ json: { records: [], names: {} } });
       }
+      // Whether anyone has written since the page read (lib/web/kept-records.ts): no one has.
+      if (path === "/api/records-mark") return route.fulfill({ json: { ok: true } });
       // Mine timer reads the periods approved for the fitter, to freeze their days: none approved yet.
       if (path === "/api/records/hours-approval" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
       if (path === "/api/records/timesheet" && request.method() === "POST") {
@@ -3484,6 +3559,296 @@ async function child(url, fixtures) {
     await page.reload();
     await toList(page);
     await settle();
+  }
+
+  // 8i. What the office shares (ADR-0010 amendments 7 and 8), with the portal's store stood in for: this browser's own orders, phases,
+  // revised budgets and closes are sent nowhere until they are offered and it is asked for; then they are the office's beside a colleague's, who is
+  // named. A colleague's save in between is kept beside the person's. A role that only reads is offered nothing to change, and a
+  // store that can't be reached is said, with no figure counted without it.
+  {
+    const org = "7c1e2f4a-0b3d-4e5f-8a9b-1c2d3e4f5a6b";
+    const people = { u1: "Test Kontor", u2: "Line Brandt" };
+    const store = new Map();
+    const writes = [];
+    const unanswered = [];
+    const problemsAt = problems.length;
+    let role = "finance";
+    let down = false;
+    const uuid = (n) => `0000000${n}-0000-4000-8000-000000000000`;
+    const headOf = (kind, id, project, title, by, version = 1) => ({
+      kind,
+      id,
+      project,
+      subject: null,
+      title,
+      version,
+      state: "draft",
+      createdAt: "2026-12-10T09:00:00.000Z",
+      createdBy: by,
+      updatedAt: "2026-12-20T09:00:00.000Z",
+      updatedBy: by,
+      approvedAt: null,
+      approvedBy: null,
+      approvedRole: null,
+      approvedNote: null,
+    });
+    const order = (n, description) => ({
+      project: `plan:${testvej}`,
+      id: uuid(n),
+      description,
+      amount: "1000",
+      line: null,
+      month: null,
+    });
+    store.set(uuid(1), {
+      head: headOf("orders", uuid(1), testvej, `${testvej} Disponeret`, "u2"),
+      body: { format: 1, orders: [order(8, "Stillads, bestilt af Line")] },
+    });
+    await context.route(`${url}api/**`, (route) => {
+      const request = route.request();
+      const where = new URL(request.url());
+      const [, , area, kind, id] = where.pathname.split("/");
+      if (where.pathname === "/api/session") {
+        return route.fulfill({
+          json: {
+            user: { id: "u1", displayName: "Test Kontor" },
+            organization: { id: org, name: "Testorg" },
+            role,
+            organizations: [{ id: org, name: "Testorg", role }],
+          },
+        });
+      }
+      const shared = area === "records" && ["orders", "phases", "month-close", "close-key", "cost-types", "budget-edits"].includes(kind);
+      if (shared && down) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+      if (shared && request.method() === "GET") {
+        if (!id) {
+          const records = [...store.values()].filter((r) => r.head.kind === kind);
+          return route.fulfill({
+            json: { records: where.searchParams.has("after") ? records : records.map((r) => r.head), cut: false, names: people },
+          });
+        }
+        const it = store.get(id);
+        const shown = { version: it.head.version, at: it.head.updatedAt, by: it.head.updatedBy, byName: people[it.head.updatedBy] };
+        return route.fulfill({ json: { head: it.head, shown, body: it.body, names: people } });
+      }
+      if (shared) {
+        const draft = JSON.parse(request.postData() ?? "{}");
+        writes.push({ method: request.method(), kind, project: draft.project });
+        const there = id
+          ? store.get(id)
+          : [...store.values()].find((r) => r.head.kind === kind && r.head.project === draft.project && kind !== "month-close");
+        if (id ? there.head.version !== draft.version : there) {
+          return route.fulfill({ status: 409, json: { error: "version_conflict", record: there.head, names: people } });
+        }
+        const at = id ?? uuid(store.size + 1);
+        const head = headOf(kind, at, draft.project, draft.title, "u1", id ? there.head.version + 1 : 1);
+        store.set(at, { head, body: draft.body });
+        return route.fulfill({ status: id ? 200 : 201, json: { record: head, names: people } });
+      }
+      // Whether anyone has written since the page read (lib/web/kept-records.ts): no one has.
+      if (where.pathname === "/api/records-mark") return route.fulfill({ json: { ok: true } });
+      if (where.pathname === "/api/quotes") return route.fulfill({ json: { quotes: [], cut: false, names: {} } });
+      if (area === "records" && request.method() === "GET") return route.fulfill({ json: { records: [], names: {} } });
+      if (where.pathname === "/api/passkeys") return route.fulfill({ json: { passkeys: [] } });
+      if (where.pathname === `/api/organizations/${org}/connect-token`) return route.fulfill({ json: { connected: false, since: null } });
+      if (where.pathname === "/api/crew-plan") {
+        return route.fulfill({ json: { plan: { format: 1, people: [], assignments: [], away: [] }, revision: 0, at: null, byName: null } });
+      }
+      if (where.pathname === "/api/hours-cost")
+        return route.fulfill({ json: { project: testvej, currency: null, hours: "0", cost: "0", unpriced: "0", months: [], people: [] } });
+      if (where.pathname === "/api/office") return route.fulfill({ json: { people: [] } });
+      unanswered.push(`${request.method()} ${where.pathname}`);
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    });
+    const again = async () => {
+      leaving.get(page)();
+      await page.reload();
+      await toList(page);
+      await settle();
+    };
+    // What this person's browser kept in the organization before the office shared it (theirs is /<organization>/<user>/, W3b).
+    const mine = Object.values(JSON.parse(own["commitments.json"]).projects).flat();
+    const revised = JSON.parse(own["budget-edits.json"]).edits;
+    await plainPage(`
+      const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("${org}")).getDirectoryHandle("u1");
+      for (const [name, text] of Object.entries(${JSON.stringify(own)})) {
+        const a = await (await dir.getFileHandle(name, { create: true })).createSyncAccessHandle();
+        a.truncate(0); a.write(new TextEncoder().encode(text), { at: 0 }); a.flush(); a.close();
+      }
+    `);
+    const keptOwn = () =>
+      page.evaluate(async (o) => {
+        const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle(o)).getDirectoryHandle("u1");
+        return (await (await dir.getFileHandle("commitments.json")).getFile()).text();
+      }, org);
+    await again();
+    // Their Budgetarks, which are the organization's in this browser as well.
+    await page.getByRole("button", { name: "Indstillinger" }).first().click();
+    await page.getByRole("button", { name: "Budgetark", exact: true }).first().click();
+    await add(
+      page,
+      good.map((g) => file(g.id)),
+    );
+    await settle();
+    await toList(page);
+    await page.getByText("3 projekter").first().waitFor({ timeout: 15_000 });
+    const offer = page.locator(".own-kept");
+    await offer.waitFor({ timeout: 15_000 }).catch(() => undefined);
+    const offered = (await offer.count()) === 0 ? "" : await flat(offer);
+    check(
+      "what this browser kept of its own is offered to the office, and nothing of it is sent before that is asked for",
+      mine.length > 0 &&
+        offered.includes(`${mine.length} disponering`) &&
+        revised.length > 0 &&
+        offered.includes(revised.length === 1 ? "1 justeret budget" : `${revised.length} justerede budgetter`) &&
+        offered.includes("Kontoret kan ikke se det.") &&
+        writes.length === 0,
+      `${offered} | ${JSON.stringify(writes)}`,
+    );
+    await offer.getByRole("button", { name: "Del med kontoret" }).click();
+    await offer.waitFor({ state: "detached", timeout: 15_000 });
+    await settle();
+    const orders = () => store.get(uuid(1)).body.orders.map((o) => o.description);
+    const allOrders = () =>
+      [...store.values()].filter((r) => r.head.kind === "orders").flatMap((r) => r.body.orders.map((o) => o.description));
+    check(
+      "asked for, they are the office's beside a colleague's, each once",
+      allOrders().includes("Stillads, bestilt af Line") && mine.every((o) => allOrders().filter((d) => d === o.description).length === 1),
+      allOrders().join(", "),
+    );
+    check("and this browser's own files stand as they were", (await keptOwn()) === own["commitments.json"]);
+    const edits = () => [...store.values()].filter((r) => r.head.kind === "budget-edits");
+    const lines = (list) => JSON.stringify(list.map((e) => [e.line.number, e.line.name, e.amount, e.note, e.sheet, e.at]).sort());
+    check(
+      "the budgets revised here are the office's too, each line to the letter, with the time it was made",
+      lines(edits().flatMap((r) => r.body.edits)) === lines(revised),
+      lines(edits().flatMap((r) => r.body.edits)),
+    );
+    await toProject(page);
+    // Line revises the same line while its editor is open here, and the page has read it again: said, and theirs stands.
+    {
+      const of = edits()[0];
+      const at = of.head.id;
+      const label = [of.body.edits[0].line.number, of.body.edits[0].line.name].filter(Boolean).join(" ");
+      const adjust = page.getByRole("button", { name: `Justér budgettet for ${label}`, exact: true }).first();
+      await adjust.click();
+      const form = page.locator("form", { has: page.getByLabel("Revideret budget (kr.)") });
+      await form.getByLabel("Revideret budget (kr.)").fill("123");
+      const [first, ...rest] = of.body.edits;
+      store.set(at, {
+        head: { ...of.head, version: of.head.version + 1, updatedBy: "u2" },
+        body: { ...of.body, edits: [{ ...first, amount: "777", at: "2026-12-20T09:30:00Z" }, ...rest] },
+      });
+      await form.getByRole("button", { name: "Gem", exact: true }).click();
+      await page.getByText("En kollega har ændret det samme imens").first().waitFor({ timeout: 15_000 });
+      check("a budget a colleague revised in between isn't written over, and is said", store.get(at).body.edits[0].amount === "777");
+      await settle();
+      await form.getByRole("button", { name: "Annullér", exact: true }).click();
+      check(
+        "and theirs is what the page then has, with who changed it",
+        (await text(page)).includes("777") && /Sidst justeret .+ af Line Brandt/.test(await flat(page.locator(".edits-by").first())),
+      );
+      // Revised here, then by Line, and the page has read that as the window is come back to: Gem in an editor already open, and
+      // Fortryd, both leave hers.
+      const theirs = (amount, when) => {
+        const now = store.get(at);
+        const [one, ...others] = now.body.edits.toSorted((a) =>
+          a.line.name === first.line.name && a.line.number === first.line.number ? -1 : 1,
+        );
+        store.set(at, {
+          head: { ...now.head, version: now.head.version + 1, updatedBy: "u2" },
+          body: { ...now.body, edits: [{ ...one, amount, at: when }, ...others] },
+        });
+      };
+      const back = async () => {
+        // As after an hour away (lib/kept.ts reads again no more often than its AGAIN).
+        await page.evaluate(() => {
+          const now = Date.now;
+          Date.now = () => now() + 3_600_000;
+          document.dispatchEvent(new Event("visibilitychange"));
+          Date.now = now;
+        });
+        await settle();
+      };
+      await adjust.click();
+      await form.getByLabel("Revideret budget (kr.)").fill("123");
+      await form.getByRole("button", { name: "Gem", exact: true }).click();
+      await form.waitFor({ state: "detached" });
+      await adjust.click();
+      await form.getByLabel("Revideret budget (kr.)").fill("124");
+      theirs("778", "2026-12-20T09:40:00Z");
+      await back();
+      check("a colleague's budget is seen when the window is come back to", (await text(page)).includes("778"));
+      await form.getByRole("button", { name: "Gem", exact: true }).click();
+      await form.getByText("En kollega har ændret det samme imens").waitFor({ timeout: 15_000 });
+      await form.getByRole("button", { name: "Annullér", exact: true }).click();
+      await page.locator(".edit-status").first().getByRole("button", { name: "Fortryd", exact: true }).click();
+      await page.locator(".edit-status").getByText("En kollega har ændret det samme imens").first().waitFor({ timeout: 15_000 });
+      check("nor is one the page has read since, by an editor left open or by Fortryd", store.get(at).body.edits[0].amount === "778");
+    }
+    const shown = await flat(commitmentsPanel(page));
+    check(
+      "Disponeret has the colleague's order too, says it is shared, and who changed it",
+      shown.includes("Stillads, bestilt af Line") && shown.includes("Delt med kontoret") && /af (Test Kontor|Line Brandt)/.test(shown),
+      shown,
+    );
+    // Line adds one while the page is open; the person's goes beside it.
+    const kept = store.get(uuid(1));
+    store.set(uuid(1), {
+      head: { ...kept.head, version: kept.head.version + 1, updatedBy: "u2" },
+      body: { ...kept.body, orders: [...kept.body.orders, order(9, "Kran, bestilt af Line imens")] },
+    });
+    await addCommitment(page, "Glas, bestilt af mig", "2.000");
+    await commitmentsPanel(page).locator(".commitment-form").waitFor({ state: "detached", timeout: 15_000 });
+    check(
+      "a colleague's save in between is kept beside the person's, in the store and on the page",
+      orders().includes("Kran, bestilt af Line imens") &&
+        orders().includes("Glas, bestilt af mig") &&
+        (await flat(commitmentsPanel(page))).includes("Kran, bestilt af Line imens"),
+      orders().join(", "),
+    );
+    role = "auditor";
+    await again();
+    check("a role that can't write them is offered nothing of this browser's own", (await offer.count()) === 0);
+    await toProject(page);
+    check(
+      "and reads the orders with nothing to change",
+      (await flat(commitmentsPanel(page))).includes("Glas, bestilt af mig") &&
+        (await commitmentsPanel(page)
+          .getByRole("button", { name: /Tilføj disponering|Redigér|Fjern/ })
+          .count()) === 0,
+    );
+    await page
+      .locator("main")
+      .getByText("778", { exact: false })
+      .first()
+      .waitFor({ timeout: 15_000 })
+      .catch(() => undefined);
+    check(
+      "and the budgets revised, with no Justér",
+      (await text(page)).includes("778") && (await page.getByRole("button", { name: /^Justér budgettet for / }).count()) === 0,
+    );
+    // Everything the project's page asks for, before it is left: a reload would cut it short.
+    await settle();
+    role = "finance";
+    down = true;
+    await again();
+    const banners = (await page.locator(".banner").allInnerTexts()).join(" | ");
+    check(
+      "where the office's can't be reached, the list says what is missing, and this browser's own isn't shown for it",
+      banners.includes("Disponeringer, justerede budgetter, faser og månedsafslutninger mangler her"),
+      banners,
+    );
+    check("and the page asked the portal nothing these checks don't stand in for", unanswered.length === 0, unanswered.join(", "));
+    await context.unroute(`${url}api/**`);
+    leaving.get(page)();
+    await page.reload();
+    await toList(page);
+    await settle();
+    // The 409 a colleague's save is answered with, and the 503 of the store that can't be reached, are this section's.
+    const asked = (p) => /Failed to load resource: the server responded with a status of (409|503)\b/.test(p);
+    const during = problems.splice(problemsAt);
+    problems.push(...during.filter((p) => !asked(p)));
   }
 
   // 9. No page errors, nothing the CSP refused.
@@ -3575,6 +3940,9 @@ async function child(url, fixtures) {
   }
 
   // A view's chunk that can't be loaded: said where the view goes, the shell alive, another place opens (e2e/chunk-failure.mjs).
+  // It finds the view's file by reading the page's scripts, and Playwright has no body for one the browser had already (304):
+  // with a route, every script is asked for whole.
+  await context.route(`${url}assets/*.js`, (route) => route.continue().catch(() => {}));
   await chunkFailureChecks(context, url, check, { languageChunk: true });
 
   await context.close();

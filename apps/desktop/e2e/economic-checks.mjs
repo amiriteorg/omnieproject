@@ -59,6 +59,14 @@ const asks = (pg) => pg.evaluate(() => window.__asks);
   await pg.getByRole("button", { name: "Valby Langgade 60" }).click();
   await pg.locator(".crumbs").waitFor();
   const panel = pg.locator("section.economic-costs");
+  // With the list, the booked cost of the projects whose Budgetark says otherwise is read (2026-12-26); this one has no Budgetark.
+  await pg.waitForFunction(() => window.__asks.length >= 3, null, { timeout: 15_000 });
+  const listed = (await pg.evaluate(() => window.__asks.splice(0))).map((a) => `${a.key} ${a.to}`);
+  check(
+    "read with the list: the projects the two don't agree on, up to today",
+    listed.join() === "plan:038 2026-12-15,plan:039 2026-12-15,plan:041 2026-12-15",
+    listed.join(", "),
+  );
   check("a paired project's page has Fra e-conomic, read only when asked", (await panel.count()) === 1 && (await asks(pg)).length === 0);
   check(
     "it says it isn't kept or sent to an AI, in sight beside its title",
@@ -223,7 +231,7 @@ const asks = (pg) => pg.evaluate(() => window.__asks);
   const panel = pg.locator("section.economic-costs");
   check(
     "where the connection gives only costs, the intro says invoicing isn't given",
-    (await text(panel.locator(".economic-note").first())).endsWith("Omnie Connect doesn't give what the project has invoiced yet."),
+    (await text(panel.locator(".economic-note p").first())).endsWith("Omnie Connect doesn't give what the project has invoiced yet."),
     await text(panel.locator(".economic-note").first()),
   );
   await panel.getByRole("button", { name: "Read from e-conomic" }).click();
@@ -430,7 +438,7 @@ const asks = (pg) => pg.evaluate(() => window.__asks);
   const agrees = await card(same, answer);
   check(
     "the same to the øre as shown: said so, with no why",
-    /^Det samme som e-conomics projektkort \(hentet /.test(agrees.card ?? "") && !agrees.why,
+    /^Som e-conomics projektkort · hentet /.test(agrees.card ?? "") && !agrees.why,
     JSON.stringify(agrees),
   );
   const halfOre = structuredClone(p);
@@ -531,16 +539,14 @@ const asks = (pg) => pg.evaluate(() => window.__asks);
   const only = await text(panel.locator("table.economic-only"));
   check(
     "what matches no line is kept apart, so nothing booked is left out",
-    only.startsWith("Kun i e-conomic.") &&
+    only.startsWith("Kun i e-conomic 1090 ") &&
       only.includes("1090 Øvrige omkostninger 4.500,00") &&
       only.includes("Uden omkostningstype 1.250,00"),
     only,
   );
   check(
     "the invoicing as a share of the contract, and what is left to invoice",
-    /^Det er 50,0\s?% af kontraktsummen på 1\.840\.000,00 kr\., og 920\.000,00 kr\. mangler at blive faktureret\.$/.test(
-      await text(panel.locator(".economic-contract")),
-    ),
+    /^50,0\s?% af 1\.840\.000,00 kr\. · 920\.000,00 kr\. mangler$/.test(await text(panel.locator(".economic-contract"))),
     await text(panel.locator(".economic-contract")),
   );
   await pg.close();

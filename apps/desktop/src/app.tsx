@@ -1,6 +1,7 @@
 import { DEFAULT_LANG, fill, firstDesktopUi, hasFirstDesktopUi, type Lang, loadDesktopUi } from "@omnie/localization";
 import { type ReactNode, Suspense, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ConsentNotice } from "./components/consent-notice.tsx";
+import { DemoAs } from "./components/demo-as.tsx";
 import { Fresh, type Freshness } from "./components/fresh.tsx";
 import { LoadBoundary, LoadFailed } from "./components/load-boundary.tsx";
 import { LINK, TrailWord } from "./components/page.tsx";
@@ -11,26 +12,32 @@ import { useUpdater } from "./components/update.tsx";
 import { errorText, withoutTryAgain } from "./components.tsx";
 import { addressOf, atAddress } from "./lib/address.ts";
 import { adjustPortfolio } from "./lib/adjust.ts";
+import { type Asking, drawAsks } from "./lib/ask-first.ts";
 import { changedBetween } from "./lib/changed.ts";
 import { keepClearOfBar } from "./lib/clear-of-bar.ts";
 import { canClose } from "./lib/closes.ts";
 import { commitmentsTotal, moveState, orphanCommitments, withCommitments } from "./lib/commitments.ts";
 import { useCompact } from "./lib/compact.ts";
+import { useCostTypes } from "./lib/cost-types.ts";
+import { DEMO_PEOPLE, type DemoPerson } from "./lib/demo-people.ts";
 import { type Guide, GuideContext } from "./lib/guide.ts";
-import { heldRole, holds } from "./lib/held.ts";
+import { heldRole, holds, OFFICE_ROLES } from "./lib/held.ts";
 import { api, capabilities, errorCode, isRecordFile, onExternalChange, type Portfolio } from "./lib/ipc.ts";
+import { useKept } from "./lib/kept.ts";
 import { keyAction } from "./lib/keys.ts";
 import { createLangChooser, hasStoredLang, rememberLang, startedWithoutStoredLang, storedLang } from "./lib/lang.ts";
 import { openAtTop } from "./lib/open-at-top.ts";
-import { type OwnBudget, withOwnProjects } from "./lib/own-projects.ts";
+import type { OwnBudget, withOwnProjects } from "./lib/own-projects.ts";
 import type { PaletteRecord } from "./lib/palette.ts";
 import { localToday } from "./lib/phases.ts";
 import { MAC } from "./lib/platform.ts";
 import { type Shown, WHOLE } from "./lib/project-parts.ts";
-import { actInDemo, CREW_PLAN_ROLES, DEMO_FITTER, mayWrite, recordsHere, TIMESHEET_READERS } from "./lib/records.ts";
+import { AUDIT_READERS, type AuditEvent, actInDemo, CREW_PLAN_ROLES, mayWrite, recordsHere, TIMESHEET_READERS } from "./lib/records.ts";
 import { recall, remember } from "./lib/remember.ts";
 import { startPlace } from "./lib/start-place.ts";
 import { sheetsToFix } from "./lib/to-fix.ts";
+import { unconnected } from "./lib/unconnected.ts";
+import { useBooked } from "./lib/use-booked.ts";
 import { cn } from "./lib/utils.ts";
 import { sameView, stateOf, viewIn } from "./lib/view-history.ts";
 import type { PortalSession } from "./lib/web/portal.ts";
@@ -46,8 +53,10 @@ import {
   CrewView,
   crewNames,
   FitterApp,
+  HistoryView,
   KeyFiguresView,
   NotForRole,
+  OwnKept,
   PaymentPlansView,
   ProjectView,
   QuotesView,
@@ -76,7 +85,7 @@ import type { Section } from "./views/settings.tsx";
 // sources, and the settings.
 
 /** The places a project's page is opened from, and goes back to. */
-type ListPlace = "projects" | "timeline" | "keyFigures" | "toFix" | "crew" | "changeOrders" | "sources";
+type ListPlace = "projects" | "timeline" | "keyFigures" | "toFix" | "crew" | "changeOrders" | "paymentPlans" | "sources";
 type View =
   | { readonly kind: Exclude<Place, "settings"> }
   | { readonly kind: "settings"; readonly section?: Section | undefined }
@@ -100,7 +109,7 @@ const REMEMBERED: readonly Place[] = [
   ...PLACES,
   "keyFigures",
   ...(RECORDS
-    ? (["today", "workbooks", "quotes", "calculations", "budgets", "paymentPlans", "stade", "hours", "subcontracts"] as const)
+    ? (["today", "workbooks", "quotes", "calculations", "budgets", "paymentPlans", "stade", "hours", "subcontracts", "history"] as const)
     : []),
   "settings",
 ];
@@ -149,13 +158,16 @@ export interface Loaded {
 }
 
 // Opening the list is what reads e-conomic (ADR-0002): once on start, then when the person asks.
-function usePortfolio(): Loaded {
+function usePortfolio(): Loaded & { readonly asked: number } {
   const [data, setData] = useState<Portfolio | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const shown = useRef<Portfolio | null>(null);
+  const [asked, setAsked] = useState(0);
   const again = useCallback(async () => {
     setLoading(true);
+    // Hent nyeste fetches what the office shares too (lib/kept.ts).
+    if (shown.current) setAsked((n) => n + 1);
     try {
       const next = await api.portfolio();
       const was = shown.current;
@@ -177,7 +189,7 @@ function usePortfolio(): Loaded {
   // The web build: another tab of this person changed a file, so the list is read again (ADR-0009 decision 3). A change to
   // budget edits, phases or the crew plan is for their own views, which read them again; the list is made of the Budgetarks.
   useEffect(() => onExternalChange((file) => (isRecordFile(file) ? undefined : void reload())), [reload]);
-  return { data, error, loading, reload, again };
+  return { data, error, loading, reload, again, asked };
 }
 
 /**
@@ -195,7 +207,8 @@ function Landed({ shown, landing = 0 }: { shown: string | null; landing?: number
     if (shown === null || shown.startsWith("settings:")) return;
     const at = document.activeElement;
     const main = document.querySelector("main");
-    if (!chosen && at && at !== document.body && !main?.contains(at)) return;
+    // Nor off who the demo is seen as: its arrow keys go on to the next of them.
+    if (!chosen && at && at !== document.body && (!main?.contains(at) || at.matches(".demo-as"))) return;
     document.querySelector<HTMLElement>("main h1")?.focus({ preventScroll: true });
   }, [shown, landing]);
   return null;
@@ -260,6 +273,9 @@ function viewAsked(): View | null {
 const asked = viewAsked();
 const opening = openAt();
 const MENU_KEY = "omnie.menu";
+/** How long the projects wait for what changes their figures, at most. */
+const WAIT_MS = 700;
+const WAIT_ECONOMIC_MS = 250;
 function menuFolded(): boolean {
   let left: string | null = null;
   try {
@@ -314,6 +330,14 @@ export function App() {
         : addressOf(v.kind),
     [],
   );
+  /** The same, or as it stands where it names a record there: its own page says it (lib/record-history.ts). */
+  const addressHere = useCallback(
+    (v: View): string => {
+      const at = atAddress(location.hash);
+      return at?.record !== undefined && at.place === v.kind ? location.hash : addressAt(v);
+    },
+    [addressAt],
+  );
   // A place is changed in a transition: the view before stays until the next one (a lazy chunk, views/lazy.ts) is ready,
   // so opening one for the first time shows no empty box.
   // Each place gone to is an entry in the window's history (lib/view-history.ts), with its own address (lib/address.ts), so Back returns to the place before; one
@@ -334,21 +358,27 @@ export function App() {
   // has are taken: a project that has gone since leaves for its list, as below.
   const opened = useRef(view);
   useEffect(() => {
-    history.replaceState(stateOf(opened.current), "", addressAt(opened.current));
+    history.replaceState(stateOf(opened.current), "", addressHere(opened.current));
     const onPop = (e: PopStateEvent) => {
       const back = viewIn(e.state);
       // An address typed, or a link to one pressed, is an entry the app didn't write.
       const next = back && KINDS.has(back.kind) ? (back as View) : viewAsked();
       setMissing(next ? null : "");
       if (!next) return;
-      if (!back) history.replaceState(stateOf(next), "", addressAt(next));
+      if (!back) {
+        moved.current = true;
+        history.replaceState(stateOf(next), "", addressHere(next));
+      }
       startTransition(() => setViewNow(next));
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, [addressAt]);
+  }, [addressHere]);
   // "Gå til", open or not: ⌘K (Ctrl K off a Mac) opens it, and closes it again.
   const [going, setGoing] = useState(false);
+  // A question asked before something is done (lib/ask-first.ts).
+  const [asking, setAsking] = useState<Asking | null>(null);
+  useEffect(() => drawAsks(setAsking), []);
   // How many choices Gå til has made: each lands on the page's heading (Landed).
   const [landing, setLanding] = useState(0);
   // The app's keys (lib/keys.ts): ⌘K Gå til, ⌘1–⌘6 the places, ⌘, Indstillinger, ⌘F the list's search, or Gå til
@@ -368,7 +398,7 @@ export function App() {
         setGoing(false);
         setView({ kind: "settings" });
       } else {
-        const search = document.querySelector<HTMLInputElement>('.view-actions input[type="search"]');
+        const search = document.querySelector<HTMLInputElement>('.view-actions input[type="search"], .find-words');
         // A view hidden while the next one loads has a search no one can see: Gå til opens instead.
         if (!(search?.checkVisibility?.() ?? !!search?.offsetParent)) {
           setGoing(true);
@@ -392,24 +422,67 @@ export function App() {
   }, [setView]);
   useEffect(() => warmWhenIdle(), []);
   const read = usePortfolio();
+  // On the portal (the web build), who is signed in: Brugere is offered to an administrator of the organization, and Projekter
+  // shows Kom i gang from it. The portal's client is loaded only here, after the first screen, and the portal checks the role
+  // again on every request.
+  const [portalSession, setPortalSession] = useState<PortalSession | null>(null);
+  // Whether the portal has said who is signed in (or that no one is): until then Kalkulationer reads, rather than say it
+  // has nothing.
+  const [portalAsked, setPortalAsked] = useState(!capabilities.browserStorage);
+  // Why it couldn't be asked, though the page is the portal's: what the office shares isn't known then, never empty.
+  const [portalUnsure, setPortalUnsure] = useState<string | null>(null);
+  const portalOperator = portalSession?.operator === true;
+  // The demo is seen as one of its people, each in their role (lib/demo-people.ts): it opens as management, who may do all the
+  // office does. What one of them saves is there for the next, as in an office.
+  const [demoAs, setDemoAs] = useState<DemoPerson>(DEMO_PEOPLE[0]);
+  const portalAdmin = (capabilities.demo ? demoAs.role : portalSession?.role) === "organization-admin";
+  const recordsRole = capabilities.demo ? demoAs.role : portalSession && heldRole(portalSession);
+  /** Whose role reads what the office keeps: everyone's but an integration administrator's, and a fitter their own. */
+  const reads = recordsRole !== null && recordsRole !== "integration-admin";
+  // Where the office's commitments, phases and closes are kept: the organization's store, or this computer (lib/kept.ts).
+  const { kept, round } = useKept({
+    known: portalAsked,
+    problem: portalUnsure,
+    office: reads && recordsRole !== "fitter",
+    orgId: portalSession?.orgId ?? null,
+    role: recordsRole,
+    asked: read.asked,
+  });
   // Budget edits made in Omnie (budget_edits.rs), applied to the portfolio every place shows (lib/adjust.ts): its lines,
-  // totals, forecasts, Penge pr. uge and exports all use them. The AI and MCP read the Budgetarks' own figures in Rust.
-  const editing = useBudgetEdits();
+  // totals, forecasts, Penge pr. uge and exports all use them. The whole office's, or this computer's own (lib/kept.ts). The AI and
+  // MCP read the Budgetarks' own figures in Rust.
+  const editing = useBudgetEdits(kept, round);
   // The projects' open commitments (commitments.rs), put on their rows, so every forecast counts them: Hvor ender vi?, the
   // list's expected loss and Penge pr. uge (lib/commitments.ts). Kept on this computer and never sent anywhere.
-  const committing = useCommitments();
+  const committing = useCommitments(kept, round);
   // The monthly closes (closes.rs): the list and a project's page set each project against the last one. Kept on this computer
   // and never sent anywhere.
-  const closing = useCloses();
-  // The budgets approved in Omnie for projects with no Budgetark (lib/own-projects.ts), read once it is known whose they are.
-  const [ownBudgets, setOwnBudgets] = useState<readonly OwnBudget[]>([]);
-  const adjusted = useMemo(
+  const closing = useCloses(kept, round);
+  // The budgets approved in Omnie for projects no Budgetark counts for (lib/own-projects.ts), read once it is known whose they
+  // are, and the projects the office is done with the Budgetark of.
+  const [own, setOwn] = useState<{
+    readonly budgets: readonly OwnBudget[];
+    readonly done: readonly string[];
+    readonly put: typeof withOwnProjects;
+  } | null>(null);
+  const [sourceSet, setSourceSet] = useState(0);
+  /** They have been read, or can't be. */
+  const [ownAsked, setOwnAsked] = useState(false);
+  const counted = useMemo(
     () =>
       read.data
-        ? withCommitments(adjustPortfolio(withOwnProjects(read.data, ownBudgets), editing.edits), committing.projects, committing.unknown)
+        ? withCommitments(
+            unconnected(adjustPortfolio(own ? own.put(read.data, own.budgets, own.done) : read.data, editing.edits)),
+            committing.projects,
+            committing.unknown,
+          )
         : null,
-    [read.data, ownBudgets, editing.edits, committing.projects, committing.unknown],
+    [read.data, own, editing.edits, committing.projects, committing.unknown],
   );
+  // Where a Budgetark and e-conomic don't agree on what is spent, e-conomic's figure shows, on the lines too (the owner's
+  // decision of 2026-12-26; lib/booked.ts), on the lines the office has put its cost types on.
+  const costTypes = useCostTypes(kept);
+  const { data: adjusted, reading: booking } = useBooked(read.data, counted, costTypes.placing);
   // Commitments kept under a project the list doesn't have now (its Budgetark gone, renamed or not read): said, never let go of
   // silently, with the way to Indstillinger, where they are listed and can be removed.
   const orphans = useMemo(() => {
@@ -430,16 +503,39 @@ export function App() {
       ),
     [committing.projects, read.data],
   );
+  const ownRead = (!capabilities.demo && !portalAsked) || (reads && recordsRole !== "fitter");
+  // No projects from the sheets and e-conomic isn't none while Omnie's own are still being read: nothing is said until they are.
+  const ownToCome = read.data !== null && read.data.projects.length === 0 && own === null && !ownAsked && ownRead;
+  // What changes the figures once the projects are read: budget edits, open commitments, Omnie's own budgets, and what e-conomic
+  // has booked. Without them a forecast stood wrong for a moment and moved the page as it was put right. The first time they are
+  // waited for, never long, and e-conomic, which may be slow, less.
+  const [settled, setSettled] = useState(false);
+  const listed = read.data !== null;
+  const keptRead =
+    (editing.ready || editing.problem !== null) && (committing.ready || committing.problem !== null) && (ownAsked || !ownRead);
+  useEffect(() => {
+    if (!listed || settled) return;
+    if (keptRead && !booking) return setSettled(true);
+    const over = setTimeout(() => setSettled(true), keptRead ? WAIT_ECONOMIC_MS : WAIT_MS);
+    return () => clearTimeout(over);
+  }, [listed, settled, keptRead, booking]);
+  const toCome = ownToCome || (listed && !settled && !(keptRead && !booking));
   const loaded: Loaded = useMemo(
-    () => ({ data: adjusted, error: read.error, loading: read.loading, reload: read.reload, again: read.again }),
-    [adjusted, read.error, read.loading, read.reload, read.again],
+    () => ({
+      data: toCome ? null : adjusted,
+      error: read.error,
+      loading: read.loading || toCome,
+      reload: read.reload,
+      again: read.again,
+    }),
+    [adjusted, toCome, read.error, read.loading, read.reload, read.again],
   );
   const fresh: Freshness = useMemo(
-    () => ({ loading: loaded.loading, retrievedAt: loaded.data?.retrievedAt ?? null, again: loaded.again }),
-    [loaded],
+    () => ({ loading: loaded.loading || booking, retrievedAt: loaded.data?.retrievedAt ?? null, again: loaded.again }),
+    [loaded, booking],
   );
   // The projects' phases (phases.rs): kept on this computer only and shown by the webview alone, never sent anywhere.
-  const phasing = usePhases();
+  const phasing = usePhases(kept, round);
   // Updates: a quiet check at launch, at most once a day (components/update.tsx).
   const updater = useUpdater();
   const t = firstDesktopUi(lang);
@@ -487,12 +583,12 @@ export function App() {
   // A list place, for a project opened from Gå til over a place that isn't one.
   const listPlace: ListPlace =
     place === "today" ||
+    place === "history" ||
     place === "settings" ||
     place === "workbooks" ||
     place === "quotes" ||
     place === "calculations" ||
     place === "budgets" ||
-    place === "paymentPlans" ||
     place === "stade" ||
     place === "hours" ||
     place === "subcontracts"
@@ -512,66 +608,88 @@ export function App() {
     setFolded(!folded);
     remember(MENU_KEY, folded ? "open" : "folded");
   };
-  // On the portal (the web build), who is signed in: Brugere is offered to an administrator of the organization, and Projekter
-  // shows Kom i gang from it. The portal's client is loaded only here, after the first screen, and the portal checks the role
-  // again on every request.
-  const [portalSession, setPortalSession] = useState<PortalSession | null>(null);
-  // Whether the portal has said who is signed in (or that no one is): until then Kalkulationer reads, rather than say it
-  // has nothing.
-  const [portalAsked, setPortalAsked] = useState(!capabilities.browserStorage);
-  const portalAdmin = portalSession?.role === "organization-admin";
-  const portalOperator = portalSession?.operator === true;
-  // The demo is seen as the office or as one of its fitters (module 7): a fitter is shown Mine timer and nothing else.
-  const [demoAs, setDemoAs] = useState<"office" | "fitter">("office");
-  const seeDemoAs = (as: "office" | "fitter") => {
-    actInDemo(as);
-    setDemoAs(as);
-  };
-  // The demo's office is management, who may do all the office does (module 7 made finance too narrow for it: hours are
-  // approved, and crews kept, by who runs the projects).
-  const recordsRole = capabilities.demo ? (demoAs === "fitter" ? "fitter" : "management") : portalSession && heldRole(portalSession);
   // Kalkulationer: the demo's invented records, or the organization's on the portal for anyone signed in whose role reads
   // them (not an integration administrator). The portal decides again on every request.
-  const calculations = capabilities.demo || (portalSession !== null && portalSession.role !== "integration-admin");
+  const calculations = reads;
   // Read again where the place is left that a budget is approved in, so the project is there as the next one opens.
-  const budgetedIn = view.kind === "budgets" || view.kind === "calculations";
+  const budgetedIn = view.kind === "budgets" || view.kind === "calculations" || view.kind === "paymentPlans";
   const recordsOf = capabilities.demo ? null : (portalSession?.orgId ?? null);
+  // I dag is what waits on a person to do: an auditor or an administrator with no office role would only find it empty.
+  const tasks = calculations && (recordsRole === null || holds(recordsRole, OFFICE_ROLES));
   const office = calculations && recordsRole !== "fitter" && (capabilities.demo || portalAsked);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `round` and `sourceSet` move on when the office's are to be read again.
   useEffect(() => {
     const listed = read.data?.projects;
-    if (!office || budgetedIn || !listed) return;
+    if (!office || (budgetedIn && ownAsked) || !listed) return;
     let gone = false;
     void (async () => {
       const records = await recordsHere(recordsOf);
-      const found = records && (await (await import("./lib/own-budgets.ts")).readOwnBudgets(records, listed));
-      // Not to be read this time: the list keeps what it had.
-      if (!gone && found) setOwnBudgets((had) => (JSON.stringify(had) === JSON.stringify(found) ? had : found));
+      const { readOwnBudgets, withOwnProjects: put } = await import("./lib/own-budgets.ts");
+      // Not to be read this time, either of them: the list keeps what it had.
+      const done = (await kept?.doneWith?.read()) ?? [];
+      const budgets = records && (await readOwnBudgets(records, listed, done));
+      if (gone || !budgets) return;
+      const same = (had: typeof own) => JSON.stringify([had?.budgets ?? [], had?.done ?? []]) === JSON.stringify([budgets, done]);
+      setOwn((had) => (same(had) ? had : { budgets, done, put }));
       // Nor where its code can't be loaded (the page left while it was, a connection lost).
-    })().catch(() => {});
+    })()
+      .catch(() => {})
+      .finally(() => {
+        if (!gone) setOwnAsked(true);
+      });
     return () => {
       gone = true;
     };
-  }, [office, budgetedIn, recordsOf, read.data]);
-  // Opened on I dag by itself, where it turns out there is none (no records for this person, or no projects yet, where Kom i
-  // gang is what is needed): Projekter instead, as it always was.
+  }, [office, budgetedIn && ownAsked, recordsOf, read.data, kept, round, sourceSet]);
+  // How many things wait on I dag, once it has been read: beside it in the menu.
+  const [waits, setWaits] = useState<number | null>(null);
+  // Opened on I dag by itself, where it turns out there is none (no records for this person, or no projects yet and nothing
+  // waiting, where Kom i gang is what is needed): Projekter instead. A first quote can wait for its approval before there is
+  // any project.
   useEffect(() => {
     if (moved.current || view.kind !== "today") return;
-    const none = portalAsked && !calculations;
-    if (none || loaded.data?.projects.length === 0) setView({ kind: "projects" }, true);
-  }, [view, portalAsked, calculations, loaded.data, setView]);
+    const none = (portalAsked || capabilities.demo) && !tasks;
+    if (none || (loaded.data?.projects.length === 0 && waits === 0)) setView({ kind: "projects" }, true);
+  }, [view, portalAsked, tasks, loaded.data, waits, setView]);
   // Timer (module 7), for who in the office reads everyone's hours.
   const hours = calculations && holds(recordsRole, TIMESHEET_READERS);
   // Bemanding, but for a role the portal is known to refuse the crew plan (an administrator with no office role, an auditor).
   const crew = recordsRole === null || holds(recordsRole, CREW_PLAN_ROLES.read);
+  // Historik, for who reads what has been done to the records.
+  const trail = calculations && holds(recordsRole, AUDIT_READERS);
+  /** A place come to that the person's role doesn't read: said, and nothing asked of the portal. */
+  const refused = (at: Place): boolean => {
+    if (recordsRole === null) return false;
+    if (at === "crew") return !crew;
+    if (at === "hours") return !hours;
+    if (at === "history") return !trail;
+    if (at === "today") return !tasks;
+    return !calculations && ["workbooks", "quotes", "calculations", "budgets", "paymentPlans", "stade", "subcontracts"].includes(at);
+  };
+  /** The person signed in, and what they are here: "Administrator + Ledelse" for who holds both. */
+  const me = useMemo(() => {
+    const who = capabilities.demo ? demoAs : portalSession && { name: portalSession.userName, role: heldRole(portalSession) };
+    const roles: Readonly<Record<string, string>> = t.portal.roles;
+    return who && who.name !== ""
+      ? {
+          name: who.name,
+          role: who.role
+            .split("+")
+            .map((r) => roles[r] ?? r)
+            .join(" + "),
+        }
+      : null;
+  }, [demoAs, portalSession, t]);
   // The person's other organizations, to switch to from the menu.
   const otherOrganizations = portalSession ? portalSession.organizations.filter((o) => o.id !== portalSession.orgId) : [];
   useEffect(() => {
     if (!capabilities.browserStorage) return;
     let alive = true;
     void import("./lib/web/portal.ts")
-      .then((portal) => portal.portalSession())
-      .then((s) => {
+      .then(async (portal) => {
+        const s = await portal.portalSession();
         if (alive) setPortalSession(s);
+        if (alive) setPortalUnsure(s ? null : portal.sessionProblem());
       })
       .catch(() => undefined)
       .finally(() => {
@@ -596,9 +714,9 @@ export function App() {
   }, [drawer]);
   // What the heading focus below is keyed on: the place, or the settings' section.
   const shown = view.kind === "project" ? null : view.kind === "settings" && view.section ? `settings:${view.section}` : view.kind;
-  // e-conomic not connected is said beside figures that lack it, not over a page with none: Kom i gang and Datakilder say it.
-  const unconnected = loaded.data?.liveProblem === "not-connected" && loaded.data.projects.length === 0;
-  const problem = unconnected
+  // Not having connected e-conomic is no fault to say over every page: Kom i gang, Datakilder and the foot of the menu say it.
+  const noEconomic = loaded.data?.liveProblem === "not-connected";
+  const problem = noEconomic
     ? null
     : loaded.data?.liveProblem
       ? (t.liveProblem[loaded.data.liveProblem] ?? t.sources.economicNotRead)
@@ -607,6 +725,8 @@ export function App() {
         : null;
   // How many Budgetarks have something to fix, beside Til rettelse.
   const toFix = useMemo(() => sheetsToFix(t, lang, loaded.data?.projects ?? []).length, [t, lang, loaded.data]);
+  /** A firm with projects and no Budgetark has none to fix: no place for it in the menu (Gå til still finds it). */
+  const noSheets = (loaded.data?.projects.length ?? 0) > 0 && !loaded.data?.projects.some((p) => p.plan !== null);
 
   const go = (to: Place, section?: Section) => setView(to === "settings" ? { kind: "settings", section } : { kind: to });
   // Budgetter's chunk told what to open, then opened: the list where it can't be loaded, which its own load boundary then
@@ -701,13 +821,28 @@ export function App() {
         go(kind === "person" ? "crew" : "subcontracts");
       });
   };
-  // How many things wait on I dag, once it has been read: beside it in the menu.
-  const [waits, setWaits] = useState<number | null>(null);
-  // Not opened yet: counted once Omnie is idle, so the menu says it from the start, not only once I dag has been visited
-  // (the audit of 2026-12-26). Its code is had first, so a lost connection is only a count that isn't there.
-  const counts = office && waits === null && place !== "today" && (loaded.data?.projects.length ?? 0) > 0;
+  /** Where a line of Historik leads: the record where it has a page, or the project it is of; null where neither is here. */
+  const wayTo = ({ kind, id, project }: AuditEvent): (() => void) | null => {
+    if (kind === "calculation") return () => toCalculation(id, () => go("history"), t.app.history);
+    if (kind === "quote") return () => go("quotes");
+    if (kind === "budget") return () => toBudgets({ kind: "budget", id });
+    if (kind === "payment-plan") return () => toPaymentPlans({ kind: "plan", id });
+    if (kind === "stade" && project) return () => toStade(project);
+    if (kind === "subcontract" || kind === "subcontract-invoice")
+      return () => toRecord({ kind: kind === "subcontract" ? "firm" : "invoice", id, number: project ?? "", name: "" });
+    if (kind === "timesheet" || kind === "hours-approval" || kind === "rates") return hours ? () => go("hours") : null;
+    if (kind === "settings") return () => go("settings");
+    const row = project === null ? undefined : loaded.data?.projects.find((x) => x.number === project);
+    return row ? () => setView({ kind: "project", key: row.key, from: "projects", ...(kind === "crew" ? { part: "crew" } : {}) }) : null;
+  };
+  // Away from I dag, what waits there is counted once Omnie is idle, and again as a colleague writes (its own read hears of
+  // it) or the person goes on to another place: the menu says it from the start, and stays right while they work elsewhere.
+  // Its code is had first, so a lost connection is only a count that isn't there.
+  const counts = office && tasks && place !== "today" && loaded.data !== null;
   const [counting, setCounting] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: counted again for each place gone to.
   useEffect(() => {
+    setCounting(false);
     if (!counts) return;
     const later = setTimeout(() => {
       void import("./views/today.tsx").then(
@@ -716,9 +851,10 @@ export function App() {
       );
     }, 1500);
     return () => clearTimeout(later);
-  }, [counts]);
+  }, [counts, place]);
   const todayWays = {
     toPaymentPlans,
+    toBudgets,
     toStade,
     toSubcontracts,
     toHours: hours
@@ -729,6 +865,7 @@ export function App() {
             .finally(() => go("hours"))
       : null,
     toQuote: (calculation: string) => toCalculation(calculation, () => go("today"), t.app.today),
+    toQuotes: calculations ? () => go("quotes") : null,
     addressOf,
   };
   const todayView = (countOnly: boolean) => (
@@ -747,14 +884,41 @@ export function App() {
   );
   // Afslut måned from Gå til: to Projekter, where its dialog opens (views/projects.tsx), offered where the button there is.
   const [closeWanted, setCloseWanted] = useState(false);
-  const closeOffered =
-    loaded.data !== null && capabilities.editing && closing.ready && !closing.busy && canClose(editing, committing.unknown);
+  const closeOffered = loaded.data !== null && closing.may && closing.ready && !closing.busy && canClose(editing, committing.unknown);
 
   const guide: Guide = {
     invite: portalAdmin ? () => go("settings", "people") : null,
     files: () => go("settings", "budgetark"),
     quotes: calculations ? () => go("quotes") : null,
   };
+  const seeDemoAs = (as: DemoPerson) => {
+    actInDemo(as);
+    setWaits(null);
+    setCounting(false);
+    setDemoAs(as);
+    // What one person looked for isn't the next one's.
+    void import("./lib/use-find.ts").then((m) => m.forgetFinds());
+    // I dag is made of the records: who reads none starts at the projects, as they would signed in.
+    go(holds(as.role, OFFICE_ROLES) || as.role === "fitter" ? "today" : "projects");
+  };
+  const demoChoice = capabilities.demo ? <DemoAs t={t} as={demoAs} choose={seeDemoAs} /> : null;
+  const signOut = () =>
+    void import("./lib/web/portal.ts")
+      .then((portal) => portal.signOut())
+      .then(
+        () => window.location.assign("/"),
+        // Signed out already is what was wanted; anything else must be known, on a computer others use.
+        (e: unknown) => (e === "signed-out" ? window.location.assign("/") : window.alert(t.portal.signOutFailed)),
+      );
+  const askedFirst = asking ? (
+    <asking.Dialog
+      question={asking.question}
+      answer={(yes) => {
+        setAsking((now) => (now === asking ? null : now));
+        asking.answer(yes);
+      }}
+    />
+  ) : null;
   // A fitter (module 7): their own page, laid out for a phone, in place of the office's places.
   if (recordsRole === "fitter") {
     return (
@@ -770,8 +934,8 @@ export function App() {
               organization={capabilities.demo ? (loaded.data?.organizationName ?? "") : (portalSession?.orgName ?? "")}
               orgId={capabilities.demo ? null : (portalSession?.orgId ?? null)}
               waiting={!capabilities.demo && !portalAsked}
-              person={capabilities.demo ? DEMO_FITTER : { id: portalSession?.userId ?? "", name: portalSession?.userName ?? "" }}
-              demo={capabilities.demo ? { toOffice: () => seeDemoAs("office") } : null}
+              person={capabilities.demo ? demoAs : { id: portalSession?.userId ?? "", name: portalSession?.userName ?? "" }}
+              demo={demoChoice}
             />
             {/* Switched to from the office, the button pressed is gone: the keyboard starts on Mine timer's heading, now or
                 once it is drawn (the audit of 2026-12-21, people 6). */}
@@ -779,6 +943,7 @@ export function App() {
             <KeepFocus />
           </Suspense>
         </LoadBoundary>
+        {askedFirst}
       </Above>
     );
   }
@@ -811,7 +976,7 @@ export function App() {
           place={place}
           go={go}
           loaded={loaded}
-          toFix={toFix}
+          toFix={noSheets && place !== "toFix" ? null : toFix}
           waits={waits}
           openPalette={() => setGoing(true)}
           warm={warm}
@@ -823,10 +988,13 @@ export function App() {
           people={portalAdmin}
           clients={portalOperator}
           calculations={calculations}
+          tasks={tasks}
           hours={hours}
           crew={crew}
           organizations={otherOrganizations}
-          seeAsFitter={capabilities.demo ? () => seeDemoAs("fitter") : undefined}
+          history={trail}
+          me={me}
+          signOut={portalSession ? signOut : undefined}
           at={view.kind === "settings" ? view.section : undefined}
         />
         {compact ? (
@@ -840,7 +1008,7 @@ export function App() {
                 go(to);
               }}
               warm={warm}
-              records={calculations}
+              records={tasks}
               waits={waits}
               open={drawer}
               toggle={() => setDrawer((d) => !d)}
@@ -857,6 +1025,7 @@ export function App() {
           {capabilities.demo ? (
             <p className="demo-banner" role="note">
               {t.app.demoBanner}
+              {demoChoice}
             </p>
           ) : null}
           {loaded.error ? (
@@ -890,6 +1059,7 @@ export function App() {
           {/* What of the person's own work can't be read or placed, on every place: the rare case, so its words load with it. */}
           {editing.problem ||
           committing.problem ||
+          closing.problem ||
           orphans.count > 0 ||
           renumbered.length > 0 ||
           closing.unreadable.length > 0 ||
@@ -899,7 +1069,9 @@ export function App() {
                 <UnreadBanners
                   t={t}
                   lang={lang}
-                  edits={editing.problem !== null}
+                  edits={editing.problem !== null && !kept?.shared}
+                  shared={kept?.shared ? (committing.problem ?? editing.problem ?? phasing.problem ?? closing.problem) : null}
+                  again={loaded.reload}
                   commitments={committing.problem !== null}
                   orphans={orphans}
                   showOrphans={view.kind === "settings" ? null : () => go("settings", "budgetark")}
@@ -914,9 +1086,17 @@ export function App() {
               </Suspense>
             </LoadBoundary>
           ) : null}
+          {kept?.shared && !capabilities.demo && portalUnsure === null && view.kind === "projects" ? (
+            <LoadBoundary t={t} resetKey={JSON.stringify(view)} compact>
+              <Suspense fallback={null}>
+                <OwnKept t={t} lang={lang} kept={kept} brought={loaded.reload} />
+              </Suspense>
+            </LoadBoundary>
+          ) : null}
           {counts && counting ? <Suspense fallback={null}>{todayView(true)}</Suspense> : null}
           <GuideContext.Provider value={guide}>
-            <LoadBoundary t={t} resetKey={JSON.stringify(view)} reloads>
+            {/* Another of the demo's people starts every page afresh, as signing in as them would. */}
+            <LoadBoundary key={capabilities.demo ? demoAs.id : ""} t={t} resetKey={JSON.stringify(view)} reloads>
               <Suspense fallback={<Loading text={t.app.loading} />}>
                 {view.kind === "settings" ? (
                   <SettingsView
@@ -973,9 +1153,11 @@ export function App() {
                               ? t.app.crew
                               : view.from === "changeOrders"
                                 ? t.app.changeOrders
-                                : view.from === "sources"
-                                  ? t.app.sources
-                                  : t.app.projects
+                                : view.from === "paymentPlans"
+                                  ? t.app.paymentPlans
+                                  : view.from === "sources"
+                                    ? t.app.sources
+                                    : t.app.projects
                     }
                     back={() => setView({ kind: view.from })}
                     part={view.part ?? null}
@@ -997,19 +1179,29 @@ export function App() {
                     phasing={phasing}
                     committing={committing}
                     closing={closing}
+                    costTypes={costTypes}
                     budgets={{
                       orgId: capabilities.demo ? null : (portalSession?.orgId ?? null),
                       waiting: !capabilities.demo && !portalAsked,
                       role: recordsRole,
                       toBudgets,
+                      doneWith:
+                        kept?.doneWith && kept.may("budget-source")
+                          ? async (number, done) => {
+                              await kept.doneWith?.set(number, done);
+                              setSourceSet((n) => n + 1);
+                            }
+                          : null,
                     }}
                     toPaymentPlans={toPaymentPlans}
                     toStade={toStade}
                     toSubcontracts={toSubcontracts}
                     toHours={hours ? () => go("hours") : null}
                   />
-                ) : (place === "crew" && !crew) || (place === "hours" && recordsRole !== null && !hours) ? (
+                ) : refused(place) ? (
                   <NotForRole t={t} lang={lang} place={place} />
+                ) : place === "history" ? (
+                  <HistoryView t={t} lang={lang} orgId={recordsOf} waiting={!capabilities.demo && !portalAsked} wayTo={wayTo} />
                 ) : place === "crew" ? (
                   <CrewView
                     key={recordAsked}
@@ -1059,6 +1251,7 @@ export function App() {
                     projects={loaded.data?.projects ?? []}
                     sender={portalSession?.orgName ?? loaded.data?.organizationName ?? ""}
                     toBudgets={toBudgets}
+                    toCompany={() => go("settings", "workflow")}
                   />
                 ) : place === "budgets" ? (
                   <BudgetsView
@@ -1109,6 +1302,11 @@ export function App() {
                     role={recordsRole}
                     projects={loaded.data?.projects ?? []}
                     connections={loaded.data?.connections ?? []}
+                    readAt={loaded.data?.retrievedAt ?? null}
+                    toPayment={(number) => {
+                      const to = loaded.data?.projects.find((x) => x.number === number);
+                      if (to) setView({ kind: "project", key: to.key, from: "paymentPlans", part: "money" });
+                    }}
                   />
                 ) : place === "changeOrders" ? (
                   <ChangeOrdersView
@@ -1165,7 +1363,7 @@ export function App() {
                     lang={lang}
                     loaded={loaded}
                     open={(key) => setView({ kind: "project", key, from: "timeline" })}
-                    orgId={recordsOf}
+                    orgId={calculations ? recordsOf : null}
                     phasing={phasing}
                   />
                 ) : (
@@ -1196,6 +1394,7 @@ export function App() {
             </LoadBoundary>
           </GuideContext.Provider>
         </main>
+        {askedFirst}
         <Palette
           t={t}
           open={going}
@@ -1206,8 +1405,10 @@ export function App() {
             go(to);
           }}
           calculations={calculations}
+          tasks={tasks}
           hours={hours}
           crew={crew}
+          history={trail}
           // A project opened from here belongs to the place it was opened over, as one opened from there does.
           onProject={(key) => {
             setLanding((n) => n + 1);

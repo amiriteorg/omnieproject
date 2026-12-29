@@ -76,7 +76,7 @@ export function Months({
           ] as const
         ).map(([word, amount, swatch]) => (
           <span key={word} className="flex items-baseline gap-1.5 text-body text-ink-3">
-            <span aria-hidden="true" className={cn("size-[9px] rounded-[3px]", swatch)} />
+            <span aria-hidden="true" className={cn("size-[9px] rounded-[4px]", swatch)} />
             {word}
             <span className="font-semibold text-lead text-ink tabular-nums">{said(amount, scale)}</span>
           </span>
