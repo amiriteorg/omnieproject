@@ -644,7 +644,7 @@ this computer.
   draws it: the 14px icon in the status's colour , then the word.
 
 ### Navigation
-- **Nav item:** 34px ghost, Ink 2, its 15px icon fainter (18px in the rail); current: on ink, 500, with the places' lens under it, which slides from place to place, `aria-current="page"`, a count at its end in
+- **Nav item:** 34px ghost, Ink 2, its 15px icon fainter (18px in the rail); current: on ink, 500, with the places' lens under it, which is there at once, `aria-current="page"`, a count at its end in
   a 6px chip. Each says its shortcut (`aria-keyshortcuts` and a title).
 - **Segments:** DA/EN and the theme (moon and sun, with a tooltip word), 24px inside a 9px group; pressed is ink under
   the lens. Each theme tooltip sits above its own segment, centred on it, compact (12px on a 16px line, no
@@ -657,7 +657,7 @@ this computer.
 ### The lens
 `.lens` (`lib/lens.ts` measures the chosen button): what marks the chosen option of a row, sliding to the next choice in
 160ms. Under DA/EN, the theme switch and the status filter it is a 1px ink ring. Under the sidebar's places
-(`.lens-place`) it is ink, under the place's own ink fill. Until it is measured,
+(`.lens-place`) it is ink, under the place's own ink fill, and doesn't slide: a place is gone to too often to wait for. Until it is measured,
 and wherever it can't be, the chosen button still says so in its ink and weight. No slide under reduced motion; hidden
 under forced colours, where the chosen button is outlined.
 

@@ -86,15 +86,14 @@ function NavItem({
       onPointerEnter={warm}
       onFocus={warm}
       className={cn(
-        // The ink changes at once (only the fill eases): the place left is never in the chosen ink beside the lens that
-        // has already arrived (the motion review: ~4 frames).
+        // Ink and fill change at once, as the mark itself does: the place left is never seen chosen beside the one gone to.
         folded ? "h-[38px] justify-center px-0" : "h-[34px] justify-start px-2.5",
         long && "place-long",
-        "group/nav relative w-full gap-2.5 rounded-[12px] font-normal text-ink-2 transition-[background-color,border-color,box-shadow] hover:bg-hover hover:text-ink dark:hover:bg-hover",
+        "group/nav relative w-full gap-2.5 rounded-[12px] font-normal text-ink-2 transition-none hover:bg-hover hover:text-ink dark:hover:bg-hover",
         // Where you are: in ink, 500, under the places' glass lens (index.css's .lens-place: a pane of clear glass on the
-        // frosted sidebar, white in the light theme, ringed in a strong hairline with the panels' light and fall), which
-        // slides from place to place; under forced colours, where the lens is gone, outlined.
-        "aria-[current=page]:transition-none aria-[current=page]:font-medium aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground aria-[current=page]:hover:bg-primary dark:aria-[current=page]:hover:bg-primary",
+        // frosted sidebar, white in the light theme, ringed in a strong hairline with the panels' light and fall),
+        // there at once from place to place; under forced colours, where the lens is gone, outlined.
+        "aria-[current=page]:font-medium aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground aria-[current=page]:hover:bg-primary dark:aria-[current=page]:hover:bg-primary",
         "forced-colors:aria-[current=page]:not-focus-visible:-outline-offset-1 forced-colors:aria-[current=page]:not-focus-visible:outline-1 forced-colors:aria-[current=page]:not-focus-visible:outline-[CanvasText] forced-colors:aria-[current=page]:not-focus-visible:outline-solid",
       )}
     >

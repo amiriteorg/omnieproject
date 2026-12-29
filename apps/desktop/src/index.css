@@ -1348,6 +1348,10 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     .lens[data-lens-jump]::before {
       transition: none;
     }
+    /* A place is gone to many times an hour: its mark is there at once, and never in two places while it moves. */
+    .lens-place[data-lens]::before {
+      transition: none;
+    }
   }
   @media (forced-colors: active) {
     .lens[data-lens]::before {
