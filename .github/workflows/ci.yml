@@ -213,6 +213,8 @@ jobs:
       WASM_BINDGEN_SHA256: 9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f
       CHROME_VERSION: 159.0.8154.6
       CHROME_SHA256: 77a6442fd3c8acd3bef9e1067fc26f5ef464277d22f0e8cb58dc3e4077a3e458
+      WEBKIT_REVISION: 2388
+      WEBKIT_SHA256: cb319df755931b7206411206e297105bf234939c3d7b9772c1156d993b8d0b1f
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -241,12 +243,12 @@ jobs:
           tar xzf /tmp/wasm-bindgen.tgz -C /tmp
           install -m 755 "/tmp/${name}/wasm-bindgen" "$HOME/.cargo/bin/wasm-bindgen"
           "$HOME/.cargo/bin/wasm-bindgen" --version
-      - name: The system libraries headless Chrome needs on Linux (apt, through playwright-core's own list)
+      - name: The system libraries headless Chrome and WebKit need on Linux (apt, through playwright-core's own list)
         run: |
           SUDO="$(command -v sudo || true)"
           $SUDO apt-get update -q
           $SUDO apt-get install -y -q --no-install-recommends unzip fonts-liberation
-          ./apps/desktop/node_modules/.bin/playwright-core install-deps chromium-headless-shell
+          ./apps/desktop/node_modules/.bin/playwright-core install-deps chromium-headless-shell webkit
       - name: Liberation Sans for the app's system font (apps/desktop/e2e/fonts.conf)
         run: |
           mkdir -p "$HOME/.config/fontconfig"
@@ -256,9 +258,21 @@ jobs:
           curl -sSfL --proto '=https' -o /tmp/chrome.zip "https://storage.googleapis.com/chrome-for-testing-public/${CHROME_VERSION}/linux64/chrome-headless-shell-linux64.zip"
           echo "${CHROME_SHA256}  /tmp/chrome.zip" | sha256sum -c -
           unzip -q /tmp/chrome.zip -d /tmp
+      # Safari's engine, on every Mac, iPhone and iPad. The build playwright-core asks for by its revision:
+      # where that is raised, or the runner is another Ubuntu, this fails until both pins above are.
+      - name: Playwright's WebKit, checked against its SHA-256
+        run: |
+          grep -q '^VERSION_ID="26.04"$' /etc/os-release
+          pw="$(cd apps/desktop && node -p 'require("playwright-core").webkit.executablePath()')"
+          case "$pw" in */webkit-"${WEBKIT_REVISION}"/*) ;; *) echo "playwright-core wants $pw, not revision ${WEBKIT_REVISION}"; exit 1 ;; esac
+          curl -sSfL --proto '=https' -o /tmp/webkit.zip "https://cdn.playwright.dev/builds/webkit/${WEBKIT_REVISION}/webkit-ubuntu-26.04.zip"
+          echo "${WEBKIT_SHA256}  /tmp/webkit.zip" | sha256sum -c -
+          mkdir -p "$(dirname "$pw")"
+          unzip -q /tmp/webkit.zip -d "$(dirname "$pw")"
+          test -x "$pw"
       - name: The web build's browser checks (builds the web version, then runs them)
         working-directory: apps/desktop
         env:
-          OMNIE_E2E_ENGINES: chromium
+          OMNIE_E2E_ENGINES: chromium,webkit
           OMNIE_E2E_CHROME: /tmp/chrome-headless-shell-linux64/chrome-headless-shell
         run: bun run check:web:e2e

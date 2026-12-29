@@ -29,8 +29,8 @@ const FILLER_MIB = 12;
 const DEEP = 0.5;
 /** A temporary file of a write (atomic.ts TEMP): one that never finished is removed by a later start, once it is old enough. */
 const TEMP = /\.tmp-[a-z0-9]+-[a-z0-9]+$/;
-/** How Chromium, Firefox and WebKit say a request was cut short by its document going. */
-const ABORTED = ["net::ERR_ABORTED", "NS_BINDING_ABORTED", "cancelled"];
+/** How Chromium, Firefox and WebKit (on a Mac, and on Linux as CI has it) say a request was cut short by its document going. */
+const ABORTED = ["net::ERR_ABORTED", "NS_BINDING_ABORTED", "cancelled", "Load request cancelled"];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** A commitments document as the file holds it: an object with a whole-number revision and each project's list. Anything else (no
@@ -208,9 +208,11 @@ export async function reloadMidReadChecks(h) {
   });
   const onWorker = (w) => madeBy.set(w, documentNo);
   // A file of this origin's that the document or its worker was still loading (a view, the worker's script, the WebAssembly,
-  // an image; never the portal's /api or /connect), cut short in the engine's own words.
+  // an image; never the portal's /api or /connect), cut short in the engine's own words. A copy being read is one too: WebKit
+  // on Linux reads a file as a request for a blob of this origin's.
   const onFailed = (r) => {
-    const path = r.url().startsWith(`${origin}/`) ? r.url().slice(origin.length + 1) : "";
+    const url = r.url().replace(/^blob:/, "");
+    const path = url.startsWith(`${origin}/`) ? url.slice(origin.length + 1) : "";
     const error = r.failure()?.errorText;
     if (path !== "" && !/^(api|connect)\//.test(path) && ABORTED.includes(error))
       claim(`page request: ${r.url()} ${error}`, askedBy.get(r));
