@@ -61,6 +61,7 @@ export function Palette({
   t,
   open,
   projects,
+  reading = false,
   onClose,
   onPlace,
   onProject,
@@ -79,6 +80,8 @@ export function Palette({
   t: FirstUi;
   open: boolean;
   projects: readonly ProjectRow[];
+  /** The projects are still being read: what isn't found may only not be in yet. */
+  reading?: boolean;
   onClose: () => void;
   onPlace: (place: PalettePlace) => void;
   onProject: (key: string) => void;
@@ -135,17 +138,23 @@ export function Palette({
   }, [open]);
 
   const [records, setRecords] = useState<readonly PaletteRecord[]>([]);
-  const reading = useRef(readRecords);
-  reading.current = readRecords;
+  // Read once, or not to be read: until then, what isn't found may only not be in yet.
+  const [recordsIn, setRecordsIn] = useState(false);
+  const recordsNow = useRef(readRecords);
+  recordsNow.current = readRecords;
   useEffect(() => {
-    if (!open || !reading.current) return;
+    if (!open || !recordsNow.current) return;
     let gone = false;
     // Not to be read this time: the places and the projects are found as before.
-    void reading.current().then(
+    void recordsNow.current().then(
       (read) => {
-        if (!gone) setRecords(read);
+        if (gone) return;
+        setRecords(read);
+        setRecordsIn(true);
       },
-      () => undefined,
+      () => {
+        if (!gone) setRecordsIn(true);
+      },
     );
     return () => {
       gone = true;
@@ -201,6 +210,8 @@ export function Palette({
   ];
   const rest = Math.max(0, found.length - SHOWN) + Math.max(0, written.length - SHOWN);
   const at = Math.min(active, choices.length - 1);
+  // "Intet passer" only when everything has been looked through.
+  const waiting = reading || (choices.length === 0 && readRecords !== undefined && !recordsIn);
 
   // A press on the backdrop is a press on the dialog itself: pressed and let go there, it closes, as Escape does. A
   // drag that only starts or only ends there doesn't (its click goes to the dialog too, as their common ancestor, so
@@ -383,8 +394,11 @@ export function Palette({
       </div>
       {/* What was found, said as it changes: how many choices to a screen reader, nothing or more than shown to all. */}
       <div role="status" className="[&>p]:m-0 [&>p]:border-border [&>p]:border-t [&>p]:px-4 [&>p]:py-[10px] [&>p]:text-ink-3">
+        {waiting ? <p>{t.app.loading}</p> : null}
         {choices.length === 0 ? (
-          <p>{t.palette.none}</p>
+          waiting ? null : (
+            <p>{t.palette.none}</p>
+          )
         ) : (
           <span className="sr-only">{choices.length === 1 ? t.palette.foundOne : fill(t.palette.found, { count: choices.length })}</span>
         )}

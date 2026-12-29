@@ -1406,6 +1406,7 @@ export function App() {
           t={t}
           open={going}
           projects={loaded.data?.projects ?? []}
+          reading={loaded.data === null && loaded.loading}
           onClose={() => setGoing(false)}
           onPlace={(to) => {
             setLanding((n) => n + 1);
