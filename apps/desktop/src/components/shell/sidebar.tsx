@@ -414,8 +414,9 @@ export function Sidebar({
             }}
             variant="ghost"
             className={cn(
-              "h-auto min-w-0 flex-1 justify-start gap-2 px-1.5 py-1.5 text-left hover:bg-hover dark:hover:bg-hover",
-              folded && "justify-center px-0",
+              // The mark is over the places' icons, and the name has the rest: a firm sees its own whole.
+              "h-auto min-w-0 flex-1 justify-start gap-2 py-1.5 pr-1 pl-2.5 text-left hover:bg-hover has-[>svg]:pr-1 has-[>svg]:pl-2.5 dark:hover:bg-hover",
+              folded && "justify-center px-0 has-[>svg]:px-0",
             )}
           >
             <Mark className="size-[24px]" />
