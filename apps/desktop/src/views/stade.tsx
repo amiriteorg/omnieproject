@@ -382,7 +382,11 @@ export function StadeView({
           ) : null}
           {rows.length === 0 ? (
             <Panel>
-              {writes ? <EmptyPlace icon="stade" says={s.noneWrite} /> : <EmptyForRole t={t} icon="stade" says={s.none} who="run" />}
+              {writes ? (
+                <EmptyPlace icon="stade" says={without.length > 0 ? s.noneWrite : s.noneProjects} />
+              ) : (
+                <EmptyForRole t={t} icon="stade" says={s.none} who="run" />
+              )}
             </Panel>
           ) : (
             <>

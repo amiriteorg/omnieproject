@@ -89,6 +89,23 @@ const READS = new Set([
   await pg.close();
 }
 
+// A firm's first day: no project yet. Five tiles of dashes and grey rings until 2026-12-29.
+for (const width of [390, 1280]) {
+  const pg = await page({ ...p, projects: [] }, { width });
+  await pg.evaluate(() => {
+    location.hash = "#/noegletal";
+  });
+  await pg.getByRole("heading", { name: "Nøgletal", level: 1 }).waitFor();
+  await pg.locator("main .empty").waitFor();
+  const said = flat(await pg.locator("main").innerText());
+  check(
+    `with no project Nøgletal says so once, and the way on, with no dash (${width})`,
+    said.includes("Ingen nøgletal endnu De kommer med det første projekt. Tilføj Budgetark") && !/(^| )[–-]( |$)/.test(said),
+    said,
+  );
+  await pg.close();
+}
+
 check("no errors in the page", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log(results.join("\n"));

@@ -1,6 +1,7 @@
 import type { DesktopUi } from "@omnie/localization";
 import type { ReactNode } from "react";
 import { QuietButton } from "@/components/panel.tsx";
+import { Button } from "@/components/ui/button.tsx";
 import { Icon, type IconName } from "@/icons.tsx";
 import { useGuide } from "@/lib/guide.ts";
 import { cn } from "@/lib/utils.ts";
@@ -38,14 +39,19 @@ export function EmptyPlace({
  * can't open at all, who it is for (`plan`, `hours`, `history`, `office`). */
 export type Makers = "sell" | "run" | "plan" | "hours" | "history" | "office";
 
-/** The same for someone whose role only looks on: who makes them, and for an administrator the way to invite one. */
+/** The same for someone whose role only looks on: who makes them, and for an administrator the way to be one, or to invite one. */
 export function EmptyForRole({ t, icon, says, who }: { t: DesktopUi; icon: IconName; says: string; who: Makers }) {
-  const { invite } = useGuide();
+  const { invite, role } = useGuide();
   return (
     <EmptyPlace icon={icon} says={says}>
       <p className="m-0 max-w-[46ch] text-balance text-body text-ink-3">{t.guide.who[who]}</p>
+      {role ? (
+        <Button type="button" className="mt-2" onClick={role}>
+          {t.guide.role}
+        </Button>
+      ) : null}
       {invite ? (
-        <QuietButton size="default" className="mt-2" onClick={invite}>
+        <QuietButton size="default" className={cn(!role && "mt-2")} onClick={invite}>
           <Icon name="people" size={16} />
           {t.guide.invite}
         </QuietButton>

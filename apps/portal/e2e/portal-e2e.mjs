@@ -41,6 +41,11 @@ try {
   const SCROLL_LOCK = /^\s*\.with-scroll-bars-hidden \{\s*overflow: hidden !important;/;
   /** The scroll lock's hash, once a dialog has been open. */
   let scrollLock = null;
+  /** A choice list's own scroll bar rules, whole, and their hash once one has been open. */
+  const LIST_STYLE =
+    /^\[data-radix-select-viewport\]\{scrollbar-width:none;-ms-overflow-style:none;-webkit-overflow-scrolling:touch;\}\[data-radix-select-viewport\]::-webkit-scrollbar\{display:none\}$/;
+  let listStyle = null;
+  const hashOf = (text) => `'sha256-${createHash("sha256").update(text).digest("base64")}'`;
   const watch = (page, label) => {
     page.on("console", (m) => {
       if (/content security policy|refused to (load|execute|connect)/i.test(m.text())) violations.push(`${label}: ${m.text()}`);
@@ -307,9 +312,7 @@ try {
       "an open dialog adds its scroll lock's <style> and no other",
       locks.join(" | "),
     );
-    scrollLock = `'sha256-${createHash("sha256")
-      .update(locks[0] ?? "")
-      .digest("base64")}'`;
+    scrollLock = hashOf(locks[0] ?? "");
     await dialog(sofie).getByRole("button", { name: "Del", exact: true }).click();
     check(await at(sofie, 1), "sharing a workbook keeps it with the organization", await head(sofie));
 
@@ -487,6 +490,33 @@ try {
     removedText,
   );
 
+  // 6b. The first step of a new organization's administrator: an office role of their own, without which most pages are closed to
+  // them. It was the end of their session until 2026-12-29: the page opened again before the session's new ID was kept.
+  await one.page.goto(`${origin}/#/projekter`);
+  await one.page.getByRole("button", { name: "Vælg din rolle" }).click();
+  const role = one.page.getByRole("option", { name: "Administrator + Ledelse" });
+  await role.waitFor();
+  // The open list hides its scroll bar with a <style> of its own, which the policy refuses too; index.css has the same rules.
+  const lists = await one.page.evaluate(() => [...document.querySelectorAll("style")].map((e) => e.textContent ?? ""));
+  listStyle = hashOf(lists.find((text) => LIST_STYLE.test(text)) ?? "");
+  await role.click();
+  await one.page.getByRole("button", { name: "Giv rollen" }).click();
+  const chosen = await one.page
+    .getByText("Din rolle er valgt.")
+    .waitFor({ timeout: 20_000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  const after = await session(one.page);
+  check(
+    chosen && after.status === 200 && JSON.parse(after.body).officeRole === "management",
+    "an administrator gives themselves an office role from Kom i gang, stays signed in and is back at the next step",
+    `${await one.page.title()} ${after.body}`,
+  );
+
+  await one.page.goto(`${origin}/#/indstillinger`);
+
   // 7. A second browser (its own context and authenticator, given the passkey just added): it signs in with it, and the app's
   // "Log ud på alle enheder" ends both.
   const two = await newContext();
@@ -625,7 +655,9 @@ try {
   check(ms.url() === MS, "Fortsæt med Microsoft goes to the address the Worker answered");
   await stood.close();
 
-  const wrong = violations.filter((v) => !(scrollLock && v.includes("Applying inline style") && v.includes(scrollLock)));
+  const wrong = violations.filter(
+    (v) => !(v.includes("Applying inline style") && [scrollLock, listStyle].some((known) => known && v.includes(known))),
+  );
   check(wrong.length === 0, "no Content-Security-Policy violation and no page error on any page", wrong.join(" | "));
   await browser.close();
 } catch (error) {

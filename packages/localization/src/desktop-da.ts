@@ -797,6 +797,9 @@ export const desktopDa: DesktopUi = {
     hide: "Skjul",
     hideLabel: "Skjul Kom i gang",
     done: "Gjort",
+    role: "Vælg din rolle",
+    roleHint: "Så kan du også selv lave tilbud og budgetter.",
+    roleDone: "Din rolle er valgt.",
     economic: "Forbind e-conomic",
     economicHint: "Projekter, omkostninger og fakturaer kommer af sig selv.",
     economicWait: "En administrator i {org} forbinder e-conomic.",
@@ -3822,6 +3825,8 @@ export const desktopDa: DesktopUi = {
     },
     noAccess: "Din rolle har ikke adgang til {place}.",
     invite: "Inviter en kollega",
+    /** An administrator with no office role of their own: they may give themselves one. */
+    role: "Vælg din rolle",
     files: "Tilføj Budgetark",
   },
   quotes: {
@@ -4324,6 +4329,7 @@ export const desktopDa: DesktopUi = {
   },
   keyFigures: {
     title: "Nøgletal",
+    empty: "Ingen nøgletal endnu. De kommer med det første projekt.",
     /** The bar of the page's sections, under its head; the sections whose titles are long are named short in it. */
     sections: { label: "Afsnit", inOut: "Ind og ud", months: "Alle projekter" },
     /** The page's one sentence: where the margin ends, against what was sold. */
@@ -4625,6 +4631,8 @@ export const desktopDa: DesktopUi = {
     add: "Nyt stade",
     none: "Ingen stader endnu.",
     noneWrite: "Ingen stader endnu. Opret et for et projekt herunder.",
+    /** With no project to make one for. */
+    noneProjects: "Ingen stader endnu. De laves på et projekt.",
     unreadable: "{count} stader kan ikke læses af denne version af Omnie.",
     unreadableOne: "1 stade kan ikke læses af denne version af Omnie.",
     figures: "I alt",

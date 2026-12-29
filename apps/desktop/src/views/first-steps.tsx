@@ -14,7 +14,7 @@ import type { Section } from "./settings.tsx";
 
 // Kom i gang (W7): on the portal, the first steps for someone just invited, at the top of Projekter. Each step is ticked off
 // by what is actually there, never by a click: e-conomic by a connection read for the organization, the Budgetark by one read
-// in this browser, the first offer by one kept, the colleagues by another member or an open invitation. A step the person's
+// in this browser, an administrator's own work by an office role beside theirs, the first offer by one kept, the colleagues by another member or an open invitation. A step the person's
 // role can't take says who can.
 // Once there are projects from Omnie's own budgets, e-conomic and the Budgetark are no longer steps: a firm may have neither.
 // It goes away when every step is done, or when the person hides it (remembered in this browser, for that person).
@@ -47,7 +47,7 @@ export function FirstSteps({
   const [hidden, setHidden] = useState(() => recall(key, ["hidden"], "shown") === "hidden");
   const invites = session.role === "organization-admin";
   const [colleagues, setColleagues] = useState<Found>(invites ? "asking" : false);
-  const { quotes: toQuotes } = useGuide();
+  const { quotes: toQuotes, role: toRole } = useGuide();
   const sells = mayWrite(heldRole(session)) && toQuotes !== null;
   const [offers, setOffers] = useState<Found>(sells ? "asking" : false);
   useEffect(() => {
@@ -79,6 +79,19 @@ export function FirstSteps({
   // A firm at work in Omnie alone has shown it needs neither e-conomic nor a Budgetark to begin: those aren't asked for.
   const alone = !economic && !budgetark && data.projects.some((p) => p.plan === null && p.economic === null);
   const every: readonly Step[] = [
+    // First: without an office role an administrator can open little more than this page.
+    ...(invites
+      ? [
+          {
+            key: "role",
+            icon: "people" as const,
+            name: t.firstSteps.role,
+            done: Boolean(session.officeRole),
+            hint: session.officeRole ? t.firstSteps.roleDone : t.firstSteps.roleHint,
+            go: toRole,
+          },
+        ]
+      : []),
     {
       key: "economic",
       icon: "sources",

@@ -12,6 +12,7 @@ import {
 } from "@omnie/localization";
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Loaded } from "../app.tsx";
+import { AddFiles, EmptyPlace } from "../components/empty-place.tsx";
 import { FreshButton } from "../components/fresh.tsx";
 import { LookButton } from "../components/look-button.tsx";
 import { Answer, LINK, PAGE_BODY, PageHead } from "../components/page.tsx";
@@ -477,6 +478,21 @@ export function KeyFiguresView({
       ) : null}
     </Panel>
   );
+
+  // Nothing to count yet: said once, with the way on, rather than five tiles of dashes.
+  if (projects?.length === 0 && (things?.length ?? 0) === 0 && read.state !== "failed")
+    return (
+      <section className="view">
+        <div ref={body} className={PAGE_BODY}>
+          <PageHead title={t.app.keyFigures} actions={<FreshButton t={t} lang={lang} also={() => reread(true)} />} />
+          <Panel>
+            <EmptyPlace icon="keyFigures" says={k.empty}>
+              <AddFiles t={t} />
+            </EmptyPlace>
+          </Panel>
+        </div>
+      </section>
+    );
 
   return (
     <section className="view">

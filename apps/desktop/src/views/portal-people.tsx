@@ -5,6 +5,7 @@ import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.tsx";
 import { askFirst } from "../lib/ask-first.ts";
+import { ownRoleAsked } from "../lib/guide.ts";
 import { heldRole } from "../lib/held.ts";
 import { capabilities } from "../lib/ipc.ts";
 import {
@@ -68,6 +69,9 @@ export function PortalPeople({ t, lang }: { t: DesktopUi; lang: Lang }) {
   const [said, setSaid] = useState<Said | null>(null);
   const [signInAgain, setSignInAgain] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** One's own role, opened for who came here to choose it (Kom i gang, and a page their role can't open). */
+  const [ownOpen, setOwnOpen] = useState(false);
+  const sent = useRef(false);
   const alive = useRef(true);
   const round = useRef(0);
   const status = useRef<HTMLParagraphElement>(null);
@@ -96,6 +100,10 @@ export function PortalPeople({ t, lang }: { t: DesktopUi; lang: Lang }) {
         const [found, open] = await Promise.all([members(s.orgId, portal), pendingInvitations(s.orgId, portal)]);
         if (alive.current && mine === round.current) {
           setList(found);
+          if (ownRoleAsked()) {
+            sent.current = true;
+            setOwnOpen(true);
+          }
           setPending(open);
         }
       } catch (e) {
@@ -198,7 +206,11 @@ export function PortalPeople({ t, lang }: { t: DesktopUi; lang: Lang }) {
     act(async () => {
       await changeRole(session.orgId, m.id, next, portal);
       // One's own: what the app offers is by the role, so it is opened again with the new one.
-      if (m.id === me) window.location.reload();
+      if (m.id === me) {
+        // Come here for it, they go back to what is next: Kom i gang, on Projekter.
+        if (sent.current) window.location.hash = "#/projekter";
+        window.location.reload();
+      }
       return { ok: true, text: fill(t.portal.roleChanged, named) };
     });
   };
@@ -360,6 +372,7 @@ export function PortalPeople({ t, lang }: { t: DesktopUi; lang: Lang }) {
                   value={heldRole(m)}
                   disabled={busy || (capabilities.demo && m.id === me)}
                   onValueChange={(v) => void giveRole(m, v as HeldRole)}
+                  {...(m.id === me ? { open: ownOpen, onOpenChange: setOwnOpen } : {})}
                 >
                   <SelectTrigger
                     className="w-60 max-w-full flex-1 sm:flex-none"

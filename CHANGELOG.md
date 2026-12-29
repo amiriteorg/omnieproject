@@ -6,6 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **A new company's administrator gets in.** Alone, that role opens little more than Projekter, and nothing said so. Kom i gang now begins with Vælg din
+  rolle, every page the role can't open offers it, and one press opens the choice. Giving oneself a role no longer ends the session. With no project yet,
+  Nøgletal says so instead of showing dashes.
 - **An estimate on a phone shows every figure.** The budget lines' sums stood past the screen's edge; each line now has its cost and price under its name,
   and a line reads "1 stk × 18.500". A type's menu is beside its name. An invoice's date is in its approval, and the crew plan's mark says why when
   pressed. An approved estimate can be copied from its own note.
