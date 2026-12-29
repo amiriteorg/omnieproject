@@ -17,6 +17,7 @@ import { MoreMenu } from "../components/more-menu.tsx";
 import { FIELD, FIELD_LABEL, H3, LINK, LOCKED_FIELDS, PageHead, QUIET_CELLS } from "../components/page.tsx";
 import { Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { ProjectField } from "../components/project-field.tsx";
+import { SaveBar } from "../components/save-bar.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
@@ -813,32 +814,7 @@ export function BudgetEditor({
 
       {chain ? <ChainPanel t={t} lang={lang} chain={chain} shown={id} open={open} /> : null}
 
-      {editable && dirty ? (
-        <form
-          className="save-bar liquid sticky bottom-[max(12px,env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3"
-          onSubmit={(ev: FormEvent) => {
-            ev.preventDefault();
-            void save();
-          }}
-        >
-          <span className="font-medium text-body text-ink-2">{c.unsaved}</span>
-          <button type="button" className={cn(LINK, "text-body")} onClick={discard}>
-            {c.discard}
-          </button>
-          <input
-            type="text"
-            className={cn(FIELD, NARROW, "min-w-[200px] flex-1")}
-            aria-label={c.saveNote}
-            placeholder={c.saveNote}
-            maxLength={500}
-            value={note}
-            onChange={(ev) => setNote(plain(ev.target.value, 500))}
-          />
-          <Button type="submit" size="sm" disabled={busy} aria-keyshortcuts={MAC ? "Meta+S" : "Control+S"}>
-            {busy ? c.saving : c.save}
-          </Button>
-        </form>
-      ) : null}
+      {editable && dirty ? <SaveBar t={t} busy={busy} note={note} setNote={setNote} save={() => void save()} discard={discard} /> : null}
     </div>
   );
 }

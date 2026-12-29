@@ -196,6 +196,18 @@ check(
     (await pg.getByRole("textbox", { name: `Note til ${S036}` }).inputValue()) === "Ventede på kran",
 );
 
+// The narrowest phone: the page isn't wider than it, and what isn't saved has one row (122px, half of it off the screen, 2026-12-29).
+await pg.setViewportSize({ width: 320, height: 700 });
+await field(S046).fill("1");
+await pg.locator(".save-bar").waitFor();
+const narrow = await pg.evaluate(() => ({
+  wide: document.documentElement.scrollWidth,
+  tall: Math.round(document.querySelector(".save-bar").getBoundingClientRect().height),
+}));
+check("at 320px the page fits and the save bar is one row", narrow.wide === 320 && narrow.tall <= 60, JSON.stringify(narrow));
+await pg.locator(".save-bar").getByRole("button", { name: "Fortryd" }).click();
+await pg.setViewportSize({ width: 390, height: 844 });
+
 // The keyboard: ← and → move a day, never into one still to come.
 await pg.locator(".day-card h2").click();
 await pg.keyboard.press("ArrowLeft");

@@ -5,6 +5,7 @@
 //   bunx vite --mode demo --port 4797 --strictPort     (in apps/desktop)
 //   node apps/desktop/e2e/nothing-lost-checks.mjs http://127.0.0.1:4797/
 import { launch } from "./browser.mjs";
+import { fromMenu } from "./menu.mjs";
 
 const url = process.argv[2] ?? "http://127.0.0.1:4797/";
 const browser = await launch();
@@ -104,9 +105,28 @@ await part("the save bar on a phone", async () => {
   await group.getByRole("button", { name: "Tilføj linje" }).tap();
   const lines = await group.locator("tr[data-line]").count();
   check("one press adds a line", lines === 2, `${lines} lines`);
+  // One row, the note behind its pencil (103px at 390 and 159px at 320 with the field always there, 2026-12-29).
+  const bar = pg.locator(".save-bar");
+  const tall = () => bar.evaluate((e) => Math.round(e.getBoundingClientRect().height));
+  const rows = [await tall()];
+  await pg.setViewportSize({ width: 320, height: 640 });
+  rows.push(await tall());
+  await pg.setViewportSize(PHONE.viewport);
+  check("the save bar is one row, at 393 and at 320px", Math.max(...rows) <= 60, `${rows.join(" and ")}px`);
+  const note = bar.getByRole("textbox", { name: "Hvad er ændret (valgfrit)" });
+  const away = await note.count();
+  await bar.getByRole("button", { name: "Skriv en note" }).tap();
+  check("its note opens on a press, ready to write in", away === 0 && (await note.evaluate((e) => e === document.activeElement)));
+  await pg.keyboard.type("Glas lagt til");
+  await bar.getByRole("button", { name: "Skriv en note" }).tap();
+  check("a note that is written stays in sight", (await note.count()) === 1 && (await note.inputValue()) === "Glas lagt til");
   await save.tap();
   await pg.locator(".calc-message").waitFor();
   check("and it is saved", (await pg.locator(".save-bar").count()) === 0);
+  await fromMenu(pg, "Versioner");
+  const kept = pg.locator('[aria-labelledby="calc-history"]').getByText("Glas lagt til");
+  await kept.waitFor().catch(() => {});
+  check("with its note", (await kept.count()) === 1);
 });
 
 await part("rows from Excel", async () => {

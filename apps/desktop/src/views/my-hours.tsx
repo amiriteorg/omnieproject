@@ -557,7 +557,7 @@ export function MyHoursView({
   const found = ready ? flaws(sheet, work, today) : [];
 
   return (
-    <div className={cn(PAGE_BODY, "my-hours mx-auto grid w-full max-w-[640px] gap-4")}>
+    <div className={cn(PAGE_BODY, "my-hours mx-auto grid w-full grid-cols-1 max-w-[640px] gap-4")}>
       <PageHead
         parent={office ? { label: w.title, go: office.back } : undefined}
         className="mb-1"
@@ -1424,7 +1424,7 @@ function SaveBar({
   return (
     <div
       className={cn(
-        "save-bar liquid sticky bottom-[max(12px,env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border px-4 py-3",
+        "save-bar liquid sticky bottom-[max(12px,env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border px-4 py-3 max-[620px]:gap-x-2 max-[620px]:px-3 max-[620px]:py-1.5",
         status?.kind === "error" && "border-[color-mix(in_srgb,var(--bad-fill)_45%,var(--line))]",
       )}
     >
@@ -1454,11 +1454,11 @@ function SaveBar({
       {canUndo && unsaved > 0 ? (
         <QuietButton size="default" onClick={undo} disabled={status?.kind === "saving"}>
           <Icon name="undo" />
-          {m.undo}
+          <span className="max-[340px]:sr-only">{m.undo}</span>
         </QuietButton>
       ) : null}
       {unsaved > 0 ? (
-        <Button type="button" className="min-w-[96px]" onClick={save} disabled={status?.kind === "saving"}>
+        <Button type="button" className="min-w-[96px] max-[340px]:min-w-0" onClick={save} disabled={status?.kind === "saving"}>
           {m.save}
         </Button>
       ) : null}

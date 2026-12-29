@@ -21,6 +21,8 @@ repository on GitHub starts its own numbering.
   is scrolled.
 - **Fewer words, clearer colours, one scale.** New green, red and chart colours, checked for contrast and colour blindness; one 4px step, five corner sizes
   and six type sizes. A page has about a fifth fewer words on its first screen. A project's ring says one figure; the work done stands under its name.
+- **The save bar is one row on a phone.** It took up to a quarter of the smallest screens. Its note, which nobody has to write, opens with a pencil. A
+  fitter's page fits a 320px phone.
 - **Who an offer is from.** CVR number, address, phone and e-mail are written once in Indstillinger and stand on offers and change orders (ADR-0010,
   amendment 10).
 - **An offer can be sent as a link.** An opened offer, calculation, budget, plan, stade or change order has its own address, and a reload stays on it.
