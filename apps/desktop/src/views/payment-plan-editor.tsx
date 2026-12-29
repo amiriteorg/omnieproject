@@ -9,14 +9,14 @@ import {
   shareOf,
 } from "@omnie/finance";
 import { type DesktopUi, fill, formatAgo, formatDate, formatDateShort, type Lang } from "@omnie/localization";
-import { type ComponentProps, type FormEvent, Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type ComponentProps, Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { MoreMenu } from "../components/more-menu.tsx";
 import { FIELD, FIELD_LABEL, LINK, LOCKED_FIELDS, PageHead, QUIET_CELLS, SELECT } from "../components/page.tsx";
 import { Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { ProjectField } from "../components/project-field.tsx";
+import { SaveBar } from "../components/save-bar.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
 import { Ring } from "../components/shell/mark.tsx";
-import { Button } from "../components/ui/button.tsx";
 import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { plain } from "../lib/calculation.ts";
@@ -1073,40 +1073,24 @@ export function PaymentPlanEditor({
       ) : null}
 
       {editable && dirty ? (
-        <form
-          className="save-bar liquid sticky bottom-[max(12px,env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3"
-          onSubmit={(ev: FormEvent) => {
-            ev.preventDefault();
-            void save();
-          }}
-        >
-          <span className="font-medium text-body text-ink-2">{c.unsaved}</span>
+        <SaveBar t={t} busy={busy} note={note} setNote={setSaveNote} save={() => void save()} discard={discard}>
           {flaws.length > 0 ? (
-            <button type="button" className={cn(LINK, "payment-plan-look-count inline-flex items-center gap-1 text-body")} onClick={toLook}>
+            <button
+              type="button"
+              className={cn(LINK, "payment-plan-look-count inline-flex items-center gap-1 text-body")}
+              aria-label={fill(e.lookCount, { count: flaws.length })}
+              onClick={toLook}
+            >
               <Icon
                 name="attention"
                 size={14}
                 className={cn("shrink-0", flaws.some((f) => STOPS.has(f.kind)) ? "text-bad" : "text-warn")}
               />
-              {fill(e.lookCount, { count: flaws.length })}
+              <span className="@max-[620px]/work:hidden">{fill(e.lookCount, { count: flaws.length })}</span>
+              <span className="tabular-nums @min-[620px]/work:hidden">{flaws.length}</span>
             </button>
           ) : null}
-          <button type="button" className={cn(LINK, "text-body")} onClick={discard}>
-            {c.discard}
-          </button>
-          <input
-            type="text"
-            className={cn(FIELD, NARROW, "min-w-[200px] flex-1")}
-            aria-label={c.saveNote}
-            placeholder={c.saveNote}
-            maxLength={500}
-            value={note}
-            onChange={(ev) => setSaveNote(plain(ev.target.value, 500))}
-          />
-          <Button type="submit" size="sm" disabled={busy} aria-keyshortcuts={MAC ? "Meta+S" : "Control+S"}>
-            {busy ? c.saving : c.save}
-          </Button>
-        </form>
+        </SaveBar>
       ) : null}
     </div>
   );

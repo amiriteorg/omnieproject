@@ -267,7 +267,7 @@ async function signedChangeOrder(pg) {
     `${unsavedSaid} times`,
   );
   const lookCount = pg.locator(".save-bar .payment-plan-look-count");
-  const counted = flat((await lookCount.textContent().catch(() => "")) ?? "");
+  const counted = flat(await lookCount.innerText().catch(() => ""));
   if ((await lookCount.count()) === 1) await lookCount.click();
   const landed = await pg.evaluate(() => {
     const at = document.activeElement;

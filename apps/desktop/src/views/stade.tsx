@@ -1,13 +1,14 @@
 import { type Dec, type ProjectStade, parseDecimal, STADE_LIMITS } from "@omnie/finance";
 import { type DesktopUi, fill, formatAgo, formatMonth, formatPercent, type Lang } from "@omnie/localization";
-import { type FormEvent, type KeyboardEvent, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { EmptyForRole, EmptyPlace } from "../components/empty-place.tsx";
 import { GridComing } from "../components/grid-coming.tsx";
 import { LookPicker } from "../components/look-button.tsx";
 import { MoreMenu } from "../components/more-menu.tsx";
-import { ANSWER_ROW, Answer, EMPTY, FIELD, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT_PILL, TD, TH } from "../components/page.tsx";
+import { ANSWER_ROW, Answer, EMPTY, FIELD_LABEL, LINK, PAGE_BODY, PageHead, SELECT_PILL, TD, TH } from "../components/page.tsx";
 import { Panel, PanelHead, QuietButton, Reading } from "../components/panel.tsx";
 import { ProjectField } from "../components/project-field.tsx";
+import { SaveBar } from "../components/save-bar.tsx";
 import { PINNED, ScrollX } from "../components/scroll-x.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { ExportButton, errorText } from "../components.tsx";
@@ -1386,32 +1387,7 @@ function StadeEditor({
         />
       </Panel>
 
-      {editable && dirty ? (
-        <form
-          className="save-bar liquid sticky bottom-[max(12px,env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3"
-          onSubmit={(ev: FormEvent) => {
-            ev.preventDefault();
-            void save();
-          }}
-        >
-          <span className="font-medium text-body text-ink-2">{c.unsaved}</span>
-          <button type="button" className={cn(LINK, "text-body")} onClick={discard}>
-            {c.discard}
-          </button>
-          <input
-            type="text"
-            className={cn(FIELD, NARROW, "min-w-[200px] flex-1")}
-            aria-label={c.saveNote}
-            placeholder={c.saveNote}
-            maxLength={500}
-            value={note}
-            onChange={(ev) => setNote(plain(ev.target.value, 500))}
-          />
-          <Button type="submit" size="sm" disabled={busy} aria-keyshortcuts={MAC ? "Meta+S" : "Control+S"}>
-            {busy ? c.saving : c.save}
-          </Button>
-        </form>
-      ) : null}
+      {editable && dirty ? <SaveBar t={t} busy={busy} note={note} setNote={setNote} save={() => void save()} discard={discard} /> : null}
     </div>
   );
 }
