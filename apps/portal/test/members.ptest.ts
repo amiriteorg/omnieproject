@@ -140,6 +140,27 @@ describe("an administrator's office role", () => {
     expect(await change(admin, orgId, admin, { role: "management" })).toMatchObject({ status: 409, json: { error: "last_administrator" } });
   });
 
+  // The page opens again right after one's own role is given. With the new ID left to the next request, that reload could cancel
+  // the request that carried it, and the person was signed out (found on 2026-12-29).
+  it("given to themselves, comes with their session's new ID in the same answer", async () => {
+    const { orgId, admin } = await world.organization("Alpha", "admin@alpha.test");
+    const before = admin.client.sessionCookie;
+    const given = await change(admin, orgId, admin, { role: "organization-admin", officeRole: "management" });
+    expect(given.status).toBe(200);
+    expect(given.setCookies).toHaveLength(1);
+    expect(admin.client.sessionCookie).not.toBe(before);
+    const old = world.anonymous();
+    old.jar.set("__Host-omnie_session", before ?? "");
+    expect((await old.get("/api/session")).status).toBe(401);
+    const next = await admin.client.get("/api/session");
+    expect(next.json).toMatchObject({ role: "organization-admin", officeRole: "management" });
+    expect(next.setCookies).toHaveLength(0);
+    // Someone else's comes to them, not to the administrator who gave it.
+    const member = await world.join(admin, orgId, "m@alpha.test", "sales");
+    expect((await change(admin, orgId, member, { role: "finance" })).setCookies).toHaveLength(0);
+    expect((await member.client.get("/api/session")).setCookies).toHaveLength(1);
+  });
+
   it("goes with a change that doesn't name it, and with the administrator's role", async () => {
     const { orgId, admin } = await world.organization("Alpha", "admin@alpha.test");
     const kept = async () =>

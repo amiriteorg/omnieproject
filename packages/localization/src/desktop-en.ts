@@ -239,6 +239,9 @@ const EN = {
     hide: "Hide",
     hideLabel: "Hide Get started",
     done: "Done",
+    role: "Choose your role",
+    roleHint: "Then you can make offers and budgets yourself.",
+    roleDone: "Your role is chosen.",
     economic: "Connect e-conomic",
     economicHint: "Projects, costs and invoices come in by themselves.",
     economicWait: "An administrator in {org} connects e-conomic.",
@@ -4337,6 +4340,7 @@ const EN = {
     },
     noAccess: "Your role has no access to {place}.",
     invite: "Invite a colleague",
+    role: "Choose your role",
     files: "Add Budgetarks",
   },
   quotes: {
@@ -4835,6 +4839,7 @@ const EN = {
   },
   keyFigures: {
     title: "Key figures",
+    empty: "No key figures yet. They come with the first project.",
     /** The bar of the page's sections, under its head; the sections whose titles are long are named short in it. */
     sections: { label: "Sections", inOut: "In and out", months: "All projects" },
     says: {
@@ -5125,6 +5130,7 @@ const EN = {
     add: "New progress record",
     none: "No progress records yet.",
     noneWrite: "No progress records yet. Make one for a project below.",
+    noneProjects: "No progress records yet. They are made on a project.",
     unreadable: "{count} progress records can't be read by this version of Omnie.",
     unreadableOne: "1 progress record can't be read by this version of Omnie.",
     figures: "Total",

@@ -370,7 +370,7 @@ export async function changeMember(ctx: Ctx, orgId: string, userId: string, chan
       env.DB.prepare(
         `UPDATE memberships SET role = ?3, office_role = ?4 WHERE user_id = ?1 AND org_id = ?2 AND (role = ?3 OR ?3 = 'organization-admin' OR ${guard})`,
       ).bind(userId, orgId, body.role, office),
-      // The person's own sessions get a new ID on their next request (the role changed).
+      // The person's sessions get a new ID on their next request (the role changed); one's own, the one asking, with this answer.
       env.DB.prepare("UPDATE sessions SET rotate = 1 WHERE user_id = ?1").bind(userId),
     ];
   } else if (change === "unsuspend") {
@@ -399,6 +399,14 @@ export async function changeMember(ctx: Ctx, orgId: string, userId: string, chan
     // The statement's guard held it back: removing, demoting or suspending this administrator would leave fewer than two.
     log(deps, `member_${change}`, { user: userId, org: orgId, result: "refused", ip: ctx.ip });
     return json({ error: "last_administrator" }, 409);
+  }
+  // One's own role: this session's new ID comes with this answer. Left to the next request, as another person's is, the page
+  // opening again right after could cancel the request that carried it, and the person was signed out.
+  if (change === "role" && ctx.session?.userId === userId) {
+    const row = await env.DB.prepare("SELECT expires_at FROM sessions WHERE id_hash = ?1")
+      .bind(ctx.session.idHash)
+      .first<{ expires_at: number }>();
+    if (row) ctx.cookies.push((await rotate(env.DB, deps, ctx.session.idHash, row.expires_at, {})).cookie);
   }
   log(deps, `member_${change}`, { user: userId, org: orgId, result: "ok", ip: ctx.ip });
   return json({ ok: true });

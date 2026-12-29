@@ -20,7 +20,7 @@ import { commitmentsTotal, moveState, orphanCommitments, withCommitments } from 
 import { useCompact } from "./lib/compact.ts";
 import { useCostTypes } from "./lib/cost-types.ts";
 import { DEMO_PEOPLE, type DemoPerson } from "./lib/demo-people.ts";
-import { type Guide, GuideContext } from "./lib/guide.ts";
+import { askOwnRole, type Guide, GuideContext } from "./lib/guide.ts";
 import { heldRole, holds, OFFICE_ROLES } from "./lib/held.ts";
 import { api, capabilities, errorCode, isRecordFile, onExternalChange, type Portfolio } from "./lib/ipc.ts";
 import { useKept } from "./lib/kept.ts";
@@ -888,6 +888,13 @@ export function App() {
 
   const guide: Guide = {
     invite: portalAdmin ? () => go("settings", "people") : null,
+    role:
+      portalAdmin && !capabilities.demo && !portalSession?.officeRole
+        ? () => {
+            askOwnRole();
+            go("settings", "people");
+          }
+        : null,
     files: () => go("settings", "budgetark"),
     quotes: calculations ? () => go("quotes") : null,
   };

@@ -2664,9 +2664,10 @@ async function child(url, fixtures) {
     await toList(page);
     const steps = page.locator(".first-steps");
     check(
-      "Kom i gang greets the administrator with the organization, and ticks off what is there: 2 of 3",
+      "Kom i gang greets the administrator with the organization, and ticks off what is there: 2 of 4, their own role still to choose",
       (await shows("Kom i gang med Omnie i Testorg")) &&
-        (await shows("2 af 3 er gjort.")) &&
+        (await shows("2 af 4 er gjort.")) &&
+        (await steps.getByRole("button", { name: "Vælg din rolle" }).count()) === 1 &&
         (await shows("Der er inviteret flere til Testorg.")) &&
         (await steps.locator(".step.done").count()) === 2,
     );
@@ -2678,8 +2679,9 @@ async function child(url, fixtures) {
       }, place);
     await goes("tilbud");
     check(
-      "an administrator, on Tilbud with none, is told who makes them and can invite one",
+      "an administrator with no office role, on Tilbud with none, is told who makes them, and can be one or invite one",
       (await shows("Ledelse, økonomi, projektledere og sælgere laver dem.")) &&
+        (await page.getByRole("button", { name: "Vælg din rolle" }).count()) === 1 &&
         (await page.getByRole("button", { name: "Inviter en kollega" }).count()) === 1,
     );
     await goes("bemanding");
