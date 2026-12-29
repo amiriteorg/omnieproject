@@ -10,12 +10,14 @@ import { cn } from "@/lib/utils.ts";
 export const FADE_RIGHT =
   "[-webkit-mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)] [mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)]";
 
-/** Whether a scroller has more to its right, and whether it has scrolled from its start, watched as it scrolls, as it
- * changes size and after every render; `watch` is its ref. `outer` is given the element too, for one that also moves it. */
+/** Whether a scroller has more to its right, and whether it has scrolled from its start, watched as it scrolls, as it or what
+ * is in it changes size (its words, once their font has come) and after every render; `watch` is its ref. `outer` is given
+ * the element too, for one that also moves it. */
 export function useScrollEdges(outer?: RefObject<HTMLElement | null>) {
   const [more, setMore] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const box = useRef<HTMLElement | null>(null);
+  const sizes = useRef<ResizeObserver | null>(null);
   const measure = useCallback(() => {
     const el = box.current;
     if (!el) return;
@@ -30,14 +32,19 @@ export function useScrollEdges(outer?: RefObject<HTMLElement | null>) {
       el.addEventListener("scroll", measure, { passive: true });
       const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
       observer?.observe(el);
+      sizes.current = observer;
       return () => {
         el.removeEventListener("scroll", measure);
         observer?.disconnect();
+        sizes.current = null;
       };
     },
     [measure, outer],
   );
-  useEffect(measure);
+  useEffect(() => {
+    measure();
+    for (const inside of box.current?.children ?? []) sizes.current?.observe(inside, { box: "border-box" });
+  });
   return { watch, more, scrolled };
 }
 

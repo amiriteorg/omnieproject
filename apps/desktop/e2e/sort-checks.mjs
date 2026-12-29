@@ -100,6 +100,8 @@ await pg2.addInitScript(
 );
 await pg2.goto(process.argv[2]);
 await pg2.getByRole("heading", { name: "Projekter" }).waitFor();
+// The heading stands while the projects are read: nothing to scroll until they are there.
+await pg2.locator("table.list-table tbody tr").nth(29).waitFor();
 await pg2.evaluate(() => scrollTo(0, 1200));
 await pg2.waitForTimeout(300);
 const r = await pg2.evaluate(() => ({

@@ -106,6 +106,25 @@ const FAIL = () => p;
   await pg.close();
 }
 
+{
+  // (9) A project's row of sections says there is more past its edge only while there is: its words are first drawn in
+  // another font, and wider where the computer has none like it (the audit's run in CI, 2026-12-29).
+  const pg = await page();
+  const wide = await pg.addStyleTag({ content: ".section-link{padding-inline:40px!important}" });
+  await pg.evaluate(() => {
+    location.hash = "#/projekter/036/alt";
+  });
+  const fade = pg.locator(".section-bar .section-more");
+  await fade.waitFor({ state: "attached" });
+  await wide.evaluate((style) => style.remove());
+  const gone = await fade.waitFor({ state: "detached", timeout: 2000 }).then(
+    () => true,
+    () => false,
+  );
+  check("a row that has come to fit loses the fade over its last word", gone);
+  await pg.close();
+}
+
 check("no page errors", errors.length === 0, errors.join(" | "));
 console.log(results.join("\n"));
 await browser.close();
