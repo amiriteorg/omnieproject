@@ -85,7 +85,7 @@ import { holdsUnsaved } from "../lib/unsaved.ts";
 import { cn } from "../lib/utils.ts";
 import { cameBack, hasSheets, openAsSheet } from "../lib/workbooks/handoff.ts";
 import { SheetMessage, type SheetSaid, useKeepNext } from "./as-sheet.tsx";
-import { fieldInError, NARROW, NameField, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
+import { fieldInError, LineName, NARROW, NameField, NumberField, TextArea, TextField } from "./calculation-fields.tsx";
 import { calculationSheet, calculationSince, readCalculationFile, saveCalculationFile } from "./calculation-file-actions.tsx";
 import { OfferPanel, type SavedOffer } from "./offer-panel.tsx";
 import { PriceSplit } from "./price-split.tsx";
@@ -1178,7 +1178,7 @@ function Group({
                   onFocus={() => setAt(line.id)}
                 >
                   <td className={cn(CELL, "line-text")}>
-                    <TextField
+                    <LineName
                       // On a phone there is no head over it: an empty one says itself what it is for.
                       className={cn(QUIET_FIELD, "@min-[600px]/work:placeholder:text-transparent")}
                       placeholder={c.lineText}

@@ -1893,6 +1893,17 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   }
 }
 
+/* A line's name (LineName): the words laid over the field are read whole; written in, the field shows its own. In forced
+   colors a text can't be made see-through, so the field's own are all that is seen. */
+@media not (forced-colors: active) {
+  .line-name:not(:focus-within) > input:not(:placeholder-shown) {
+    -webkit-text-fill-color: transparent;
+  }
+  .line-name:not(:focus-within) > span {
+    visibility: visible;
+  }
+}
+
 /* A phone: a calculation's line and a budget's are two rows each, the name on the first with the whole width, its figures
    under it. As a table they showed six letters of a name and left the cost past the edge (the audit of 2026-12-22). Every
    field keeps its own label, so a screen reader loses nothing with the header row. */
@@ -2111,6 +2122,36 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
       "quantity unit each each"
       "budget budget budget budget"
       "act act act act";
+  }
+  /* A stade's part: its name on a row of its own, its value and the bin under it. */
+  .stade-parts-table,
+  .stade-parts-table > :is(tbody, tfoot) {
+    display: block;
+  }
+  .stade-parts-table > thead {
+    display: none;
+  }
+  .stade-parts-table > :is(tbody, tfoot) > tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .stade-parts-table > tbody > tr > td:has(textarea) {
+    grid-column: 1 / -1;
+    padding: 6px 16px 0;
+  }
+  .stade-parts-table > tbody > tr > td:has(textarea) ~ td {
+    border-top: 0;
+  }
+  .stade-parts-table > tbody > tr > td:has(textarea) + td {
+    padding-left: 20px;
+  }
+  /* The total under the values, where there are bins beside them. */
+  .stade-parts-table > tbody > tr:has(> td + td + td) {
+    grid-template-columns: minmax(0, 1fr) 62px;
+  }
+  .stade-parts-table > tfoot > tr:has(> td + td) {
+    grid-template-columns: auto minmax(0, 1fr) 62px;
   }
 }
 
