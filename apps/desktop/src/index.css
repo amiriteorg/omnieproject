@@ -982,6 +982,11 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     border-radius: 8px;
     border: 1px solid transparent;
   }
+  /* Kopiér som ny keeps to one line beside the words. */
+  .calc-approved > button {
+    flex: none;
+    white-space: nowrap;
+  }
   .banner::before {
     content: "";
     flex: none;
@@ -1917,7 +1922,8 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     padding: 0;
   }
   .calc-lines > tbody > tr {
-    grid-template-columns: minmax(0, 4fr) minmax(0, 4fr) minmax(0, 5fr) minmax(0, 7fr);
+    /* 1.250, "timer" and 99.999 whole; the budget line gives way, its number first. */
+    grid-template-columns: minmax(64px, 7fr) minmax(58px, 8fr) minmax(92px, 14fr) minmax(0, 15fr);
     grid-template-areas:
       "text text text cost"
       "quantity unit each budget"
@@ -1932,8 +1938,90 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   .calc-lines .line-unit {
     grid-area: unit;
   }
+  /* "1 stk × 18.500": read as a sum where no head says what each is. */
+  .calc-lines .line-quantity input {
+    text-align: left;
+  }
   .calc-lines .line-each {
+    position: relative;
     grid-area: each;
+    padding-left: 14px;
+  }
+  .calc-lines .line-each::before {
+    content: "×" / "";
+    position: absolute;
+    top: 50%;
+    left: 2px;
+    translate: 0 -50%;
+    color: var(--ink-3);
+  }
+  /* A type's menu beside its name, and its sum under both. */
+  .calc-group-head > .group-more {
+    margin-left: auto;
+  }
+  .calc-group-head > .group-sum {
+    order: 1;
+    flex-basis: 100%;
+  }
+  /* The budget lines: the price stood past the edge, reached only by scrolling sideways. The name has the
+     width, and both sums stand under it, the price saying what it is. */
+  .calc-budget,
+  .calc-budget > tbody {
+    display: block;
+    min-width: 0;
+  }
+  .calc-budget > thead {
+    display: none;
+  }
+  .calc-budget > tbody > tr {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "no name name act"
+      ". price cost cost";
+    align-items: center;
+    column-gap: 4px;
+    padding: 4px 0 8px 8px;
+  }
+  .calc-budget > tbody > tr > * {
+    display: block;
+    min-width: 0;
+    padding: 0;
+  }
+  .calc-budget .budget-no {
+    grid-area: no;
+    color: var(--ink-3);
+  }
+  .calc-budget .budget-name {
+    grid-area: name;
+  }
+  .calc-budget .budget-cost {
+    grid-area: cost;
+    padding-right: 8px;
+    font-weight: 500;
+  }
+  .calc-budget .budget-price {
+    grid-area: price;
+    padding-left: 8px;
+    text-align: left;
+    color: var(--ink-3);
+    font-size: var(--type-note);
+  }
+  .calc-budget .budget-price::before {
+    content: attr(data-label) " ";
+  }
+  .calc-budget .budget-act {
+    grid-area: act;
+    width: auto;
+  }
+  .calc-budget .budget-rest > .budget-name {
+    grid-column: 1 / 3;
+  }
+  .calc-budget .budget-rest > .budget-cost {
+    grid-area: 1 / 3 / auto / 5;
+  }
+  .calc-budget .budget-rest > :not(.budget-name, .budget-cost) {
+    display: none;
   }
   .calc-lines .line-of {
     grid-column: 2 / 4;
@@ -2011,6 +2099,18 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
   }
   .budget-lines .budget-total .budget-cost {
     padding-right: 12px;
+  }
+}
+
+/* The smallest phones: a line's budget line has a row of its own, so no figure of it is cut. */
+@container work (max-width: 344.98px) {
+  .calc-lines > tbody > tr {
+    grid-template-columns: 64px 58px minmax(0, 1fr) 84px;
+    grid-template-areas:
+      "text text text cost"
+      "quantity unit each each"
+      "budget budget budget budget"
+      "act act act act";
   }
 }
 

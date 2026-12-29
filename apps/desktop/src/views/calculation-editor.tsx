@@ -645,6 +645,14 @@ export function CalculationEditor({
             note: head.approvedNote ?? "",
           })}{" "}
           {c.approvedReadOnly}
+          {mayWrite(role) ? (
+            <>
+              {" "}
+              <button type="button" className={LINK} onClick={copyAsNew}>
+                {c.copyAsNew}
+              </button>
+            </>
+          ) : null}
         </p>
       ) : !mayWrite(role) ? (
         <p className="banner note m-0" role="note">
@@ -1035,7 +1043,7 @@ function Group({
   );
   return (
     <Panel aria-labelledby={headingId} className="calc-group">
-      <div className="flex flex-wrap items-center gap-x-1 gap-y-1 px-5 pt-3">
+      <div className="calc-group-head flex flex-wrap items-center gap-x-1 gap-y-1 px-5 pt-3">
         <h2 id={headingId} className="sr-only">
           {fill(c.groupActions, { name })}
         </h2>
@@ -1094,7 +1102,7 @@ function Group({
         {editable ? (
           <MoreMenu
             label={fill(c.groupMore, { name })}
-            className="-mr-1.5"
+            className="group-more -mr-1.5"
             actions={[
               {
                 icon: "copy",
@@ -1171,7 +1179,9 @@ function Group({
                 >
                   <td className={cn(CELL, "line-text")}>
                     <TextField
-                      className={QUIET_FIELD}
+                      // On a phone there is no head over it: an empty one says itself what it is for.
+                      className={cn(QUIET_FIELD, "@min-[600px]/work:placeholder:text-transparent")}
+                      placeholder={c.lineText}
                       value={line.text}
                       label={label(c.lineText)}
                       max={CALCULATION_TEXT}
@@ -1345,7 +1355,7 @@ function Budget({
       {plainJob ? null : (
         <>
           <ScrollX className="px-3 pb-2">
-            <table className="w-full min-w-[480px] border-collapse">
+            <table className="calc-budget w-full min-w-[480px] border-collapse">
               <thead>
                 <tr>
                   <th className={cn(HEAD, "w-[12%]")}>{c.budgetNumber}</th>
@@ -1360,8 +1370,8 @@ function Budget({
                   const f = figures.budget[i];
                   return (
                     <tr key={b.number} className="border-border border-t">
-                      <td className={cn(CELL, "px-2 pt-2 tabular-nums")}>{b.number}</td>
-                      <td className={CELL}>
+                      <td className={cn(CELL, "budget-no px-2 pt-2 tabular-nums")}>{b.number}</td>
+                      <td className={cn(CELL, "budget-name")}>
                         <NameField
                           className={QUIET_FIELD}
                           value={b.name}
@@ -1380,12 +1390,12 @@ function Budget({
                           }
                         />
                       </td>
-                      <td className={cn(CELL, "px-2 pt-2 text-right tabular-nums")}>{f ? amount(lang, f.cost) : "–"}</td>
-                      <td className={cn(CELL, "px-2 pt-2 text-right tabular-nums")}>
+                      <td className={cn(CELL, "budget-cost px-2 pt-2 text-right tabular-nums")}>{f ? amount(lang, f.cost) : "–"}</td>
+                      <td data-label={c.budgetPrice} className={cn(CELL, "budget-price px-2 pt-2 text-right tabular-nums")}>
                         {f?.price.known ? amount(lang, f.price.value) : "–"}
                       </td>
                       {editable ? (
-                        <td className={cn(CELL, "w-0")}>
+                        <td className={cn(CELL, "budget-act w-0")}>
                           <RowButton
                             aria-label={fill(c.removeBudgetLine, { number: b.number })}
                             onClick={() =>
@@ -1404,11 +1414,11 @@ function Budget({
                     </tr>
                   );
                 })}
-                <tr className={cn("border-border border-t", off && "text-bad")}>
-                  <td className={cn(CELL, "px-2 pt-2 pb-2")} colSpan={2}>
+                <tr className={cn("budget-rest border-border border-t", off && "text-bad")}>
+                  <td className={cn(CELL, "budget-name px-2 pt-2 pb-2")} colSpan={2}>
                     {c.undistributed}
                   </td>
-                  <td className={cn(CELL, "px-2 pt-2 text-right tabular-nums")}>{amount(lang, figures.undistributed)}</td>
+                  <td className={cn(CELL, "budget-cost px-2 pt-2 text-right tabular-nums")}>{amount(lang, figures.undistributed)}</td>
                   <td className={CELL} colSpan={editable ? 2 : 1} />
                 </tr>
               </tbody>

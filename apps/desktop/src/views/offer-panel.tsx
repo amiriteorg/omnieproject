@@ -345,31 +345,36 @@ export function OfferPanel({
               />
             </div>
           </div>
-          <div className="grid gap-1.5">
-            <span className={FIELD_LABEL} aria-hidden="true">
-              {p.payment}
-            </span>
-            <TextArea
-              value={offer.payment}
-              label={p.payment}
-              max={OFFER_LIMITS.payment}
-              disabled={!editable}
-              onValue={(v) => words({ payment: v }, "payment")}
-            />
-          </div>
-          <div className="grid gap-1.5">
-            <span className={FIELD_LABEL} aria-hidden="true">
-              {p.terms}
-            </span>
-            <TextArea
-              value={offer.terms}
-              label={p.terms}
-              max={OFFER_LIMITS.terms}
-              disabled={!editable}
-              rows={3}
-              onValue={(v) => words({ terms: v }, "terms")}
-            />
-          </div>
+          {/* Locked and empty, it says nothing. */}
+          {editable || offer.payment !== "" ? (
+            <div className="grid gap-1.5">
+              <span className={FIELD_LABEL} aria-hidden="true">
+                {p.payment}
+              </span>
+              <TextArea
+                value={offer.payment}
+                label={p.payment}
+                max={OFFER_LIMITS.payment}
+                disabled={!editable}
+                onValue={(v) => words({ payment: v }, "payment")}
+              />
+            </div>
+          ) : null}
+          {editable || offer.terms !== "" ? (
+            <div className="grid gap-1.5">
+              <span className={FIELD_LABEL} aria-hidden="true">
+                {p.terms}
+              </span>
+              <TextArea
+                value={offer.terms}
+                label={p.terms}
+                max={OFFER_LIMITS.terms}
+                disabled={!editable}
+                rows={3}
+                onValue={(v) => words({ terms: v }, "terms")}
+              />
+            </div>
+          ) : null}
         </div>
 
         <div className="grid content-start gap-4">

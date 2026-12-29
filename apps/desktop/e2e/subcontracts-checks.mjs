@@ -434,9 +434,11 @@ const nextAfter = async (pg, number) => {
   const describes = flat(
     await dialog.evaluate((d) => document.getElementById(d.getAttribute("aria-describedby") ?? "")?.innerText ?? ""),
   ).replaceAll("\u2011", "-");
+  // The invoice's date was only in a tip, which a finger has none of (2026-12-29).
   check(
-    "it says the firm and amount in a line, and that approving freezes it in another",
-    describes === "Nordlys Altanmontage ApS · 195.000 kr. ekskl. moms Fryses som bogføringsgrundlag · betales i e-conomic" &&
+    "it says the firm, the invoice's date and the amount in a line, and that approving freezes it in another",
+    describes ===
+      "Nordlys Altanmontage ApS · 10. december 2026 · 195.000 kr. ekskl. moms Fryses som bogføringsgrundlag · betales i e-conomic" &&
       (await dialog.locator(".approve-frozen svg").count()) === 1,
     describes,
   );
