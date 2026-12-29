@@ -187,7 +187,10 @@ describe("over HTTP", () => {
     expect(list.documents.map((x: { name: string }) => x.name).sort()).toEqual(["036-true", "039-true"]);
     expect(list.erased).toBeUndefined();
     // Not who put it there, and nothing of the ones that aren't theirs.
-    expect(JSON.stringify(list)).not.toMatch(/Sara|036-false|038|041/);
+    // The random ids are looked for by themselves: one can hold "038" by chance.
+    const said = JSON.stringify(list, (key, value) => (key === "id" ? undefined : value));
+    expect(said).not.toMatch(/Sara|036-false|038|041/);
+    expect(list.documents.map((x: { id: string }) => x.id).sort()).toEqual([ids["036-true"], ids["039-true"]].sort());
     expect(await names(fitter, "038")).toEqual([]);
     for (const [key, status] of [
       ["036-true", 200],
