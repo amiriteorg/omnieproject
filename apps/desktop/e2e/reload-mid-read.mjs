@@ -208,13 +208,14 @@ export async function reloadMidReadChecks(h) {
   });
   const onWorker = (w) => madeBy.set(w, documentNo);
   // A file of this origin's that the document or its worker was still loading (a view, the worker's script, the WebAssembly,
-  // an image; never the portal's /api or /connect), cut short in the engine's own words. A copy being read is one too: WebKit
-  // on Linux reads a file as a request for a blob of this origin's.
+  // an image), cut short in the engine's own words. A copy being read is one too: WebKit on Linux reads a file as a request
+  // for a blob of this origin's. Of the portal's own addresses only /api/session, which the page and its worker ask before a
+  // command: web-checks.mjs excuses it in Chromium's word, and in WebKit's it failed main on 2026-12-29.
   const onFailed = (r) => {
     const url = r.url().replace(/^blob:/, "");
     const path = url.startsWith(`${origin}/`) ? url.slice(origin.length + 1) : "";
     const error = r.failure()?.errorText;
-    if (path !== "" && !/^(api|connect)\//.test(path) && ABORTED.includes(error))
+    if (path !== "" && (path === "api/session" || !/^(api|connect)\//.test(path)) && ABORTED.includes(error))
       claim(`page request: ${r.url()} ${error}`, askedBy.get(r));
   };
   // What a worker logs as its commands are cut short (WebKit's refused reads, the `unexpected` Firefox and WebKit answer).
