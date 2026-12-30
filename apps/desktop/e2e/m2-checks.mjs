@@ -2,7 +2,7 @@
 // Fra e-conomic and Bemanding are read; "Se Datakilder" on Fejl i Budgetark goes to Datakilder; Solgt and Faktureret show at 1280px
 // and give way in turn at 1024 and 900px; the filter tabs keep to one row at 900px, as Bemanding's week bar does; and
 // the sidebar's current place has its bar. Invented data only; nothing is sent anywhere.
-import { launch } from "./browser.mjs";
+import { launch, opened } from "./browser.mjs";
 import { ai, p, settings } from "./tl-data.mjs";
 
 const browser = await launch();
@@ -58,6 +58,7 @@ async function page({ width = 1280, place = "projects", lang = "da", hold = [], 
     [data, settings, ai, plan, hold, place, lang],
   );
   await pg.goto(process.argv[2]);
+  if (hold.length === 0) await opened(pg);
   await pg.locator("main h1").waitFor();
   return pg;
 }

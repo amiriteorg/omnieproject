@@ -1,5 +1,5 @@
 // Sorting the list and its sticky header, against invented data.
-import { launch, OUT } from "./browser.mjs";
+import { launch, OUT, opened } from "./browser.mjs";
 import { ai, p, settings } from "./tl-data.mjs";
 
 const browser = await launch();
@@ -30,6 +30,7 @@ const pg = await ctx.newPage();
 const errors = [];
 pg.on("pageerror", (e) => errors.push(String(e)));
 await pg.goto(process.argv[2]);
+await opened(pg);
 await pg.getByRole("heading", { name: "Projekter" }).waitFor();
 const order = () => pg.locator("table.list-table tbody .number").allInnerTexts();
 // The list opens by status, the worst first and by number within each (the owner's decision of 2026-12-13): over budget (036, 041),
@@ -54,6 +55,7 @@ check("by status, the worst first", (await order())[0] === "036", (await order()
 // Kept on this computer: an order other than the one the list opens with (by status), so the check can tell.
 await pg.getByRole("button", { name: "Nr.", exact: true }).click();
 await pg.reload();
+await opened(pg);
 await pg.getByRole("heading", { name: "Projekter" }).waitFor();
 check("the order is kept after a reload", (await pg.locator('th[aria-sort="ascending"]').innerText()).startsWith("Nr."));
 // The export follows it.
@@ -99,6 +101,7 @@ await pg2.addInitScript(
   [many, settings, ai],
 );
 await pg2.goto(process.argv[2]);
+await opened(pg2);
 await pg2.getByRole("heading", { name: "Projekter" }).waitFor();
 // The heading stands while the projects are read: nothing to scroll until they are there.
 await pg2.locator("table.list-table tbody tr").nth(29).waitFor();
@@ -161,6 +164,7 @@ for (const [key, column, width, shows] of [
     [p, settings, ai, key],
   );
   await pg3.goto(process.argv[2]);
+  await opened(pg3);
   await pg3.locator("table.list-table").waitFor();
   const visible = await pg3.getByText(`Sorteret efter ${column}, største først.`).isVisible();
   // The column itself shows exactly where the note doesn't.
@@ -196,6 +200,7 @@ for (const [portfolio, more] of [
     [portfolio, settings, ai],
   );
   await pg4.goto(process.argv[2]);
+  await opened(pg4);
   await pg4.locator("[role=grid]").waitFor();
   const company = pg4.locator('.grid-head[data-key="company"] button').first();
   check(

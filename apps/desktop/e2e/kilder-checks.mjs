@@ -2,7 +2,7 @@
 // files, the pairings, and pairings that point nowhere), each with its way to Indstillinger, where they are set up
 // since DESK-057; the AI providers and agents moved there too (settings-checks.mjs). Invented data only; nothing is
 // sent anywhere.
-import { launch } from "./browser.mjs";
+import { launch, opened } from "./browser.mjs";
 import { ai, p, settings } from "./tl-data.mjs";
 
 const browser = await launch();
@@ -32,6 +32,7 @@ async function page({ lang = "da", data = p, viewport = { width: 1280, height: 8
     [data, settings, ai, lang],
   );
   await pg.goto(process.argv[2]);
+  await opened(pg);
   await pg.getByRole("heading", { name: lang === "da" ? "Datakilder" : "Data sources", level: 1 }).waitFor();
   return pg;
 }

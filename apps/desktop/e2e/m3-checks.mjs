@@ -3,7 +3,7 @@
 // the keyboard, Kun i gang pressed); a button that becomes usable doesn't fade in; a bar's over amount is red; Ask AI's
 // drawer keeps a long address inside it; Økonomi's panels are titled as every panel is; and Hvor ender vi?'s body lines
 // up with its heading. Invented data only; nothing is sent anywhere.
-import { launch, SHIFT_TAB, TAB } from "./browser.mjs";
+import { launch, opened, SHIFT_TAB, TAB } from "./browser.mjs";
 import { ai, p, settings } from "./tl-data.mjs";
 
 const browser = await launch();
@@ -60,6 +60,7 @@ async function page({ width = 1280, place = "projects", theme = "dark" } = {}) {
     [p, settings, ai, crew, place, theme, LONG],
   );
   await pg.goto(process.argv[2]);
+  await opened(pg);
   await pg.locator("main h1").waitFor();
   return pg;
 }

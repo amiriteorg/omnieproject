@@ -1,5 +1,5 @@
 // What the app remembers between sessions: the place, the filter tab, "Kun i gang"; never a project. Invented data only.
-import { launch } from "./browser.mjs";
+import { launch, opened } from "./browser.mjs";
 import { ai, p, settings } from "./tl-data.mjs";
 
 const browser = await launch();
@@ -18,6 +18,7 @@ await pg.addInitScript(
 );
 const open = async () => {
   await pg.goto(process.argv[2]);
+  await opened(pg);
   await pg.locator("h1").first().waitFor();
   await pg.waitForTimeout(150);
 };
@@ -76,6 +77,7 @@ for (const where of ["timeline", "toFix", "projects"]) {
     [blocked, settings, ai, where],
   );
   await page2.goto(process.argv[2]);
+  await opened(page2);
   await page2.locator("h1").first().waitFor();
   const banner = page2.locator(".banner.warning");
   await banner
@@ -103,6 +105,7 @@ for (const where of ["timeline", "toFix", "projects"]) {
       [data, settings, ai],
     );
     await page3.goto(process.argv[2]);
+    await opened(page3);
     await page3.getByRole("heading", { name: "Projekter" }).waitFor();
     await page3.waitForTimeout(150);
     return page3;

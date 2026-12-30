@@ -2,7 +2,7 @@
 // the language's way, the formula bar, the cells a formula uses marked, a reference followed to another sheet, the
 // arrow keys, formulas shown in the sheet, a file that can't be opened, English, and a phone's width. Takes a folder for
 // screenshots as its second argument. Invented data only: no client's names or figures.
-import { launch } from "./browser.mjs";
+import { launch, opened } from "./browser.mjs";
 import { p } from "./tl-data.mjs";
 import { ai, settings } from "./tl-data-sheets.mjs";
 
@@ -87,6 +87,7 @@ async function open({ lang = "da", width = 1280, fail = null, where = "project" 
     [p, settings, ai, lang, views, fail, where],
   );
   await pg.goto(process.argv[2]);
+  await opened(pg);
   if (where === "project") {
     await pg.getByRole("button", { name: "Strandvejen 12" }).click();
     await pg.locator(".stands").waitFor();

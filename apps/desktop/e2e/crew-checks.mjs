@@ -3,7 +3,7 @@
 // lives in the week of Monday 14 December 2026, week 51 (NOW in browser.mjs). Invented names and projects only.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { launch, OUT, pressButton } from "./browser.mjs";
+import { launch, OUT, opened, pressButton } from "./browser.mjs";
 import { ai, p, settings } from "./tl-data.mjs";
 
 const browser = await launch();
@@ -48,6 +48,7 @@ async function page(plan, { unreadable = false, width = 1280, height = 820, lang
     [p, settings, ai, plan, unreadable, lang, place, failSave],
   );
   await pg.goto(process.argv[2]);
+  await opened(pg);
   const heading = place === "crew" ? (lang === "da" ? "Bemanding" : "Crew") : "Projekter";
   await pg.getByRole("heading", { name: heading, level: 1 }).waitFor();
   return pg;

@@ -1,7 +1,7 @@
 // Tillæg against invented data: every Budgetark's change orders in one place, what needs attention first, the totals,
 // the filters, the way to a project, the export, both languages, the keyboard, and the layout from 900 to 1600px.
 // Invented data only; nothing is sent anywhere (the fake backend answers only what the page reads).
-import { launch } from "./browser.mjs";
+import { launch, opened } from "./browser.mjs";
 import { ai, p, settings } from "./tl-data.mjs";
 
 const browser = await launch();
@@ -41,6 +41,7 @@ async function page(data, { width = 1280, lang = "da" } = {}) {
     [data, settings, ai, lang],
   );
   await pg.goto(process.argv[2]);
+  await opened(pg);
   await pg.locator("h1").first().waitFor();
   return pg;
 }
