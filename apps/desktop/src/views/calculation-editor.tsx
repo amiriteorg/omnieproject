@@ -31,6 +31,7 @@ import {
 import { Button } from "../components/ui/button.tsx";
 import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
+import { afterSave, settleDraft } from "../lib/after-save.ts";
 import {
   addGroup,
   addLine,
@@ -378,8 +379,14 @@ export function CalculationEditor({
     setHead(done.value.record);
     setNames((n) => ({ ...n, ...done.value.names }));
     setSaved(now);
-    setWorking(now);
-    setNote("");
+    setWorking((w) => afterSave(w, working, now));
+    setNote((n) => (n === note ? "" : n));
+    settleDraft(drafts, draftKey(stored), working, now, (left) => {
+      const at = done.value.record;
+      const opened: Opened = { kind: "stored", id: at.id };
+      return [draftKey(opened), { opened, from: { id: at.id, version: at.version }, working: left }];
+    });
+    guard();
     setVersions(null);
     seen.set(done.value.record.id, body);
     changed(done.value.record.id);

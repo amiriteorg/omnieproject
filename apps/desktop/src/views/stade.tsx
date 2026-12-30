@@ -13,6 +13,7 @@ import { PINNED, ScrollX } from "../components/scroll-x.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { ExportButton, errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
+import { afterSave, settleDraft } from "../lib/after-save.ts";
 import { newId, plain } from "../lib/calculation.ts";
 import { api, type EconomicInvoice, errorCode } from "../lib/ipc.ts";
 import { useLook } from "../lib/look.ts";
@@ -850,8 +851,14 @@ function StadeEditor({
     setHead(done.value.record);
     setNames((n) => ({ ...n, ...done.value.names }));
     setSaved(now);
-    setWorking(now);
-    setNote("");
+    setWorking((w) => afterSave(w, working, now));
+    setNote((n) => (n === note ? "" : n));
+    settleDraft(drafts, draftKey(stored), working, now, (left) => {
+      const at = done.value.record;
+      const opened: Opened = { kind: "stored", id: at.id };
+      return [draftKey(opened), { opened, from: at.version, working: left }];
+    });
+    guard();
     setMessage({ text: done.value.record.version === 1 ? c.created : fill(c.saved, { version: done.value.record.version }) });
     changed(done.value.record.id);
     return true;
