@@ -1,4 +1,5 @@
 import type { RecordHead, Records, Result, StoredRecord } from "../records.ts";
+import { signedInFor } from "../sign-in-again.ts";
 import { AT_ONCE, type Fetch, type PortalRecords, webRecords } from "./records.ts";
 
 // What the pages have read of the organization's records, kept in this page's memory so the next page stands at once (the
@@ -181,7 +182,7 @@ export function keptRecords(
 
   /** This page's own write: what was read before it is asked about again, and the news of it isn't told as another's. */
   const write = async <T>(run: (portal: PortalRecords) => Promise<Result<T>>): Promise<Result<T>> => {
-    const portal = webRecords(orgId, fetcher);
+    const portal = webRecords(orgId, signedInFor(fetcher));
     const got = await run(portal);
     round++;
     wrote = now();

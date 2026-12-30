@@ -200,6 +200,45 @@ try {
     .fill("15");
   check((await save(p.manager)) < 300, "the stade is made, 15 % done, and saved");
 
+  // ── Signed out with something to save ─────────────────────────────────────────────────────────────────────────────
+  // The session has run out under a page left open, as over night: the passkey is asked for where they are, and the save goes on.
+  {
+    const done = main(p.manager).getByLabel(/^Hele projektet, .*, procent færdig$/);
+    const out = () => p.manager.context().clearCookies({ name: "__Host-omnie_session" });
+    const here = await p.manager.evaluate(() => {
+      window.notLoadedAgain = true;
+      return location.hash;
+    });
+    await done.fill("16");
+    await out();
+    await press(p.manager, "Gem");
+    const dialog = asked(p.manager);
+    await dialog.waitFor();
+    check(/logget ud/.test(await dialog.textContent()), "a save when the session has run out asks for the passkey over the page");
+    await dialog.getByRole("button", { name: "Ikke nu" }).click();
+    await dialog.waitFor({ state: "detached" });
+    check(
+      (await done.inputValue()) === "16" && (await says(p.manager, /Du er blevet logget ud/)),
+      "not now: nothing is lost, and it says why",
+    );
+    await press(p.manager, "Gem");
+    const sent = p.manager.waitForResponse((r) => r.request().method() === "PUT" && r.status() === 200);
+    await dialog.getByRole("button", { name: "Log ind" }).click();
+    await sent;
+    await dialog.waitFor({ state: "detached" });
+    check(
+      (await p.manager.evaluate(() => window.notLoadedAgain === true && location.hash)) === here && (await done.inputValue()) === "16",
+      "signed in there, what was being saved is saved, on the same page",
+    );
+    // Written, and the session gone before anything is pressed: told by itself, and asked once.
+    await done.fill("15");
+    await out();
+    await dialog.waitFor({ timeout: 30_000 });
+    await dialog.getByRole("button", { name: "Log ind" }).click();
+    await dialog.waitFor({ state: "detached" });
+    check((await save(p.manager)) === 200, "with something not saved yet, it is asked by itself, and then saved as ever");
+  }
+
   // ── A change order, signed ──────────────────────────────────────────────────────────────────────────────────────
   await go(p.manager, "tillaeg");
   await press(p.manager, "Ny aftaleseddel");

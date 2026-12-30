@@ -1,4 +1,5 @@
 import { packed, readWorkbookAbout, unpacked } from "@omnie/finance";
+import { signedInFor } from "../sign-in-again.ts";
 import {
   type ErasedBook,
   keptFrom,
@@ -65,6 +66,7 @@ function why(status: number, error: unknown): SharedFailure {
 
 /** The portal's workbooks for the page showing organization `orgId`. */
 export function webSharedBooks(orgId: string, fetcher: Fetch = (url, init) => fetch(url, init)): SharedBooks {
+  const sent = signedInFor(fetcher);
   const failed = <T>(reason: SharedFailure): SharedResult<T> => ({ ok: false, why: reason });
   /** `also` takes a refusal that is an answer: a colleague's save in between. */
   async function call<T>(
@@ -74,7 +76,7 @@ export function webSharedBooks(orgId: string, fetcher: Fetch = (url, init) => fe
     also?: (status: number, body: Said) => T | null,
   ): Promise<SharedResult<T>> {
     try {
-      const response = await fetcher(url, {
+      const response = await sent(url, {
         credentials: "same-origin",
         cache: "no-store",
         redirect: "error",

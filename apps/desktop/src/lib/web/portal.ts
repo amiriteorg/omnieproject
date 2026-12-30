@@ -486,6 +486,40 @@ const createPasskey: CreatePasskey = async (options) => {
   return startRegistration({ optionsJSON: options as never });
 };
 
+/** Signs the page's person in again where they are, with their passkey (lib/sign-in-again.ts), to the organization the page shows. Someone
+ * else's passkey is signed out again and refused ("another-person"): what is on the page is not theirs to save. Throws a code. */
+export async function signInHere(
+  signed: { readonly userId: string; readonly orgId: string },
+  use: CreatePasskey,
+  fetcher: Fetch = fetch,
+): Promise<void> {
+  const send = (url: string, body: unknown) =>
+    call(fetcher, url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const started = (await send("/api/auth/options", {})) as { options?: unknown } | null;
+  if (typeof started?.options !== "object" || started.options === null) throw "unexpected";
+  let response: unknown;
+  try {
+    response = await use(started.options);
+  } catch (e) {
+    throw ceremonyCode(e);
+  }
+  try {
+    await send("/api/auth/verify", { response });
+  } catch (e) {
+    // The portal's 401 here is a passkey it doesn't take.
+    throw e === "signed-out" ? "passkey-failed" : e;
+  }
+  const now = await portalSession(fetcher);
+  if (now?.userId === signed.userId && now.orgId === signed.orgId) return;
+  if (now?.userId === signed.userId && now.organizations.some((o) => o.id === signed.orgId))
+    return switchOrganization(signed.orgId, fetcher);
+  if (now && now.userId !== signed.userId) {
+    await signOut(fetcher);
+    throw "another-person";
+  }
+  throw "forbidden";
+}
+
 /** Why the browser made no passkey, in the page's words (the WebAuthn errors, as @simplewebauthn/browser names them). */
 function ceremonyCode(error: unknown): string {
   const name = error instanceof Error ? error.name : "";

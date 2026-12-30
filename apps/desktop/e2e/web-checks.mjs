@@ -3578,6 +3578,8 @@ async function child(url, fixtures) {
     let offline = false;
     let kept = null;
     let signedOut = 0;
+    let expired = false;
+    let signedIn = 0;
     const sent = [];
     const errors = [];
     const save = (body, by) => {
@@ -3607,6 +3609,14 @@ async function child(url, fixtures) {
       if (offline) return route.abort("internetdisconnected");
       const request = route.request();
       const path = new URL(request.url()).pathname;
+      if (path === "/api/auth/options")
+        return route.fulfill({ json: { options: { challenge: "AAAA", rpId: "127.0.0.1", userVerification: "required" } } });
+      if (path === "/api/auth/verify") {
+        signedIn += 1;
+        expired = false;
+        return route.fulfill({ json: { ok: true } });
+      }
+      if (expired) return route.fulfill({ status: 401, json: { error: "unauthorized" } });
       const read = request.method() === "GET";
       if (path === "/api/session") {
         const organization = { id: org, name: "Testorg" };
@@ -3758,9 +3768,40 @@ async function child(url, fixtures) {
       signedOut === 1 && (await onDevice(pg)).length === 0,
       `${signedOut} | ${(await onDevice(pg)).join(", ")}`,
     );
+    await context.unroute(`${url}api/records/timesheet/**`);
+
+    // The session has run out under hours being written: the passkey is asked for over the page, and the save goes on. The portal
+    // gives a page signed out none of the app's files, so all of it is there already. The browser's own passkey is stood in for.
+    await pg.evaluate(() => {
+      const bytes = new Uint8Array([1, 2, 3]).buffer;
+      const response = { authenticatorData: bytes, clientDataJSON: bytes, signature: bytes, userHandle: null };
+      const passkey = { id: "AQID", rawId: bytes, type: "public-key", response, getClientExtensionResults: () => ({}) };
+      Object.defineProperty(navigator, "credentials", { value: { get: async () => passkey }, configurable: true });
+      window.PublicKeyCredential ??= () => undefined;
+    });
+    // Ready a little after the page is.
+    await pg.waitForTimeout(4000);
+    const refusing = (route) => (expired ? route.fulfill({ status: 401, body: "" }) : route.continue());
+    await context.route(`${url}assets/**`, refusing);
+    expired = true;
+    const had = sent.length;
+    await write(pg, "2,5");
+    await pg.getByRole("button", { name: "Gem", exact: true }).click();
+    const again = pg.getByRole("alertdialog").filter({ hasText: "Du er blevet logget ud" });
+    await again.waitFor({ timeout: 10_000 });
+    check("a save when the session has run out asks for the passkey over the page", sent.length === had);
+    await again.getByRole("button", { name: "Log ind" }).click();
+    check(
+      "signed in there, what was being saved is saved",
+      (await until(() => sent.length === had + 1)) &&
+        hoursOn(today) === "2.5" &&
+        signedIn === 1 &&
+        (await until(async () => (await again.count()) === 0)),
+      `${sent.length - had} sent, ${hoursOn(today)}, ${signedIn} signed in`,
+    );
+    await context.unroute(`${url}assets/**`, refusing);
     await pg.close();
     check("no page errors from the fitter's phone", errors.length === 0, errors.slice(0, 3).join(" | "));
-    await context.unroute(`${url}api/records/timesheet/**`);
     await context.unroute(`${url}api/**`);
   }
 

@@ -1,4 +1,5 @@
 import { tellRecordsNews } from "../records-news.ts";
+import { signInAgain, signingInAgain } from "../sign-in-again.ts";
 import { anythingUnsaved } from "../unsaved.ts";
 import { FRESH, type KeptRecords } from "./kept-records.ts";
 
@@ -8,7 +9,7 @@ import { FRESH, type KeptRecords } from "./kept-records.ts";
 //
 // Told that the person is no longer signed in (the session has run out, or an administrator has shut them out), the page is
 // loaded again, which is the sign-in page: it stood with the firm's figures on it, each press failing. Not with work unsaved:
-// that stays, and saving it says what to do.
+// that stays, and they are asked to sign in over it (lib/sign-in-again.ts), once; saving it asks again.
 
 /** Nobody has touched it for this long: it is left be until they do. */
 const IDLE = 180_000;
@@ -17,13 +18,20 @@ export function watchRecords(
   records: KeptRecords,
   leave: () => void = () => window.location.reload(),
   unsaved: () => boolean = anythingUnsaved,
+  again: () => Promise<boolean> = signInAgain,
 ): () => void {
+  /** Asked to sign in since the session ran out. */
+  let told = false;
   let touched = Date.now();
   let asked = Date.now();
   const look = () => {
     asked = Date.now();
     void records.look().then((found) => {
-      if (found === "signed-out" && !unsaved()) leave();
+      if (found === null) told = false;
+      if (found !== "signed-out" || signingInAgain()) return;
+      if (!unsaved()) return leave();
+      if (!told) void again();
+      told = true;
     });
   };
   const awake = () => document.visibilityState === "visible" && Date.now() - touched < IDLE;

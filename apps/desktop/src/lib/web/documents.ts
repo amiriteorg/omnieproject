@@ -1,5 +1,6 @@
 import { DOCUMENT_TYPES, type DocumentAbout, type DocumentType, packed, readDocumentAbout, unpacked } from "@omnie/finance";
 import type { DocumentFailure, DocumentResult, Documents, ErasedDocument, ProjectDocument } from "../documents.ts";
+import { signedInFor } from "../sign-in-again.ts";
 
 // The organization's documents on the portal (ADR-0013), from the web build's page: /api/documents, same origin, with the
 // session's cookie. As with the workbooks (web/workbooks.ts), a file and what is said of it are one body, so its name is in
@@ -41,10 +42,11 @@ function why(status: number, error: unknown): DocumentFailure {
 
 /** The portal's documents for the page showing organization `orgId`. */
 export function webDocuments(orgId: string, fetcher: Fetch = (url, init) => fetch(url, init)): Documents {
+  const sent = signedInFor(fetcher);
   const failed = <T>(reason: DocumentFailure): DocumentResult<T> => ({ ok: false, why: reason });
   async function call<T>(url: string, init: RequestInit, read: (response: Response) => Promise<T | null>): Promise<DocumentResult<T>> {
     try {
-      const response = await fetcher(url, {
+      const response = await sent(url, {
         credentials: "same-origin",
         cache: "no-store",
         redirect: "error",

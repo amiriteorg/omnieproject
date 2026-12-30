@@ -24,6 +24,7 @@ import {
   resendInvitation,
   saveToken,
   setAgentConsent,
+  signInHere,
   signOut,
   signOutEverywhere,
   startConnecting,
@@ -820,5 +821,54 @@ describe("Indstillinger › Agenter (module 10a)", () => {
     await expect(removeAgent(AGENT, portal(() => json({ error: "unauthorized" }, 401, null)).fetch)).rejects.toBe("signed-out");
     await expect(removeAgent("../x", p.fetch)).rejects.toBe("invalid-request");
     expect(p.asked).toHaveLength(1);
+  });
+});
+
+describe("signInHere", () => {
+  const signed = { userId: "u1", orgId: ORG };
+  /** A portal whose next sign-in is `user`'s, with their organizations, the first of them active. */
+  const letting = (user: string, organizations: readonly string[], verify = 200) =>
+    portal((url) => {
+      if (url === "/api/auth/options") return json({ options: { challenge: "c" } });
+      if (url === "/api/auth/verify") return json(verify === 200 ? { ok: true } : { error: "signin_failed" }, verify);
+      if (url === "/api/session")
+        return json({
+          user: { id: user, displayName: "Ida Testesen" },
+          organization: { id: organizations[0], name: "Alfa" },
+          role: "finance",
+          organizations: organizations.map((id) => ({ id, name: "Alfa" })),
+        });
+      return json({ ok: true });
+    });
+  const use = async () => ({ id: "credential" });
+  const urls = (p: ReturnType<typeof portal>) => p.asked.map((a) => a.url);
+
+  it("signs the person in where they are", async () => {
+    const p = letting("u1", [ORG]);
+    await signInHere(signed, use, p.fetch);
+    expect(urls(p)).toEqual(["/api/auth/options", "/api/auth/verify", "/api/session"]);
+    expect(JSON.parse(String(p.asked[1]?.init.body))).toEqual({ response: { id: "credential" } });
+  });
+
+  it("goes back to the organization the page shows, where the portal opened another of theirs", async () => {
+    const p = letting("u1", [OTHER, ORG]);
+    await signInHere(signed, use, p.fetch);
+    expect(p.asked.at(-1)?.url).toBe("/api/session/organization");
+    expect(JSON.parse(String(p.asked.at(-1)?.init.body))).toEqual({ organizationId: ORG });
+  });
+
+  it("signs someone else out again: what is on the page isn't theirs to save", async () => {
+    const p = letting("u2", [ORG]);
+    await expect(signInHere(signed, use, p.fetch)).rejects.toBe("another-person");
+    expect(p.asked.at(-1)?.url).toBe("/api/session/signout");
+  });
+
+  it("says why it didn't: no longer in the organization, a passkey refused, the person's no", async () => {
+    await expect(signInHere(signed, use, letting("u1", [OTHER]).fetch)).rejects.toBe("forbidden");
+    await expect(signInHere(signed, use, letting("u1", [ORG], 401).fetch)).rejects.toBe("passkey-failed");
+    const no = async () => {
+      throw Object.assign(new Error("no"), { name: "NotAllowedError" });
+    };
+    await expect(signInHere(signed, no, letting("u1", [ORG]).fetch)).rejects.toBe("passkey-cancelled");
   });
 });
