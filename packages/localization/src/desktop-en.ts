@@ -4046,6 +4046,23 @@ const EN = {
     waitingKept: "Kept here. Sent once you're online.",
     signOutUnsent: "Sign out with hours not sent? They are deleted from this device, and the office won't get them.",
   },
+  signedOut: {
+    title: "You have been signed out",
+    body: "Sign in here, and go on where you left off. Nothing is lost.",
+    action: "Sign in",
+    doing: "Signing in…",
+    cancel: "Not now",
+    problem: {
+      "passkey-cancelled": "Cancelled. Try again.",
+      "passkey-failed": "The passkey wasn't accepted. Try again.",
+      "passkey-unsupported": "This browser can't use passkeys.",
+      "another-person": "That was someone else's passkey. Sign in as the person working here.",
+      forbidden: "You no longer have access to the organization. Talk to your administrator.",
+      "rate-limited": "Too many attempts. Wait a little, and try again.",
+      network: "No connection. Try again in a moment.",
+      unexpected: "That didn't work. Try again.",
+    },
+  },
   teamHours: {
     tiles: { late: "{month} not approved", waiting: "Not approved" },
     title: "Hours",

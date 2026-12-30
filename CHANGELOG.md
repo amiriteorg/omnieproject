@@ -6,6 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Signed out over night, the work is still saved.** An estimate left open until the session ran out could only be read: signing in meant loading the page
+  again, which threw it away. Omnie now asks for the passkey over the page, and what was being saved is saved. With something not saved yet it asks by
+  itself. Someone else's passkey is refused.
 - **A fitter's hours survive a phone without a connection.** Until they are sent they are kept on the phone, also when it closes the page, and are sent by
   themselves the next time Omnie is opened. If the office changed the month meanwhile, both are kept, and it is said. They are deleted once sent, or on
   signing out, which asks first. The office's own corrections, left and opened again, no longer write over a colleague's.

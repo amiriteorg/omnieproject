@@ -3530,6 +3530,23 @@ export const desktopDa: DesktopUi = {
     waitingKept: "Gemt her. Sendes, når der er net.",
     signOutUnsent: "Log ud med timer, der ikke er sendt? De slettes her på enheden, og kontoret får dem ikke.",
   },
+  signedOut: {
+    title: "Du er blevet logget ud",
+    body: "Log ind her, og fortsæt, hvor du slap. Intet er tabt.",
+    action: "Log ind",
+    doing: "Logger ind …",
+    cancel: "Ikke nu",
+    problem: {
+      "passkey-cancelled": "Afbrudt. Prøv igen.",
+      "passkey-failed": "Adgangsnøglen blev ikke godkendt. Prøv igen.",
+      "passkey-unsupported": "Denne browser kan ikke bruge adgangsnøgler.",
+      "another-person": "Det var en andens adgangsnøgle. Log ind som den, der arbejder her.",
+      forbidden: "Du har ikke længere adgang til organisationen. Tal med din administrator.",
+      "rate-limited": "For mange forsøg. Vent lidt, og prøv igen.",
+      network: "Ingen forbindelse. Prøv igen om lidt.",
+      unexpected: "Det lykkedes ikke. Prøv igen.",
+    },
+  },
   teamHours: {
     tiles: { late: "{month} ikke godkendt", waiting: "Ikke godkendt" },
     title: "Timer",

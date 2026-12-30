@@ -706,6 +706,26 @@ export function App() {
       alive = false;
     };
   }, []);
+  // Signed out with something to save, they sign in where they are (lib/sign-in-again.ts): ready while there is a session, once
+  // the first page stands.
+  useEffect(() => {
+    if (!portalSession) return;
+    const { userId, orgId } = portalSession;
+    let stop: (() => void) | null = () => {};
+    const timer = setTimeout(() => {
+      void Promise.all([import("./lib/sign-in-again.ts"), loadDesktopUi(lang)]).then(
+        ([again, ui]) => {
+          if (stop) stop = again.signsInAs({ userId, orgId, words: ui.signedOut });
+        },
+        () => undefined,
+      );
+    }, 2500);
+    return () => {
+      clearTimeout(timer);
+      stop?.();
+      stop = null;
+    };
+  }, [portalSession, lang]);
   const menuButton = useRef<HTMLButtonElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new view is what closes it.
   useEffect(() => setDrawer(false), [view, compact]);

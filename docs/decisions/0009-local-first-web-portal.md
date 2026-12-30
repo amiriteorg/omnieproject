@@ -218,6 +218,10 @@ A Cloudflare Worker, `apps/portal`, serves the built app and owns sign-in.
   - Switching organization is a POST that checks membership.
   - A new session ID is issued at sign-in, and when the organization, the role or the credentials change.
 - It ends after 12 hours idle and after 7 days in any case.
+  - With work not saved on the page, the person signs in again over it with their passkey, and what was being saved is sent
+    once more (2026-12-30). It is the same ceremony and the same endpoints as the sign-in page's, and a new session. Only the
+    page's own person, in the page's own organization: anyone else is signed out again. A Microsoft sign-in leaves the page,
+    so it isn't offered there.
 - **Checking with Microsoft:**
   - At a Microsoft sign-in, the Worker keeps the person's refresh token (`offline_access`), encrypted in D1 like
     the Connect tokens.

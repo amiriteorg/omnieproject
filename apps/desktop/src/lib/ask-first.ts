@@ -33,6 +33,12 @@ export function parted(text: string): readonly [string, string | undefined] {
   return end < 0 ? [text, undefined] : [text.slice(0, end + 1), text.slice(end + 2)];
 }
 
+/** Asks with a dialog of its own. No, where nothing draws it. */
+export function asks({ question, Dialog }: Pick<Asking, "question" | "Dialog">): Promise<boolean> {
+  const on = draw;
+  return on ? new Promise((answer) => on({ question, answer, Dialog })) : Promise.resolve(false);
+}
+
 /** Whether it is to be done. The browser asks where the dialog's own code can't be loaded: never done unasked. */
 export async function askFirst(question: Question): Promise<boolean> {
   try {
