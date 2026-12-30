@@ -19,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu.tsx";
 import { Icon } from "../icons.tsx";
+import { install, useInstall } from "../lib/install.ts";
 import {
   addDays,
   addMonths,
@@ -1493,6 +1494,7 @@ export function FitterApp({
   demo: ReactNode;
 }) {
   const m = t.myHours;
+  const installs = useInstall();
   const [failed, setFailed] = useState(false);
   const signOut = () => {
     setFailed(false);
@@ -1527,6 +1529,22 @@ export function FitterApp({
                 <DropdownMenuRadioItem value="light">{t.app.light}</DropdownMenuRadioItem>
                 <DropdownMenuRadioItem value="dark">{t.app.dark}</DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>
+              {installs ? (
+                <>
+                  <DropdownMenuSeparator />
+                  {installs === "ask" ? (
+                    <DropdownMenuItem onSelect={install}>
+                      <Icon name="export" />
+                      {t.install.omnie}
+                    </DropdownMenuItem>
+                  ) : (
+                    <DropdownMenuLabel>
+                      {t.install.title}
+                      <span className="block font-normal text-ink-3 text-note">{t.install.byHand}</span>
+                    </DropdownMenuLabel>
+                  )}
+                </>
+              ) : null}
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="truncate font-normal text-ink-3 text-note">
                 {person.name} · {t.portal.roles.fitter}

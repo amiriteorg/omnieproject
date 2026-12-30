@@ -2,7 +2,10 @@
 // page stays light, the default (index.html). The key is app.tsx's THEME_KEY. A classic script of the app's own origin,
 // as its content-security policy allows (script-src 'self'); nothing is sent anywhere.
 try {
-  if (localStorage.getItem("omnie.theme.chosen") === "dark") document.documentElement.dataset.theme = "dark";
+  if (localStorage.getItem("omnie.theme.chosen") === "dark") {
+    document.documentElement.dataset.theme = "dark";
+    document.querySelector('meta[name="theme-color"]').content = "#0b0c0e";
+  }
 } catch {}
 
 // The page's one stylesheet, should it fail on a poor connection: asked for again after one, two and four seconds, or the

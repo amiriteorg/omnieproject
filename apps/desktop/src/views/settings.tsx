@@ -15,6 +15,7 @@ import type { Updater } from "../components/update.tsx";
 import { UpdatePanel } from "../components/update-panel.tsx";
 import { errorText } from "../components.tsx";
 import { Icon, type IconName } from "../icons.tsx";
+import { install, useInstall } from "../lib/install.ts";
 import { type AddedFiles, api, capabilities, errorCode, type Settings } from "../lib/ipc.ts";
 import { type Records, recordsHere } from "../lib/records.ts";
 import { cn } from "../lib/utils.ts";
@@ -209,6 +210,7 @@ export function SettingsView({
     setSetUp(true);
     await refresh();
   };
+  const installs = useInstall();
   const [at, setAt] = useState<Section>(section ?? "general");
   // Arbejdsgang's records: the organization's store, once had.
   const [records, setRecords] = useState<Records | null>(null);
@@ -361,6 +363,16 @@ export function SettingsView({
                   ))}
                 </Segmented>
               </Row>
+              {installs ? (
+                <Row label={t.install.title} hint={installs === "by-hand" ? t.install.byHand : undefined}>
+                  {installs === "ask" ? (
+                    <Button size="sm" variant="outline" className="install-app" onClick={install}>
+                      <Icon name="export" />
+                      {t.install.install}
+                    </Button>
+                  ) : null}
+                </Row>
+              ) : null}
               {capabilities.update ? (
                 <Row label={t.update.auto} hint={t.update.autoHint} htmlFor={ids.updates}>
                   <Switch id={ids.updates} checked={updater.auto} onCheckedChange={updater.setAuto} />

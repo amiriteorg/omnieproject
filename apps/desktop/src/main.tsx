@@ -1,9 +1,11 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app.tsx";
+import { watchInstall } from "./lib/install.ts";
 import { loadStoredLang } from "./lib/lang.ts";
 import "./index.css";
 
+watchInstall();
 const root = document.getElementById("root");
 if (root) {
   // While a list, a menu or a dialog of shadcn/ui's is open, Radix hides the page behind it with aria-hidden; inert as

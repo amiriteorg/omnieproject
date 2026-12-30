@@ -3984,6 +3984,7 @@ const EN = {
       "period-approved": "The day is in an approved period and can't be changed.",
     },
   },
+  install: { title: "Omnie as an app", install: "Install", omnie: "Install Omnie", byHand: "Share → Add to Home Screen" },
   myHours: {
     title: "My hours",
     reading: "Reading your hours…",

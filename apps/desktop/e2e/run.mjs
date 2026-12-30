@@ -40,6 +40,7 @@ const WEB_BUILD_ONLY = [
   "payment-plan-checks.mjs",
   "stade-checks.mjs",
   "my-hours-checks.mjs",
+  "install-checks.mjs",
   // Everyone in the demo, one for each role, with Historik and Brugere.
   "roles-checks.mjs",
   "team-hours-checks.mjs",

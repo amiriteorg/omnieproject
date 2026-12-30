@@ -1,7 +1,9 @@
 // Builds every icon from src/lib/mark.ts, the owner's mark (README.md here): white on a near-black tile, a
 // 1024 px master with the tile rounded as the macOS grid has it (824 px, radius 186), then `tauri icon` into a temporary
 // folder, of which only the files tauri.conf.json names (and icon.png) are copied into icons/; and public/omnie-180.png, the
-// home screen's on an iPad or iPhone, square, as iOS rounds it itself. Run from this folder: node build.mjs
+// home screen's on an iPad or iPhone, square, as iOS rounds it itself. The installed web app's are public/app-192.png and
+// app-512.png, the same rounded tile to its edges, and app-mask-512.png, square, its mark inside the circle Android may cut.
+// Run from this folder: node build.mjs, or with --web for those in public/ alone
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -33,10 +35,21 @@ try {
       `<html><body style="margin:0;height:180px;display:grid;place-items:center;background:#0f1011">${mark(116)}</body></html>`,
     );
     await home.screenshot({ path: join(desktop, "public", "omnie-180.png") });
+    const app = async (name, size, inner, radius) => {
+      const at = await browser.newPage({ viewport: { width: size, height: size } });
+      await at.setContent(
+        `<html><body style="margin:0;background:transparent"><div style="width:${size}px;height:${size}px;border-radius:${radius}px;background:#0f1011;display:grid;place-items:center">${mark(inner)}</div></body></html>`,
+      );
+      await at.screenshot({ path: join(desktop, "public", name), omitBackground: true });
+    };
+    await app("app-192.png", 192, 124, 43);
+    await app("app-512.png", 512, 332, 115);
+    await app("app-mask-512.png", 512, 272, 0);
   } finally {
     await browser.close();
   }
 
+  if (process.argv.includes("--web")) process.exit(0);
   const out = join(work, "out");
   // The app's own Tauri CLI (package.json's "tauri" script), never a package fetched by name. icon.icns comes out with
   // its chunks in a different order on each run, so it shows as changed in git even when the icon hasn't.

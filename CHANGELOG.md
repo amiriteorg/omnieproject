@@ -6,6 +6,8 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Omnie as an app.** From Chrome or Edge it is installed with one press, in Indstillinger or a fitter's menu: a window of its own on a computer, an icon
+  on a phone. On an iPhone or iPad the same place says how. The bar over it follows the light or dark theme.
 - **Long names are read whole.** A line in an estimate, an instalment in a payment plan and a part in a stade take the lines they need instead of being cut
   off; on a laptop every instalment's name was. On the smallest phones a part's name has a row of its own. So do a project's name in Alt, the phone menu's
   places, an offer and its customer on a phone, and people in Timer.
