@@ -2288,3 +2288,142 @@ html:has(.sheet-viewer, [role="alertdialog"]) .tabbar {
     border-width: 3px;
   }
 }
+
+/* A page on paper (⌘P, or Udskriv in the export menu): the page alone, on white, as wide as it is on a computer. What is only
+   for the screen goes, a bar keeps its colour, a row is never cut in two, and a table's head comes again on every sheet. The
+   dark theme prints as the light one (lib/print.ts). Outside the layers, so it is over every utility. */
+@media print {
+  @page {
+    margin: 12mm;
+  }
+  html,
+  body {
+    min-height: 0;
+    background: none;
+  }
+  * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+    animation: none !important;
+    transition: none !important;
+  }
+  .app {
+    display: block;
+    min-height: 0;
+    background: none;
+    /* As wide as it is on a computer (lib/print.ts), and set down to the sheet: small words at 7pt upright, 10pt across. On
+       <html> it would take the sheet's edges down too. */
+    zoom: var(--paper-fit, 0.7);
+  }
+  @media (orientation: landscape) {
+    .app {
+      zoom: var(--paper-fit-across, 1.02);
+    }
+  }
+  .app > :not(.main),
+  .skip-link,
+  .view-actions,
+  .crumbs,
+  .save-bar,
+  .pick-bar,
+  .demo-as {
+    display: none !important;
+  }
+  .app > .main {
+    --gutter: 0px;
+    width: var(--paper, 1004px);
+    padding: 0;
+  }
+  main nav,
+  main .about,
+  main .export,
+  main [data-slot="button"],
+  main .find-bar,
+  main .grid-cell-says,
+  main .grid-stats,
+  main .fold-rest button,
+  main fieldset.lens:not(.tabs),
+  .tabs > [aria-pressed="false"],
+  .lens::before {
+    display: none !important;
+  }
+  /* A list says which of its filters it is seen through. */
+  main .tabs > [aria-pressed="true"] {
+    display: inline-flex !important;
+  }
+  main button {
+    text-decoration: none !important;
+  }
+  .page-bar {
+    position: static;
+    min-height: 0;
+    padding-block: 0 6px;
+    background: none;
+  }
+  .panel {
+    border: 1px solid var(--line);
+  }
+  .panel .panel {
+    border: 0;
+  }
+  thead {
+    display: table-header-group;
+  }
+  tfoot {
+    display: table-row-group;
+  }
+  thead th {
+    position: static !important;
+  }
+  /* A sheet the page itself turned: the browser goes on saying it is upright. */
+  [data-paper="across"] .app {
+    zoom: var(--paper-fit-across);
+  }
+  /* A grid, every row and column of it. */
+  .data-grid {
+    display: block;
+    max-height: none !important;
+    overflow: visible;
+  }
+  .grid-scroll {
+    overflow: visible;
+  }
+  .grid-scroll [class~="sticky"] {
+    inset: auto !important;
+    position: relative !important;
+  }
+  .panel:not(.data-grid, :has(table, .data-grid, section + section)),
+  [role="row"],
+  thead,
+  tr,
+  li,
+  svg,
+  h1,
+  h2,
+  h3 {
+    break-inside: avoid;
+  }
+  h1,
+  h2,
+  h3,
+  thead {
+    break-after: avoid;
+  }
+}
+
+/* While it is made ready for paper (lib/print.ts): the width it will have there, so its pictures are drawn for it. */
+html[data-paper] {
+  .app {
+    display: block;
+  }
+  .app > .main {
+    --gutter: 0px;
+    width: var(--paper);
+  }
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

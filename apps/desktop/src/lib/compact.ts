@@ -9,7 +9,16 @@ export const COMPACT_QUERY = "(max-width: 899.98px)";
 /** A phone: too narrow for more than one list at a time. A tablet held upright has room under its tiles for them all. */
 const PHONE_QUERY = "(max-width: 639.98px)";
 
-const matches = (query: string) => typeof matchMedia === "function" && matchMedia(query).matches;
+// While the page is printed (lib/print.ts) it stays as it was: a sheet of paper is as narrow as a tablet, and the grid on the
+// screen would come out as tiles.
+const seen = new Map<string, boolean>();
+const matches = (query: string) => {
+  if (typeof matchMedia !== "function") return false;
+  const kept = document.documentElement.dataset.paper === undefined ? undefined : seen.get(query);
+  const holds = kept ?? matchMedia(query).matches;
+  seen.set(query, holds);
+  return holds;
+};
 const follow = (of: string) => (changed: () => void) => {
   if (typeof matchMedia !== "function") return () => {};
   const query = matchMedia(of);

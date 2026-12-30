@@ -305,7 +305,7 @@ export function SettingsView({
             : fill(t.settings.unreadableSettingsKept, { file: settings.unreadableSettings.keptAs })}
         </p>
       ) : null}
-      <div className="grid items-start gap-6 @3xl:grid-cols-[176px_minmax(0,1fr)]">
+      <div className="grid items-start gap-6 @3xl:grid-cols-[176px_minmax(0,1fr)] print:block">
         <nav aria-label={t.settings.sections} className="min-w-0 @3xl:sticky @3xl:top-[calc(var(--bar)+16px)]">
           <ul className="m-0 -mx-3.5 flex list-none gap-1 overflow-x-auto px-3.5 py-1 [scrollbar-width:none] @3xl:mx-0 @3xl:grid @3xl:px-0 @3xl:overflow-visible">
             {NAV.filter(

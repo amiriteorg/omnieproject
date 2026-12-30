@@ -38,6 +38,7 @@ import {
 } from "@/lib/grid.ts";
 import { useGridView } from "@/lib/grid-view.ts";
 import { MAC } from "@/lib/platform.ts";
+import { usePrinting } from "@/lib/print.ts";
 import { cn } from "@/lib/utils.ts";
 import { useAboveKeyboard } from "../lib/above-keyboard.ts";
 import { gridLeft } from "../lib/grid-left.ts";
@@ -566,8 +567,10 @@ export function Grid<R>({ t, lang, place, label, columns, kept = 1, rows, rowKey
     }
   };
 
-  const from = Math.max(0, Math.floor(box_.top / rowHeight) - SPARE);
-  const until = Math.min(lines.length, Math.ceil((box_.top + box_.height) / rowHeight) + SPARE);
+  // On paper every row is in sight, and no cell is chosen.
+  const printing = usePrinting();
+  const from = printing ? 0 : Math.max(0, Math.floor(box_.top / rowHeight) - SPARE);
+  const until = printing ? lines.length : Math.min(lines.length, Math.ceil((box_.top + box_.height) / rowHeight) + SPARE);
   const stats = several
     ? chosenStats(
         shown.slice(range.left, range.right + 1),
@@ -638,7 +641,7 @@ export function Grid<R>({ t, lang, place, label, columns, kept = 1, rows, rowKey
                 left={i < still ? lefts[i] : undefined}
                 edge={i === still - 1}
                 view={view}
-                lit={at.line < 0 ? at.column === i : i >= range.left && i <= range.right}
+                lit={!printing && (at.line < 0 ? at.column === i : i >= range.left && i <= range.right)}
                 current={at.line < 0 && at.column === i}
                 open={panel === c.key}
                 setOpen={(o) => {
@@ -681,7 +684,7 @@ export function Grid<R>({ t, lang, place, label, columns, kept = 1, rows, rowKey
           <div aria-hidden="true" style={{ height: from * rowHeight }} />
           {lines.slice(from, until).map((l, i) => {
             const n = from + i;
-            const inside = n >= range.top && n <= range.bottom;
+            const inside = !printing && n >= range.top && n <= range.bottom;
             return l.kind === "group" ? (
               <GroupRow
                 key={`group ${l.value}`}
@@ -715,7 +718,7 @@ export function Grid<R>({ t, lang, place, label, columns, kept = 1, rows, rowKey
                 to={inside ? range.right : -1}
                 first={n === range.top}
                 last={n === range.bottom}
-                current={n === at.line ? at.column : -1}
+                current={!printing && n === at.line ? at.column : -1}
                 several={several}
                 editing={editing?.line === n ? editing : null}
                 open={open}

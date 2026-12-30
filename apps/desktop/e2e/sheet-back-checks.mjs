@@ -205,10 +205,7 @@ const audit = async (pg) => {
   await pg.locator(".payment-plan-records").waitFor();
   await pg.locator(".payment-plan-records tbody button").first().click();
   await pg.locator(".payment-plan-editor").waitFor();
-  const names = () =>
-    pg
-      .locator('.payment-plan-editor [data-fix^="name-"] input, .payment-plan-editor input[data-fix^="name-"]')
-      .evaluateAll((e) => e.map((x) => x.value));
+  const names = () => pg.locator('.payment-plan-editor [data-fix^="name-"] :is(input, textarea)').evaluateAll((e) => e.map((x) => x.value));
   const before = await names();
   await asSheet(pg);
   await picture(pg, "plan-ark");

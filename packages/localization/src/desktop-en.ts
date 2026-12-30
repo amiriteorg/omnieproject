@@ -616,6 +616,7 @@ const EN = {
     asExcel: "Excel workbook (.xlsx)",
     asCsv: "CSV file (.csv)",
     asPdf: "Report (.pdf)",
+    print: "Print",
     saved: "Saved as {name}.",
     downloaded: "Downloaded as {name}.",
     source: "source",
