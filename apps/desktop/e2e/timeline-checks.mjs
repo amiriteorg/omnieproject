@@ -1,5 +1,5 @@
 // Behaviour of the timeline against invented data.
-import { launch, SHIFT_TAB, TAB } from "./browser.mjs";
+import { launch, opened, SHIFT_TAB, TAB } from "./browser.mjs";
 import { ai, p, settings } from "./tl-data.mjs";
 
 const browser = await launch();
@@ -17,6 +17,7 @@ async function page(portfolio = p) {
     [portfolio, settings, ai],
   );
   await pg.goto(process.argv[2]);
+  await opened(pg);
   return { pg, errors };
 }
 {
@@ -173,6 +174,7 @@ for (const width of [760, 390]) {
     [p, settings, ai],
   );
   await pg.goto(process.argv[2]);
+  await opened(pg);
   // Below 900px the places are in a drawer, opened from the menu button of the bar at its foot (components/shell/topbar.tsx).
   await pg.getByRole("button", { name: "Åbn menuen" }).click();
   await pg.locator(".places").getByRole("button", { name: "Tidslinje" }).click();
@@ -254,6 +256,7 @@ for (const width of [760, 390]) {
     [p, settings, ai],
   );
   await pg.goto(process.argv[2]);
+  await opened(pg);
   await pg.locator(".places").getByRole("button", { name: "Tidslinje" }).click();
   await pg.getByRole("heading", { name: "Tidslinje", level: 1 }).waitFor();
   await pg.locator(".tl-rows").waitFor();

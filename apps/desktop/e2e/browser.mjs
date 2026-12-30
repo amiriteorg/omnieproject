@@ -139,6 +139,13 @@ function launchChrome() {
   return chromium.launch({ executablePath, headless: true });
 }
 
+/** A page once opened: its heading is there, and what it opens on has been read. The heading comes first, so a check that
+ * reads a list right after it can find none yet on a busy machine (main, 2026-12-29 and 2026-12-30). */
+export async function opened(page) {
+  await page.locator("main h1").first().waitFor();
+  await page.waitForFunction(() => !document.querySelector('[aria-busy="true"], [class~="motion-safe:animate-spin"]'));
+}
+
 /** Omnie's own question before something is done (lib/ask-first.ts), answered: with what it does, or with Annullér. */
 export async function answered(page, yes) {
   const asked = page.getByRole("alertdialog");
