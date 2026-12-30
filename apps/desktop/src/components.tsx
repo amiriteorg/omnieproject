@@ -15,6 +15,7 @@ import { Roll } from "./components/roll.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import type { ExportKind, PdfDocument, Report } from "./lib/export.ts";
 import { api, capabilities, errorCode, type Figure, type Saved, type Source, type Status } from "./lib/ipc.ts";
+import { PRINTS, printPage } from "./lib/print.ts";
 import { cn } from "./lib/utils.ts";
 import { hasSheets, openAsSheet } from "./lib/workbooks/handoff.ts";
 
@@ -506,12 +507,18 @@ export function usedPercent(part: Figure, whole: Figure): number | null {
   return Math.round((Number(part.amount) / Number(whole.amount)) * 100);
 }
 
-const KINDS: readonly (ExportKind | "sheet")[] = [...(hasSheets(capabilities) ? (["sheet"] as const) : []), "xlsx", "csv"];
-const WORDS: Readonly<Record<ExportKind | "sheet", (t: FirstUi) => string>> = {
+const KINDS: readonly (ExportKind | "sheet" | "print")[] = [
+  ...(hasSheets(capabilities) ? (["sheet"] as const) : []),
+  "xlsx",
+  "csv",
+  ...(PRINTS ? (["print"] as const) : []),
+];
+const WORDS: Readonly<Record<ExportKind | "sheet" | "print", (t: FirstUi) => string>> = {
   sheet: (t) => t.export.asSheet,
   pdf: (t) => t.export.asPdf,
   xlsx: (t) => t.export.asExcel,
   csv: (t) => t.export.asCsv,
+  print: (t) => t.export.print,
 };
 
 /** "Gemt som …" with the file's name whole: the words before and after it kept, the folder before it cut at its start
@@ -588,7 +595,7 @@ function ExportMenu({
   const items = useRef<(HTMLButtonElement | null)[]>([]);
   const menuId = useId();
   // The desktop app has no PDF writer reached from the page (ipc.ts, saveDocument).
-  const kinds = paper && (capabilities.browserStorage || capabilities.demo) ? KINDS.toSpliced(-2, 0, "pdf") : KINDS;
+  const kinds = paper && (capabilities.browserStorage || capabilities.demo) ? KINDS.toSpliced(KINDS.indexOf("xlsx"), 0, "pdf") : KINDS;
   // Opened, the menu takes the focus.
   useEffect(() => {
     if (openAt !== null) items.current[openAt]?.focus();
@@ -623,8 +630,9 @@ function ExportMenu({
       setSaid({ ok: true, text: fill(t.export.downloaded, { name: downloaded }), path: downloaded, template: t.export.downloaded });
     }
   };
-  const run = async (kind: ExportKind | "sheet") => {
+  const run = async (kind: ExportKind | "sheet" | "print") => {
     shut();
+    if (kind === "print") return printPage();
     setBusy(true);
     setSaid(null);
     try {

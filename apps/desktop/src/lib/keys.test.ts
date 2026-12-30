@@ -51,4 +51,9 @@ describe("keyAction", () => {
     expect(keyAction(press({ key: "1", code: "Digit1", ctrlKey: true }), false, 4)).toEqual({ kind: "place", index: 0 });
     expect(keyAction(press({ key: "1", code: "Digit1", metaKey: true }), false, 4)).toBeNull();
   });
+  it("prints the page with ⌘P, and with Ctrl P off a Mac", () => {
+    expect(keyAction(press({ key: "p", code: "KeyP", metaKey: true }), true, 4)).toEqual({ kind: "print" });
+    expect(keyAction(press({ key: "p", code: "KeyP", ctrlKey: true }), false, 4)).toEqual({ kind: "print" });
+    expect(keyAction(press({ key: "p", code: "KeyP", metaKey: true, shiftKey: true }), true, 4)).toBeNull();
+  });
 });

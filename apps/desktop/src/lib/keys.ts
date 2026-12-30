@@ -1,12 +1,13 @@
 // The app's keys, as one pure decision, so it can be tested: with ⌘ on a Mac (where Ctrl has a text field's own
 // meanings, Ctrl K deleting to the end of a line) and Ctrl elsewhere; never with Shift or Alt (AltGr is Ctrl+Alt);
 // held down, once. ⌘K: Gå til. ⌘1–⌘6: the places in the sidebar's order, by the key's place on the keyboard
-// (number row or keypad), so on any layout. ⌘F: find. ⌘, Indstillinger, as a Mac app's settings always are.
+// (number row or keypad), so on any layout. ⌘F: find. ⌘, Indstillinger, as a Mac app's settings always are. ⌘P: Udskriv, in a browser.
 
 export type KeyAction =
   | { readonly kind: "goto" }
   | { readonly kind: "find" }
   | { readonly kind: "settings" }
+  | { readonly kind: "print" }
   | { readonly kind: "place"; readonly index: number };
 
 export interface KeyPress {
@@ -40,5 +41,6 @@ export function keyAction(e: KeyPress, mac: boolean, places: number): KeyAction 
   const l = letter(e);
   if (l === "k") return { kind: "goto" };
   if (l === "f") return { kind: "find" };
+  if (l === "p") return { kind: "print" };
   return null;
 }

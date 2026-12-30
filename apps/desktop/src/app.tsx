@@ -31,6 +31,7 @@ import type { OwnBudget, withOwnProjects } from "./lib/own-projects.ts";
 import type { PaletteRecord } from "./lib/palette.ts";
 import { localToday } from "./lib/phases.ts";
 import { MAC } from "./lib/platform.ts";
+import { PRINTS, printPage, watchPrinting } from "./lib/print.ts";
 import { type Shown, WHOLE } from "./lib/project-parts.ts";
 import { AUDIT_READERS, type AuditEvent, actInDemo, CREW_PLAN_ROLES, mayWrite, recordsHere, TIMESHEET_READERS } from "./lib/records.ts";
 import { recall, remember } from "./lib/remember.ts";
@@ -386,7 +387,7 @@ export function App() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const action = keyAction(e, MAC, PLACES.length);
-      if (!action) return;
+      if (!action || (action.kind === "print" && !PRINTS)) return;
       e.preventDefault();
       if (action.kind === "goto") {
         setGoing((g) => !g);
@@ -397,6 +398,8 @@ export function App() {
       } else if (action.kind === "settings") {
         setGoing(false);
         setView({ kind: "settings" });
+      } else if (action.kind === "print") {
+        void printPage();
       } else {
         const search = document.querySelector<HTMLInputElement>('.view-actions input[type="search"], .find-words');
         // A view hidden while the next one loads has a search no one can see: Gå til opens instead.
@@ -421,6 +424,7 @@ export function App() {
     return () => window.removeEventListener("keydown", key);
   }, [setView]);
   useEffect(() => warmWhenIdle(), []);
+  useEffect(() => watchPrinting(), []);
   const read = usePortfolio();
   // On the portal (the web build), who is signed in: Brugere is offered to an administrator of the organization, and Projekter
   // shows Kom i gang from it. The portal's client is loaded only here, after the first screen, and the portal checks the role

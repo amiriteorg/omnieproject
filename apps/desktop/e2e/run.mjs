@@ -77,6 +77,8 @@ const WEB_BUILD_ONLY = [
   "everyday-checks.mjs",
   // Several rows at once: the demo's projects, quotes and invoices.
   "picking-checks.mjs",
+  // A page on paper: the demo's pages.
+  "print-checks.mjs",
   // How much there is to read: the demo's pages.
   "words-checks.mjs",
 ];

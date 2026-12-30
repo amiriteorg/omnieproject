@@ -354,6 +354,7 @@ export const desktopDaFirst: FirstUi = {
     asExcel: "Excel-projektmappe (.xlsx)",
     asCsv: "CSV-fil (.csv)",
     asPdf: "Rapport (.pdf)",
+    print: "Udskriv",
     saved: "Gemt som {name}.",
     downloaded: "Hentet som {name}.",
     source: "kilde",
