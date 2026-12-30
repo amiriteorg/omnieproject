@@ -344,6 +344,33 @@ export class World {
 
 export const tokenOf = (link: string): string => decodeURIComponent(new URL(link).hash.slice(1));
 
+/** The local D1, with every statement held until the world is gone. Miniflare frees a statement in workerd 100 ms after Node has
+ * collected its stub, also with a request that names it still on its way: on a busy machine a test then failed, a different one each
+ * time ("false == true", or a 500 and "invitation_unavailable" where the Worker caught it). The live D1 has no such stubs. */
+function holding(db: D1Database): D1Database {
+  const held: D1PreparedStatement[] = [];
+  const own = new WeakMap<object, D1PreparedStatement>();
+  const hold = (statement: D1PreparedStatement): D1PreparedStatement => {
+    held.push(statement);
+    const shown = new Proxy({} as D1PreparedStatement, {
+      get: (_, name) =>
+        name === "bind"
+          ? (...values: unknown[]) => hold(statement.bind(...values))
+          : typeof name === "string" && ["first", "run", "all", "raw"].includes(name)
+            ? (...given: unknown[]) => (statement[name as "run"] as (...a: unknown[]) => unknown)(...given)
+            : undefined,
+    });
+    own.set(shown, statement);
+    return shown;
+  };
+  const shown: Pick<D1Database, "prepare" | "batch" | "exec"> = {
+    prepare: (query) => hold(db.prepare(query)),
+    batch: (statements) => db.batch(statements.map((s) => own.get(s) ?? s)),
+    exec: (query) => db.exec(query),
+  };
+  return shown as D1Database;
+}
+
 export async function createWorld(): Promise<World> {
   const dir = mkdtempSync(join(tmpdir(), "omnie-portal-test-"));
   cpSync(inject("templateDir"), dir, { recursive: true });
@@ -352,7 +379,7 @@ export async function createWorld(): Promise<World> {
     persist: { path: join(dir, "v3") },
   });
   const env: Env = {
-    DB: proxy.env.DB,
+    DB: holding(proxy.env.DB),
     ASSETS: assets,
     PORTAL_ORIGIN: ORIGIN,
     RP_ID,
