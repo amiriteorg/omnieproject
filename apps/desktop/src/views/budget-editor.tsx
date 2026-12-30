@@ -21,6 +21,7 @@ import { SaveBar } from "../components/save-bar.tsx";
 import { ScrollX } from "../components/scroll-x.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Icon } from "../icons.tsx";
+import { afterSave, settleDraft } from "../lib/after-save.ts";
 import {
   addLine,
   BUDGET_KIND,
@@ -335,8 +336,14 @@ export function BudgetEditor({
     setHead(done.value.record);
     setNames((n) => ({ ...n, ...done.value.names }));
     setSaved(now);
-    setWorking(now);
-    setNote("");
+    setWorking((w) => afterSave(w, working, now));
+    setNote((n) => (n === note ? "" : n));
+    settleDraft(drafts, budgetDraftKey(stored), working, now, (left) => {
+      const at = done.value.record;
+      const opened: OpenedBudget = { kind: "stored", id: at.id };
+      return [budgetDraftKey(opened), { opened, from: { id: at.id, version: at.version }, working: left }];
+    });
+    guard();
     setVersions(null);
     setMessage({ text: done.value.record.version === 1 ? c.created : fill(c.saved, { version: done.value.record.version }) });
     changed(done.value.record.id);
