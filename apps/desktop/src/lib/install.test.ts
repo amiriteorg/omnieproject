@@ -1,24 +1,18 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { installs } from "./install.ts";
-
-const touch = (points: number) => vi.stubGlobal("navigator", { maxTouchPoints: points });
-afterEach(() => vi.unstubAllGlobals());
 
 describe("Omnie as an app of its own", () => {
   it("is asked for where the browser asks itself", () => {
-    touch(0);
-    expect(installs(true, undefined)).toBe("ask");
+    expect(installs({ asks: true, standalone: undefined, touch: false })).toBe("ask");
   });
 
   it("is done by hand in Safari on an iPhone or iPad, and not from its icon", () => {
-    touch(5);
-    expect(installs(false, false)).toBe("by-hand");
-    expect(installs(false, true)).toBeNull();
+    expect(installs({ asks: false, standalone: false, touch: true })).toBe("by-hand");
+    expect(installs({ asks: false, standalone: true, touch: true })).toBeNull();
   });
 
   it("is offered nowhere else: a computer's Safari, Firefox, the desktop's own", () => {
-    touch(0);
-    expect(installs(false, false)).toBeNull();
-    expect(installs(false, undefined)).toBeNull();
+    expect(installs({ asks: false, standalone: false, touch: false })).toBeNull();
+    expect(installs({ asks: false, standalone: undefined, touch: true })).toBeNull();
   });
 });

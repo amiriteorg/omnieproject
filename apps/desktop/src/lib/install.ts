@@ -19,8 +19,8 @@ const say = (next: Offer | null) => {
 };
 
 /** What a browser gives, from what it says of itself: `standalone` is iOS's own word, false in Safari and true from its icon. */
-export const installs = (asks: boolean, standalone: boolean | undefined): Install =>
-  asks ? "ask" : standalone === false && navigator.maxTouchPoints > 0 ? "by-hand" : null;
+export const installs = (browser: { asks: boolean; standalone: boolean | undefined; touch: boolean }): Install =>
+  browser.asks ? "ask" : browser.standalone === false && browser.touch ? "by-hand" : null;
 
 /** Listens from the first: the browser says it once, as the page opens. */
 export function watchInstall(): void {
@@ -32,7 +32,12 @@ export function watchInstall(): void {
   window.addEventListener("appinstalled", () => say(null));
 }
 
-const now = (): Install => installs(offer !== null, (navigator as { readonly standalone?: boolean }).standalone);
+const now = (): Install =>
+  installs({
+    asks: offer !== null,
+    standalone: (navigator as { readonly standalone?: boolean }).standalone,
+    touch: navigator.maxTouchPoints > 0,
+  });
 export const useInstall = (): Install =>
   useSyncExternalStore((f) => {
     heard.add(f);
