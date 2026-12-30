@@ -6,6 +6,9 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **A fitter's hours survive a phone without a connection.** Until they are sent they are kept on the phone, also when it closes the page, and are sent by
+  themselves the next time Omnie is opened. If the office changed the month meanwhile, both are kept, and it is said. They are deleted once sent, or on
+  signing out, which asks first. The office's own corrections, left and opened again, no longer write over a colleague's.
 - **Omnie as an app.** From Chrome or Edge it is installed with one press, in Indstillinger or a fitter's menu: a window of its own on a computer, an icon
   on a phone. On an iPhone or iPad the same place says how. The bar over it follows the light or dark theme.
 - **Nothing typed while Omnie saves is lost.** What was written between ⌘S and the answer was thrown away, in an estimate, a budget, a payment plan, a

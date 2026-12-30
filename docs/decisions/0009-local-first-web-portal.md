@@ -117,6 +117,18 @@ through one seam, `apps/desktop/src/lib/ipc.ts`. The core's reading of Budgetark
 - **e-conomic's figures** live only in the page's and the worker's memory. They are never written to OPFS,
   IndexedDB, the Cache API, a service worker or the HTTP cache. A test fails if any appears there after a
   session.
+- **A fitter's hours not sent yet** (2026-12-30, the owner's decision) are kept on their own device until the portal has
+  them: written with no connection, they were lost when the phone closed the page.
+  - What is kept: the months with hours not saved, with the project numbers and the notes on them, and the person's ID and name.
+    Nothing else of the portal's records, never the office's corrections, and nothing in the demo.
+  - Where: IndexedDB, under `/<organization id>/<user id>/`, so another person on the same device is never shown them. Not
+    encrypted, as the files above.
+  - Until when: deleted once they are saved, when the fitter signs out (which asks first), and after 60 days. A session that
+    runs out leaves them, for the same person to sign in to.
+  - Opened again they are sent by themselves. If someone else has changed the month, or had days approved, theirs stands, the
+    fitter's days are on top, and it is said, to look over.
+  - A browser may clear a site's storage: Safari does after 7 days of use without a visit, unless the site is on the home
+    screen. The page can't be opened without a connection, as there is no offline shell.
 - **No offline shell:** there is no service worker that would serve the app without a session.
   - The web build can be installed as an app of its own (2026-12-30): a manifest and three icons, with no service
     worker, so it opens on the portal as a tab does. The portal serves them with the sign-in page's files, to anyone:
