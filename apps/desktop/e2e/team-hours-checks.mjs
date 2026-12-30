@@ -12,6 +12,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { launch } from "./browser.mjs";
+import { seeAs } from "./menu.mjs";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const url = process.argv[2] ?? "http://127.0.0.1:4810/";
@@ -328,6 +329,41 @@ if (why) {
   await pg.locator(".team-grid").waitFor({ timeout: 10_000 });
 }
 check("saved, Timer no longer says it", (await pg.getByRole("note").filter({ hasText: "ikke gemt for" }).count()) === 0);
+
+// …and met again where someone else changed the month since: both are there, it is said, and theirs isn't written over.
+{
+  const other = await page();
+  const gem = () => other.locator(".save-bar").getByRole("button", { name: "Gem", exact: true });
+  const back = other.getByRole("button", { name: "Forrige dag" });
+  const first = () => other.locator(".day-card input").first();
+  await toHours(other);
+  await other.getByRole("button", { name: "Mads Kjær", exact: true }).click();
+  await other.locator(".day-card").waitFor();
+  await back.click();
+  const wasMonday = await first().inputValue();
+  await first().fill("2,25");
+  await first().blur();
+  await other.locator(".save-bar").filter({ hasText: "1 dag ikke gemt" }).waitFor();
+  await seeAs(other, "demo-fitter");
+  await other.locator(".day-card").waitFor();
+  await first().fill("1,75");
+  await first().blur();
+  await gem().click();
+  await other.getByText(/^Gemt kl\./).waitFor();
+  await seeAs(other, "demo");
+  await toHours(other);
+  await other.getByRole("button", { name: "Mads Kjær", exact: true }).click();
+  await other.locator(".day-card").waitFor();
+  const said = (await other.locator(".save-bar").innerText()).replace(/\s+/g, " ");
+  const today = await first().inputValue();
+  await back.click();
+  check(
+    "a correction left, and the person's own hours saved since: both are there when it is opened again, and it is said",
+    /Måneden blev ændret imens/.test(said) && today === "1,75" && (await first().inputValue()) === "2,25" && wasMonday !== "2,25",
+    `${said} | ${today} | ${await first().inputValue()}`,
+  );
+  await other.close();
+}
 
 // ── Export and Gå til ────────────────────────────────────────────────────────────────────────────────────────────────
 await pg.getByRole("button", { name: "Eksportér" }).click();

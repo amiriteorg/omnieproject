@@ -3563,6 +3563,207 @@ async function child(url, fixtures) {
     await settle();
   }
 
+  // 8h2. A fitter's hours written without a connection (ADR-0009 §3): on this device until the portal has them, so the page
+  // closed meanwhile loses none. The page is closed as a phone closes it, with no word to it. Opened again they are sent by
+  // themselves, on top of what the office changed since; another person on the phone never sees them; signing out asks, and
+  // deletes them.
+  {
+    const org = "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d";
+    const id = "6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e";
+    const today = await page.evaluate(() => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Copenhagen" }).format(new Date()));
+    const month = today.slice(0, 7);
+    // A day of the month that isn't today, for what the office changes.
+    const other = today.endsWith("-01") ? `${month}-02` : `${month}-01`;
+    let who = { id: "u1", displayName: "Test Montør" };
+    let offline = false;
+    let kept = null;
+    let signedOut = 0;
+    const sent = [];
+    const errors = [];
+    const save = (body, by) => {
+      const at = "2026-12-15T11:00:00.000Z";
+      kept = {
+        head: {
+          kind: "timesheet",
+          id,
+          project: null,
+          subject: "u1",
+          title: "Test",
+          version: (kept?.head.version ?? 0) + 1,
+          state: "draft",
+          createdAt: at,
+          createdBy: "u1",
+          updatedAt: at,
+          updatedBy: by,
+          approvedAt: null,
+          approvedBy: null,
+          approvedRole: null,
+          approvedNote: null,
+        },
+        body,
+      };
+    };
+    await context.route(`${url}api/**`, (route) => {
+      if (offline) return route.abort("internetdisconnected");
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      const read = request.method() === "GET";
+      if (path === "/api/session") {
+        const organization = { id: org, name: "Testorg" };
+        return route.fulfill({ json: { user: who, organization, role: "fitter", organizations: [{ ...organization, role: "fitter" }] } });
+      }
+      if (path === "/api/session/signout") {
+        signedOut += 1;
+        return route.fulfill({ json: { ok: true } });
+      }
+      if (path === "/api/my-work")
+        return route.fulfill({ json: { work: [{ project: "017", projectName: "Testvej 1", from: "2026-01-01", to: null }] } });
+      if (path === "/api/records-mark") return route.fulfill({ json: { ok: true } });
+      if (path === "/api/records/timesheet" && read)
+        return route.fulfill({ json: { records: kept && who.id === "u1" ? [kept.head] : [], names: {} } });
+      if (path === `/api/records/timesheet/${id}` && read) return route.fulfill({ json: { ...kept, names: {} } });
+      if (path.startsWith("/api/records/timesheet") && !read) {
+        const draft = JSON.parse(request.postData() ?? "{}");
+        sent.push(draft);
+        save(draft.body, "u1");
+        return route.fulfill({ status: kept.head.version === 1 ? 201 : 200, json: { record: kept.head, names: {} } });
+      }
+      return route.fulfill({ json: { records: [], names: {} } });
+    });
+    const phone = async () => {
+      const pg = await context.newPage();
+      pg.on("pageerror", (e) => errors.push(String(e)));
+      await pg.setViewportSize({ width: 390, height: 844 });
+      await pg.goto(url);
+      await pg.locator(".day-card").waitFor({ timeout: 15_000 });
+      return pg;
+    };
+    const field = (pg) => pg.getByRole("textbox", { name: "Timer på 017 Testvej 1" });
+    const write = async (pg, hours) => {
+      await field(pg).fill(hours);
+      await field(pg).blur();
+    };
+    const bar = async (pg) => ((await pg.locator(".save-bar").count()) === 0 ? "" : flat(pg.locator(".save-bar")));
+    const onDevice = (pg) =>
+      pg.evaluate(
+        () =>
+          new Promise((resolve, reject) => {
+            const open = indexedDB.open("omnie-hours", 1);
+            open.onupgradeneeded = () => open.result.createObjectStore("unsent");
+            open.onerror = () => reject(open.error);
+            open.onsuccess = () => {
+              const keys = open.result.transaction("unsent").objectStore("unsent").getAllKeys();
+              keys.onsuccess = () => {
+                open.result.close();
+                resolve(keys.result.map(String));
+              };
+            };
+          }),
+      );
+    const until = async (is) => {
+      for (let i = 0; i < 100 && !(await is()); i++) await new Promise((r) => setTimeout(r, 100));
+      return is();
+    };
+    const hoursOn = (date) => kept?.body.days.find((d) => d.date === date)?.lines[0]?.hours;
+
+    let pg = await phone();
+    offline = true;
+    await write(pg, "6,5");
+    await pg.getByRole("button", { name: "Gem", exact: true }).click();
+    await pg.getByText("Gemt her. Sendes, når der er net.").waitFor({ timeout: 10_000 });
+    check(
+      "without a connection a fitter's hours are kept on the phone, under the organization, the person and the month",
+      JSON.stringify(await onDevice(pg)) === JSON.stringify([`${org}/u1/${month}`]) && sent.length === 0,
+      (await onDevice(pg)).join(", "),
+    );
+    await pg.close();
+    offline = false;
+    pg = await phone();
+    check(
+      "the page closed meanwhile, they are sent by themselves when it is opened again",
+      (await until(() => hoursOn(today) === "6.5")) && sent.length === 1 && (await field(pg).inputValue()) === "6,5",
+      `${sent.length} sent, ${hoursOn(today)}`,
+    );
+    check("and are then gone from the phone", await until(async () => (await onDevice(pg)).length === 0), (await onDevice(pg)).join(", "));
+
+    // Written but not yet saved by Gem, and the office corrects another day before the phone is opened again.
+    offline = true;
+    await write(pg, "5");
+    await until(async () => (await onDevice(pg)).length === 1);
+    await pg.close();
+    offline = false;
+    save({ ...kept.body, days: [...kept.body.days, { date: other, lines: [{ project: "017", hours: "3", note: "" }] }] }, "u2");
+    const before = sent.length;
+    pg = await phone();
+    await pg.getByText("Kontoret havde ændret måneden imens.", { exact: false }).waitFor({ timeout: 10_000 });
+    check(
+      "changed by the office meanwhile, that is said and nothing is sent over it",
+      sent.length === before && hoursOn(other) === "3" && hoursOn(today) === "6.5" && (await field(pg).inputValue()) === "5",
+      `${sent.length - before} sent, ${await field(pg).inputValue()}`,
+    );
+    await pg.getByRole("button", { name: "Gem", exact: true }).click();
+    check(
+      "saved then, both are there",
+      (await until(() => hoursOn(today) === "5")) && hoursOn(other) === "3",
+      `${hoursOn(today)}, ${hoursOn(other)}`,
+    );
+    await until(async () => (await onDevice(pg)).length === 0);
+
+    // Another person signs in on the phone: they are shown nothing of it, and send nothing.
+    offline = true;
+    await write(pg, "4");
+    await until(async () => (await onDevice(pg)).length === 1);
+    await pg.close();
+    offline = false;
+    who = { id: "u3", displayName: "Test Montør To" };
+    const quiet = sent.length;
+    pg = await phone();
+    await pg.waitForTimeout(1000);
+    check(
+      "another person on the same phone is shown none of them, sends none, and leaves them there",
+      (await field(pg).inputValue()) === "" && sent.length === quiet && (await onDevice(pg)).length === 1,
+      `${await field(pg).inputValue()} | ${sent.length - quiet} sent | ${(await onDevice(pg)).join(", ")}`,
+    );
+    await pg.close();
+
+    // Signing out with hours not sent asks, and a yes deletes them from the phone. Held back from being sent, as by a portal that fails.
+    who = { id: "u1", displayName: "Test Montør" };
+    await context.route(`${url}api/records/timesheet/**`, (route) =>
+      route.request().method() === "GET" ? route.fallback() : route.fulfill({ status: 503, json: { error: "unavailable" } }),
+    );
+    pg = await phone();
+    await until(async () => (await bar(pg)) !== "");
+    const leave = async (yes) => {
+      await pg.getByRole("button", { name: "Menu" }).first().click();
+      await pg.getByRole("menuitem", { name: "Log ud" }).click();
+      const asks = pg.getByRole("alertdialog");
+      await asks.waitFor({ timeout: 10_000 });
+      const says = await flat(asks);
+      await asks.getByRole("button", { name: yes ? "Log ud" : "Annullér" }).click();
+      return says;
+    };
+    const says = await leave(false);
+    await pg.waitForTimeout(300);
+    check(
+      "signing out with hours not sent asks first, and a no changes nothing",
+      /timer, der ikke er sendt/.test(says) && signedOut === 0 && (await onDevice(pg)).length === 1,
+      says,
+    );
+    const gone = pg.waitForEvent("framenavigated", { timeout: 10_000 });
+    await leave(true);
+    await gone;
+    await pg.locator(".day-card").waitFor({ timeout: 15_000 });
+    check(
+      "a yes signs out and leaves none on the phone",
+      signedOut === 1 && (await onDevice(pg)).length === 0,
+      `${signedOut} | ${(await onDevice(pg)).join(", ")}`,
+    );
+    await pg.close();
+    check("no page errors from the fitter's phone", errors.length === 0, errors.slice(0, 3).join(" | "));
+    await context.unroute(`${url}api/records/timesheet/**`);
+    await context.unroute(`${url}api/**`);
+  }
+
   // 8i. What the office shares (ADR-0010 amendments 7 and 8), with the portal's store stood in for: this browser's own orders, phases,
   // revised budgets and closes are sent nowhere until they are offered and it is asked for; then they are the office's beside a colleague's, who is
   // named. A colleague's save in between is kept beside the person's. A role that only reads is offered nothing to change, and a
@@ -3662,7 +3863,10 @@ async function child(url, fixtures) {
       unanswered.push(`${request.method()} ${where.pathname}`);
       return route.fulfill({ status: 404, json: { error: "not_found" } });
     });
+    // What the page still asks the portal for (the quotes, after a save) is answered before it is left: WebKit calls a request
+    // the reload cuts short a page error ("access control checks", main's CI on 2026-12-30).
     const again = async () => {
+      await settle();
       leaving.get(page)();
       await page.reload();
       await toList(page);
@@ -3842,6 +4046,7 @@ async function child(url, fixtures) {
       banners,
     );
     check("and the page asked the portal nothing these checks don't stand in for", unanswered.length === 0, unanswered.join(", "));
+    await settle();
     await context.unroute(`${url}api/**`);
     leaving.get(page)();
     await page.reload();

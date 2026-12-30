@@ -19,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu.tsx";
 import { Icon } from "../icons.tsx";
+import { askFirst } from "../lib/ask-first.ts";
 import { install, useInstall } from "../lib/install.ts";
 import {
   addDays,
@@ -59,6 +60,7 @@ import { type AwayDays, type Names, type RecordHead, type Records, type RecordsF
 import { useRecordsNews } from "../lib/records-news.ts";
 import type { KeptApproval } from "../lib/team-hours.ts";
 import { holdsUnsaved } from "../lib/unsaved.ts";
+import { dropHours, type Edit, type Edits, forgetHours, found as foundAgain, keepHours, keptHere } from "../lib/unsent-hours.ts";
 import { cn } from "../lib/utils.ts";
 import { SAME, SheetMessage, type SheetSaid, useRecordSheet } from "./as-sheet.tsx";
 import { CrewDocuments } from "./documents.tsx";
@@ -122,11 +124,6 @@ interface Approval {
   readonly period?: Period;
 }
 
-/** A month's changes not yet saved: the sheet as the person left it, and the days that differ from the saved one. */
-interface Edit {
-  readonly sheet: Sheet;
-  readonly touched: readonly string[];
-}
 type Undo = { readonly month: string; readonly date: string; readonly edit: Edit | undefined };
 
 /** Hours not saved yet, per person and who has them open (the person, or the office from Timer), kept while the app is
@@ -134,7 +131,7 @@ type Undo = { readonly month: string; readonly date: string; readonly edit: Edit
  * 2026-12-20 found the office's corrections lost without a word). Only months with a change are kept. */
 const keptHours = new Map<
   string,
-  { readonly name: string; readonly edits: Readonly<Record<string, Edit>>; readonly undos: readonly Undo[]; readonly reason: string }
+  { readonly name: string; readonly edits: Edits; readonly undos: readonly Undo[]; readonly reason: string }
 >();
 const keptAt = (orgId: string | null, person: string, office: boolean) => `${orgId ?? ""}|${office ? "office" : "self"}|${person}`;
 // Leaving the app while any are kept asks first, as the browser does.
@@ -170,8 +167,8 @@ export function officeUnsaved(
 
 type Status =
   | { readonly kind: "saving" }
-  /** No connection: saved by itself when there is one. */
-  | { readonly kind: "waiting" }
+  /** No connection: saved by itself when there is one. `kept`: on this device until then, also with the page closed. */
+  | { readonly kind: "waiting"; readonly kept: boolean }
   | { readonly kind: "saved"; readonly at: Date }
   | { readonly kind: "note"; readonly text: string }
   | { readonly kind: "error"; readonly text: string };
@@ -298,11 +295,87 @@ export function MyHoursView({
     };
   }, [orgId, waiting]);
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
+  // What was left here not saved, the last time this month was open (`keptHours`).
+  const keepAt = keptAt(orgId, person.id, office !== undefined);
+  const [kept] = useState(() => keptHours.get(keepAt));
+  // Why the office corrects the hours: asked for before each save, kept on the version.
+  const [reason, setReason] = useState(kept?.reason ?? "");
+  const reasonField = useRef<HTMLInputElement>(null);
+  const [edits, setEdits] = useState<Edits>(kept?.edits ?? {});
+  const [undos, setUndos] = useState<readonly Undo[]>(kept?.undos ?? []);
+  useEffect(() => {
+    if (Object.keys(edits).length === 0) keptHours.delete(keepAt);
+    else keptHours.set(keepAt, { name: person.name || person.id, edits, undos, reason });
+    askWhileKept();
+  }, [keepAt, person.name, person.id, edits, undos, reason]);
+  // As they are now, also for a save sent before the last of them was written.
+  const editsNow = useRef(edits);
+  editsNow.current = edits;
+  const [status, setStatus] = useState<Status | null>(null);
+  /** The month whose save met no connection, tried again until it is through. */
+  const [waits, setWaits] = useState<string | null>(null);
+
+  // The person's own hours are on their device until the portal has them, so a phone that closes the page while there is no
+  // connection loses none (lib/unsent-hours.ts). The organization they are kept under; null for the office and the demo.
+  const ownIn = office === undefined && orgId ? orgId : null;
+  const [onDevice, setOnDevice] = useState(false);
+  const months = useRef(new Set<string>());
+  useEffect(() => {
+    if (!ownIn) return;
+    for (const mo of months.current) {
+      if (edits[mo]) continue;
+      months.current.delete(mo);
+      void dropHours(ownIn, person.id, mo);
+    }
+    for (const [mo, edit] of Object.entries(edits)) {
+      months.current.add(mo);
+      void keepHours(ownIn, person.id, mo, edit).then(setOnDevice);
+    }
+  }, [ownIn, person.id, edits]);
+  /** What was left not saved, until the months it was written on are read again; and whether it has met them. */
+  const left = useRef<Promise<Edits> | null>(null);
+  const met = useRef(false);
+  /** Whether what waits is sent at once: it was left here the last time. */
+  const atOnce = useRef(false);
+  /** What was left not saved, on what the portal has now: it may have changed since, or been approved. */
+  const meet = (before: Edits, now: Extract<Loaded, { state: "ready" }>) => {
+    const open = (d: string) => !now.approvals.some((a) => a.approval.from <= d && d <= a.approval.to);
+    const next: Record<string, Edit> = {};
+    let note: string | null = null;
+    let send: string | null = null;
+    for (const [mo, mine] of Object.entries(before)) {
+      months.current.add(mo);
+      const newest = now.kept.get(mo);
+      const at = newest ? { sheet: newest.sheet, version: newest.head.version } : null;
+      // The person's own save since is no one else's; to the office, it is.
+      const got = foundAgain(mine, at, ownIn !== null && newest?.head.updatedBy === person.id, open);
+      if (got.kind === "saved") continue;
+      if (newest?.head.state === "approved") {
+        note = m.approvedMeanwhile;
+        continue;
+      }
+      if (got.edit) next[mo] = got.edit;
+      if (got.kind === "send") send ??= mo;
+      else note ??= got.approved ? m.approvedDays : office ? w.merged : m.merged;
+    }
+    setEdits(next);
+    setUndos((u) => u.filter((x) => next[x.month] === before[x.month]));
+    if (note) setStatus({ kind: "note", text: note });
+    else if (send && ownIn) {
+      atOnce.current = true;
+      setWaits(send);
+    }
+  };
   // The office's crews are taken as the month is opened: a new array on each of Timer's renders isn't a new read.
   // biome-ignore lint/correctness/useExhaustiveDependencies: office.work, as said.
   const read = useCallback(async (): Promise<Loaded | null> => {
     if (!records) return null;
-    const got = await readMine(records, person.id, office);
+    left.current ??= kept ? Promise.resolve(kept.edits) : ownIn ? keptHere(ownIn, person.id) : Promise.resolve({});
+    const [got, before] = await Promise.all([readMine(records, person.id, office), left.current]);
+    if (got.state === "ready" && !met.current) {
+      met.current = true;
+      meet(before, got);
+    }
     setLoaded(got);
     return got;
   }, [records, person.id]);
@@ -314,7 +387,7 @@ export function MyHoursView({
   // someone else changed.
   const writing = useRef(false);
   useRecordsNews(async () => {
-    if (!records || office) return;
+    if (!records || office || !met.current) return;
     const got = await readMine(records, person.id);
     if (got.state !== "ready") return;
     setLoaded((now) =>
@@ -334,25 +407,6 @@ export function MyHoursView({
   }, []);
   const [month, setMonth] = useState(() => (office?.date ?? today).slice(0, 7));
   const [date, setDate] = useState(() => office?.date ?? today);
-  // What was left here not saved, the last time this month was open (`keptHours`).
-  const keepAt = keptAt(orgId, person.id, office !== undefined);
-  const [kept] = useState(() => keptHours.get(keepAt));
-  // Why the office corrects the hours: asked for before each save, kept on the version.
-  const [reason, setReason] = useState(kept?.reason ?? "");
-  const reasonField = useRef<HTMLInputElement>(null);
-  const [edits, setEdits] = useState<Readonly<Record<string, Edit>>>(kept?.edits ?? {});
-  const [undos, setUndos] = useState<readonly Undo[]>(kept?.undos ?? []);
-  useEffect(() => {
-    if (Object.keys(edits).length === 0) keptHours.delete(keepAt);
-    else keptHours.set(keepAt, { name: person.name || person.id, edits, undos, reason });
-    askWhileKept();
-  }, [keepAt, person.name, person.id, edits, undos, reason]);
-  // As they are now, also for a save sent before the last of them was written.
-  const editsNow = useRef(edits);
-  editsNow.current = edits;
-  const [status, setStatus] = useState<Status | null>(null);
-  /** The month whose save met no connection, tried again until it is through. */
-  const [waits, setWaits] = useState<string | null>(null);
   useEffect(() => {
     if (status?.kind !== "saved") return;
     const timer = setTimeout(() => setStatus(null), 4000);
@@ -408,7 +462,9 @@ export function MyHoursView({
     if (changedDays(sheet, next).some((d) => cover(d) !== undefined)) return;
     if (!goesOn) setUndos((u) => [...u.slice(-49), { month, date, edit: edits[month] }]);
     const touched = changedDays(stored?.sheet ?? null, next);
-    setEdits(({ [month]: _, ...rest }) => (touched.length > 0 ? { ...rest, [month]: { sheet: next, touched } } : rest));
+    setEdits(({ [month]: _, ...rest }) =>
+      touched.length > 0 ? { ...rest, [month]: { sheet: next, touched, from: stored?.head.version ?? null } } : rest,
+    );
     if (status?.kind !== "saving") setStatus(null);
   };
   const base = () => sheet ?? emptySheet(person.id, person.name || person.id, month);
@@ -446,11 +502,11 @@ export function MyHoursView({
     setWaits(null);
     // The hours written while these were on their way stay, still to be saved, and Fortryd takes back no further than what
     // is saved now.
-    const settled = (sheet: Sheet) => {
+    const settled = (sheet: Sheet, from: number) => {
       const onto = (e: Edit | undefined): Edit | undefined => {
         const now = e?.sheet ?? kept?.sheet ?? empty;
         const touched = changedDays(sheet, now);
-        return touched.length > 0 ? { sheet: now, touched } : undefined;
+        return touched.length > 0 ? { sheet: now, touched, from } : undefined;
       };
       setEdits(({ [mo]: now, ...rest }) => {
         const left = onto(now);
@@ -463,7 +519,7 @@ export function MyHoursView({
     if (result.ok) {
       const head = result.value.record;
       setLoaded((now) => (now.state === "ready" ? { ...now, kept: new Map(now.kept).set(mo, { head, sheet: edit.sheet }) } : now));
-      settled(edit.sheet);
+      settled(edit.sheet, head.version);
       return;
     }
     const failure = result.failure;
@@ -481,7 +537,7 @@ export function MyHoursView({
       const newest = again?.state === "ready" ? again.kept.get(mo) : undefined;
       // What was sent is what is there: it was saved the first time, and only the answer was lost.
       if (newest && newest.head.state !== "approved" && changedDays(newest.sheet, edit.sheet).length === 0) {
-        settled(newest.sheet);
+        settled(newest.sheet, newest.head.version);
         return;
       }
       if (again?.state === "ready" && ((newest && newest.head.state !== "approved") || (periodApproved && !newest))) {
@@ -490,8 +546,10 @@ export function MyHoursView({
         const mine = editsNow.current[mo] ?? edit;
         const next = merged(from, mine.sheet, new Set(mine.touched.filter(open)));
         const touched = changedDays(newest?.sheet ?? null, next);
-        setEdits(({ [mo]: _, ...rest }) => (touched.length > 0 ? { ...rest, [mo]: { sheet: next, touched } } : rest));
-        setStatus({ kind: "note", text: mine.touched.every(open) ? m.merged : m.approvedDays });
+        setEdits(({ [mo]: _, ...rest }) =>
+          touched.length > 0 ? { ...rest, [mo]: { sheet: next, touched, from: newest?.head.version ?? null } } : rest,
+        );
+        setStatus({ kind: "note", text: mine.touched.every(open) ? (office ? w.merged : m.merged) : m.approvedDays });
         return;
       }
       if (newest) {
@@ -552,7 +610,8 @@ export function MyHoursView({
   const waitingFor = waits !== null && edits[waits] !== undefined ? waits : null;
   useEffect(() => {
     if (waitingFor === null) return;
-    let gap = AGAIN_FIRST;
+    let gap = atOnce.current ? 0 : AGAIN_FIRST;
+    atOnce.current = false;
     let timer = 0;
     const again = () => {
       if (document.visibilityState === "visible") void keys.current.save(waitingFor, true);
@@ -560,7 +619,7 @@ export function MyHoursView({
     const later = () => {
       timer = window.setTimeout(() => {
         again();
-        gap = Math.min(gap * 2, AGAIN_MOST);
+        gap = Math.min(Math.max(gap * 2, AGAIN_FIRST), AGAIN_MOST);
         later();
       }, gap);
     };
@@ -722,7 +781,7 @@ export function MyHoursView({
             t={t}
             lang={lang}
             unsaved={unsaved}
-            status={status ?? (waitingFor === null ? null : { kind: "waiting" })}
+            status={status ?? (waitingFor === null ? null : { kind: "waiting", kept: onDevice })}
             canUndo={undos.length > 0}
             undo={undo}
             save={() => void save()}
@@ -1485,7 +1544,9 @@ function SaveBar({
     status?.kind === "saving"
       ? m.saving
       : status?.kind === "waiting"
-        ? m.waiting
+        ? status.kept
+          ? m.waitingKept
+          : m.waiting
         : status?.kind === "saved"
           ? fill(m.saved, { time: clock(lang, status.at) })
           : status?.kind === "note" || status?.kind === "error"
@@ -1567,14 +1628,24 @@ export function FitterApp({
   const m = t.myHours;
   const installs = useInstall();
   const [failed, setFailed] = useState(false);
-  const signOut = () => {
+  const signOut = async () => {
     setFailed(false);
-    void import("../lib/web/portal.ts")
-      .then((portal) => portal.signOut())
-      .then(
-        () => window.location.assign("/"),
-        (e: unknown) => (e === "signed-out" ? window.location.assign("/") : setFailed(true)),
-      );
+    // Signed out, nothing of theirs is left on the phone: with hours not sent yet, that is asked about first.
+    const own = keptHours.get(keptAt(orgId, person.id, false));
+    if (own && !(await askFirst({ text: m.signOutUnsent, action: m.signOut, cancel: t.portal.cancel }))) return;
+    try {
+      await (await import("../lib/web/portal.ts")).signOut();
+    } catch (e) {
+      // Signed out already is what was wanted.
+      if (e !== "signed-out") {
+        setFailed(true);
+        return;
+      }
+    }
+    await forgetHours(person.id);
+    keptHours.clear();
+    askWhileKept();
+    window.location.assign("/");
   };
   return (
     <div className="fitter-app min-h-screen">
@@ -1620,7 +1691,7 @@ export function FitterApp({
               <DropdownMenuLabel className="truncate font-normal text-ink-3 text-note">
                 {person.name} · {t.portal.roles.fitter}
               </DropdownMenuLabel>
-              {demo ? null : <DropdownMenuItem onSelect={signOut}>{m.signOut}</DropdownMenuItem>}
+              {demo ? null : <DropdownMenuItem onSelect={() => void signOut()}>{m.signOut}</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
