@@ -118,6 +118,9 @@ through one seam, `apps/desktop/src/lib/ipc.ts`. The core's reading of Budgetark
   IndexedDB, the Cache API, a service worker or the HTTP cache. A test fails if any appears there after a
   session.
 - **No offline shell:** there is no service worker that would serve the app without a session.
+  - The web build can be installed as an app of its own (2026-12-30): a manifest and three icons, with no service
+    worker, so it opens on the portal as a tab does. The portal serves them with the sign-in page's files, to anyone:
+    they hold Omnie's name and mark.
 - **What reaches Omnie:** Budgetarks and e-conomic's figures are never sent to Omnie. The portal's server sees
   who signed in and the requests to Connect, and nothing else. At ADR-0008 step 6, Omnie's own records (approved
   budgets and the audit trail) would move to the Project server, as on the desktop.

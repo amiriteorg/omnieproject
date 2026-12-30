@@ -6,6 +6,8 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **Omnie as an app.** From Chrome or Edge it is installed with one press, in Indstillinger or a fitter's menu: a window of its own on a computer, an icon
+  on a phone. On an iPhone or iPad the same place says how. The bar over it follows the light or dark theme.
 - **Nothing typed while Omnie saves is lost.** What was written between ⌘S and the answer was thrown away, in an estimate, a budget, a payment plan, a
   stade, a change order and a fitter's hours: the slower the connection, the more. It stays, still to be saved. In Kalkyle a figure and Enter goes on to the
   next line at once, however fast they are typed, and one that couldn't be saved says so in its cell. A new estimate left while it is being saved is there

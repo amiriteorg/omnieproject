@@ -138,6 +138,8 @@ function openAt(): Place {
 // before the glass world wrote "omnie.theme" on every start, so a stored "dark" there was no choice; it is not read.)
 // public/theme.js reads the same key to set the theme before the first paint.
 const THEME_KEY = "omnie.theme.chosen";
+/** --ground (index.css) for the bar over the installed app; public/theme.js has the dark one too. */
+const GROUND: Readonly<Record<Theme, string>> = { light: "#f0f1f4", dark: "#0b0c0e" };
 
 // Light by default, as the icon is; dark is the same glass at night, remembered once chosen.
 
@@ -551,6 +553,7 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", GROUND[theme]);
   }, [theme]);
   const chooseTheme = useCallback((next: Theme) => {
     setTheme(next);

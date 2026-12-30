@@ -165,6 +165,21 @@ try {
     "the .wasm file is application/wasm with the same headers",
     wasm ? JSON.stringify(wasm.headers()) : "no .wasm in the build",
   );
+  // What installs Omnie as an app, asked for without the session as a browser may; the app names it there too.
+  const nobody = (await browser.newContext({ ignoreHTTPSErrors: true })).request;
+  const manifest = await nobody.get(`${origin}/_portal/app.webmanifest`);
+  const icons = (await manifest.json()).icons.map((i) => new URL(i.src, manifest.url()).pathname);
+  const got = await Promise.all(icons.map(async (path) => (await nobody.get(origin + path)).headers()["content-type"]));
+  const named = await (await one.page.request.get(`${origin}/`)).text();
+  check(
+    manifest.headers()["content-type"].startsWith("application/manifest+json") &&
+      icons.length === 3 &&
+      icons.every((path) => path.startsWith("/_portal/")) &&
+      got.every((type) => type === "image/png") &&
+      named.includes('<link rel="manifest" href="/_portal/app.webmanifest"'),
+    "the app's manifest and its icons are served without a session, from the sign-in page's place",
+    `${manifest.headers()["content-type"]} | ${icons.join(" ")} | ${got.join(" ")}`,
+  );
   const signinPage = await (await browser.newContext({ ignoreHTTPSErrors: true })).request.get(`${origin}/_portal/signin.html`);
   check(
     headerOk(signinPage) && signinPage.headers()["cache-control"] === "no-store",

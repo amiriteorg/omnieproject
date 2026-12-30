@@ -596,7 +596,7 @@ round for what is pressed (buttons, segments). Bars are 6px tall in lists and 8p
   on light, near white on dark, on no tile, with no contour, shadow or gradient. 24px in the shell, beside the company's name,
   which leaves out A/S or ApS (a tooltip and a screen reader have it whole). **No wordmark** (the owner, 2026-12-22: "let's not
   really use the omnie wordmark"): "Omnie" is a word in a sentence, never set beside the mark. The app's icon and the home
-  screen's are white on a near-black tile. In a browser's tab, `public/omnie-tab.svg`: the same six lines, each a whole pixel.
+  screen's are white on a near-black tile; installed from the web, the bar over it is `--ground`. In a browser's tab, `public/omnie-tab.svg`: the same six lines, each a whole pixel.
 - **Ring:** an open ring on the icons' 24 units, the mark's centre. It turns while something is read or awaited; still, it
   says that something isn't there yet.
 

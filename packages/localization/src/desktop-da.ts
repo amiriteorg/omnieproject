@@ -3467,6 +3467,8 @@ export const desktopDa: DesktopUi = {
       "period-approved": "Dagen er i en godkendt periode og kan ikke ændres.",
     },
   },
+  /** Omnie as an app of its own (lib/install.ts); iOS's own words for the way there. */
+  install: { title: "Omnie som app", install: "Installér", omnie: "Installér Omnie", byHand: "Del → Føj til hjemmeskærm" },
   myHours: {
     title: "Mine timer",
     reading: "Henter dine timer …",

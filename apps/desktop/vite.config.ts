@@ -31,6 +31,34 @@ function demoHeaders(): Plugin {
   };
 }
 
+/** What installs the web build as an app of its own (a window on a computer, a home screen's icon): its manifest, named in
+ * index.html. No service worker: nothing opens without a session (ADR-0009 decision 3). The portal serves both the manifest and
+ * its icons with the sign-in page, as a browser may ask for them without the session (apps/portal/scripts/build.ts). */
+function installable(demo: boolean): Plugin {
+  const name = demo ? "Omnie demo" : "Omnie";
+  const icon = (file: string, size: number, purpose: string) => ({ src: file, sizes: `${size}x${size}`, type: "image/png", purpose });
+  const manifest = {
+    id: "/",
+    name,
+    short_name: name,
+    lang: "da",
+    start_url: "/",
+    scope: "/",
+    display: "standalone",
+    background_color: "#f0f1f4",
+    theme_color: "#f0f1f4",
+    icons: [icon("app-192.png", 192, "any"), icon("app-512.png", 512, "any"), icon("app-mask-512.png", 512, "maskable")],
+  };
+  return {
+    name: "omnie-installable",
+    apply: "build",
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: "app.webmanifest", source: JSON.stringify(manifest) });
+    },
+    transformIndexHtml: () => [{ tag: "link", attrs: { rel: "manifest", href: "/app.webmanifest" }, injectTo: "head" }],
+  };
+}
+
 // The app's version, as the bundle the release builds says it (tauri.conf.json), for Indstillinger → Om Omnie.
 const tauri = JSON.parse(readFileSync(new URL("./src-tauri/tauri.conf.json", import.meta.url), "utf8")) as { version: string };
 
@@ -73,7 +101,7 @@ export default defineConfig(({ mode }) => {
   const transport = demo ? "./src/lib/transport/demo.ts" : web ? "./src/lib/transport/web.ts" : "./src/lib/transport/tauri.ts";
   const first = oneFirstFile();
   return {
-    plugins: [react(), tailwindcss(), first.plugin, ...(demo ? [demoHeaders()] : [])],
+    plugins: [react(), tailwindcss(), first.plugin, ...(web ? [installable(demo)] : []), ...(demo ? [demoHeaders()] : [])],
     resolve: {
       alias: {
         "@": fileURLToPath(new URL("./src", import.meta.url)),
