@@ -4042,6 +4042,7 @@ const EN = {
     approvedMeanwhile: "The month was approved meanwhile, so your changes aren't saved. Talk to the office.",
     approvedDays: "Some of the days were approved meanwhile. They stay as approved; the rest is on top: look it over, and save again.",
     offline: "Not saved: no connection. Your hours are still here, so try again in a moment.",
+    waiting: "Not saved yet. It will be, once there is a connection.",
   },
   teamHours: {
     tiles: { late: "{month} not approved", waiting: "Not approved" },

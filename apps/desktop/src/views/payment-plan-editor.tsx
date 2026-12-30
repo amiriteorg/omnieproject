@@ -19,6 +19,7 @@ import { ScrollX } from "../components/scroll-x.tsx";
 import { Ring } from "../components/shell/mark.tsx";
 import { errorText } from "../components.tsx";
 import { Icon } from "../icons.tsx";
+import { afterSave, settleDraft } from "../lib/after-save.ts";
 import { plain } from "../lib/calculation.ts";
 import type { KeptChangeOrder } from "../lib/change-order.ts";
 import { api, errorCode } from "../lib/ipc.ts";
@@ -410,8 +411,14 @@ export function PaymentPlanEditor({
     setHead(done.value.record);
     setNames((n) => ({ ...n, ...done.value.names }));
     setSaved(now);
-    setWorking(now);
-    setSaveNote("");
+    setWorking((w) => afterSave(w, working, now));
+    setSaveNote((n) => (n === note ? "" : n));
+    settleDraft(drafts, planDraftKey(stored), working, now, (left) => {
+      const at = done.value.record;
+      const opened: OpenedPlan = { kind: "stored", id: at.id };
+      return [planDraftKey(opened), { opened, from: { id: at.id, version: at.version }, working: left }];
+    });
+    guard();
     setVersions(null);
     setMessage({ text: done.value.record.version === 1 ? c.created : fill(c.saved, { version: done.value.record.version }) });
     changed(done.value.record.id);

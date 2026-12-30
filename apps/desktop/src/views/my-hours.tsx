@@ -170,9 +170,15 @@ export function officeUnsaved(
 
 type Status =
   | { readonly kind: "saving" }
+  /** No connection: saved by itself when there is one. */
+  | { readonly kind: "waiting" }
   | { readonly kind: "saved"; readonly at: Date }
   | { readonly kind: "note"; readonly text: string }
   | { readonly kind: "error"; readonly text: string };
+
+/** Without a connection a save is tried again after this long, then after twice as long each time, up to a minute (ms). */
+const AGAIN_FIRST = 4_000;
+const AGAIN_MOST = 60_000;
 
 /** Hours in the language's way, "7,5 t" / "7.5 h". */
 const hoursText = (t: DesktopUi, lang: Lang, q: number) => fill(t.hours.unit, { hours: number(lang, q) });
@@ -341,7 +347,12 @@ export function MyHoursView({
     else keptHours.set(keepAt, { name: person.name || person.id, edits, undos, reason });
     askWhileKept();
   }, [keepAt, person.name, person.id, edits, undos, reason]);
+  // As they are now, also for a save sent before the last of them was written.
+  const editsNow = useRef(edits);
+  editsNow.current = edits;
   const [status, setStatus] = useState<Status | null>(null);
+  /** The month whose save met no connection, tried again until it is through. */
+  const [waits, setWaits] = useState<string | null>(null);
   useEffect(() => {
     if (status?.kind !== "saved") return;
     const timer = setTimeout(() => setStatus(null), 4000);
@@ -411,30 +422,48 @@ export function MyHoursView({
     setStatus(null);
   };
 
-  const save = async () => {
-    const edit = edits[month];
-    if (!records || !edit || saving) return;
+  const sending = useRef(false);
+  /** Saves the month `mo`. `quiet`: tried again by itself, so nothing is said until it is through. */
+  const save = async (mo = month, quiet = false) => {
+    const edit = editsNow.current[mo];
+    if (!records || !edit || sending.current) return;
     if (office && reason.trim() === "") {
       setStatus({ kind: "error", text: w.reasonNeeded });
       reasonField.current?.focus();
       return;
     }
-    setStatus({ kind: "saving" });
+    sending.current = true;
+    if (!quiet) setStatus({ kind: "saving" });
+    const kept = ready?.kept.get(mo) ?? null;
+    const empty = emptySheet(person.id, person.name || person.id, mo);
+    const steps = new Set(undos);
     const name = edit.sheet.name || person.name || person.id;
-    const draft = { title: fill(m.recordTitle, { name, month }), project: null, body: edit.sheet, note: office ? reason.trim() : null };
-    const result = stored
-      ? await records.save("timesheet", stored.head.id, stored.head.version, draft)
+    const draft = { title: fill(m.recordTitle, { name, month: mo }), project: null, body: edit.sheet, note: office ? reason.trim() : null };
+    const result = kept
+      ? await records.save("timesheet", kept.head.id, kept.head.version, draft)
       : await records.create("timesheet", draft);
-    const drop = () => {
-      setEdits(({ [month]: _, ...rest }) => rest);
-      setUndos((u) => u.filter((x) => x.month !== month));
+    sending.current = false;
+    setWaits(null);
+    // The hours written while these were on their way stay, still to be saved, and Fortryd takes back no further than what
+    // is saved now.
+    const settled = (sheet: Sheet) => {
+      const onto = (e: Edit | undefined): Edit | undefined => {
+        const now = e?.sheet ?? kept?.sheet ?? empty;
+        const touched = changedDays(sheet, now);
+        return touched.length > 0 ? { sheet: now, touched } : undefined;
+      };
+      setEdits(({ [mo]: now, ...rest }) => {
+        const left = onto(now);
+        return left ? { ...rest, [mo]: left } : rest;
+      });
+      setUndos((u) => u.filter((x) => x.month !== mo || !steps.has(x)).map((x) => (x.month === mo ? { ...x, edit: onto(x.edit) } : x)));
+      setReason((now) => (now === reason ? "" : now));
+      setStatus({ kind: "saved", at: new Date() });
     };
     if (result.ok) {
       const head = result.value.record;
-      setLoaded((now) => (now.state === "ready" ? { ...now, kept: new Map(now.kept).set(month, { head, sheet: edit.sheet }) } : now));
-      drop();
-      setReason("");
-      setStatus({ kind: "saved", at: new Date() });
+      setLoaded((now) => (now.state === "ready" ? { ...now, kept: new Map(now.kept).set(mo, { head, sheet: edit.sheet }) } : now));
+      settled(edit.sheet);
       return;
     }
     const failure = result.failure;
@@ -449,21 +478,34 @@ export function MyHoursView({
       (failure.code === "bad-basis" && failure.problem === "timesheet-exists")
     ) {
       const again = await read();
-      const newest = again?.state === "ready" ? again.kept.get(month) : undefined;
+      const newest = again?.state === "ready" ? again.kept.get(mo) : undefined;
+      // What was sent is what is there: it was saved the first time, and only the answer was lost.
+      if (newest && newest.head.state !== "approved" && changedDays(newest.sheet, edit.sheet).length === 0) {
+        settled(newest.sheet);
+        return;
+      }
       if (again?.state === "ready" && ((newest && newest.head.state !== "approved") || (periodApproved && !newest))) {
         const open = (d: string) => !again.approvals.some((a) => a.approval.from <= d && d <= a.approval.to);
-        const from = newest?.sheet ?? emptySheet(person.id, person.name || person.id, month);
-        const next = merged(from, edit.sheet, new Set(edit.touched.filter(open)));
+        const from = newest?.sheet ?? empty;
+        const mine = editsNow.current[mo] ?? edit;
+        const next = merged(from, mine.sheet, new Set(mine.touched.filter(open)));
         const touched = changedDays(newest?.sheet ?? null, next);
-        setEdits(({ [month]: _, ...rest }) => (touched.length > 0 ? { ...rest, [month]: { sheet: next, touched } } : rest));
-        setStatus({ kind: "note", text: edit.touched.every(open) ? m.merged : m.approvedDays });
+        setEdits(({ [mo]: _, ...rest }) => (touched.length > 0 ? { ...rest, [mo]: { sheet: next, touched } } : rest));
+        setStatus({ kind: "note", text: mine.touched.every(open) ? m.merged : m.approvedDays });
         return;
       }
       if (newest) {
-        drop();
+        setEdits(({ [mo]: _, ...rest }) => rest);
+        setUndos((u) => u.filter((x) => x.month !== mo));
         setStatus({ kind: "note", text: m.approvedMeanwhile });
         return;
       }
+    }
+    // The office's correction has its reason, and is sent by the one who gave it.
+    if (failure.code === "network" && !office) {
+      setStatus((now) => (now?.kind === "saving" ? null : now));
+      setWaits(mo);
+      return;
     }
     setStatus({ kind: "error", text: failure.code === "network" ? m.offline : said(t, failure) });
   };
@@ -504,6 +546,33 @@ export function MyHoursView({
     document.addEventListener("visibilitychange", away);
     return () => document.removeEventListener("visibilitychange", away);
   }, [self]);
+
+  // No connection when it was to be saved: tried again when the phone says there is one or is taken out again, and by itself
+  // in between, as a phone with a bad connection says nothing.
+  const waitingFor = waits !== null && edits[waits] !== undefined ? waits : null;
+  useEffect(() => {
+    if (waitingFor === null) return;
+    let gap = AGAIN_FIRST;
+    let timer = 0;
+    const again = () => {
+      if (document.visibilityState === "visible") void keys.current.save(waitingFor, true);
+    };
+    const later = () => {
+      timer = window.setTimeout(() => {
+        again();
+        gap = Math.min(gap * 2, AGAIN_MOST);
+        later();
+      }, gap);
+    };
+    later();
+    window.addEventListener("online", again);
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("online", again);
+      document.removeEventListener("visibilitychange", again);
+    };
+  }, [waitingFor]);
 
   // The month worked in as a spreadsheet, the office's only: a fitter has their hours and no more.
   const [sheetSaid, setSheetSaid] = useState<SheetSaid | null>(null);
@@ -653,7 +722,7 @@ export function MyHoursView({
             t={t}
             lang={lang}
             unsaved={unsaved}
-            status={status}
+            status={status ?? (waitingFor === null ? null : { kind: "waiting" })}
             canUndo={undos.length > 0}
             undo={undo}
             save={() => void save()}
@@ -1415,13 +1484,15 @@ function SaveBar({
   const text: ReactNode =
     status?.kind === "saving"
       ? m.saving
-      : status?.kind === "saved"
-        ? fill(m.saved, { time: clock(lang, status.at) })
-        : status?.kind === "note" || status?.kind === "error"
-          ? status.text
-          : unsaved === 1
-            ? m.unsavedOne
-            : fill(m.unsaved, { count: unsaved });
+      : status?.kind === "waiting"
+        ? m.waiting
+        : status?.kind === "saved"
+          ? fill(m.saved, { time: clock(lang, status.at) })
+          : status?.kind === "note" || status?.kind === "error"
+            ? status.text
+            : unsaved === 1
+              ? m.unsavedOne
+              : fill(m.unsaved, { count: unsaved });
   return (
     <div
       className={cn(

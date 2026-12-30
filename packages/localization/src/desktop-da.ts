@@ -3526,6 +3526,7 @@ export const desktopDa: DesktopUi = {
     approvedMeanwhile: "Måneden blev godkendt imens, så dine ændringer er ikke gemt. Tal med kontoret.",
     approvedDays: "Nogle af dagene blev godkendt imens. De står som godkendt; resten er lagt oven på: se efter, og gem igen.",
     offline: "Ikke gemt: ingen forbindelse. Dine timer er her stadig, så prøv igen om lidt.",
+    waiting: "Ikke gemt endnu. Gemmes, når der er forbindelse.",
   },
   teamHours: {
     tiles: { late: "{month} ikke godkendt", waiting: "Ikke godkendt" },

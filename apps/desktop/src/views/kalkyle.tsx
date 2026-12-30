@@ -191,8 +191,27 @@ export function KalkylePanel({
     const line = lines.find((l) => l.source.number === ref.number && l.source.name === ref.name);
     if (line) document.getElementById(`${idOf(line)}-${lastStep.current}`)?.focus();
   };
+  // What is typed in a cell is saved while the person is on their way to the next, as in a sheet: it stands in its cell from
+  // the first, and one that couldn't be saved stays there and says why.
+  const [sent, setSent] = useState<ReadonlyMap<string, Sent>>(NONE_SENT);
+  const send = (key: string, ...[now, save]: Parameters<Send>) => {
+    if (!now || !save) return setSent((was) => new Map([...was].filter(([k]) => k !== key)));
+    setSent((was) => new Map(was).set(key, now));
+    void save().then((why) =>
+      setSent((was) => {
+        // Written again since: that one answers for itself.
+        if (was.get(key) !== now) return was;
+        const all = new Map(was);
+        if (why) all.set(key, { ...now, why });
+        else all.delete(key);
+        return all;
+      }),
+    );
+  };
   const cell = (line: KalkyleLine, step: Typed, more?: string): ReactNode => (
     <EditCell
+      sent={sent.get(`${idOf(line)}-${step}`)}
+      send={(now, save) => send(`${idOf(line)}-${step}`, now, save)}
       t={t}
       lang={lang}
       line={line}
@@ -343,6 +362,8 @@ function EditCell({
   lang,
   line,
   step,
+  sent,
+  send,
   id,
   open,
   openIt,
@@ -356,6 +377,8 @@ function EditCell({
   lang: Lang;
   line: KalkyleLine;
   step: Typed;
+  sent: Sent | undefined;
+  send: Send;
   id: string;
   open: boolean;
   /** Opens it; null where the line can't be edited. */
@@ -369,14 +392,28 @@ function EditCell({
   className?: string | undefined;
 }) {
   const w = t.kalkyle;
-  const value = line.cells[step];
+  const value: SheetValue = sent?.amount ? { state: "amount", amount: sent.amount } : line.cells[step];
   const shown = <Figure t={t} lang={lang} value={value} signed={step === "correction"} />;
   if (openIt === null) return <span className={cn("tabular-nums", className)}>{shown}</span>;
   const label = lineLabel(line.source);
   if (open) {
-    return <EditField t={t} lang={lang} line={line} step={step} label={label} done={done} away={away} who={who} editing={editing} />;
+    return (
+      <EditField
+        t={t}
+        lang={lang}
+        line={line}
+        step={step}
+        label={label}
+        sent={sent}
+        send={send}
+        done={done}
+        away={away}
+        who={who}
+        editing={editing}
+      />
+    );
   }
-  return (
+  const button = (
     <button
       type="button"
       id={`${id}-${step}`}
@@ -390,7 +427,33 @@ function EditCell({
       {shown}
     </button>
   );
+  if (!sent?.why) return button;
+  return (
+    <span className="inline-grid justify-items-end text-bad">
+      {button}
+      <Refused>{errorText(t, sent.why)}</Refused>
+    </span>
+  );
 }
+
+/** Why a cell isn't saved, under it. */
+function Refused({ children }: { children: ReactNode }) {
+  return (
+    <span role="alert" className="mt-2 max-w-[180px] whitespace-normal text-note text-bad">
+      {children}
+    </span>
+  );
+}
+
+/** What was typed in a cell and is on its way, or couldn't be saved (`why`): its amount, null where it was emptied. */
+interface Sent {
+  readonly text: string;
+  readonly amount: string | null;
+  readonly why: string | null;
+}
+/** Sends it to be saved; null lets go of one that couldn't be. */
+type Send = (now: Sent | null, save?: () => Promise<string | null>) => void;
+const NONE_SENT: ReadonlyMap<string, Sent> = new Map();
 
 function EditField({
   t,
@@ -398,6 +461,8 @@ function EditField({
   line,
   step,
   label,
+  sent,
+  send,
   done,
   away,
   who,
@@ -408,6 +473,8 @@ function EditField({
   line: KalkyleLine;
   step: Typed;
   label: string;
+  sent: Sent | undefined;
+  send: Send;
   done: (move: -1 | 0 | 1) => void;
   away: () => void;
   who: ProjectId;
@@ -418,49 +485,46 @@ function EditField({
   const [first] = useState(() =>
     value.state === "amount" && !(step === "correction" && zero(value)) ? amountForInput(value.amount, lang) : "",
   );
-  const [text, setText] = useState(first);
-  const [problem, setProblem] = useState<string | null>(null);
+  // One that couldn't be saved is opened as it was typed.
+  const [text, setText] = useState(sent?.text ?? first);
+  const [problem, setProblem] = useState<string | null>(sent?.why ? errorText(t, sent.why) : null);
   const field = useRef<HTMLInputElement>(null);
-  // Said once: the blur after Enter, or a save still under way, is no second save.
-  const saving = useRef(false);
+  // Said once: the blur after Enter is no second save.
+  const closed = useRef(false);
   useEffect(() => {
     field.current?.focus({ preventScroll: true });
     field.current?.select();
     field.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, []);
-  const refuse = (why: string) => {
-    saving.current = false;
-    setProblem(why);
-  };
-  const commit = async (finish: () => void) => {
-    if (saving.current) return;
-    saving.current = true;
-    if (text.trim() === first) return finish();
+  const commit = (finish: () => void) => {
+    if (closed.current) return;
     const { source } = line;
     const own = sheetFigure(source) ?? null;
     const back = async () => (source.edit ? editing.remove(who.project, lineRef(source), label) : null);
-    let failed: string | null;
-    if (text.trim() === "") failed = await back();
-    else {
+    if (text.trim() === "" && (first !== "" || sent?.why)) send({ text: "", amount: null, why: null }, back);
+    else if (text.trim() !== first || sent?.why) {
       const typed = parseTypedNumber(text.replace(/^\s*\+/, ""), lang, { whole: 12, decimals: 2, negative: step === "correction" });
-      if (!typed.ok) return refuse(t.adjust.problems[typed.problem]);
+      if (!typed.ok) return setProblem(t.adjust.problems[typed.problem]);
       const revised = revisedBy(step, typed.amount, line.cells.project);
-      if (revised === null) return refuse(w.belowZero);
-      failed = revised === own ? await back() : await editing.set(who, lineRef(source), revised, source.edit?.edit.note ?? "", own, label);
+      if (revised === null) return setProblem(w.belowZero);
+      send({ text: text.trim(), amount: typed.amount, why: null }, () =>
+        revised === own ? back() : editing.set(who, lineRef(source), revised, source.edit?.edit.note ?? "", own, label),
+      );
     }
-    if (failed) return refuse(errorText(t, failed));
+    closed.current = true;
     finish();
   };
   const key = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
-      saving.current = true;
+      closed.current = true;
+      if (sent?.why) send(null);
       done(0);
     } else if (e.key === "Enter" || e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       const move = e.key === "ArrowUp" || (e.key === "Enter" && e.shiftKey) ? -1 : 1;
-      void commit(() => done(move));
+      commit(() => done(move));
     }
   };
   return (
@@ -479,14 +543,10 @@ function EditField({
           setProblem(null);
         }}
         onKeyDown={key}
-        onBlur={() => void commit(away)}
+        onBlur={() => commit(away)}
         className={cn(FIELD, "-my-1 -mr-2 h-[32px] w-[116px] px-2 text-right tabular-nums pointer-coarse:h-[44px]")}
       />
-      {problem ? (
-        <span role="alert" className="mt-2 max-w-[180px] whitespace-normal text-note text-bad">
-          {problem}
-        </span>
-      ) : null}
+      {problem ? <Refused>{problem}</Refused> : null}
     </span>
   );
 }
