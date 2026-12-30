@@ -217,13 +217,9 @@ async fn a_slow_answer_times_out() {
 
 #[tokio::test]
 async fn no_server_is_a_network_error() {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = listener.local_addr().unwrap().port();
-    drop(listener);
-    let error = client(&format!("http://127.0.0.1:{port}"))
-        .list_connections()
-        .await
-        .unwrap_err();
+    // Port 1 is never one the system hands out, as a port let go of is: that could be another test's server by the time
+    // it is asked.
+    let error = client("http://127.0.0.1:1").list_connections().await.unwrap_err();
     assert_eq!((error.code, error.status), (ConnectErrorCode::Network, None));
 }
 
