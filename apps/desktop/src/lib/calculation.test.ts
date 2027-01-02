@@ -255,6 +255,9 @@ describe("typing it fast", () => {
     // A budget line the calculation doesn't have isn't brought along.
     const elsewhere = setBudgetLines(c, [{ number: "2", name: "Montage" }]);
     expect(describeLine(elsewhere, blank, "Værn", knownItems([c]))).toEqual({ text: "Værn", unit: "stk", unitCost: "1550" });
+    // It goes on the one its words name instead: the last estimate was made before the firm's own lines were there.
+    const named = setBudgetLines(c, [{ number: "14", name: "Værn og glas" }]);
+    expect(describeLine(named, blank, "Værn", knownItems([c]))).toEqual({ text: "Værn", unit: "stk", unitCost: "1550", budgetLine: "14" });
   });
 
   it("a new line is as the one above it; a new type's name is the next letter", () => {

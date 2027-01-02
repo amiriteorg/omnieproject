@@ -494,12 +494,9 @@ export function describeLine(
 ): Partial<{ text: string; unit: string; unitCost: string; budgetLine: string | null }> {
   if (line.kind !== "item" || line.unitCost !== "0") return { text };
   const found = known.get(itemKey(text));
-  if (!found) {
-    const named = budgetLineFor(c.budgetLines, text);
-    return named === null ? { text } : { text, budgetLine: named };
-  }
-  const onLine = found.budgetLine !== null && c.budgetLines.some((b) => b.number === found.budgetLine);
-  return { text, unit: found.unit, unitCost: found.unitCost, ...(onLine ? { budgetLine: found.budgetLine } : {}) };
+  // One typed before in an estimate without these budget lines is on none of them, and goes on the one it names too.
+  const onLine = c.budgetLines.some((b) => b.number === found?.budgetLine) ? found?.budgetLine : budgetLineFor(c.budgetLines, text);
+  return { text, ...(found ? { unit: found.unit, unitCost: found.unitCost } : {}), ...(onLine ? { budgetLine: onLine } : {}) };
 }
 
 /** A new line for a type, as the one above it: its unit and budget line, so a run of similar lines is typed, not set. */
