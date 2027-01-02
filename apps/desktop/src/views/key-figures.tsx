@@ -26,6 +26,7 @@ import { portfolioMonthsTable } from "../lib/export.ts";
 import { currentMonth } from "../lib/finances.ts";
 import {
   along,
+  coverage,
   type DgAxis,
   dgAxis,
   FELL_POINTS,
@@ -630,6 +631,7 @@ export function KeyFiguresView({
             moved={now.moved}
             invoicedShare={now.invoicedShare}
             margins={m.rows}
+            coverage={coverage(m, projects)}
             flow={flow}
             hits={hits}
             finances={sums}

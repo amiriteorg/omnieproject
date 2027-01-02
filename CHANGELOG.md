@@ -11,6 +11,16 @@ repository on GitHub starts its own numbering.
   reads three projects at a time. Four people opening Omnie in the same minute no longer see different figures for the same project.
 - **A project stays open when e-conomic gets it.** Hent nyeste on a job won in Omnie, set up in e-conomic meanwhile, went back to the list. And once the
   Connect token is saved the link to e-conomic comes at once; until it is approved Indstillinger no longer says both that e-conomic is connected and that it isn't.
+- **From estimate to budget without writing it twice.** A firm that comes with its Budgetarks has their cost lines, its own wages too, in its first estimate,
+  and each row typed or pasted from Excel goes on the one its words name; one that names none is said in red rather than put on the line above. An estimate
+  without them becomes a budget with a line for each thing in it, where it was one line, "Omkostninger". So e-conomic's costs land where they belong.
+- **Open jobs first.** In a firm's fourth year most of its projects are closed: they stand last in every list a project is chosen from, where "Nyt
+  projektnummer…" is now first, and beside a project's page, which shows where it is. A closed job past its budget is a result: it no longer counts as
+  over budget, neither in the list nor in what there is to look at.
+- **A change order from the project's own page**, with the project and its next number filled in. One opened and left without a word is no longer kept as work
+  not saved, nor is an estimate.
+- **Less said too soon.** A job won in January isn't asked for December's stade. Nøgletal says how many projects its DG is of where some are missing, as on
+  a phone without the Budgetarks. An address of a project that isn't there yet opens it as it comes.
 - **Signed out over night, the work is still saved.** An estimate left open until the session ran out could only be read: signing in meant loading the page
   again, which threw it away. Omnie now asks for the passkey over the page, and what was being saved is saved. With something not saved yet it asks by
   itself. Someone else's passkey is refused.

@@ -4416,6 +4416,8 @@ export const desktopDa: DesktopUi = {
     tiles: {
       soon: "Næste 30 dage",
       ofSold: "af salget",
+      /** Under the DG: how many projects it is of. */
+      coverage: "{counted} af {all} projekter",
       under: "Udført, ikke faktureret",
       moreOne: "+1 projekt",
       more: "+{count} projekter",

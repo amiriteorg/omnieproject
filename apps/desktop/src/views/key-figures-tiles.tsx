@@ -31,6 +31,8 @@ export interface KeyFiguresTilesProps {
   readonly moved: Dec | null;
   readonly invoicedShare: Dec | null;
   readonly margins: readonly MarginRow[];
+  /** How many projects the DG is of, where some are left out (lib/key-figures.ts coverage). */
+  readonly coverage: { readonly counted: number; readonly all: number } | null;
   readonly flow: MoneyFlow;
   readonly hits: Accuracy;
   readonly finances: Finances;
@@ -65,6 +67,7 @@ export function KeyFiguresTiles({
   moved,
   invoicedShare,
   margins,
+  coverage,
   flow,
   hits,
   finances,
@@ -108,6 +111,11 @@ export function KeyFiguresTiles({
                 </>
               )}
             </span>
+            {coverage ? (
+              <span className="kf-of mt-2 block text-body text-ink-2 tabular-nums">
+                {fill(k.tiles.coverage, { counted: coverage.counted, all: coverage.all })}
+              </span>
+            ) : null}
             {flat ? null : (
               <span
                 className={cn(

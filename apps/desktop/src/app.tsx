@@ -591,6 +591,11 @@ export function App() {
     // Found by its number: known by its key from here on, as one opened in the app is, or by its new one.
     else if (project.key !== view.key) setView({ ...view, key: project.key }, true);
   }, [view, loaded.data, project, setView]);
+  // One that comes while it is being said that there is none, as its budget is approved by a colleague or its Budgetark is read, is opened.
+  const arrived = missing ? loaded.data?.projects.find((p) => p.number === missing) : undefined;
+  useEffect(() => {
+    if (arrived && view.kind === "projects") setView({ kind: "project", key: arrived.key, from: "projects" });
+  }, [arrived, view.kind, setView]);
   // The place in the sidebar that is current: a project's page belongs to the place it was opened from.
   const place: Place = view.kind === "project" ? view.from : view.kind;
   // A list place, for a project opened from Gå til over a place that isn't one.

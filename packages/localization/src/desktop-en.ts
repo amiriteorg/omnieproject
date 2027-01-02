@@ -4920,7 +4920,14 @@ const EN = {
     /** The page as a PDF. */
     paper: { title: "Key figures, {date}", months: "Month by month", undecided: "To decide or held" },
     /** On its tiles (views/key-figures-tiles.tsx): what falls due in the next 30 days. */
-    tiles: { soon: "Next 30 days", ofSold: "of the sale", under: "Done, not invoiced", moreOne: "+1 project", more: "+{count} projects" },
+    tiles: {
+      soon: "Next 30 days",
+      ofSold: "of the sale",
+      coverage: "{counted} of {all} projects",
+      under: "Done, not invoiced",
+      moreOne: "+1 project",
+      more: "+{count} projects",
+    },
     inOut: {
       some: "{plans} of {projects} projects",
       someBelow: "{plans} of {projects} projects",
