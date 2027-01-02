@@ -154,7 +154,8 @@ for (const [name, options] of [
   const narrowed = await rings.count();
   check(
     "what costs money is said first, and pressed it narrows to those",
-    said === "2 over budget" && narrowed === 2,
+    // 041 went past its budget too, and is closed: a result, and no longer over budget.
+    said === "1 over budget" && narrowed === 1,
     `${said}, ${narrowed}`,
   );
   await first.click();

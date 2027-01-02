@@ -320,7 +320,13 @@ async function child(url, fixtures) {
       // Playwright's Firefox driver logs its own worker script's request, cut short as a page is left (seen on main too on
       // 2026-12-21, 1 run in 3): a file of the driver's, never one of Omnie's. That line exactly; any other is a problem.
       if (text === DRIVER_CUT_SHORT) return;
-      if (m.type() === "error") problems.push(`${label} console: ${text}`);
+      if (m.type() === "error") {
+        // The line itself stands as it is: reload-mid-read.mjs takes off the ones its own reloads made. Where it happened is told apart.
+        console.log(
+          `INFO  ${label} console error in document ${documentNo}${left.has(documentNo) ? " (being left)" : ""}, after "${results.at(-1)?.slice(6, 90) ?? "the start"}": ${text}`,
+        );
+        problems.push(`${label} console: ${text}`);
+      }
       // With the check just before, so a refusal seen only on CI can be placed.
       if (refusal) violations.push(`${label}, after "${results.at(-1)?.slice(6, 90) ?? "the start"}": ${text}`);
     });
