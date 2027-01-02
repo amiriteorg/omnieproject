@@ -240,12 +240,12 @@ export function KeyFiguresView({
   const stade = useMemo(() => stadeNow(stadeMonths.map((s) => s.rows)), [stadeMonths]);
   const money$ = useMemo(() => whereTheMoneyIs(stadeMonths.map((s) => ({ rows: s.rows }))), [stadeMonths]);
   const decide = useMemo(() => (ready ? totals(ready.firms, today) : null), [ready, today]);
-  const inOut = useMemo(() => (ready ? inAndOut(ready.plans, ready.firms, today) : null), [ready, today]);
   // What is left to send: an instalment e-conomic has invoiced isn't, though its number isn't on the plan yet.
   const unsent = useMemo(
     () => (ready?.plans ?? []).map((p) => withEconomic(p, cardInvoiced(projects?.find((x) => x.number === p.project)))),
     [ready, projects],
   );
+  const inOut = useMemo(() => (ready ? inAndOut(unsent, ready.firms, today) : null), [ready, unsent, today]);
   const invoicing = useMemo(() => (ready ? toInvoice(unsent, today) : null), [ready, unsent, today]);
   // What the plans have marked invoiced and no month of a stade has yet, by project (lib/marked.ts).
   const sent = useMemo(() => {
@@ -315,7 +315,7 @@ export function KeyFiguresView({
     fromRecords && ready ? spanOf(money$) : null,
     portfolio.projects > 0 ? spanOf(sums.months.flatMap((m) => (m.month === null ? [] : [{ month: m.month }]))) : null,
   ]);
-  const inOutShown = span && ready && inOut && inOut.months.length > 0 ? inAndOut(ready.plans, ready.firms, today, 11, 12, span) : inOut;
+  const inOutShown = span && ready && inOut && inOut.months.length > 0 ? inAndOut(unsent, ready.firms, today, 11, 12, span) : inOut;
   const moneyShown =
     span && money$.length > 0
       ? whereTheMoneyIs(
@@ -543,7 +543,7 @@ export function KeyFiguresView({
                       }
                 }
                 report={() => {
-                  const whole = fromRecords && ready ? inAndOut(ready.plans, ready.firms, today, 1200, 1200) : null;
+                  const whole = fromRecords && ready ? inAndOut(unsent, ready.firms, today, 1200, 1200) : null;
                   return keyFiguresReport(k, {
                     figures: figures.map(({ label: l, value, unit, note }) => ({ label: l, value, unit, note })),
                     margins: m,
