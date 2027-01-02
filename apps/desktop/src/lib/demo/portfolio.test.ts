@@ -124,7 +124,8 @@ describe("the demo company", () => {
       "036": "over-budget",
       "038": "on-track",
       "039": "needs-attention",
-      "041": "over-budget",
+      // Past its budget too, and closed in e-conomic: it has ended.
+      "041": "closed",
       "044": "not-in-economic",
       "046": "on-track",
       "048": "on-track",

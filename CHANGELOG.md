@@ -6,6 +6,28 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **A month is closed with every project in it.** With 96 projects Omnie refused its own reads of e-conomic past 60 a minute, and a close, which can't be
+  changed, was kept without 66 of them. The limit is now 240, far below e-conomic's own; a read refused all the same waits and is made again, and a close
+  reads three projects at a time. Four people opening Omnie in the same minute no longer see different figures for the same project.
+- **A project stays open when e-conomic gets it.** Hent nyeste on a job won in Omnie, set up in e-conomic meanwhile, went back to the list. And once the
+  Connect token is saved the link to e-conomic comes at once; until it is approved Indstillinger no longer says both that e-conomic is connected and that it isn't.
+- **From estimate to budget without writing it twice.** A firm that comes with its Budgetarks has their cost lines, its own wages too, in its first estimate,
+  and each row typed or pasted from Excel goes on the one its words name; one that names none is said in red rather than put on the line above. An estimate
+  without them becomes a budget with a line for each thing in it, where it was one line, "Omkostninger". So e-conomic's costs land where they belong.
+- **Open jobs first.** In a firm's fourth year most of its projects are closed: they stand last in every list a project is chosen from, where "Nyt
+  projektnummer…" is now first, and beside a project's page, which shows where it is. A closed job past its budget is a result: it no longer counts as
+  over budget, neither in the list nor in what there is to look at.
+- **A change order from the project's own page**, with the project and its next number filled in. One opened and left without a word is no longer kept as work
+  not saved, nor is an estimate.
+- **When e-conomic is away.** The list keeps the figures e-conomic last gave and says when that was, and Hent nyeste says there was no answer. Before, every
+  project only in e-conomic was gone and the others fell back on their Budgetarks without a word: 96 projects became 37, and 8 over budget became 24.
+  A month isn't closed while e-conomic answers for none of it, as a close can't be changed afterwards.
+- **An instalment invoiced in e-conomic isn't asked for again.** Made there before its number was written in Omnie, it still stood as the next to send, on the
+  project's page, in I dag and in Nøgletal. It is now said to be invoiced in e-conomic, and only its number is asked for.
+- **The list sooner on a slow line.** The list's reader is fetched beside e-conomic's answer rather than after it, and the other pages wait until the list
+  stands: a first visit on a phone at 1.6 Mbit/s has its figures after about 11 s, where it took about 15.
+- **Less said too soon.** A job won in January isn't asked for December's stade. Nøgletal says how many projects its DG is of where some are missing, as on
+  a phone without the Budgetarks. An address of a project that isn't there yet opens it as it comes.
 - **Signed out over night, the work is still saved.** An estimate left open until the session ran out could only be read: signing in meant loading the page
   again, which threw it away. Omnie now asks for the passkey over the page, and what was being saved is saved. With something not saved yet it asks by
   itself. Someone else's passkey is refused.

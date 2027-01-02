@@ -140,7 +140,8 @@ export function ownFinances(budget: OwnBudget): Pick<Finances, "groups" | "total
     return {
       number: l.number,
       name: l.name,
-      labour: false,
+      // The firm's own wages, as a calculation has them from its Budgetarks (lib/calculation.ts firmLines).
+      labour: /^L\d+$/.test(l.number),
       figures: { budget: revised, toDate: BLANK, left: revised },
       steps: { project: value(first.get(l.number)?.cost) },
     };

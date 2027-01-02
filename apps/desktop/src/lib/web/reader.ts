@@ -85,6 +85,11 @@ export class WasmReader<G extends Glue = Glue> {
     return this.#loading;
   }
 
+  /** Begins to fetch the module, for a caller that will need it once something else has answered. Fails nothing: the call that needs it does. */
+  prepare(): void {
+    void this.#instance().catch(() => undefined);
+  }
+
   /** The instance that was called trapped: it is dropped, and the next call makes another. A call that resumed after
    * another trapped, and finds the instance it holds already replaced, drops nothing: the newer one is healthy. */
   #discard(trapped: G): void {

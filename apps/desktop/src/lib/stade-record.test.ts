@@ -5,11 +5,13 @@ import {
   addMonth,
   addPart,
   economicInvoiced,
+  hasBegun,
   invoicedShare,
   knownInvoiced,
   monthToAdd,
   newStade,
   removePart,
+  type StadeProject,
   type StadeRow,
   sheetInvoiced,
   stadeFlaws,
@@ -61,6 +63,22 @@ describe("a stade begun and added to (module 6)", () => {
       "2026-12",
       "2026-12",
     ]);
+  });
+
+  // A full case, 2027-01-02: a job won that day was told "Stadet for december 2026 mangler".
+  it("asks nothing of a project not begun until its first month is ending, and begins it with that month", () => {
+    const won = { number: "837", name: "Testvej" };
+    const empty = newStade(won, "Hele projektet");
+    const missing = (project: StadeProject, today: string) =>
+      stadeFlaws(empty, [], project, today).flatMap((f) => (f.kind === "month-missing" ? [f.month] : []));
+    expect(missing(won, "2027-01-02")).toEqual([]);
+    expect(missing(won, "2027-01-20")).toEqual(["2027-01"]);
+    expect(monthToAdd(empty, "2027-01-02", hasBegun(won))).toBe("2027-01");
+    const spent = { ...won, costToDate: known("1200") };
+    expect(missing(spent, "2027-01-02")).toEqual(["2026-12"]);
+    expect([hasBegun(spent), hasBegun({ ...won, costToDate: known("0") }), hasBegun(undefined)]).toEqual([true, false, true]);
+    // In e-conomic with its costs not read: it can't be told, so it is asked for.
+    expect(hasBegun({ ...won, economic: { connectionId: "c" } })).toBe(true);
   });
 
   it("adds the next month with last month's completion, never a month not yet ended", () => {

@@ -381,7 +381,9 @@ export async function connectForward(ctx: Ctx): Promise<Response> {
   // the one it started reading for, as when the person switches organization in another tab meanwhile.
   const out = new Headers({ "omnie-organization": session.orgId });
   if (status === 429) {
-    const wait = (parsed as { retryAfterSeconds?: unknown } | null)?.retryAfterSeconds;
+    // In Connect's own error answer (contract.ts ErrorBody); beside it in an answer that isn't one.
+    const said = parsed as { error?: { retryAfterSeconds?: unknown } | null; retryAfterSeconds?: unknown } | null;
+    const wait = said?.error?.retryAfterSeconds ?? said?.retryAfterSeconds;
     if (typeof wait === "number" && Number.isInteger(wait) && wait > 0 && wait <= 86_400) out.set("retry-after", String(wait));
   }
   log(deps, "connect_forward", { ...at, route, result: status === 200 ? "ok" : "refused", status });

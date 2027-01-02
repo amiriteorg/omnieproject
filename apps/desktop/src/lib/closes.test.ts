@@ -8,6 +8,7 @@ import {
   comparable,
   compare,
   defaultPeriod,
+  ECONOMIC_AWAY,
   fingerprint,
   fingerprintValues,
   knowsCalculation,
@@ -441,7 +442,7 @@ const connections = [
 ] as unknown as Portfolio["connections"];
 
 describe("makeClose", () => {
-  it("reads e-conomic for each paired project, one after another, up to the month's last day, and keeps its fingerprint", async () => {
+  it("reads e-conomic for each paired project, three at a time, up to the month's last day, and keeps its fingerprint", async () => {
     const asked: string[] = [];
     let running = 0;
     const rows = [
@@ -458,7 +459,7 @@ describe("makeClose", () => {
       key: SIGNS_A,
       read: async (key, to) => {
         running++;
-        expect(running).toBe(1);
+        expect(running).toBeLessThanOrEqual(3);
         asked.push(`${key} ${to}`);
         await Promise.resolve();
         running--;
@@ -474,6 +475,69 @@ describe("makeClose", () => {
       null,
       { notRead: "economic-rate-limited" },
     ]);
+  });
+
+  it("keeps the projects in the list's order, whichever e-conomic answers first, and says how far it is", async () => {
+    const numbers = Array.from({ length: 8 }, (_, i) => `10${i}`);
+    const said: string[] = [];
+    let running = 0;
+    let most = 0;
+    const close = await makeClose({
+      rows: numbers.map((number, i) =>
+        row(plan("500", A, B), { key: `plan:${number}`, number, economic: { ...economic, sourceProjectId: String(i) } }),
+      ),
+      period: "2026-11",
+      closes: [],
+      connections,
+      code: String,
+      key: SIGNS_A,
+      progress: (done, of) => said.push(`${done}/${of}`),
+      read: async (key) => {
+        most = Math.max(most, ++running);
+        // The earlier ones answer last.
+        for (let i = key.endsWith("0") ? 40 : 1; i > 0; i--) await Promise.resolve();
+        running--;
+        if (key === "plan:103") throw "economic-rate-limited";
+        return read();
+      },
+    });
+    expect(most).toBe(3);
+    expect(close.projects.map((p) => p.number)).toEqual(numbers);
+    expect(close.projects.map((p) => p.economic && "notRead" in p.economic)).toEqual(numbers.map((n) => n === "103"));
+    expect(said).toEqual(["0/8", "1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"]);
+  });
+
+  it("isn't made where e-conomic answers for none of the projects, which is said after the first few", async () => {
+    const numbers = Array.from({ length: 20 }, (_, i) => String(101 + i));
+    const made = (answer: (key: string) => EconomicProject | string) => {
+      const asked: string[] = [];
+      const close = makeClose({
+        rows: numbers.map((number) => row(plan("500", A, B), { key: `plan:${number}`, number, economic })),
+        period: "2026-11",
+        closes: [],
+        connections,
+        code: String,
+        key: SIGNS_A,
+        read: async (key) => {
+          asked.push(key);
+          const got = answer(key);
+          if (typeof got === "string") throw got;
+          return got;
+        },
+      });
+      return { close, asked };
+    };
+    const down = made(() => "economic-unavailable");
+    await expect(down.close).rejects.toBe(ECONOMIC_AWAY);
+    expect(down.asked.length).toBeLessThan(10);
+    const often = made(() => "economic-rate-limited");
+    await expect(often.close).rejects.toBe(ECONOMIC_AWAY);
+    // One that answers, or a refusal that waiting won't change, and it is made: the rest are kept as not read.
+    const one = made((key) => (key === "plan:103" ? read() : "economic-unavailable"));
+    expect((await one.close).projects.filter((p) => p.economic && !("notRead" in p.economic))).toHaveLength(1);
+    expect(one.asked).toHaveLength(20);
+    const refused = made(() => "economic-unauthorized");
+    expect((await refused.close).projects.every((p) => p.economic && "notRead" in p.economic)).toBe(true);
   });
 
   it("restates the month's newest close where it has one, and reads nothing a connection can't give in full", async () => {

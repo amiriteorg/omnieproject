@@ -30,6 +30,7 @@ import {
   addMonth,
   addPart,
   economicInvoiced,
+  hasBegun,
   type Invoiced,
   type KeptStade,
   knownInvoiced,
@@ -948,7 +949,7 @@ function StadeEditor({
   const flaws = stadeFlaws(stade, rows, projectRow, today);
   const other = project === null ? undefined : kept.find((k) => k.head.project === project && k.head.id !== id);
   const value = stade.parts.reduce((a, p) => a.plus(p.value), parseDecimal("0"));
-  const next = monthToAdd(stade, today);
+  const next = monthToAdd(stade, today, hasBegun(projectRow));
   const partName = (partId: string) => stade.parts.find((p) => p.id === partId)?.name || "–";
   const sheetMonths = projectRow?.plan?.finances.months.some((m) => m.month !== null) ?? false;
 

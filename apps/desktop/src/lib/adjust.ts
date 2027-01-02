@@ -182,10 +182,10 @@ function figure(u: bigint, source: "omnie" | "calculated"): Figure {
   return u >= LIMIT || u <= -LIMIT ? { state: "missing", reason: "overflow" } : { state: "known", amount: decimal(u), source };
 }
 
-/** The status as overview.rs works it out, where only what is left of the budget has changed: past it is over budget;
+/** The status as overview.rs works it out, where only what is left of the budget has changed: past it is over budget, unless the job is closed;
  * no longer past it, the next status in its order. */
 function statusWith(row: ProjectRow, budgetLeft: Figure): Status {
-  const over = budgetLeft.state === "known" && budgetLeft.amount.startsWith("-");
+  const over = !row.economic?.closed && budgetLeft.state === "known" && budgetLeft.amount.startsWith("-");
   if (over) return "over-budget";
   if (row.status !== "over-budget") return row.status;
   // Over budget needs a known cost to date, so e-conomic was read: the rest of overview.rs's order.

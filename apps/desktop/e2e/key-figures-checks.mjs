@@ -247,7 +247,8 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   const groups = (await look.locator("h3").allInnerTexts()).map(flat);
   check(
     "At se på: what the modules find, the projects with the most to look at first, the hours last",
-    head === "At se på 9 ting på 4 projekter" &&
+    // 041 is closed in e-conomic, so that it ended over its budget is a result and no longer something to look at: 9 before.
+    head === "At se på 8 ting på 4 projekter" &&
       groups.join(" | ") ===
         "036 Strandvejen 12 | 041 Frederiksberg Allé 3, bagbygning | 038 Østerbrogade 88 | 046 Valby Langgade 60 | Alle projekter",
     `${head} / ${groups.join(" | ")}`,
@@ -364,10 +365,11 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   await pg.locator(".payment-plan-records, .payment-plan-editor").first().waitFor({ timeout: 15_000 });
   await pg.getByRole("button", { name: "Lav betalingsplan: Lyngby Hovedgade 22, solgt" }).click();
   await pg.getByRole("heading", { name: "048 Lyngby Hovedgade 22: betalingsplan", level: 1 }).waitFor();
-  // Before the fixed day (overdue), within 30 days of it, later, and one left without a date.
-  await pg.getByLabel("Dato, Solgt", { exact: true }).fill("2026-12-01");
-  await pg.getByLabel("Dato, Opstart", { exact: true }).fill("2027-01-05");
-  await pg.getByLabel("Dato, Udførelse", { exact: true }).fill("2027-03-01");
+  // Before the fixed day (overdue), within 30 days of it, later, and one left without a date: the first, since
+  // e-conomic has an invoice on 048, and an instalment it has invoiced isn't overdue (lib/payment-plan-record.test.ts).
+  await pg.getByLabel("Dato, Opstart", { exact: true }).fill("2026-12-01");
+  await pg.getByLabel("Dato, Udførelse", { exact: true }).fill("2027-01-05");
+  await pg.getByLabel("Dato, Aflevering", { exact: true }).fill("2027-03-01");
   await pg.getByRole("button", { name: "Gem", exact: true }).click();
   await pg
     .getByText(/gemt/i)
@@ -380,11 +382,11 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   const late = await figure(pg, "Forfalden fakturering");
   const kroner = (s) => Number((/([\d.]+),(\d\d) kr\./.exec(s)?.slice(1, 3) ?? ["0", "0"]).join(".").replace(/\.(?=\d{3}(\.|$))/g, ""));
   check(
-    "to invoice within 30 days, and overdue in the bad colour with its icon, from the plan's dates and shares (30 and 20 %)",
+    "to invoice within 30 days, and overdue in the bad colour with its icon, from the plan's dates and shares (40 and 30 %)",
     soon.endsWith(" kr. 1 rate") &&
       late.endsWith("1 rate fra 1. december 2026") &&
       kroner(late) > 0 &&
-      Math.abs(kroner(soon) / kroner(late) - 1.5) < 1e-9 &&
+      Math.abs(kroner(soon) / kroner(late) - 4 / 3) < 1e-9 &&
       (await pg.locator(".key-figures > *", { hasText: "Forfalden fakturering" }).locator(".text-bad svg").count()) === 1,
     `${soon} | ${late}`,
   );
@@ -486,8 +488,8 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
     check(
       "…the readout sums the same months exactly, and the months outside dim",
       flat(await chart.locator(".readout").innerText()).startsWith(`${twoMonths} · 2 måneder`) &&
-        flat(await chart.locator(".readout").innerText()).includes("Planlagt 1.273.600 heraf forfalden 509.440 ") &&
-        ore(late) + ore(soon) === 127360000n &&
+        flat(await chart.locator(".readout").innerText()).includes("Planlagt 1.783.040 heraf forfalden 764.160 ") &&
+        ore(late) + ore(soon) === 178304000n &&
         dimmed === 14,
       `${flat(await chart.locator(".readout").innerText())} · ${dimmed} dimmed`,
     );

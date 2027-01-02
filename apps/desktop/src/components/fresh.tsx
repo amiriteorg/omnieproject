@@ -7,8 +7,8 @@ import { cn } from "@/lib/utils.ts";
 import { oldBy } from "../lib/old-by.ts";
 
 // "Hent nyeste" (the owner's request of 2026-12-25): every page that shows figures has it at its top. A press reads the Excel
-// files and e-conomic again, and the button says what that brought: how many projects changed, or that none did. Pressed for,
-// never on a schedule (ADR-0002).
+// files and e-conomic again, and the button says what that brought: how many projects changed, that none did, or that there was
+// no answer. Pressed for, never on a schedule (ADR-0002).
 
 export interface Freshness {
   readonly loading: boolean;
@@ -38,7 +38,7 @@ export function FreshButton({
 }) {
   const fresh = useContext(Fresh);
   const [busy, setBusy] = useState(false);
-  const [brought, setBrought] = useState<readonly string[] | null>(null);
+  const [brought, setBrought] = useState<readonly string[] | "nothing" | null>(null);
   useEffect(() => {
     if (brought === null) return;
     const timer = setTimeout(() => setBrought(null), SAID);
@@ -53,12 +53,15 @@ export function FreshButton({
   if (!fresh) return null;
   const reading = busy || fresh.loading;
   const w = t.app;
+  const failed = brought === "nothing";
   const said =
     brought === null
       ? null
-      : brought.length === 0
-        ? w.changedNone
-        : fill(brought.length === 1 ? w.changedOne : w.changed, { count: brought.length });
+      : failed
+        ? w.noAnswer
+        : brought.length === 0
+          ? w.changedNone
+          : fill(brought.length === 1 ? w.changedOne : w.changed, { count: brought.length });
   const when = fresh.retrievedAt ? fill(w.readAt, { ago: formatAgo(lang, fresh.retrievedAt, new Date()) }) : undefined;
   const old = fresh.retrievedAt ? oldBy(lang, fresh.retrievedAt, now) : null;
   const press = async () => {
@@ -67,7 +70,7 @@ export function FreshButton({
     setBrought(null);
     const [changed] = await Promise.all([fresh.again(), also?.()]);
     setBusy(false);
-    setBrought(changed);
+    setBrought(changed ?? "nothing");
   };
   return (
     <>
@@ -77,7 +80,7 @@ export function FreshButton({
         size="sm"
         aria-disabled={reading}
         aria-busy={reading}
-        title={said && brought && brought.length > 0 ? brought.join(", ") : when}
+        title={Array.isArray(brought) && brought.length > 0 ? brought.join(", ") : when}
         onClick={() => void press()}
         className={cn(
           "fresh bg-card text-ink hover:bg-hover dark:hover:bg-hover",
@@ -90,7 +93,7 @@ export function FreshButton({
         {reading ? (
           <Ring className="size-4 motion-safe:animate-spin" />
         ) : said ? (
-          <Icon name="check" size={16} className="text-gain" />
+          <Icon name={failed ? "attention" : "check"} size={16} className={failed ? "text-warn" : "text-gain"} />
         ) : (
           <Icon name="refresh" size={16} />
         )}

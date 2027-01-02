@@ -5,7 +5,7 @@ import { readPlacing } from "./cost-types.ts";
 import { company, economicProject, portfolio } from "./demo/portfolio.ts";
 import { kalkyleTable } from "./export.ts";
 import type { BudgetEdit, CostLine, ProjectRow, SheetValue } from "./ipc.ts";
-import { type Cells, type Kalkyle, kalkyle, LABOUR, placeTypes, revisedBy, STEPS, share, soldLead } from "./kalkyle.ts";
+import { type Cells, type Kalkyle, kalkyle, LABOUR, ownFinances, placeTypes, revisedBy, STEPS, share, soldLead } from "./kalkyle.ts";
 import { soldOffer } from "./sold.ts";
 import { scaled } from "./sort.ts";
 
@@ -190,6 +190,19 @@ describe("where a cost type goes", () => {
     const at = placeTypes(lines, [steel, wages, columns, none]);
     expect([steel, wages, columns, none].map((t) => at.get(t))).toEqual([0, 1, undefined, undefined]);
     expect(placeTypes([...lines, line(null, "Smed", true)], [wages]).size).toBe(0);
+  });
+
+  it("are counted on the wages of a job budgeted in Omnie, where its calculation took them from the firm's Budgetarks", () => {
+    const step = {
+      revenue: "900000",
+      lines: [
+        { number: "2", name: "Stål", cost: "100000" },
+        { number: "L1", name: "Montage (Timeløn)", cost: "50000" },
+      ],
+    };
+    const own = ownFinances({ original: step, current: step }).groups.flatMap((g) => g.lines);
+    const wages = { number: "30", name: "Løn, montage", amount: "1000" };
+    expect(placeTypes(own, [wages]).get(wages)).toBe(1);
   });
 
   it("where the person put it, while there is such a line", () => {

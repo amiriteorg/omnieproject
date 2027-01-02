@@ -13,7 +13,7 @@ import {
 } from "../components/ui/alert-dialog.tsx";
 import { errorText } from "../components.tsx";
 import { Icon, type IconName } from "../icons.tsx";
-import { canFingerprint, closablePeriods, defaultPeriod, makeClose, readCode } from "../lib/close-make.ts";
+import { canFingerprint, closablePeriods, defaultPeriod, ECONOMIC_AWAY, makeClose, readCode } from "../lib/close-make.ts";
 import { newestOf } from "../lib/closes.ts";
 import { api, capabilities, errorCode, type Portfolio } from "../lib/ipc.ts";
 import { cn } from "../lib/utils.ts";
@@ -38,6 +38,7 @@ type Run =
   | { readonly state: "reading"; readonly period: string; readonly done: number; readonly count: number }
   | { readonly state: "saving"; readonly period: string }
   | { readonly state: "done"; readonly period: string; readonly restated: boolean; readonly notRead: number }
+  | { readonly state: "away"; readonly period: string }
   | { readonly state: "failed"; readonly code: string };
 
 export function CloseMonthDialog({
@@ -98,7 +99,7 @@ export function CloseMonthDialog({
       const notRead = close.projects.filter((p) => p.economic !== null && "notRead" in p.economic).length;
       setRun(code === null ? { state: "done", period: chosen, restated: restating, notRead } : { state: "failed", code });
     } catch (e) {
-      setRun({ state: "failed", code: errorCode(e) });
+      setRun(e === ECONOMIC_AWAY ? { state: "away", period: chosen } : { state: "failed", code: errorCode(e) });
     }
   };
 
@@ -118,7 +119,9 @@ export function CloseMonthDialog({
               ]
                 .filter((s) => s !== null)
                 .join(" ")
-            : errorText(t, run.code);
+            : run.state === "away"
+              ? fill(t.closes.away, { month: formatMonth(lang, run.period) })
+              : errorText(t, run.code);
 
   return (
     <>
@@ -215,7 +218,11 @@ export function CloseMonthDialog({
         className={cn(
           "close-status m-0 text-body",
           said === null ? "sr-only" : "mb-3",
-          run?.state === "failed" ? "text-bad" : run?.state === "done" && run.notRead > 0 ? "text-warn" : "text-ink-2",
+          run?.state === "failed"
+            ? "text-bad"
+            : run?.state === "away" || (run?.state === "done" && run.notRead > 0)
+              ? "text-warn"
+              : "text-ink-2",
         )}
         role="status"
       >

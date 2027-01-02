@@ -191,6 +191,54 @@ describe("readLive", () => {
     }
   });
 
+  it("is made of what e-conomic last said while it is away, and says so; of none of it once it is refused, or signed out", async () => {
+    let now: () => Response = () => json({ items: ["p1"] });
+    let first: () => Response = () => json({ items: ["c"] });
+    const p = portal({ "/connect/v1/connections": () => first(), "/connect/v1/connections/c/projects": () => now() });
+    const g = glue({ connections_to_read: () => ({ ok: ["c"] }), live: () => liveAnswer });
+    const d = deps(p.fetch, g.call);
+    const { s } = store();
+    const given = () => JSON.parse(g.given.live?.at(-1) ?? "{}").projects.c;
+    expect(await readLive(d, s, ORG, plans, null)).not.toHaveProperty("held");
+    for (const away of [
+      () => json({ error: { code: "source_unavailable", message: "x" } }, 503),
+      () => new Response(null, { status: 502 }),
+      () => json({ error: "connect_timeout" }, 504),
+      () => json({ error: "too_many_requests" }, 429),
+    ]) {
+      now = away;
+      expect(await readLive(d, s, ORG, plans, null)).toMatchObject({ held: true });
+      expect(given()).toEqual({ status: 200, body: '{"items":["p1"]}' });
+    }
+    // Connect itself away: the connections it last named are asked for, and answer or not for themselves.
+    first = () => new Response(null, { status: 502 });
+    expect(await readLive(d, s, ORG, plans, null)).toMatchObject({ held: true });
+    now = () => json({ items: ["p2"] });
+    expect(await readLive(d, s, ORG, plans, null)).not.toHaveProperty("held");
+    expect(given()).toEqual({ status: 200, body: '{"items":["p2"]}' });
+    // An agreement to approve again, or a token refused, is an answer: what was read before isn't theirs to see any more.
+    for (const refused of [
+      () => json({ error: { code: "needs_reconnect", message: "x" } }, 409),
+      () => json({ error: "connect_unavailable" }, 502),
+    ]) {
+      now = () => json({ items: ["p2"] });
+      await readLive(d, s, ORG, plans, null);
+      now = refused;
+      expect(await readLive(d, s, ORG, plans, null)).not.toHaveProperty("held");
+      now = () => new Response(null, { status: 502 });
+      expect(await readLive(d, s, ORG, plans, null)).not.toHaveProperty("held");
+      expect(given().status).toBe(502);
+    }
+    // Signed out, and another organization: nothing of it is left.
+    now = () => json({ items: ["p2"] });
+    await readLive(d, s, ORG, plans, null);
+    first = () => json({ error: "unauthorized" }, 401, null);
+    expect(await readLive(d, s, ORG, plans, null)).toEqual({ liveProblem: "signed-out" });
+    first = () => json({ items: ["c"] });
+    now = () => new Response(null, { status: 502 });
+    expect(await readLive(d, s, ORG, plans, null)).not.toHaveProperty("held");
+  });
+
   it("stops at a 401 (the session has ended) or a 409 (not connected yet), and asks for nothing more", async () => {
     for (const [status, problem] of [
       [401, "signed-out"],
@@ -427,6 +475,89 @@ describe("readProject", () => {
     await readProject(deps(q.fetch, h.call), ORG, paired, "2026-12-12");
     expect(q.asked).toHaveLength(2);
     expect(JSON.parse(h.given.economic_project?.[0] ?? "{}")).not.toHaveProperty("invoices");
+  });
+
+  /** A clock that only waiting moves. */
+  const clocked = (fetch: EconomicDeps["fetch"], call: EconomicDeps["call"]) => {
+    const waits: number[] = [];
+    let at = 1_797_069_600_000;
+    return {
+      waits,
+      deps: {
+        fetch,
+        call,
+        now: () => at,
+        wait: async (ms: number) => {
+          waits.push(ms);
+          at += ms;
+        },
+      } satisfies EconomicDeps,
+    };
+  };
+  const tooOften = (after: string | null) => {
+    const refused = json({ error: "rate_limited" }, 429, null);
+    if (after !== null) refused.headers.set("retry-after", after);
+    return refused;
+  };
+
+  // A full case, 2027-01-02: four people opening Omnie in the same minute were refused 12 reads, and a close 132 of 192. Each was left out in silence:
+  // two people saw different figures for one project, and the close was kept without 66 projects' fingerprints.
+  it("waits for as long as it is told where it asked too often, and asks again", async () => {
+    let refusals = 1;
+    const p = portal({
+      [`${base}/cost-totals${query}`]: () => (refusals-- > 0 ? tooOften("7") : json({ c: 1 })),
+      [`${base}/invoiced${query}`]: () => json({ i: 1 }),
+    });
+    const c = clocked(p.fetch, glue({ economic_project: () => ({ ok: { total: "1" } }) }).call);
+    expect(await readProject(c.deps, ORG, paired, "2026-12-12")).toEqual({ total: "1" });
+    expect(p.asked).toHaveLength(3);
+    expect(c.waits).toEqual([7000]);
+  });
+
+  it("holds every other read back with the one that was refused", async () => {
+    const at: number[] = [];
+    const p = portal({
+      [`${base}/cost-totals${query}`]: () => {
+        at.push(c.deps.now());
+        return at.length === 1 ? tooOften("7") : json({});
+      },
+      [`${base}/invoiced${query}`]: () => json({}),
+    });
+    const c = clocked(p.fetch, glue({ economic_project: () => ({ ok: {} }) }).call);
+    const start = c.deps.now();
+    let opened = false;
+    let second: Promise<unknown> | null = null;
+    const held: EconomicDeps = {
+      ...c.deps,
+      wait: async (ms) => {
+        // Another project is opened while the first one waits.
+        if (!opened) {
+          opened = true;
+          second = readProject(held, ORG, paired, "2026-12-12");
+        }
+        await c.deps.wait(ms);
+      },
+    };
+    await readProject(held, ORG, paired, "2026-12-12");
+    await second;
+    expect(at).toHaveLength(3);
+    expect(at.slice(1).every((t) => t >= start + 7000)).toBe(true);
+  });
+
+  it("gives up after three times, or at once where it would have to wait more than a minute, and lets the module say so", async () => {
+    for (const [after, asked, waits] of [
+      ["2", 3, [2000, 2000]],
+      [null, 3, [5000, 10_000]],
+      ["soon", 3, [5000, 10_000]],
+      ["3600", 1, []],
+    ] as const) {
+      const p = portal({ [`${base}/cost-totals${query}`]: () => tooOften(after), [`${base}/invoiced${query}`]: () => json({}) });
+      const g = glue({ economic_project: () => ({ error: "economic-rate-limited" }) });
+      const c = clocked(p.fetch, g.call);
+      await expect(readProject(c.deps, ORG, paired, "2026-12-12")).rejects.toBe("economic-rate-limited");
+      expect(p.asked.filter((a) => a.url.includes("cost-totals"))).toHaveLength(asked);
+      expect(c.waits).toEqual(waits);
+    }
   });
 
   it("rejects with the module's code, and says a 401, a 409 and another organization's answer itself", async () => {

@@ -382,21 +382,28 @@ async function portfolioCommand(state: PortalState): Promise<Portfolio> {
       } satisfies Portfolio;
     };
     lastPaired = new Map();
-    if (state.kind === "signed-out") return own({ liveProblem: "signed-out" });
-    if (state.kind === "unavailable") return own({ readProblem: "unavailable" });
+    if (state.kind === "signed-out") {
+      listedOrg = null;
+      return own({ liveProblem: "signed-out" });
+    }
+    // The portal itself out of reach, as on a phone without a connection: the list's last figures are this person's still.
+    const orgId = state.kind === "session" ? state.orgId : listedOrg;
+    if (orgId === null) return own({ readProblem: "unavailable" });
     // A fitter reaches no e-conomic (module 7): the portal refuses them its Connect pass-through, so it isn't asked, and
     // their page (Mine timer) shows no list.
-    if (state.role === "fitter") return own({});
-    listedOrg = state.orgId;
+    if (state.kind === "session" && state.role === "fitter") return own({});
+    listedOrg = orgId;
+    // e-conomic's answer is read by the module, 1.2 MB that a phone on a slow line waited for after it: fetched beside it.
+    reader.prepare();
     // Every number the Budgetarks hold, only where a source was read and all of it: a pairing is said not to be loaded only
     // then (with no source, or one that couldn't be read, nothing is known not to be there).
     const loaded = where.mode !== null && problems.length === 0 ? plans.map((p) => p.number) : null;
-    const live = await readLive(economic, pairingsStore(b, state.orgId), state.orgId, plans, loaded);
+    const live = await readLive(economic, pairingsStore(b, orgId), orgId, plans, loaded);
     if ("projects" in live) {
       lastPaired = pairedRows(live.projects);
       return {
         ...live,
-        organizationName: live.organizationName ?? state.orgName,
+        organizationName: live.organizationName ?? (state.kind === "session" ? state.orgName : settings.organizationName),
         budgetFolder: where.name,
         files: { read: plans.length, problems },
       } as Portfolio;

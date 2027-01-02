@@ -575,7 +575,7 @@ fn difference(a: Figure, b: Figure) -> Figure {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Status {
-    /// Cost to date is past the cost budget.
+    /// Cost to date is past the cost budget, and the job is still open.
     OverBudget,
     /// The Budgetark's import has an error to fix.
     NeedsAttention,
@@ -707,7 +707,9 @@ fn row(plan: Option<&Plan>, source: Option<(&SourceRow, bool)>, not_read: bool, 
     };
     let budget_left = difference(cost_budget, cost_to_date);
     let left_to_invoice = difference(revenue, invoiced);
-    let over = budget_left.amount().is_some_and(Amount::is_negative);
+    // A job closed in e-conomic has ended: past its budget it is a result, and nothing anyone can act on.
+    let ended = economic.as_ref().is_some_and(|e| e.closed);
+    let over = !ended && budget_left.amount().is_some_and(Amount::is_negative);
     let status = if over {
         Status::OverBudget
     } else if plan.is_some_and(|p| p.needs_attention) {
@@ -1024,6 +1026,23 @@ mod tests {
         assert_eq!(known(r.left_to_invoice).0, "400000");
         assert_eq!(r.status, Status::OverBudget);
         assert!(r.economic.as_ref().unwrap().by_number);
+        // Closed in e-conomic it has ended: as far past its budget, but nothing to act on any more.
+        let mut ended = source("1", "1", Some("850000.5"), Some("600000"), Some("990000"));
+        ended.project.closed = true;
+        let rows = portfolio(
+            &[plan("001")],
+            Some(&[ended]),
+            |n| {
+                (n == "001").then(|| Pairing {
+                    connection_id: "e-conomic-1".into(),
+                    source_project_id: "1".into(),
+                    by_number: true,
+                })
+            },
+            Currency::Dkk,
+        );
+        assert_eq!(known(rows[0].budget_left).0, "-50000.5");
+        assert_eq!(rows[0].status, Status::Closed);
     }
 
     #[test]

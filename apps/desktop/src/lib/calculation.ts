@@ -64,7 +64,9 @@ export type ItemLine = Extract<CalculationLine, { kind: "item" }>;
 export type PercentLine = Extract<CalculationLine, { kind: "percent" }>;
 
 export function newItem(budgetLines: readonly BudgetLine[]): ItemLine {
-  return { id: newId(), kind: "item", text: "", quantity: "1", unit: "stk", unitCost: "0", budgetLine: budgetLines[0]?.number ?? null };
+  // With several to choose between none is guessed: a cost on the wrong line is said by nothing, one on none is.
+  const only = budgetLines.length === 1 ? budgetLines[0] : undefined;
+  return { id: newId(), kind: "item", text: "", quantity: "1", unit: "stk", unitCost: "0", budgetLine: only?.number ?? null };
 }
 
 export function newPercent(budgetLines: readonly BudgetLine[]): PercentLine {
@@ -162,6 +164,75 @@ export function budgetLinesOf(lines: readonly { readonly number: string | null; 
     out.push({ number, name: line.name.trim().slice(0, 200) });
   }
   return out;
+}
+
+/** What a line for the firm's own wages is numbered by, as it has no number in a Budgetark (lib/kalkyle.ts counts e-conomic's wages on it). */
+export const WAGES_LINE = "L";
+
+/** The lines a firm's own Budgetarks keep its costs on: those in at least half of them, in their order, each under the name
+ * most of them give it. Its own wages, which a sheet has without a number, are L1. So a firm that starts in Omnie with its sheets writes them once more nowhere. */
+export function firmLines(
+  sheets: readonly {
+    readonly groups: readonly {
+      readonly lines: readonly { readonly number: string | null; readonly name: string; readonly labour?: boolean }[];
+    }[];
+  }[],
+): BudgetLine[] {
+  const counted = new Map<string, Map<string, number>>();
+  let read = 0;
+  for (const sheet of sheets) {
+    const all = sheet.groups.flatMap((g) => g.lines);
+    const wages = all.filter((l) => l.labour && !l.number?.trim());
+    const lines = budgetLinesOf(all.map((l) => (wages.includes(l) ? { ...l, number: `${WAGES_LINE}${wages.indexOf(l) + 1}` } : l)));
+    if (lines.length === 0) continue;
+    read += 1;
+    for (const l of lines) {
+      const names = counted.get(l.number) ?? new Map<string, number>();
+      names.set(l.name, (names.get(l.name) ?? 0) + 1);
+      counted.set(l.number, names);
+    }
+  }
+  return [...counted]
+    .flatMap(([number, names]) => {
+      const all = [...names].sort((a, b) => b[1] - a[1]);
+      const sheetsWith = all.reduce((n, [, count]) => n + count, 0);
+      return sheetsWith * 2 >= read && all[0] ? [{ number, name: all[0][0] }] : [];
+    })
+    .sort((a, b) => a.number.localeCompare(b.number, "da", { numeric: true }))
+    .slice(0, CALCULATION_LIMITS.budgetLines);
+}
+
+/** A calculation with the firm's lines put in, each of its costs on the one its description names; the rest on none, which is said. */
+export function withFirmLines(c: Calculation, budgetLines: readonly BudgetLine[]): Calculation {
+  const next = setBudgetLines(c, budgetLines);
+  return {
+    ...next,
+    groups: next.groups.map((g) => ({
+      ...g,
+      lines: g.lines.map((l) => (l.budgetLine === null ? { ...l, budgetLine: budgetLineFor(budgetLines, l.text) } : l)),
+    })),
+  };
+}
+
+/** A calculation priced without budget lines, for its budget: each of its descriptions is a line, so the budget can be followed
+ * and e-conomic's costs put on it, rather than one line of everything. Numbered P1, P2 …: a plain number is a cost type's in
+ * e-conomic. One with budget lines, or whose costs all say the same, is left as it is. */
+export function linesByText(c: Calculation): Calculation {
+  if (c.budgetLines.length > 0) return c;
+  const numbers = new Map<string, BudgetLine>();
+  for (const l of c.groups.flatMap((g) => g.lines)) {
+    const key = itemKey(l.text);
+    if (key !== "" && !numbers.has(key)) numbers.set(key, { number: `P${numbers.size + 1}`, name: l.text.trim() });
+  }
+  if (numbers.size < 2 || numbers.size > CALCULATION_LIMITS.budgetLines) return c;
+  return {
+    ...c,
+    budgetLines: [...numbers.values()],
+    groups: c.groups.map((g) => ({
+      ...g,
+      lines: g.lines.map((l) => ({ ...l, budgetLine: numbers.get(itemKey(l.text))?.number ?? null })),
+    })),
+  };
 }
 
 // ── The price ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -423,12 +494,9 @@ export function describeLine(
 ): Partial<{ text: string; unit: string; unitCost: string; budgetLine: string | null }> {
   if (line.kind !== "item" || line.unitCost !== "0") return { text };
   const found = known.get(itemKey(text));
-  if (!found) {
-    const named = budgetLineFor(c.budgetLines, text);
-    return named === null ? { text } : { text, budgetLine: named };
-  }
-  const onLine = found.budgetLine !== null && c.budgetLines.some((b) => b.number === found.budgetLine);
-  return { text, unit: found.unit, unitCost: found.unitCost, ...(onLine ? { budgetLine: found.budgetLine } : {}) };
+  // One typed before in an estimate without these budget lines is on none of them, and goes on the one it names too.
+  const onLine = c.budgetLines.some((b) => b.number === found?.budgetLine) ? found?.budgetLine : budgetLineFor(c.budgetLines, text);
+  return { text, ...(found ? { unit: found.unit, unitCost: found.unitCost } : {}), ...(onLine ? { budgetLine: onLine } : {}) };
 }
 
 /** A new line for a type, as the one above it: its unit and budget line, so a run of similar lines is typed, not set. */
@@ -494,7 +562,8 @@ export function pasteLines(
     const lines = () => next.groups.find((g) => g.id === groupId)?.lines ?? [];
     // A percent line keeps its place: a row of quantity and price is nothing to it.
     while (lines()[row]?.kind === "percent") row += 1;
-    if (!lines()[row]) next = addLine(next, groupId, nextItem(next, groupId));
+    // A row of its own, not typed on from the one above: on the budget line it names, or on none.
+    if (!lines()[row]) next = addLine(next, groupId, { ...nextItem(next, groupId), budgetLine: newItem(next.budgetLines).budgetLine });
     const line = lines()[row];
     if (!line) break;
     const patch: { -readonly [K in keyof ItemLine]?: ItemLine[K] } = {};

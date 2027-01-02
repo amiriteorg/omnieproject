@@ -24,6 +24,7 @@ import {
   planPaid,
   readPaymentPlans,
   soldFor,
+  withEconomic,
 } from "../lib/payment-plan-record.ts";
 import { localToday } from "../lib/phases.ts";
 import { rateState } from "../lib/plan-rates.ts";
@@ -125,14 +126,17 @@ export function ProjectPaymentPlanPanel({
 
   const planned = read.state === "ready" ? (read.kept.find((k) => k.head.project === project) ?? null) : null;
   const makes = read.state === "ready" && !planned && mayWrite(role, PAYMENT_PLAN_KIND) && soldFor(read.sold, project).length > 0;
+  const card = economic.state === "known" ? economic.amount : null;
   useEffect(() => {
-    const m = planned ? nextMilestone(planned.plan, localToday()) : null;
+    // What e-conomic has invoiced is not next, though its number isn't on the plan yet.
+    const plan = planned ? withEconomic(planned.plan, card) : null;
+    const m = plan ? nextMilestone(plan, localToday()) : null;
     onNext?.(
-      planned && m ? { id: planned.head.id, number: planned.plan.milestones.indexOf(m) + 1, amount: m.amount, due: m.due } : null,
-      planned ? sizes(planned.plan) : null,
+      planned && plan && m ? { id: planned.head.id, number: plan.milestones.indexOf(m) + 1, amount: m.amount, due: m.due } : null,
+      plan ? sizes(plan) : null,
       makes,
     );
-  }, [planned, makes, onNext]);
+  }, [planned, makes, onNext, card]);
 
   // No store of records here (the desktop app): only the Budgetark's.
   if (records === null) return sheet?.(null) ?? null;

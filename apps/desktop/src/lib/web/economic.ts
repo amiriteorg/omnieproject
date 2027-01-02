@@ -33,6 +33,8 @@ export interface EconomicDeps {
   /** Calls into the module, as the worker's reader does: a trap rejects with "unexpected" and drops the instance. */
   readonly call: (use: (glue: EconomicGlue) => string) => Promise<string>;
   readonly now: () => number;
+  /** Waits, in milliseconds: setTimeout where it isn't given. */
+  readonly wait?: (ms: number) => Promise<void>;
 }
 
 /** What every request to the portal says: its own origin only, the session's cookie, nothing cached, no redirect. */
@@ -111,12 +113,44 @@ interface Answered {
 /** A pass-through answer as the module takes it, the status and the body's text, and the organization the portal says it
  * answered for (its Omnie-Organization header; null where there was no answer). A request that fails on the way is 502,
  * which the module reads as e-conomic unavailable. */
-async function answered(deps: EconomicDeps, path: string): Promise<{ readonly answer: Answered; readonly org: string | null }> {
+async function answered(deps: EconomicDeps, path: string): Promise<Got> {
   try {
     const response = await deps.fetch(`/connect/v1/${path}`, REQUEST);
-    return { answer: { status: response.status, body: await response.text() }, org: response.headers.get("omnie-organization") };
+    return {
+      answer: { status: response.status, body: await response.text() },
+      org: response.headers.get("omnie-organization"),
+      after: response.status === 429 ? Number(response.headers.get("retry-after") ?? Number.NaN) : null,
+    };
   } catch {
-    return { answer: { status: 502, body: "" }, org: null };
+    return { answer: { status: 502, body: "" }, org: null, after: null };
+  }
+}
+
+interface Got {
+  readonly answer: Answered;
+  readonly org: string | null;
+  /** In how many seconds it may be asked for again, where it was refused for being asked too often. */
+  readonly after: number | null;
+}
+
+/** Asked too often, it is asked for again when it may be, this many times; told to wait longer than this, in seconds, it is given up. */
+const TRIES = 3;
+const LONGEST_WAIT = 65;
+/** Until when nothing more is asked for: one read told to wait holds the others back with it, so they don't use up what is let through. */
+const held = new WeakMap<EconomicDeps, number>();
+
+/** As `answered`, but one refused for being asked too often (the portal's limit, or e-conomic's own) waits for as long as it is told, and is
+ * asked for again. A figure left out because several opened Omnie at once would be the Budgetark's own in its place, and another than a
+ * colleague sees; in a monthly close it would be missing for good. */
+async function answeredInTime(deps: EconomicDeps, path: string): Promise<Got> {
+  const wait = deps.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+  for (let tried = 1; ; tried++) {
+    for (let left = (held.get(deps) ?? 0) - deps.now(); left > 0; left = (held.get(deps) ?? 0) - deps.now()) await wait(left);
+    const got = await answered(deps, path);
+    if (got.answer.status !== 429 || tried === TRIES) return got;
+    const seconds = got.after !== null && got.after > 0 ? got.after : 5 * tried;
+    if (seconds > LONGEST_WAIT) return got;
+    held.set(deps, Math.max(held.get(deps) ?? 0, deps.now() + seconds * 1000));
   }
 }
 
@@ -132,6 +166,8 @@ export interface LiveFields {
   readonly unpaired: readonly unknown[];
   readonly pairedByNumber: number;
   readonly totals: unknown;
+  /** e-conomic didn't answer, and these are the figures it gave at `retrievedAt`. */
+  readonly held?: true;
 }
 
 /** The portal's own 409, `{"error": "not_connected"}`: the organization has no Connect token. Connect's own 409 (its
@@ -165,8 +201,10 @@ export type LiveMissing =
  * Reads e-conomic for the list of `orgId`, the session's organization, as the desktop's `portfolio` command does when the
  * list is opened (ADR-0002: when the person does something, never on a timer). Every answer must be for `orgId`, as the
  * portal says it answered (Omnie-Organization): one for another organization, as when the person switches organization
- * in another tab meanwhile, is never used. Never rejects: what can't be read is said in `LiveMissing`, and the page shows
- * the Budgetarks on their own, as the desktop does.
+ * in another tab meanwhile, is never used. Where e-conomic is away for a while the list is made of what it last said, and `held` says so:
+ * without it every project only in e-conomic was gone and the rest fell back on their Budgetarks, unsaid (a full case,
+ * 2027-01-02). Never rejects: what can't be read is said in `LiveMissing`, and the page shows the Budgetarks on their own, as
+ * the desktop does.
  */
 export async function readLive(
   deps: EconomicDeps,
@@ -175,11 +213,22 @@ export async function readLive(
   plans: readonly Plan[],
   loaded: readonly string[] | null,
 ): Promise<LiveFields | LiveMissing> {
+  const was = last.get(deps);
+  const known = was?.org === orgId ? was.answers : new Map<string, Answered>();
+  last.set(deps, { org: orgId, answers: known });
+  let stands = false;
   const read = async (path: string) => {
     const got = await answered(deps, path);
     // A 401 or a network failure has no organization to compare; everything else must be for this one.
     if (got.org !== null && got.org !== orgId) throw ORGANIZATION_CHANGED;
-    return got.answer;
+    // The session has ended, or the organization has no token any more: nothing is kept for whoever comes next.
+    if (got.answer.status === 401 || notConnected(got.answer)) known.clear();
+    if (got.answer.status === 200) known.set(path, got.answer);
+    else if (!awayForNow(got.answer)) known.delete(path);
+    const before = known.get(path);
+    if (got.answer.status === 200 || !before) return got.answer;
+    if (path !== "connections") stands = true;
+    return before;
   };
   try {
     const connections = await read("connections");
@@ -225,7 +274,7 @@ export async function readLive(
         .catch(() => undefined);
     }
     const { madeByNumber: _, ...fields } = live;
-    return fields as unknown as LiveFields;
+    return { ...fields, ...(stands ? { held: true } : {}) } as unknown as LiveFields;
   } catch (error) {
     if (error === ORGANIZATION_CHANGED) return { liveProblem: "organization-changed" };
     // The module failed (a trap answers "unexpected"), or answered what isn't JSON: e-conomic can't be shown this time.
@@ -234,6 +283,21 @@ export async function readLive(
 }
 
 const ORGANIZATION_CHANGED = Symbol("organization-changed");
+
+/** What the list was last made of, by what was asked, for one organization: in memory only, as every figure of e-conomic's (ADR-0009 §3). */
+const last = new WeakMap<EconomicDeps, { readonly org: string; readonly answers: Map<string, Answered> }>();
+
+/** Whether an answer is e-conomic, Connect or the connection being away for now: nothing it said before is wrong for that. A refused token
+ * (the portal's 502 `connect_unavailable`), an agreement to approve again, or one that is gone, is no such thing. */
+function awayForNow(answer: Answered): boolean {
+  if (answer.status === 429) return true;
+  if (answer.status < 500) return false;
+  try {
+    return (JSON.parse(answer.body) as { error?: unknown }).error !== "connect_unavailable";
+  } catch {
+    return true;
+  }
+}
 
 /** The arguments of the desktop's `pair` (or, with `remove`, `unpair`) as `changePairing` takes them; `invalid-request`
  * where one isn't there. Moving (`replaces`) belongs to pairing, forgetting (`forget`) to unpairing. */
@@ -324,9 +388,9 @@ export async function readProject(deps: EconomicDeps, orgId: string, paired: Pai
   const base = `connections/${encodeURIComponent(paired.connectionId)}/projects/${encodeURIComponent(paired.sourceProjectId)}`;
   const query = `?from=${FROM}&to=${encodeURIComponent(to)}`;
   const [costs, invoiced, each] = await Promise.all([
-    answered(deps, `${base}/cost-totals${query}`),
-    answered(deps, `${base}/invoiced${query}`),
-    invoices ? answered(deps, `${base}/invoices${query}`) : null,
+    answeredInTime(deps, `${base}/cost-totals${query}`),
+    answeredInTime(deps, `${base}/invoiced${query}`),
+    invoices ? answeredInTime(deps, `${base}/invoices${query}`) : null,
   ]);
   for (const got of each ? [costs, invoiced, each] : [costs, invoiced]) {
     if (got.org !== null && got.org !== orgId) throw "organization-changed";

@@ -66,6 +66,14 @@ export interface Margins {
   readonly leftOut: readonly { readonly key: string; readonly number: string; readonly name: string; readonly why: MarginLeftOut }[];
 }
 
+/** How many projects the DG is of, where open ones are left out of it: on a phone, which has none of the Budgetarks, it was one job's and
+ * read as the firm's (a full case, 2027-01-02). Null where none is: a job closed years ago without a Budgetark isn't missed. */
+export function coverage(m: Margins, projects: readonly ProjectRow[]): { readonly counted: number; readonly all: number } | null {
+  const closed = new Set(projects.filter((p) => p.economic?.closed).map((p) => p.key));
+  const missed = m.leftOut.filter((l) => l.why !== "nothing-sold" && !closed.has(l.key)).length;
+  return missed === 0 ? null : { counted: m.rows.length, all: m.rows.length + missed };
+}
+
 export function margins(projects: readonly ProjectRow[]): Margins {
   const rows: MarginRow[] = [];
   const leftOut: Margins["leftOut"][number][] = [];

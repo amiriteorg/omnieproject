@@ -1,6 +1,6 @@
 import { parseDecimal } from "@omnie/finance";
 import { type DesktopUi, fill, formatDate, formatPercent, formatPoints, type Lang } from "@omnie/localization";
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { FromExcel, sheetLines, twoSources } from "../components/from-excel.tsx";
 import { SmallPapers } from "../components/sheet-pictures.tsx";
 import { Ring, Tile, tint } from "../components/tile.tsx";
@@ -15,6 +15,7 @@ import { type Kalkyle, kalkyle } from "../lib/kalkyle.ts";
 import { localToday } from "../lib/phases.ts";
 import { margin, monthPoints, percentOf } from "../lib/pictures.ts";
 import { projectColours } from "../lib/project-colours.ts";
+import { openAndClosed } from "../lib/project-order.ts";
 import { PARTS, type Part, type Shown, WHOLE } from "../lib/project-parts.ts";
 import { type RateSize, share } from "../lib/rate-track.ts";
 import { soldOffer } from "../lib/sold.ts";
@@ -119,6 +120,7 @@ export function ProjectTiles({
   const behind = stade !== null && typeof stade === "object" ? stade : null;
   // A project that lives in Omnie alone says what it lacks, each as the way to make it: its page is never only a DG.
   const ownOnly = row.plan === null && budgets !== null;
+  const makes = ownOnly && makePlan !== null;
   const noStade = ownOnly && stade === "none" ? makeStade : null;
   const noCrew = ownOnly && crew !== null && crew.length === 0 && !isClosed(row);
   // The last tile takes the room left in its row, two across on a phone and four on a wide window, so no hole is left.
@@ -210,7 +212,7 @@ export function ProjectTiles({
         dark={now}
         className="tile-money col-span-2"
       >
-        {ownOnly && makePlan ? (
+        {makes ? (
           <span className="mt-auto flex items-center gap-2 pt-2 font-semibold text-lead text-ink">
             <Icon name="plus" size={18} />
             {t.paymentPlans.project.make}
@@ -238,7 +240,7 @@ export function ProjectTiles({
         )}
         {plan && plan.length > 0 ? (
           <RateBar parts={plan} className="mt-3" />
-        ) : invoiced === null ? null : (
+        ) : invoiced === null || (makes && invoiced === 0) ? null : (
           <span aria-hidden="true" className="mt-3 block h-[32px] overflow-clip rounded-[8px] bg-[var(--track)]">
             <span
               className="block h-full rounded-[8px] bg-series-invoiced forced-colors:bg-[Highlight]"
@@ -708,6 +710,15 @@ export function ProjectsBeside({
   // As on Projekter: where nobody knows what is spent, a ring is how far the work is.
   const unspent = projects.some((p) => percentOf(p.costToDate, p.costBudget) === null);
   const [done, setDone] = useState<ReadonlyMap<string, WorkDone>>();
+  const { open: going, closed } = openAndClosed(projects);
+  // Where it is, is seen: its list is long, and its own scroll.
+  const at = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const list = current ? at.current?.closest<HTMLElement>(".beside-at") : null;
+    if (!list || !at.current) return;
+    const [top, height] = [at.current.offsetTop, at.current.offsetHeight];
+    if (top < list.scrollTop || top + height > list.scrollTop + list.clientHeight) list.scrollTop = top - list.clientHeight / 2;
+  }, [current]);
   useEffect(() => {
     if (!unspent) return;
     let live = true;
@@ -721,7 +732,7 @@ export function ProjectsBeside({
   }, [orgId, projects, unspent]);
   return (
     <nav aria-label={t.app.projects} className="tiles beside grid content-start gap-1">
-      {projects.map((p) => {
+      {[...going, ...closed].map((p) => {
         const used = percentOf(p.costToDate, p.costBudget);
         const worked = used === null ? done?.get(p.number) : undefined;
         const percent = worked ? Number(worked.percent) : used;
@@ -729,6 +740,7 @@ export function ProjectsBeside({
         return (
           <button
             key={p.key}
+            ref={here ? at : undefined}
             type="button"
             aria-current={here ? "page" : undefined}
             onClick={() => (here ? undefined : open(p.key))}

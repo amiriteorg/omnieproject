@@ -51,6 +51,7 @@ const EN = {
     light: "Light",
     refresh: "Get latest",
     changedNone: "Nothing changed",
+    noAnswer: "No answer",
     changedOne: "1 project changed",
     changed: "{count} projects changed",
     reading: "Reading…",
@@ -159,6 +160,7 @@ const EN = {
     // Where the app keeps these files in the browser's own storage and not in a settings folder (capabilities.browserStorage):
     // the same codes, said for the web version.
     errorsWeb: {
+      network: "No connection to Omnie.",
       "not-in-folder": "That file is no longer among the Budgetarks. Load the figures again, then try again.",
       "crew-unreadable":
         "The crew plan's file can't be read, so it is left as it is. Nothing was saved. It is in this browser's storage for Omnie, as crew.json.",
@@ -381,6 +383,7 @@ const EN = {
     budgetLeftIsEconomic: "Cost budget − cost to date according to e-conomic",
     overBudgetBy: "Over budget so far",
     toFix: "To fix in the Budgetark",
+    newChangeOrder: "Change order",
     moreProblems: "… and {count} more in the sheet.",
     moreProblemsOne: "… and 1 more in the sheet.",
     toSign: "To be signed",
@@ -1973,6 +1976,7 @@ const EN = {
     saving: "Closing {month}…",
     done: "The close of {month} is kept.",
     restated: "The new close of {month} is kept. The earlier one is kept unchanged.",
+    away: "e-conomic isn't answering, so {month} hasn't been closed. Try again shortly.",
     notReadSome: "e-conomic couldn't be read in full for {count} projects: their fingerprint is kept as not read.",
     notReadSomeOne: "e-conomic couldn't be read in full for 1 project: its fingerprint is kept as not read.",
     unreadableOne:
@@ -2116,6 +2120,7 @@ const EN = {
     reading: "Reading whether e-conomic is connected …",
     unknown: "Whether e-conomic is connected couldn't be read. Reload the page shortly.",
     connectedSince: "e-conomic is connected for {org} through the portal. The token was saved {date}.",
+    keyOnly: "The token was saved {date}. e-conomic isn't connected for {org} yet.",
     notConnected: "e-conomic isn't connected for {org} yet.",
     askAdmin: "An administrator of the organization connects e-conomic.",
     tokenLabel: "Connect token",
@@ -2348,6 +2353,7 @@ const EN = {
     later: "Choose later, in the budget",
     unwritten: "Write the project number, or approve again to choose it later.",
     other: "New project number…",
+    closed: "Closed in e-conomic",
     number: "Project number, e.g. 052",
     unknown: "Not in e-conomic yet. Create it there with the same number.",
   },
@@ -2985,6 +2991,7 @@ const EN = {
     budgetCost: "Cost",
     budgetPrice: "Price",
     addBudgetLine: "Add budget line",
+    firmLines: "Use your {count} lines from Budgetarks",
     removeBudgetLine: "Remove budget line {number}",
     budgetNumberTaken: "Line {number} is already there.",
     budgetNumberBad: "A number is letters, digits, dots and dashes: at most 12.",
@@ -3560,6 +3567,8 @@ const EN = {
       title: "Invoice",
       info: "Instalments whose date has come, or comes within a week. Make the invoice in e-conomic and write its number here: the instalment is then invoiced in the payment plan.",
       late: "{days} days late",
+      /** Made in e-conomic before its number was written here. */
+      booked: "invoiced in e-conomic",
       lateOne: "1 day late",
       today: "today",
       tomorrow: "tomorrow",
@@ -4916,7 +4925,14 @@ const EN = {
     /** The page as a PDF. */
     paper: { title: "Key figures, {date}", months: "Month by month", undecided: "To decide or held" },
     /** On its tiles (views/key-figures-tiles.tsx): what falls due in the next 30 days. */
-    tiles: { soon: "Next 30 days", ofSold: "of the sale", under: "Done, not invoiced", moreOne: "+1 project", more: "+{count} projects" },
+    tiles: {
+      soon: "Next 30 days",
+      ofSold: "of the sale",
+      coverage: "{counted} of {all} projects",
+      under: "Done, not invoiced",
+      moreOne: "+1 project",
+      more: "+{count} projects",
+    },
     inOut: {
       some: "{plans} of {projects} projects",
       someBelow: "{plans} of {projects} projects",
@@ -5374,6 +5390,9 @@ const EN = {
     unauthorized: "Omnie Connect refused the token or the organization. Once it's fixed, restart the app.",
     unavailable: "Omnie Connect couldn't be reached. The figures from e-conomic are missing until it can.",
     "rate-limited": "e-conomic asks us to wait a moment. Try again shortly.",
+    held: "e-conomic isn't answering. Its figures are from {when}.",
+    away: "e-conomic isn't answering. Its figures are missing.",
+    reconnect: "e-conomic has to be approved again. Its figures are missing.",
   },
 };
 

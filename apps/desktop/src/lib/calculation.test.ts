@@ -10,9 +10,11 @@ import {
   copiedCells,
   copyGroup,
   describeLine,
+  firmLines,
   forReading,
   type ItemColumn,
   knownItems,
+  linesByText,
   moveLine,
   newCalculation,
   newPercent,
@@ -29,6 +31,7 @@ import {
   tidy,
   updateGroup,
   updateLine,
+  withFirmLines,
 } from "./calculation.ts";
 
 // Invented figures only.
@@ -48,7 +51,7 @@ function oneType() {
   const g = must(c.groups[0]);
   const line = must(g.lines[0]);
   c = updateGroup(c, g.id, { count: "4" });
-  c = updateLine(c, g.id, line.id, { text: "Værn", quantity: "7.1", unitCost: "1550" });
+  c = updateLine(c, g.id, line.id, { text: "Værn", quantity: "7.1", unitCost: "1550", budgetLine: "1" });
   return { c, g, line };
 }
 
@@ -68,7 +71,9 @@ describe("changing a calculation", () => {
   it("a new one is a valid calculation the engine reads", () => {
     const c = newCalculation(BUDGET);
     expect(calculationOf(JSON.parse(JSON.stringify(c)))).not.toBeNull();
-    expect(c.groups[0]?.lines[0]).toMatchObject({ kind: "item", budgetLine: "1" });
+    // On no line where there are several to choose between: said in red, where the wrong one would be said by nothing.
+    expect(c.groups[0]?.lines[0]).toMatchObject({ kind: "item", budgetLine: null });
+    expect(newCalculation(BUDGET.slice(0, 1)).groups[0]?.lines[0]).toMatchObject({ budgetLine: "1" });
   });
 
   it("each step is a new calculation, and the figures follow", () => {
@@ -121,6 +126,77 @@ describe("changing a calculation", () => {
       { number: "1", name: "Stål" },
       { number: "12", name: "Tillæg" },
     ]);
+  });
+});
+
+// A full case, 2027-01-02: a firm with 36 Budgetarks was offered no budget line for its first estimate, and its budget was one
+// line, "1 Omkostninger", with nowhere to put what e-conomic booked.
+describe("the budget lines of a firm that comes with its Budgetarks", () => {
+  const sheet = (...lines: [string | null, string][]) => ({
+    groups: [{ lines: lines.map(([number, name]) => ({ number, name, labour: name.startsWith("Montage") })) }],
+  });
+
+  it("are those in at least half of them, in order, by the name most give them", () => {
+    expect(
+      firmLines([
+        sheet(["10", "Kran"], ["2", "Stål"], [null, "Montage (Timeløn)"], [null, "I alt"]),
+        sheet(["2", "Stål"], ["10", "Kraner"], ["7", "Kun her"], [null, "Montage (Timeløn)"]),
+        sheet(["2", "Staal"], ["10", "Kran"]),
+        sheet(),
+      ]),
+    ).toEqual([
+      { number: "2", name: "Stål" },
+      { number: "10", name: "Kran" },
+      { number: "L1", name: "Montage (Timeløn)" },
+    ]);
+    expect(firmLines([])).toEqual([]);
+  });
+
+  it("put in a calculation already priced, place each cost its words name, and leave the rest to be seen", () => {
+    let c = newCalculation();
+    const g = must(c.groups[0]);
+    c = pasteLines(
+      c,
+      g.id,
+      must(g.lines[0]).id,
+      "text",
+      copiedCells("Stål HEB\t2\tstk\t100\nKranleje\t1\tdag\t50") ?? [],
+      "da",
+      new Map(),
+    ).calculation;
+    const placed = withFirmLines(c, BUDGET);
+    expect(placed.groups[0]?.lines.map((l) => l.budgetLine)).toEqual(["1", null]);
+    expect(calculate(placed).undistributed.toFixed()).toBe("50");
+  });
+});
+
+describe("a calculation priced without budget lines, made a budget", () => {
+  const priced = (text: string) => {
+    const c = newCalculation();
+    const g = must(c.groups[0]);
+    return pasteLines(c, g.id, must(g.lines[0]).id, "text", copiedCells(text) ?? [], "da", new Map()).calculation;
+  };
+
+  it("has a line for each description, the same one in two types together, and not a krone more or less", () => {
+    const one = priced("Altaner\t2\tstk\t100\nMontage\t3\ttimer\t500");
+    const c = copyGroup(one, must(one.groups[0]).id, "Type B");
+    const lined = linesByText(c);
+    expect(lined.budgetLines).toEqual([
+      { number: "P1", name: "Altaner" },
+      { number: "P2", name: "Montage" },
+    ]);
+    const was = calculate(c);
+    const now = calculate(lined);
+    expect(now.price).toEqual(was.price);
+    expect(now.undistributed.isZero()).toBe(true);
+    expect(now.budget.map((b) => b.cost.toFixed())).toEqual(["400", "3000"]);
+  });
+
+  it("is left as it is with budget lines of its own, or with one thing in it", () => {
+    const { c } = oneType();
+    expect(linesByText(c)).toBe(c);
+    const single = priced("Altaner\t2\tstk\t100\naltaner \t1\tstk\t90");
+    expect(linesByText(single)).toBe(single);
   });
 });
 
@@ -179,6 +255,9 @@ describe("typing it fast", () => {
     // A budget line the calculation doesn't have isn't brought along.
     const elsewhere = setBudgetLines(c, [{ number: "2", name: "Montage" }]);
     expect(describeLine(elsewhere, blank, "Værn", knownItems([c]))).toEqual({ text: "Værn", unit: "stk", unitCost: "1550" });
+    // It goes on the one its words name instead: the last estimate was made before the firm's own lines were there.
+    const named = setBudgetLines(c, [{ number: "14", name: "Værn og glas" }]);
+    expect(describeLine(named, blank, "Værn", knownItems([c]))).toEqual({ text: "Værn", unit: "stk", unitCost: "1550", budgetLine: "14" });
   });
 
   it("a new line is as the one above it; a new type's name is the next letter", () => {
@@ -263,6 +342,10 @@ describe("rows pasted from a spreadsheet", () => {
       ["Glas", "12", "m2", "1450"],
       ["Håndliste", "24", "m", "320"],
     ]);
+  });
+  it("go on the budget line each names, and on none where it names none, never on the one above's", () => {
+    const got = pasteLines(c, g.id, at, "text", copiedCells("Stål HEB 200\t4\tstk\t1200\nKranleje\t1\tdag\t9000") ?? [], "da", new Map());
+    expect(got.calculation.groups[0]?.lines.slice(0, 2).map((l) => l.budgetLine)).toEqual(["1", null]);
   });
   it("take a price for a price where the unit was left out, and heads for heads", () => {
     const got = paste("Beskrivelse\tAntal\tPris\nGlas\t12\t1450\n\nHåndliste\t24\t320");

@@ -1,4 +1,4 @@
-import { DEFAULT_LANG, fill, firstDesktopUi, hasFirstDesktopUi, type Lang, loadDesktopUi } from "@omnie/localization";
+import { DEFAULT_LANG, fill, firstDesktopUi, formatDateTime, hasFirstDesktopUi, type Lang, loadDesktopUi } from "@omnie/localization";
 import { type ReactNode, Suspense, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ConsentNotice } from "./components/consent-notice.tsx";
 import { DemoAs } from "./components/demo-as.tsx";
@@ -20,6 +20,7 @@ import { commitmentsTotal, moveState, orphanCommitments, withCommitments } from 
 import { useCompact } from "./lib/compact.ts";
 import { useCostTypes } from "./lib/cost-types.ts";
 import { DEMO_PEOPLE, type DemoPerson } from "./lib/demo-people.ts";
+import { economicAway } from "./lib/economic-away.ts";
 import { askOwnRole, type Guide, GuideContext } from "./lib/guide.ts";
 import { heldRole, holds, OFFICE_ROLES } from "./lib/held.ts";
 import { api, capabilities, errorCode, isRecordFile, onExternalChange, type Portfolio } from "./lib/ipc.ts";
@@ -42,6 +43,7 @@ import { useBooked } from "./lib/use-booked.ts";
 import { cn } from "./lib/utils.ts";
 import { sameView, stateOf, viewIn } from "./lib/view-history.ts";
 import type { PortalSession } from "./lib/web/portal.ts";
+import { projectShown } from "./lib/which-project.ts";
 import { useBudgetEdits } from "./views/budget-edit.tsx";
 // Types only, gone from the built page: Budgetter's chunk loads when it is opened.
 import type { BudgetsTarget } from "./views/budgets.tsx";
@@ -177,7 +179,9 @@ function usePortfolio(): Loaded & { readonly asked: number } {
       shown.current = next;
       setData(next);
       setError(null);
-      return was ? changedBetween(was, next) : [];
+      // e-conomic gave nothing new to compare: that it doesn't answer is the answer.
+      const answered = next.readProblem === null && !["held", "away"].includes(economicAway(next) ?? "");
+      return !answered ? null : was ? changedBetween(was, next) : [];
     } catch (e) {
       setError(errorCode(e));
       return null;
@@ -425,9 +429,10 @@ export function App() {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [setView]);
-  useEffect(() => warmWhenIdle(), []);
   useEffect(() => watchPrinting(), []);
   const read = usePortfolio();
+  const listRead = read.data !== null || read.error !== null;
+  useEffect(() => warmWhenIdle(listRead), [listRead]);
   // On the portal (the web build), who is signed in: Brugere is offered to an administrator of the organization, and Projekter
   // shows Kom i gang from it. The portal's client is loaded only here, after the first screen, and the portal checks the role
   // again on every request.
@@ -569,9 +574,14 @@ export function App() {
     before.current = view;
   }, [view]);
   numbers.current = useMemo(() => new Map(loaded.data?.projects.map((p) => [p.key, p.number])), [loaded.data]);
+  // The number each name has had, also one the list no longer uses.
+  const had = useRef(new Map<string, string>());
+  for (const p of loaded.data?.projects ?? []) had.current.set(p.key, p.number);
   const project =
-    view.kind === "project"
-      ? loaded.data?.projects.find((p) => p.key === view.key || (view.key.startsWith(BY_NUMBER) && `${BY_NUMBER}${p.number}` === view.key))
+    view.kind === "project" && loaded.data
+      ? view.key.startsWith(BY_NUMBER)
+        ? loaded.data.projects.find((p) => `${BY_NUMBER}${p.number}` === view.key)
+        : projectShown(loaded.data.projects, view.key, had.current.get(view.key))
       : undefined;
   // A project gone from a new read leaves its page for the place it was opened from, so it can't reopen by itself
   // when a later read brings it back.
@@ -582,9 +592,14 @@ export function App() {
       if (view.key.startsWith(BY_NUMBER)) setMissing(view.key.slice(BY_NUMBER.length));
       setView({ kind: view.from }, true);
     }
-    // Found by its number: known by its key from here on, as one opened in the app is.
+    // Found by its number: known by its key from here on, as one opened in the app is, or by its new one.
     else if (project.key !== view.key) setView({ ...view, key: project.key }, true);
   }, [view, loaded.data, project, setView]);
+  // One that comes while it is being said that there is none, as its budget is approved by a colleague or its Budgetark is read, is opened.
+  const arrived = missing ? loaded.data?.projects.find((p) => p.number === missing) : undefined;
+  useEffect(() => {
+    if (arrived && view.kind === "projects") setView({ kind: "project", key: arrived.key, from: "projects" });
+  }, [arrived, view.kind, setView]);
   // The place in the sidebar that is current: a project's page belongs to the place it was opened from.
   const place: Place = view.kind === "project" ? view.from : view.kind;
   // A list place, for a project opened from Gå til over a place that isn't one.
@@ -743,13 +758,16 @@ export function App() {
   const shown = view.kind === "project" ? null : view.kind === "settings" && view.section ? `settings:${view.section}` : view.kind;
   // Not having connected e-conomic is no fault to say over every page: Kom i gang, Datakilder and the foot of the menu say it.
   const noEconomic = loaded.data?.liveProblem === "not-connected";
+  const away = economicAway(loaded.data);
   const problem = noEconomic
     ? null
     : loaded.data?.liveProblem
       ? (t.liveProblem[loaded.data.liveProblem] ?? t.sources.economicNotRead)
       : loaded.data?.readProblem
         ? (t.readProblem[loaded.data.readProblem] ?? t.sources.economicNotRead)
-        : null;
+        : away
+          ? fill(t.readProblem[away], { when: loaded.data?.retrievedAt ? formatDateTime(lang, loaded.data.retrievedAt) : "" })
+          : null;
   // How many Budgetarks have something to fix, beside Til rettelse.
   const toFix = useMemo(() => sheetsToFix(t, lang, loaded.data?.projects ?? []).length, [t, lang, loaded.data]);
   /** A firm with projects and no Budgetark has none to fix: no place for it in the menu (Gå til still finds it). */
@@ -769,6 +787,15 @@ export function App() {
       .then((m) => m.showInPaymentPlans(target))
       .catch(() => {})
       .finally(() => go("paymentPlans"));
+  // A change order begun, from Gå til or from its project's page.
+  const toNewChangeOrder = (project: string | null) =>
+    void import("./views/change-order-records.tsx")
+      .then((m) => m.beginChangeOrder(project))
+      .catch(() => {})
+      .finally(() => {
+        setRecordAsked((n) => n + 1);
+        go("changeOrders");
+      });
   // And Stade's, from the project's page: the project's stade, made where it has none.
   const toStade = (project: string) =>
     void import("./views/stade.tsx")
@@ -1231,6 +1258,7 @@ export function App() {
                     toStade={toStade}
                     toSubcontracts={toSubcontracts}
                     toHours={hours ? () => go("hours") : null}
+                    toNewChangeOrder={calculations && mayWrite(recordsRole, "change-order") ? toNewChangeOrder : null}
                   />
                 ) : refused(place) ? (
                   <NotForRole t={t} lang={lang} place={place} />
@@ -1467,13 +1495,7 @@ export function App() {
             calculations && mayWrite(recordsRole)
               ? () => {
                   setLanding((n) => n + 1);
-                  void import("./views/change-order-records.tsx")
-                    .then((m) => m.beginChangeOrder())
-                    .catch(() => {})
-                    .finally(() => {
-                      setRecordAsked((n) => n + 1);
-                      go("changeOrders");
-                    });
+                  toNewChangeOrder(null);
                 }
               : undefined
           }

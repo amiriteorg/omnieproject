@@ -21,6 +21,7 @@ import {
   DEFAULT_SPLIT,
   defaultMilestones,
   economicDifference,
+  inEconomic,
   invoiceKey,
   type KeptPlan,
   markPaid,
@@ -48,6 +49,7 @@ import {
   termsDaysOf,
   tidyPlan,
   waitingForPlan,
+  withEconomic,
 } from "./payment-plan-record.ts";
 import type { RecordHead } from "./records.ts";
 
@@ -470,6 +472,40 @@ describe("a payment plan beside e-conomic (module 5c)", () => {
     const less = planFlaws({ plan: invoiced, project: "048" }, null, [], [s], [], TODAY, "0");
     expect((less[0] as Extract<PlanFlaw, { kind: "economic-invoiced" }>).difference.toFixed()).toBe("-200");
     expect(planFlaws({ plan: invoiced, project: "048" }, null, [], [s], [], TODAY, "200")).toEqual([]);
+  });
+});
+
+describe("the instalments e-conomic has invoiced before their number is written here", () => {
+  const plan = planFor(sold(1, "048", "1000"));
+  const ids = plan.milestones.map((m) => m.id);
+  const dated = (...due: (string | null)[]) => ({ ...plan, milestones: plan.milestones.map((m, i) => ({ ...m, due: due[i] ?? null })) });
+  const covered = (p: typeof plan, economic: string | null) => [...inEconomic(p, economic)].map((id) => ids.indexOf(id));
+
+  it("covers the rows one after another by their date, each in full or to the krone", () => {
+    const all = dated("2026-10-01", "2026-11-01", "2026-12-01", "2027-01-01");
+    expect(covered(all, "200")).toEqual([0]);
+    expect(covered(all, "199.50")).toEqual([0]);
+    expect(covered(all, "198")).toEqual([]);
+    expect(covered(all, "499")).toEqual([0, 1]);
+    expect(covered(all, "450")).toEqual([0]);
+  });
+
+  it("covers a row without a date after those with one, and none before one it can't cover", () => {
+    expect(covered(dated(null, "2026-11-01", "2026-12-01", "2027-01-01"), "200")).toEqual([]);
+    expect(covered(dated(null, "2026-11-01", "2026-12-01", "2027-01-01"), "300")).toEqual([1]);
+  });
+
+  it("counts only what e-conomic has beyond the rows with an invoice, and nothing where its figure isn't known or comparable", () => {
+    const marked = { ...plan, milestones: plan.milestones.map((m, i) => (i === 0 ? { ...m, invoice: "1001" } : m)) };
+    expect(covered(marked, "200")).toEqual([]);
+    expect(covered(marked, "500")).toEqual([1]);
+    expect(covered(plan, null)).toEqual([]);
+    expect(covered({ ...plan, currency: "EUR" }, "200")).toEqual([]);
+  });
+
+  it("gives the plan with those rows as invoiced, and the same plan where there are none", () => {
+    expect(withEconomic(plan, "200").milestones.map((m) => m.invoice)).toEqual(["", null, null, null]);
+    expect(withEconomic(plan, "0")).toBe(plan);
   });
 });
 

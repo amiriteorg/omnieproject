@@ -320,7 +320,13 @@ async function child(url, fixtures) {
       // Playwright's Firefox driver logs its own worker script's request, cut short as a page is left (seen on main too on
       // 2026-12-21, 1 run in 3): a file of the driver's, never one of Omnie's. That line exactly; any other is a problem.
       if (text === DRIVER_CUT_SHORT) return;
-      if (m.type() === "error") problems.push(`${label} console: ${text}`);
+      if (m.type() === "error") {
+        // The line itself stands as it is: reload-mid-read.mjs takes off the ones its own reloads made. Where it happened is told apart.
+        console.log(
+          `INFO  ${label} console error in document ${documentNo}${left.has(documentNo) ? " (being left)" : ""}, after "${results.at(-1)?.slice(6, 90) ?? "the start"}": ${text}`,
+        );
+        problems.push(`${label} console: ${text}`);
+      }
       // With the check just before, so a refusal seen only on CI can be placed.
       if (refusal) violations.push(`${label}, after "${results.at(-1)?.slice(6, 90) ?? "the start"}": ${text}`);
     });
@@ -2096,6 +2102,7 @@ async function child(url, fixtures) {
       retrievedAt,
     };
     let connectionsStatus = 200;
+    let projectsStatus = 200;
     // The signed-in person: their files are their own, under /<organization>/<user>/ (W3b, ADR-0009 §3).
     let person = "u1";
     const problemsBefore = problems.length;
@@ -2133,7 +2140,12 @@ async function child(url, fixtures) {
         if (connectionsStatus !== 200) return route.fulfill({ status: connectionsStatus, json: { error: "not_connected" }, headers: said });
         return route.fulfill({ json: connections, headers: said });
       }
-      if (path === "/connect/v1/connections/e-conomic-1/projects") return route.fulfill({ json: projects, headers: said });
+      if (path === "/connect/v1/connections/e-conomic-1/projects") {
+        const error = { code: "source_unavailable", message: "e-conomic is away" };
+        return projectsStatus === 200
+          ? route.fulfill({ json: projects, headers: said })
+          : route.fulfill({ status: projectsStatus, json: { error }, headers: said });
+      }
       // A project's own figures (W5b, economic_project): the question asked comes back in the answer.
       const query = new URL(route.request().url()).searchParams;
       const period = { from: query.get("from"), to: query.get("to") };
@@ -2209,6 +2221,30 @@ async function child(url, fixtures) {
         JSON.stringify(asked.slice(-2)),
       );
       await toList(page);
+      // e-conomic away for a while: the list keeps its projects and figures, and says they are its last; then it is back.
+      const away = page.getByText(/^e.conomic svarer ikke\. Tallene er fra .+\.$/);
+      const readAgain = () => page.locator("main").getByRole("button", { name: "Hent nyeste" }).first().click();
+      projectsStatus = 503;
+      await readAgain();
+      const awaySaid = await away.waitFor({ timeout: 15_000 }).then(
+        () => true,
+        () => false,
+      );
+      const whileAway = await page.locator("main").innerText();
+      check(
+        "e-conomic away: the list keeps the figures it last gave, and says so",
+        awaySaid && whileAway.includes("Invented Unpaired Vej") && whileAway.includes("313.131") && whileAway.includes("Intet svar"),
+        whileAway.replace(/\s+/g, " ").slice(0, 200),
+      );
+      projectsStatus = 200;
+      await readAgain();
+      check(
+        "and no longer once it answers",
+        await away.waitFor({ state: "detached", timeout: 15_000 }).then(
+          () => true,
+          () => false,
+        ),
+      );
       const kept = await page.evaluate(async (orgId) => {
         const root = await navigator.storage.getDirectory();
         const files = {};
@@ -2383,9 +2419,9 @@ async function child(url, fixtures) {
     await settle();
     await page.reload();
     await toList(page);
-    // The 401 and 409 this section asks for (logged by some browsers as failed loads) are this section's, not faults: those,
+    // The 401, 409 and 503 this section asks for (logged by some browsers as failed loads) are this section's, not faults: those,
     // from here only.
-    const expected = (p) => /Failed to load resource: the server responded with a status of (401|409)\b/.test(p);
+    const expected = (p) => /Failed to load resource: the server responded with a status of (401|409|503)\b/.test(p);
     const during = problems.splice(problemsBefore);
     problems.push(...during.filter((p) => !expected(p)));
   }
@@ -2721,12 +2757,12 @@ async function child(url, fixtures) {
     await page.getByRole("button", { name: "Gem nøglen" }).click();
     const saved = await shows("Nøglen er gemt.");
     check(
-      "the token is sent once in its own request, then gone from the field, and the organization shows as connected",
+      "the token is sent once in its own request, then gone from the field, and e-conomic isn't said to be connected by it alone",
       saved &&
         JSON.parse(portal.puts.at(-1) ?? "{}").token === token &&
         (await field.inputValue()) === "" &&
         !(await field.getAttribute("value"))?.includes("omnie-pt-") &&
-        (await shows("e-conomic er forbundet for Testorg gennem portalen")),
+        (await shows(/^Nøglen blev gemt .+ e-conomic er ikke forbundet for Testorg endnu\.$/)),
     );
     const traces = await page.evaluate(async (t) => {
       const found = [];
@@ -2742,11 +2778,10 @@ async function child(url, fixtures) {
       return found;
     }, token);
     check("the token is nowhere in the browser's storage", traces.length === 0, traces.join(", "));
-    await page.getByRole("button", { name: "Forbind e-conomic" }).click();
     const open = page.getByRole("link", { name: "Åbn e-conomic og godkend" });
     await open.waitFor({ timeout: 15_000 });
     check(
-      "connecting gives a link the person opens themselves, in a new tab, with no way back to this page",
+      "the saved token gives the link to e-conomic at once, which the person opens themselves, in a new tab, with no way back to this page",
       (await open.getAttribute("href")) === "https://connect.example/connect/abc" &&
         (await open.getAttribute("target")) === "_blank" &&
         (await open.getAttribute("rel"))?.includes("noopener"),

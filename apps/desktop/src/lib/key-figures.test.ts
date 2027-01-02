@@ -6,6 +6,7 @@ import { company, portfolio } from "./demo/portfolio.ts";
 import type { ProjectRow } from "./ipc.ts";
 import {
   along,
+  coverage,
   dgAxis,
   inAndOut,
   inKroner,
@@ -108,6 +109,15 @@ describe("margins", () => {
   it("leaves out the project without a Budgetark, and says why", () => {
     expect(m.leftOut.map((l) => [l.number, l.why])).toEqual([["52", "no-budgetark"]]);
     expect(m.rows).toHaveLength(list.projects.length - 1);
+  });
+
+  it("says how many projects it is of where an open one is left out, never for one closed or with nothing sold", () => {
+    const rows = m.rows.length;
+    expect(coverage(m, list.projects)).toEqual({ counted: rows, all: rows + 1 });
+    const closed = list.projects.map((p) => (p.number === "52" && p.economic ? { ...p, economic: { ...p.economic, closed: true } } : p));
+    expect(coverage(margins(closed), closed)).toBeNull();
+    const all = list.projects.filter((p) => p.plan);
+    expect(coverage(margins(all), all)).toBeNull();
   });
 
   it("says each DG as sold as the project's page does", () => {

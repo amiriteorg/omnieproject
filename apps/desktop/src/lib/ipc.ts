@@ -526,6 +526,8 @@ export interface Portfolio {
     readonly canReadInvoices: boolean;
   }[];
   readonly retrievedAt: string | null;
+  /** e-conomic doesn't answer, and its figures here are the ones it gave at `retrievedAt` (the web build). */
+  readonly held?: boolean;
   readonly projects: readonly ProjectRow[];
   readonly stale: readonly {
     readonly projectNumber: string;

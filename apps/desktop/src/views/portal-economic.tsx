@@ -1,6 +1,6 @@
 import { type DesktopUi, fill, type Lang } from "@omnie/localization";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Button } from "../components/ui/button.tsx";
+import { Button, buttonVariants } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Label } from "../components/ui/label.tsx";
 import { askFirst } from "../lib/ask-first.ts";
@@ -30,7 +30,18 @@ type Known = { readonly kind: "loading" } | { readonly kind: "unknown" } | ({ re
 /** Codes after which the person has to sign in again before anything else works. */
 const SIGN_IN: ReadonlySet<string> = new Set(["reauthentication-required", "signed-out"]);
 
-export function PortalEconomic({ t, lang, reload }: { t: DesktopUi; lang: Lang; reload: () => Promise<void> }) {
+export function PortalEconomic({
+  t,
+  lang,
+  linked,
+  reload,
+}: {
+  t: DesktopUi;
+  lang: Lang;
+  /** Whether the list was read through an e-conomic connection: the stored key alone isn't one. Null where it isn't known. */
+  linked: boolean | null;
+  reload: () => Promise<void>;
+}) {
   const [session, setSession] = useState<PortalSession | null>(null);
   const [token, setToken] = useState<Known>({ kind: "loading" });
   // Whether the token field holds anything: the token itself stays in the field only, never in the page's state.
@@ -127,6 +138,12 @@ export function PortalEconomic({ t, lang, reload }: { t: DesktopUi; lang: Lang; 
     }
   };
   const connected = token.kind === "known" && token.connected;
+  const connect = async () => {
+    const started = await startConnecting(session.orgId);
+    setLink(started);
+    setStatus(null);
+    follow.start(started.id);
+  };
   const since =
     token.kind === "known" && token.since
       ? new Intl.DateTimeFormat(lang === "da" ? "da-DK" : "en-GB", { dateStyle: "long" }).format(new Date(token.since))
@@ -140,7 +157,7 @@ export function PortalEconomic({ t, lang, reload }: { t: DesktopUi; lang: Lang; 
           : token.kind === "unknown"
             ? t.portal.unknown
             : connected
-              ? fill(t.portal.connectedSince, { org, date: since })
+              ? fill(linked === false ? t.portal.keyOnly : t.portal.connectedSince, { org, date: since })
               : fill(t.portal.notConnected, { org })}
       </p>
       {!session.admin ? (
@@ -162,6 +179,8 @@ export function PortalEconomic({ t, lang, reload }: { t: DesktopUi; lang: Lang; 
                 }
                 setSaid({ ok: true, text: t.portal.tokenSaved });
                 await refresh(session);
+                // The key is only the way to e-conomic: with none connected yet, the link to it comes at once.
+                if (linked === false || !connected) await connect();
                 await reload();
               });
             }}
@@ -178,7 +197,12 @@ export function PortalEconomic({ t, lang, reload }: { t: DesktopUi; lang: Lang; 
               onChange={(e) => setTyped(e.currentTarget.value.trim() !== "")}
             />
             <p className="m-0 text-note text-ink-3">{t.portal.tokenHint}</p>
-            <Button type="submit" variant={connected ? "outline" : "default"} className="justify-self-start" disabled={busy || !typed}>
+            <Button
+              type="submit"
+              variant={connected || link ? "outline" : "default"}
+              className="justify-self-start"
+              disabled={busy || !typed}
+            >
               {t.portal.tokenSave}
             </Button>
           </form>
@@ -187,14 +211,8 @@ export function PortalEconomic({ t, lang, reload }: { t: DesktopUi; lang: Lang; 
               <Button
                 type="button"
                 disabled={busy || link !== null}
-                onClick={() =>
-                  void run(async () => {
-                    const started = await startConnecting(session.orgId);
-                    setLink(started);
-                    setStatus(null);
-                    follow.start(started.id);
-                  })
-                }
+                variant={link ? "outline" : "default"}
+                onClick={() => void run(connect)}
               >
                 {t.portal.connect}
               </Button>
@@ -230,7 +248,7 @@ export function PortalEconomic({ t, lang, reload }: { t: DesktopUi; lang: Lang; 
           {link ? (
             <p className="m-0 grid gap-1">
               {/* The person's own click opens Connect's page: never a pop-up, and the link is kept nowhere but here. */}
-              <a className="font-medium underline" href={link.url} target="_blank" rel="noopener noreferrer">
+              <a className={`${buttonVariants()} justify-self-start`} href={link.url} target="_blank" rel="noopener noreferrer">
                 {t.portal.openLink}
               </a>
               <span className="text-note text-ink-3">{t.portal.openHint}</span>

@@ -37,6 +37,8 @@ export const desktopDa: DesktopUi = {
     changePhase: "Skift fase",
     budgetLeftIsEconomic: "Omkostningsbudget − omkostning til dato ifølge e-conomic",
     toFix: "Ret i Budgetarket",
+    /** Its page's own button: a change order begun for it. */
+    newChangeOrder: "Aftaleseddel",
     toSign: "Til underskrift",
     toSignIs: "Ændringer, arket markerer som ikke underskrevet. Solgt medregner dem ikke, før de er underskrevet.",
     cell: "celle {cell}",
@@ -1458,6 +1460,7 @@ export const desktopDa: DesktopUi = {
     saving: "Afslutter {month}…",
     done: "Afslutningen af {month} er gemt.",
     restated: "Den nye afslutning af {month} er gemt. Den tidligere er gemt uændret.",
+    away: "e-conomic svarer ikke, så {month} er ikke afsluttet. Prøv igen om lidt.",
     notReadSome: "e-conomic kunne ikke læses helt for {count} projekter: deres fingeraftryk er gemt som ikke læst.",
     notReadSomeOne: "e-conomic kunne ikke læses helt for 1 projekt: dets fingeraftryk er gemt som ikke læst.",
     unreadableOne:
@@ -1597,6 +1600,8 @@ export const desktopDa: DesktopUi = {
     reading: "Læser, om e-conomic er forbundet …",
     unknown: "Det kunne ikke læses, om e-conomic er forbundet. Indlæs siden igen om lidt.",
     connectedSince: "e-conomic er forbundet for {org} gennem portalen. Nøglen blev gemt {date}.",
+    /** The key is stored, but no e-conomic has been connected with it. */
+    keyOnly: "Nøglen blev gemt {date}. e-conomic er ikke forbundet for {org} endnu.",
     notConnected: "e-conomic er ikke forbundet for {org} endnu.",
     askAdmin: "En administrator i organisationen forbinder e-conomic.",
     tokenLabel: "Connect-nøgle",
@@ -1818,6 +1823,8 @@ export const desktopDa: DesktopUi = {
     /** Nyt projektnummer chosen and none written. */
     unwritten: "Skriv projektnummeret, eller godkend igen for at vælge det senere.",
     other: "Nyt projektnummer…",
+    /** Over the jobs e-conomic has closed, last in the list. */
+    closed: "Lukket i e-conomic",
     number: "Projektnummer, fx 052",
     unknown: "Ikke i e-conomic endnu. Opret det dér med samme nummer.",
   },
@@ -2457,6 +2464,7 @@ export const desktopDa: DesktopUi = {
     budgetCost: "Kostpris",
     budgetPrice: "Salgspris",
     addBudgetLine: "Tilføj budgetlinje",
+    firmLines: "Brug jeres {count} linjer fra Budgetark",
     removeBudgetLine: "Fjern budgetlinje {number}",
     budgetNumberTaken: "Linje {number} findes allerede.",
     budgetNumberBad: "Et nummer er bogstaver, cifre, punktummer og bindestreger: højst 12.",
@@ -3038,6 +3046,8 @@ export const desktopDa: DesktopUi = {
       title: "Fakturér",
       info: "Rater, hvis dato er kommet eller kommer inden for en uge. Lav fakturaen i e-conomic, og skriv dens nummer her: så er raten faktureret i betalingsplanen.",
       late: "{days} dage over",
+      /** Made in e-conomic before its number was written here. */
+      booked: "faktureret i e-conomic",
       lateOne: "1 dag over",
       today: "i dag",
       tomorrow: "i morgen",
@@ -4409,6 +4419,8 @@ export const desktopDa: DesktopUi = {
     tiles: {
       soon: "Næste 30 dage",
       ofSold: "af salget",
+      /** Under the DG: how many projects it is of. */
+      coverage: "{counted} af {all} projekter",
       under: "Udført, ikke faktureret",
       moreOne: "+1 projekt",
       more: "+{count} projekter",

@@ -51,6 +51,7 @@ export const desktopDaFirst: FirstUi = {
     light: "Lys",
     refresh: "Hent nyeste",
     changedNone: "Intet ændret",
+    noAnswer: "Intet svar",
     changedOne: "1 projekt ændret",
     changed: "{count} projekter ændret",
     reading: "Læser…",
@@ -158,6 +159,7 @@ export const desktopDaFirst: FirstUi = {
     // Hvor appen gemmer disse filer i browserens eget lager og ikke i en indstillingsmappe (capabilities.browserStorage):
     // de samme koder, sagt for webudgaven.
     errorsWeb: {
+      network: "Ingen forbindelse til Omnie.",
       "not-in-folder": "Filen er ikke længere blandt Budgetarkene. Hent tallene igen, og prøv igen.",
       "crew-unreadable":
         "Filen med bemandingsplanen kan ikke læses, så den er ladt som den er. Intet er gemt. Den ligger i browserens lager for Omnie som crew.json.",
@@ -594,5 +596,8 @@ export const desktopDaFirst: FirstUi = {
     unauthorized: "Omnie Connect afviste nøglen eller organisationen. Genstart appen, når det er rettet.",
     unavailable: "Omnie Connect kunne ikke nås. Tallene fra e-conomic mangler, indtil den kan.",
     "rate-limited": "e-conomic beder os vente et øjeblik. Prøv igen om lidt.",
+    held: "e-conomic svarer ikke. Tallene er fra {when}.",
+    away: "e-conomic svarer ikke. Tallene derfra mangler.",
+    reconnect: "e-conomic skal godkendes igen. Tallene derfra mangler.",
   },
 };

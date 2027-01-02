@@ -64,6 +64,7 @@ import {
   tidy,
   updateGroup,
   updateLine,
+  withFirmLines,
 } from "../lib/calculation.ts";
 import { withOfferWords } from "../lib/calculation-file.ts";
 import { holds } from "../lib/held.ts";
@@ -129,6 +130,11 @@ export interface Unsaved {
 }
 const drafts = new Map<string, Unsaved>();
 export const draftKey = (opened: Opened): string => (opened.kind === "stored" ? opened.id : `new:${opened.key}`);
+/** A new one that was neither copied nor read from a file. */
+const blank = (opened: Opened): boolean => opened.kind === "new" && !opened.copied && opened.file === undefined;
+/** What to open again on coming back: not a blank one nothing was written in. */
+export const worthReopening = (opened: Opened | null): Opened | null =>
+  opened !== null && blank(opened) && !drafts.has(draftKey(opened)) ? null : opened;
 export const keptDrafts = (): ReadonlyMap<string, Unsaved> => drafts;
 let editing = false;
 const ask = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -171,6 +177,7 @@ export function CalculationEditor({
   records,
   role,
   projects,
+  firm,
   opened,
   close,
   backLabel,
@@ -185,6 +192,8 @@ export function CalculationEditor({
   records: Records;
   role: string | null;
   projects: readonly { readonly number: string; readonly name: string }[];
+  /** The firm's own budget lines, from its Budgetarks (lib/calculation.ts firmLines): empty where it has none. */
+  firm: readonly BudgetLine[];
   opened: Opened;
   close: () => void;
   /** Where closing it goes, where that isn't the list of calculations. */
@@ -280,6 +289,8 @@ export function CalculationEditor({
   // showed a DB of -91.904,90 in plain ink).
   const loss = figures?.margin.known === true && figures.margin.value.isNegative();
   const dirty = working !== null && (saved === null || !sameWorking(working, saved));
+  /** Opened blank and nothing written yet: nothing to keep, or to ask about. A copy, or one read from a file, is someone's work. */
+  const untouched = opened.kind === "new" && blank(opened) && saved === null && working === opened.working;
   const approved = head?.state === "approved";
   const editable = mayWrite(role) && !approved && viewing === null && loaded.state === "ready";
   // A new calculation, or a copy, opens in its title, selected, ready to be named: not three Tabs from the heading (the
@@ -301,7 +312,9 @@ export function CalculationEditor({
   keep.current = {
     key: draftKey(stored),
     draft:
-      dirty && working && viewing === null ? { opened: stored, from: head ? { id: head.id, version: head.version } : null, working } : null,
+      dirty && !untouched && working && viewing === null
+        ? { opened: stored, from: head ? { id: head.id, version: head.version } : null, working }
+        : null,
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: kept as it is when the editor goes.
   useEffect(() => {
@@ -309,13 +322,13 @@ export function CalculationEditor({
     return () => keepDraft(keep.current.key, keep.current.draft);
   }, []);
   useEffect(() => {
-    editing = dirty;
+    editing = dirty && !untouched;
     guard();
     return () => {
       editing = false;
       guard();
     };
-  }, [dirty]);
+  }, [dirty, untouched]);
   // What has been typed before, in this calculation and the others this page has read: offered as a line is described.
   const known = useMemo(
     () => (working ? knownItems([...[...seen.entries()].filter(([k]) => k !== id).map(([, v]) => v), working.calculation]) : new Map()),
@@ -782,7 +795,7 @@ export function CalculationEditor({
         </div>
       </div>
 
-      <Budget t={t} lang={lang} calc={calc} figures={figures} editable={editable} change={change} />
+      <Budget t={t} lang={lang} calc={calc} figures={figures} firm={firm} editable={editable} change={change} />
       <OfferPanel
         t={t}
         lang={lang}
@@ -1033,7 +1046,11 @@ function Group({
         SELECT,
         NARROW,
         QUIET_FIELD,
-        "bg-none text-ink-2 hover:bg-[image:var(--chevron)] focus:bg-[image:var(--chevron)] hover:pr-[26px]",
+        // A cost on none of the lines there are is what the price can't be shared without.
+        line.budgetLine === null && calc.budgetLines.length > 0 && (line.kind === "percent" || line.unitCost !== "0")
+          ? "text-bad"
+          : "text-ink-2",
+        "bg-none hover:bg-[image:var(--chevron)] focus:bg-[image:var(--chevron)] hover:pr-[26px]",
       )}
       aria-label={`${c.budgetLine}, ${fill(c.lineActions, { n, group: name })}`}
       disabled={!editable}
@@ -1318,6 +1335,7 @@ function Budget({
   lang,
   calc,
   figures,
+  firm,
   editable,
   change,
 }: {
@@ -1325,6 +1343,7 @@ function Budget({
   lang: Lang;
   calc: Calculation;
   figures: CalculationFigures;
+  firm: readonly BudgetLine[];
   editable: boolean;
   change: (fn: (c: Calculation) => Calculation, key?: string | null) => void;
 }) {
@@ -1465,6 +1484,12 @@ function Budget({
             <Icon name="plus" />
             {c.addBudgetLine}
           </QuietButton>
+          {plainJob && firm.length > 0 ? (
+            <QuietButton type="button" onClick={() => change((x) => withFirmLines(x, firm))}>
+              <Icon name="folder" />
+              {fill(c.firmLines, { count: firm.length })}
+            </QuietButton>
+          ) : null}
           {problem ? (
             <p className="m-0 basis-full text-note text-bad" role="alert">
               {problem}

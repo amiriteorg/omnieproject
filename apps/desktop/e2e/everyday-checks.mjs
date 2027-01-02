@@ -225,7 +225,7 @@ await part("a filtered grid's export", async () => {
   const csv = await pg.evaluate(() => window.__saved.at(-1));
   check(
     "a filtered grid's file holds the rows shown, and says so",
-    /Kun de viste rækker: 2 af 8 \(filtreret på Status\)/.test(csv) && csv.split(/\r?\n/).filter((l) => /^"\d+";/.test(l)).length === 2,
+    /Kun de viste rækker: 1 af 8 \(filtreret på Status\)/.test(csv) && csv.split(/\r?\n/).filter((l) => /^"\d+";/.test(l)).length === 1,
     csv.split("\n").slice(-6).join(" / "),
   );
 });

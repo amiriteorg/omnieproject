@@ -102,13 +102,23 @@ organization, checked in the Worker.
    - **The `connect-sessions` answer:** its `url` must be https on Connect's own origin, or the Worker answers 502.
      The `url` carries a secret: it's never logged or stored.
    - **Headers:** only the status, `Content-Type: application/json`, `Cache-Control: no-store`, ADR-0009 §7's
-     headers, and `Retry-After` on 429, set from Connect's `retryAfterSeconds`. Nothing else from Connect is copied: no `Set-Cookie`, `Location`, `Link` or
+     headers, and `Retry-After` on 429, set from Connect's `error.retryAfterSeconds`. Nothing else from Connect is copied: no `Set-Cookie`, `Location`, `Link` or
      `Content-Encoding`.
    - Nothing of Connect's answer is stored or cached. ADR-0002 holds: e-conomic's figures live in the page's memory
      only.
 6. **Rate:**
-   - **The limit:** 60 requests per organization per minute, below e-conomic's 100 per organization per minute
-     (ADR-0002), so the desktop app has room.
+   - **The limit:** 240 requests per organization per minute. It was 60 until 2027-01-02, "below e-conomic's 100": that
+     number is Dinero's (ADR-0002), not e-conomic's.
+     - **What e-conomic allows:** each app has a bucket of tokens per agreement, for example 2,000, filled up by, for
+       example, 30 a second (e-conomic's help article "Rate limiting on the e-conomic public API", updated 2026-09-16). A call says
+       what it cost in `X-CallCost`: 2 to 5 for those Connect makes, on the public demo agreement (2027-01-02), some 13 for
+       a page of booked invoices by the article. So one request here takes some 8 to 15 tokens.
+     - **Why 60 was too few:** opening the list reads two requests for each project whose Budgetark and e-conomic disagree, and
+       a monthly close two for every project. With four people opening Omnie at once, 12 of 72 were refused; a close of 96 projects
+       was refused 132 of 192, and kept as not read for 66 of them.
+   - **Over it, the page waits:** a project's figures refused with 429 are asked for again once `Retry-After` has passed, up to
+     three times (`apps/desktop/src/lib/web/economic.ts`), and every other read of that tab waits with it. They were dropped,
+     with the Budgetark's own figure shown in their place.
    - **How it's counted:** one `INSERT … ON CONFLICT DO UPDATE … RETURNING` per request, so parallel requests can't
      race past it. It's counted only after steps 1 and 2, so unauthenticated or refused requests can't use it up.
    - Over the limit: 429 with `Retry-After`.

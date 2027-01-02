@@ -69,7 +69,7 @@ export interface StadeProject {
   readonly costToDate?: Figure;
   readonly plan?: Plan | null;
   readonly marks?: readonly PlanMark[];
-  readonly economic?: { readonly connectionId: string } | null;
+  readonly economic?: { readonly connectionId: string; readonly closed?: boolean } | null;
 }
 
 const zero = (): Dec => parseDecimal("0");
@@ -89,18 +89,25 @@ export function newStade(project: StadeProject | undefined, whole: string): Proj
 }
 
 /** The month a stade is made for when there is none yet: this one from the 20th, as its end nears; before that, the month
- * just ended. `today` is "YYYY-MM-DD". */
-export function stadeMonthFor(today: string): string {
+ * just ended, unless the project hasn't `begun`: one won on 2 January has no stade for December. `today` is "YYYY-MM-DD". */
+export function stadeMonthFor(today: string, begun = true): string {
   const [y, m, d] = today.split("-").map(Number) as [number, number, number];
-  if (d >= 20) return `${y}-${String(m).padStart(2, "0")}`;
+  if (d >= 20 || !begun) return `${y}-${String(m).padStart(2, "0")}`;
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+}
+
+/** Whether anything is spent on a project, or can't be told: one in neither a Budgetark nor e-conomic is only won in Omnie. */
+export function hasBegun(project: StadeProject | undefined): boolean {
+  if (!project) return true;
+  const spent = known(project.costToDate);
+  return spent ? !spent.isZero() : Boolean(project.plan || project.economic);
 }
 
 /** The month to add next: the one after the newest, or (with none) the one a stade is made for; null where the next would
  * be after this month, which hasn't ended. */
-export function monthToAdd(stade: ProjectStade, today: string): string | null {
+export function monthToAdd(stade: ProjectStade, today: string, begun = true): string | null {
   const newest = stade.months.at(-1)?.month;
-  const next = newest === undefined ? stadeMonthFor(today) : nextMonth(newest);
+  const next = newest === undefined ? stadeMonthFor(today, begun) : nextMonth(newest);
   return next > today.slice(0, 7) ? null : next;
 }
 
@@ -280,7 +287,9 @@ export function stadeFlaws(stade: ProjectStade, rows: readonly StadeRow[], proje
   }
   const due = stadeMonthFor(today);
   const newest = stade.months.at(-1)?.month;
-  if (newest === undefined || newest < due) flaws.push({ kind: "month-missing", month: newest === undefined ? due : nextMonth(newest) });
+  const none = newest === undefined && (hasBegun(project) || due === today.slice(0, 7));
+  if (none || (newest !== undefined && newest < due))
+    flaws.push({ kind: "month-missing", month: newest === undefined ? due : nextMonth(newest) });
   for (const [i, m] of stade.months.entries()) {
     const before = stade.months[i - 1];
     if (!before) continue;
