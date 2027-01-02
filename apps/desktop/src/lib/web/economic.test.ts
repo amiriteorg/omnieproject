@@ -191,6 +191,54 @@ describe("readLive", () => {
     }
   });
 
+  it("is made of what e-conomic last said while it is away, and says so; of none of it once it is refused, or signed out", async () => {
+    let now: () => Response = () => json({ items: ["p1"] });
+    let first: () => Response = () => json({ items: ["c"] });
+    const p = portal({ "/connect/v1/connections": () => first(), "/connect/v1/connections/c/projects": () => now() });
+    const g = glue({ connections_to_read: () => ({ ok: ["c"] }), live: () => liveAnswer });
+    const d = deps(p.fetch, g.call);
+    const { s } = store();
+    const given = () => JSON.parse(g.given.live?.at(-1) ?? "{}").projects.c;
+    expect(await readLive(d, s, ORG, plans, null)).not.toHaveProperty("held");
+    for (const away of [
+      () => json({ error: { code: "source_unavailable", message: "x" } }, 503),
+      () => new Response(null, { status: 502 }),
+      () => json({ error: "connect_timeout" }, 504),
+      () => json({ error: "too_many_requests" }, 429),
+    ]) {
+      now = away;
+      expect(await readLive(d, s, ORG, plans, null)).toMatchObject({ held: true });
+      expect(given()).toEqual({ status: 200, body: '{"items":["p1"]}' });
+    }
+    // Connect itself away: the connections it last named are asked for, and answer or not for themselves.
+    first = () => new Response(null, { status: 502 });
+    expect(await readLive(d, s, ORG, plans, null)).toMatchObject({ held: true });
+    now = () => json({ items: ["p2"] });
+    expect(await readLive(d, s, ORG, plans, null)).not.toHaveProperty("held");
+    expect(given()).toEqual({ status: 200, body: '{"items":["p2"]}' });
+    // An agreement to approve again, or a token refused, is an answer: what was read before isn't theirs to see any more.
+    for (const refused of [
+      () => json({ error: { code: "needs_reconnect", message: "x" } }, 409),
+      () => json({ error: "connect_unavailable" }, 502),
+    ]) {
+      now = () => json({ items: ["p2"] });
+      await readLive(d, s, ORG, plans, null);
+      now = refused;
+      expect(await readLive(d, s, ORG, plans, null)).not.toHaveProperty("held");
+      now = () => new Response(null, { status: 502 });
+      expect(await readLive(d, s, ORG, plans, null)).not.toHaveProperty("held");
+      expect(given().status).toBe(502);
+    }
+    // Signed out, and another organization: nothing of it is left.
+    now = () => json({ items: ["p2"] });
+    await readLive(d, s, ORG, plans, null);
+    first = () => json({ error: "unauthorized" }, 401, null);
+    expect(await readLive(d, s, ORG, plans, null)).toEqual({ liveProblem: "signed-out" });
+    first = () => json({ items: ["c"] });
+    now = () => new Response(null, { status: 502 });
+    expect(await readLive(d, s, ORG, plans, null)).not.toHaveProperty("held");
+  });
+
   it("stops at a 401 (the session has ended) or a 409 (not connected yet), and asks for nothing more", async () => {
     for (const [status, problem] of [
       [401, "signed-out"],

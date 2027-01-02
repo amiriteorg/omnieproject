@@ -21,6 +21,7 @@ import { type Handover, type HandoverRecords, handovers, isApproval } from "../l
 import type { Commitment } from "../lib/ipc.ts";
 import { hoursOf, periodSpan, readOrgSettings } from "../lib/org-settings.ts";
 import {
+  cardInvoiced,
   invoiceKey,
   type KeptPlan,
   PAYMENT_PLAN_KIND,
@@ -257,9 +258,10 @@ export function TodayView({
   );
   const rateName = (x: ToInvoice) => x.milestone.name.trim() || t.paymentPlans.editor.columns.name;
   const colours = useMemo(() => projectColours((projects ?? []).map((p) => p.number)), [projects]);
+  const invoicedOn = useCallback((number: string | null) => cardInvoiced(projects?.find((p) => p.number === number)), [projects]);
   const toInvoice = useMemo(
-    () => (ready && mayInvoice ? toInvoiceNow(ready.plans, today, new Set([...sent.keys(), ...back])) : []),
-    [ready, mayInvoice, today, sent, back],
+    () => (ready && mayInvoice ? toInvoiceNow(ready.plans, today, new Set([...sent.keys(), ...back]), invoicedOn) : []),
+    [ready, mayInvoice, today, sent, back, invoicedOn],
   );
   // What was approved here keeps its place until the page is left, so the list never closes up under the next press.
   const toDecide = useMemo(
@@ -556,14 +558,15 @@ export function TodayView({
       ?.focus({ preventScroll: landing.still });
   }, [landing]);
 
-  const now = toInvoice.filter((x) => x.days <= 0 && !sent.has(x.key));
+  // Of those e-conomic hasn't invoiced: the others lack their number alone.
+  const now = toInvoice.filter((x) => x.days <= 0 && !x.booked && !sent.has(x.key));
   const inKroner = now.filter((x) => x.plan.plan.currency === "DKK");
   const due = inKroner.reduce<Dec>((a, x) => a.plus(x.amount), parseDecimal("0"));
   const decideNow = toDecide.filter((d) => !approvals.going.has(d.bill.head.id));
   const says = todaySays(t, lang, {
     due,
     dueCount: now.length,
-    next: toInvoice.find((x) => x.days > 0 && !sent.has(x.key))?.milestone.due ?? null,
+    next: toInvoice.find((x) => x.days > 0 && !x.booked && !sent.has(x.key))?.milestone.due ?? null,
     decide: decideNow.length,
     approve: toSee.length,
     follow: follow.length + openOrders.length,
@@ -1036,7 +1039,11 @@ function InvoiceRow({
             <span title={name} className="line-clamp-2 max-w-full">
               {name}
             </span>{" "}
-            {x.days <= 1 ? (
+            {x.booked && !sent ? (
+              <StateChip tone="good" icon="check" className="mt-0.5">
+                {i.booked}
+              </StateChip>
+            ) : x.days <= 1 ? (
               <StateChip tone={x.days < 0 ? "bad" : "warn"} icon="attention" className="mt-0.5">
                 {when}
               </StateChip>

@@ -2096,6 +2096,7 @@ async function child(url, fixtures) {
       retrievedAt,
     };
     let connectionsStatus = 200;
+    let projectsStatus = 200;
     // The signed-in person: their files are their own, under /<organization>/<user>/ (W3b, ADR-0009 §3).
     let person = "u1";
     const problemsBefore = problems.length;
@@ -2133,7 +2134,12 @@ async function child(url, fixtures) {
         if (connectionsStatus !== 200) return route.fulfill({ status: connectionsStatus, json: { error: "not_connected" }, headers: said });
         return route.fulfill({ json: connections, headers: said });
       }
-      if (path === "/connect/v1/connections/e-conomic-1/projects") return route.fulfill({ json: projects, headers: said });
+      if (path === "/connect/v1/connections/e-conomic-1/projects") {
+        const error = { code: "source_unavailable", message: "e-conomic is away" };
+        return projectsStatus === 200
+          ? route.fulfill({ json: projects, headers: said })
+          : route.fulfill({ status: projectsStatus, json: { error }, headers: said });
+      }
       // A project's own figures (W5b, economic_project): the question asked comes back in the answer.
       const query = new URL(route.request().url()).searchParams;
       const period = { from: query.get("from"), to: query.get("to") };
@@ -2209,6 +2215,30 @@ async function child(url, fixtures) {
         JSON.stringify(asked.slice(-2)),
       );
       await toList(page);
+      // e-conomic away for a while: the list keeps its projects and figures, and says they are its last; then it is back.
+      const away = page.getByText(/^e.conomic svarer ikke\. Tallene er fra .+\.$/);
+      const readAgain = () => page.locator("main").getByRole("button", { name: "Hent nyeste" }).first().click();
+      projectsStatus = 503;
+      await readAgain();
+      const awaySaid = await away.waitFor({ timeout: 15_000 }).then(
+        () => true,
+        () => false,
+      );
+      const whileAway = await page.locator("main").innerText();
+      check(
+        "e-conomic away: the list keeps the figures it last gave, and says so",
+        awaySaid && whileAway.includes("Invented Unpaired Vej") && whileAway.includes("313.131") && whileAway.includes("Intet svar"),
+        whileAway.replace(/\s+/g, " ").slice(0, 200),
+      );
+      projectsStatus = 200;
+      await readAgain();
+      check(
+        "and no longer once it answers",
+        await away.waitFor({ state: "detached", timeout: 15_000 }).then(
+          () => true,
+          () => false,
+        ),
+      );
       const kept = await page.evaluate(async (orgId) => {
         const root = await navigator.storage.getDirectory();
         const files = {};
@@ -2383,9 +2413,9 @@ async function child(url, fixtures) {
     await settle();
     await page.reload();
     await toList(page);
-    // The 401 and 409 this section asks for (logged by some browsers as failed loads) are this section's, not faults: those,
+    // The 401, 409 and 503 this section asks for (logged by some browsers as failed loads) are this section's, not faults: those,
     // from here only.
-    const expected = (p) => /Failed to load resource: the server responded with a status of (401|409)\b/.test(p);
+    const expected = (p) => /Failed to load resource: the server responded with a status of (401|409|503)\b/.test(p);
     const during = problems.splice(problemsBefore);
     problems.push(...during.filter((p) => !expected(p)));
   }

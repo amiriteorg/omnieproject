@@ -33,6 +33,20 @@ describe("what to invoice today", () => {
     ]);
   });
 
+  it("tells those e-conomic has invoiced already from those to send, in the order they fell due", () => {
+    const one = { ...plans[0], head: { id: "a", project: "500" }, plan: { ...plans[0]?.plan, currency: "DKK" } } as unknown as KeptPlan;
+    const booked = (amount: string | null) =>
+      toInvoiceNow([one], "2026-12-31", new Set(), () => amount)
+        .filter((x) => x.booked)
+        .map((x) => x.key);
+    // 900 is the row with its invoice on the plan: what is beyond it covers the next, in full or to the krone.
+    expect(booked(null)).toEqual([]);
+    expect(booked("900")).toEqual([]);
+    expect(booked("950")).toEqual([]);
+    expect(booked("999.50")).toEqual(["a/small"]);
+    expect(booked("1500")).toEqual(["a/small", "a/far"]);
+  });
+
   it("keeps one just marked invoiced in its place while it can be taken back", () => {
     expect(toInvoiceNow(plans, TODAY, new Set(["a/sent"])).map((x) => x.key)).toEqual(["a/sent", "b/large", "a/small", "b/soon"]);
   });

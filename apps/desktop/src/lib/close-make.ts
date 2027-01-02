@@ -278,6 +278,14 @@ export function canFingerprint(row: ProjectRow, connections: readonly Connection
 /** How many projects a close reads in e-conomic at once, as the list does (booked.ts): one after another, 96 took over a minute. */
 const AT_ONCE = 3;
 
+/** What `makeClose` rejects with where e-conomic answers for none of the projects: a close can't be changed afterwards, and one made then
+ * keeps the month without a single fingerprint, where a few minutes later it would have had them all (a full case, 2027-01-02). */
+export const ECONOMIC_AWAY = "economic-away";
+/** The read codes of e-conomic being away for now (crates/omnie-wasm project.rs): any other is an answer, and is kept as one. */
+const AWAY = ["economic-unavailable", "economic-rate-limited"];
+/** After this many in a row from the first, e-conomic is away, and the rest isn't asked for. */
+const ENOUGH = 6;
+
 /** The close of `period` for every project on the list: Omnie's own figures, and for each paired project e-conomic's
  * fingerprint, read now, `AT_ONCE` projects at a time, up to the month's last day, and kept in the rows' order. A restatement where the month
  * has a close: it names the newest. */
@@ -298,19 +306,27 @@ export async function makeClose(input: {
   const { rows, period, closes, connections } = input;
   const paired = rows.filter((r) => r.economic !== null);
   let done = 0;
+  // Of those asked for: how many e-conomic was away for, and whether it has answered any.
+  let away = 0;
+  let answered = false;
   const said = new Map<ProjectRow, NonNullable<ClosedProject["economic"]>>();
   const one = async (row: ProjectRow): Promise<NonNullable<ClosedProject["economic"]>> => {
     if (!canFingerprint(row, connections)) return { notRead: "economic-partial" };
     if (typeof input.key === "string") return { notRead: readCode(input.key) };
     try {
-      return await fingerprint(await input.read(row.key, lastDay(period)), period, input.key);
+      const read = await input.read(row.key, lastDay(period));
+      answered = true;
+      return await fingerprint(read, period, input.key);
     } catch (e) {
-      return { notRead: readCode(input.code(e)) };
+      const code = readCode(input.code(e));
+      if (AWAY.includes(code)) away++;
+      else answered = true;
+      return { notRead: code };
     }
   };
   const left = [...paired];
   const next = async (): Promise<void> => {
-    for (let row = left.shift(); row; row = left.shift()) {
+    for (let row = left.shift(); row && (answered || away < ENOUGH); row = left.shift()) {
       said.set(row, await one(row));
       done++;
       input.progress?.(done, paired.length);
@@ -318,6 +334,7 @@ export async function makeClose(input: {
   };
   input.progress?.(0, paired.length);
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, paired.length) }, next));
+  if (away > 0 && !answered) throw ECONOMIC_AWAY;
   const projects = rows.map(
     (row): ClosedProject => ({ ...snapshot(row, { edits: input.edits ?? null }), economic: said.get(row) ?? null }),
   );

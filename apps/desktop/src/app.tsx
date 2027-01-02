@@ -1,4 +1,4 @@
-import { DEFAULT_LANG, fill, firstDesktopUi, hasFirstDesktopUi, type Lang, loadDesktopUi } from "@omnie/localization";
+import { DEFAULT_LANG, fill, firstDesktopUi, formatDateTime, hasFirstDesktopUi, type Lang, loadDesktopUi } from "@omnie/localization";
 import { type ReactNode, Suspense, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ConsentNotice } from "./components/consent-notice.tsx";
 import { DemoAs } from "./components/demo-as.tsx";
@@ -20,6 +20,7 @@ import { commitmentsTotal, moveState, orphanCommitments, withCommitments } from 
 import { useCompact } from "./lib/compact.ts";
 import { useCostTypes } from "./lib/cost-types.ts";
 import { DEMO_PEOPLE, type DemoPerson } from "./lib/demo-people.ts";
+import { economicAway } from "./lib/economic-away.ts";
 import { askOwnRole, type Guide, GuideContext } from "./lib/guide.ts";
 import { heldRole, holds, OFFICE_ROLES } from "./lib/held.ts";
 import { api, capabilities, errorCode, isRecordFile, onExternalChange, type Portfolio } from "./lib/ipc.ts";
@@ -178,7 +179,9 @@ function usePortfolio(): Loaded & { readonly asked: number } {
       shown.current = next;
       setData(next);
       setError(null);
-      return was ? changedBetween(was, next) : [];
+      // e-conomic gave nothing new to compare: that it doesn't answer is the answer.
+      const answered = next.readProblem === null && !["held", "away"].includes(economicAway(next) ?? "");
+      return !answered ? null : was ? changedBetween(was, next) : [];
     } catch (e) {
       setError(errorCode(e));
       return null;
@@ -754,13 +757,16 @@ export function App() {
   const shown = view.kind === "project" ? null : view.kind === "settings" && view.section ? `settings:${view.section}` : view.kind;
   // Not having connected e-conomic is no fault to say over every page: Kom i gang, Datakilder and the foot of the menu say it.
   const noEconomic = loaded.data?.liveProblem === "not-connected";
+  const away = economicAway(loaded.data);
   const problem = noEconomic
     ? null
     : loaded.data?.liveProblem
       ? (t.liveProblem[loaded.data.liveProblem] ?? t.sources.economicNotRead)
       : loaded.data?.readProblem
         ? (t.readProblem[loaded.data.readProblem] ?? t.sources.economicNotRead)
-        : null;
+        : away
+          ? fill(t.readProblem[away], { when: loaded.data?.retrievedAt ? formatDateTime(lang, loaded.data.retrievedAt) : "" })
+          : null;
   // How many Budgetarks have something to fix, beside Til rettelse.
   const toFix = useMemo(() => sheetsToFix(t, lang, loaded.data?.projects ?? []).length, [t, lang, loaded.data]);
   /** A firm with projects and no Budgetark has none to fix: no place for it in the menu (Gå til still finds it). */

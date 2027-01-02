@@ -8,6 +8,7 @@ import {
   comparable,
   compare,
   defaultPeriod,
+  ECONOMIC_AWAY,
   fingerprint,
   fingerprintValues,
   knowsCalculation,
@@ -504,6 +505,39 @@ describe("makeClose", () => {
     expect(close.projects.map((p) => p.number)).toEqual(numbers);
     expect(close.projects.map((p) => p.economic && "notRead" in p.economic)).toEqual(numbers.map((n) => n === "103"));
     expect(said).toEqual(["0/8", "1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"]);
+  });
+
+  it("isn't made where e-conomic answers for none of the projects, which is said after the first few", async () => {
+    const numbers = Array.from({ length: 20 }, (_, i) => String(101 + i));
+    const made = (answer: (key: string) => EconomicProject | string) => {
+      const asked: string[] = [];
+      const close = makeClose({
+        rows: numbers.map((number) => row(plan("500", A, B), { key: `plan:${number}`, number, economic })),
+        period: "2026-11",
+        closes: [],
+        connections,
+        code: String,
+        key: SIGNS_A,
+        read: async (key) => {
+          asked.push(key);
+          const got = answer(key);
+          if (typeof got === "string") throw got;
+          return got;
+        },
+      });
+      return { close, asked };
+    };
+    const down = made(() => "economic-unavailable");
+    await expect(down.close).rejects.toBe(ECONOMIC_AWAY);
+    expect(down.asked.length).toBeLessThan(10);
+    const often = made(() => "economic-rate-limited");
+    await expect(often.close).rejects.toBe(ECONOMIC_AWAY);
+    // One that answers, or a refusal that waiting won't change, and it is made: the rest are kept as not read.
+    const one = made((key) => (key === "plan:103" ? read() : "economic-unavailable"));
+    expect((await one.close).projects.filter((p) => p.economic && !("notRead" in p.economic))).toHaveLength(1);
+    expect(one.asked).toHaveLength(20);
+    const refused = made(() => "economic-unauthorized");
+    expect((await refused.close).projects.every((p) => p.economic && "notRead" in p.economic)).toBe(true);
   });
 
   it("restates the month's newest close where it has one, and reads nothing a connection can't give in full", async () => {

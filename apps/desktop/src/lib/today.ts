@@ -3,7 +3,7 @@ import { type DesktopUi, fill, formatDate, type Lang } from "@omnie/localization
 import { invoicePassed } from "./commitments.ts";
 import { headlineMoney } from "./finances.ts";
 import type { Commitment, ProjectRow } from "./ipc.ts";
-import type { KeptPlan } from "./payment-plan-record.ts";
+import { inEconomic, type KeptPlan } from "./payment-plan-record.ts";
 import { type Decision, decisions, type FirmRow } from "./subcontracts.ts";
 
 // I dag: what needs the person now, across the modules, each done where it stands. What there is to invoice and to approve
@@ -20,28 +20,36 @@ export interface ToInvoice {
   readonly amount: Dec;
   /** Days until it is due: below 0 where that has passed. */
   readonly days: number;
+  /** e-conomic has invoiced it already: its number is all that is missing. */
+  readonly booked: boolean;
 }
 
 const dayOf = (iso: string) => Date.parse(`${iso}T00:00:00Z`) / 86_400_000;
 
 /** The instalments to invoice now or within `SOON` days, as of `today`: those whose day has come first, the largest of
  * them on top, then the rest by date. `done`: instalments marked invoiced here a moment ago, which keep their place while
- * they can be taken back. */
-export function toInvoiceNow(kept: readonly KeptPlan[], today: string, done: ReadonlySet<string> = new Set()): ToInvoice[] {
+ * they can be taken back. `economic`: what e-conomic has invoiced on a project, where that is known. */
+export function toInvoiceNow(
+  kept: readonly KeptPlan[],
+  today: string,
+  done: ReadonlySet<string> = new Set(),
+  economic: (project: string | null) => string | null = () => null,
+): ToInvoice[] {
   const now = dayOf(today);
   return kept
-    .flatMap((plan) =>
-      plan.plan.milestones.flatMap((m): ToInvoice[] => {
+    .flatMap((plan) => {
+      const booked = inEconomic(plan.plan, economic(plan.head.project));
+      return plan.plan.milestones.flatMap((m): ToInvoice[] => {
         const key = `${plan.head.id}/${m.id}`;
         if (m.due === null || (m.invoice !== null && !done.has(key))) return [];
         const days = dayOf(m.due) - now;
         const amount = parseDecimal(m.amount);
         // A date that can't be read, and a row of 0, are the plan's to put right, not something to invoice.
         return Number.isFinite(days) && days <= SOON && !amount.isZero()
-          ? [{ key, plan, milestone: { ...m, due: m.due }, amount, days }]
+          ? [{ key, plan, milestone: { ...m, due: m.due }, amount, days, booked: booked.has(m.id) }]
           : [];
-      }),
-    )
+      });
+    })
     .sort((a, b) => {
       const [late, other] = [a.days <= 0, b.days <= 0];
       if (late !== other) return late ? -1 : 1;

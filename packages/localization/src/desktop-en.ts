@@ -51,6 +51,7 @@ const EN = {
     light: "Light",
     refresh: "Get latest",
     changedNone: "Nothing changed",
+    noAnswer: "No answer",
     changedOne: "1 project changed",
     changed: "{count} projects changed",
     reading: "Reading…",
@@ -159,6 +160,7 @@ const EN = {
     // Where the app keeps these files in the browser's own storage and not in a settings folder (capabilities.browserStorage):
     // the same codes, said for the web version.
     errorsWeb: {
+      network: "No connection to Omnie.",
       "not-in-folder": "That file is no longer among the Budgetarks. Load the figures again, then try again.",
       "crew-unreadable":
         "The crew plan's file can't be read, so it is left as it is. Nothing was saved. It is in this browser's storage for Omnie, as crew.json.",
@@ -1974,6 +1976,7 @@ const EN = {
     saving: "Closing {month}…",
     done: "The close of {month} is kept.",
     restated: "The new close of {month} is kept. The earlier one is kept unchanged.",
+    away: "e-conomic isn't answering, so {month} hasn't been closed. Try again shortly.",
     notReadSome: "e-conomic couldn't be read in full for {count} projects: their fingerprint is kept as not read.",
     notReadSomeOne: "e-conomic couldn't be read in full for 1 project: its fingerprint is kept as not read.",
     unreadableOne:
@@ -3564,6 +3567,8 @@ const EN = {
       title: "Invoice",
       info: "Instalments whose date has come, or comes within a week. Make the invoice in e-conomic and write its number here: the instalment is then invoiced in the payment plan.",
       late: "{days} days late",
+      /** Made in e-conomic before its number was written here. */
+      booked: "invoiced in e-conomic",
       lateOne: "1 day late",
       today: "today",
       tomorrow: "tomorrow",
@@ -5385,6 +5390,9 @@ const EN = {
     unauthorized: "Omnie Connect refused the token or the organization. Once it's fixed, restart the app.",
     unavailable: "Omnie Connect couldn't be reached. The figures from e-conomic are missing until it can.",
     "rate-limited": "e-conomic asks us to wait a moment. Try again shortly.",
+    held: "e-conomic isn't answering. Its figures are from {when}.",
+    away: "e-conomic isn't answering. Its figures are missing.",
+    reconnect: "e-conomic has to be approved again. Its figures are missing.",
   },
 };
 

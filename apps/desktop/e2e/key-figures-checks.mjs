@@ -247,7 +247,8 @@ const rows = async (pg) => (await pg.locator(".kf-margins li button").allInnerTe
   const groups = (await look.locator("h3").allInnerTexts()).map(flat);
   check(
     "At se på: what the modules find, the projects with the most to look at first, the hours last",
-    head === "At se på 9 ting på 4 projekter" &&
+    // 041 is closed in e-conomic, so that it ended over its budget is a result and no longer something to look at: 9 before.
+    head === "At se på 8 ting på 4 projekter" &&
       groups.join(" | ") ===
         "036 Strandvejen 12 | 041 Frederiksberg Allé 3, bagbygning | 038 Østerbrogade 88 | 046 Valby Langgade 60 | Alle projekter",
     `${head} / ${groups.join(" | ")}`,

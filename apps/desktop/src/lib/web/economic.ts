@@ -166,6 +166,8 @@ export interface LiveFields {
   readonly unpaired: readonly unknown[];
   readonly pairedByNumber: number;
   readonly totals: unknown;
+  /** e-conomic didn't answer, and these are the figures it gave at `retrievedAt`. */
+  readonly held?: true;
 }
 
 /** The portal's own 409, `{"error": "not_connected"}`: the organization has no Connect token. Connect's own 409 (its
@@ -199,8 +201,10 @@ export type LiveMissing =
  * Reads e-conomic for the list of `orgId`, the session's organization, as the desktop's `portfolio` command does when the
  * list is opened (ADR-0002: when the person does something, never on a timer). Every answer must be for `orgId`, as the
  * portal says it answered (Omnie-Organization): one for another organization, as when the person switches organization
- * in another tab meanwhile, is never used. Never rejects: what can't be read is said in `LiveMissing`, and the page shows
- * the Budgetarks on their own, as the desktop does.
+ * in another tab meanwhile, is never used. Where e-conomic is away for a while the list is made of what it last said, and `held` says so:
+ * without it every project only in e-conomic was gone and the rest fell back on their Budgetarks, unsaid (a full case,
+ * 2027-01-02). Never rejects: what can't be read is said in `LiveMissing`, and the page shows the Budgetarks on their own, as
+ * the desktop does.
  */
 export async function readLive(
   deps: EconomicDeps,
@@ -209,11 +213,22 @@ export async function readLive(
   plans: readonly Plan[],
   loaded: readonly string[] | null,
 ): Promise<LiveFields | LiveMissing> {
+  const was = last.get(deps);
+  const known = was?.org === orgId ? was.answers : new Map<string, Answered>();
+  last.set(deps, { org: orgId, answers: known });
+  let stands = false;
   const read = async (path: string) => {
     const got = await answered(deps, path);
     // A 401 or a network failure has no organization to compare; everything else must be for this one.
     if (got.org !== null && got.org !== orgId) throw ORGANIZATION_CHANGED;
-    return got.answer;
+    // The session has ended, or the organization has no token any more: nothing is kept for whoever comes next.
+    if (got.answer.status === 401 || notConnected(got.answer)) known.clear();
+    if (got.answer.status === 200) known.set(path, got.answer);
+    else if (!awayForNow(got.answer)) known.delete(path);
+    const before = known.get(path);
+    if (got.answer.status === 200 || !before) return got.answer;
+    if (path !== "connections") stands = true;
+    return before;
   };
   try {
     const connections = await read("connections");
@@ -259,7 +274,7 @@ export async function readLive(
         .catch(() => undefined);
     }
     const { madeByNumber: _, ...fields } = live;
-    return fields as unknown as LiveFields;
+    return { ...fields, ...(stands ? { held: true } : {}) } as unknown as LiveFields;
   } catch (error) {
     if (error === ORGANIZATION_CHANGED) return { liveProblem: "organization-changed" };
     // The module failed (a trap answers "unexpected"), or answered what isn't JSON: e-conomic can't be shown this time.
@@ -268,6 +283,21 @@ export async function readLive(
 }
 
 const ORGANIZATION_CHANGED = Symbol("organization-changed");
+
+/** What the list was last made of, by what was asked, for one organization: in memory only, as every figure of e-conomic's (ADR-0009 §3). */
+const last = new WeakMap<EconomicDeps, { readonly org: string; readonly answers: Map<string, Answered> }>();
+
+/** Whether an answer is e-conomic, Connect or the connection being away for now: nothing it said before is wrong for that. A refused token
+ * (the portal's 502 `connect_unavailable`), an agreement to approve again, or one that is gone, is no such thing. */
+function awayForNow(answer: Answered): boolean {
+  if (answer.status === 429) return true;
+  if (answer.status < 500) return false;
+  try {
+    return (JSON.parse(answer.body) as { error?: unknown }).error !== "connect_unavailable";
+  } catch {
+    return true;
+  }
+}
 
 /** The arguments of the desktop's `pair` (or, with `remove`, `unpair`) as `changePairing` takes them; `invalid-request`
  * where one isn't there. Moving (`replaces`) belongs to pairing, forgetting (`forget`) to unpairing. */

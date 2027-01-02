@@ -301,10 +301,34 @@ export const cardInvoiced = (row: { readonly invoiced?: Figure } | undefined): s
 
 /** What e-conomic has invoiced beyond the plan's rows with an invoice, to the øre (below 0 where it is less); null where
  * they agree, or e-conomic's figure isn't known or the plan isn't in kroner, as e-conomic's figures are. */
-export function economicDifference(plan: ProjectPaymentPlan, invoiced: Dec, economic: string | null): Dec | null {
+export function economicDifference(plan: Pick<ProjectPaymentPlan, "currency">, invoiced: Dec, economic: string | null): Dec | null {
   if (economic === null || plan.currency !== "DKK") return null;
   const difference = parseDecimal(economic).minus(invoiced).toDecimalPlaces(2);
   return difference.isZero() ? null : difference;
+}
+
+/** The rows without an invoice that e-conomic has invoiced all the same, by their ids: what it has invoiced beyond the rows with one
+ * covers them, one after another by their date (those without one last, in the plan's order), each in full or to the krone. An
+ * invoice is often made in e-conomic before its number is written here, and Omnie went on asking for the instalment to be sent
+ * (a full case, 2027-01-02). None where e-conomic's figure isn't known, or the plan isn't in kroner. */
+export function inEconomic(plan: Pick<ProjectPaymentPlan, "currency" | "milestones">, economic: string | null): ReadonlySet<string> {
+  const covered = new Set<string>();
+  const marked = plan.milestones.reduce((a, m) => (m.invoice === null ? a : a.plus(parseDecimal(m.amount))), parseDecimal("0"));
+  let left = economicDifference(plan, marked, economic);
+  if (left === null) return covered;
+  const open = plan.milestones.filter((m) => m.invoice === null && parseDecimal(m.amount).gt(0));
+  for (const m of [...open].sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"))) {
+    if (left.plus(1).lt(m.amount)) break;
+    covered.add(m.id);
+    left = left.minus(m.amount);
+  }
+  return covered;
+}
+
+/** The plan with those rows as invoiced, for what says what is left to send: never kept, and their invoice's number isn't known. */
+export function withEconomic<P extends Pick<ProjectPaymentPlan, "currency" | "milestones">>(plan: P, economic: string | null): P {
+  const covered = inEconomic(plan, economic);
+  return covered.size === 0 ? plan : { ...plan, milestones: plan.milestones.map((m) => (covered.has(m.id) ? { ...m, invoice: "" } : m)) };
 }
 
 /** Whether a row is overdue to invoice on `today`: dated before it, with no invoice. */

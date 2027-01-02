@@ -1460,6 +1460,7 @@ export const desktopDa: DesktopUi = {
     saving: "Afslutter {month}…",
     done: "Afslutningen af {month} er gemt.",
     restated: "Den nye afslutning af {month} er gemt. Den tidligere er gemt uændret.",
+    away: "e-conomic svarer ikke, så {month} er ikke afsluttet. Prøv igen om lidt.",
     notReadSome: "e-conomic kunne ikke læses helt for {count} projekter: deres fingeraftryk er gemt som ikke læst.",
     notReadSomeOne: "e-conomic kunne ikke læses helt for 1 projekt: dets fingeraftryk er gemt som ikke læst.",
     unreadableOne:
@@ -3045,6 +3046,8 @@ export const desktopDa: DesktopUi = {
       title: "Fakturér",
       info: "Rater, hvis dato er kommet eller kommer inden for en uge. Lav fakturaen i e-conomic, og skriv dens nummer her: så er raten faktureret i betalingsplanen.",
       late: "{days} dage over",
+      /** Made in e-conomic before its number was written here. */
+      booked: "faktureret i e-conomic",
       lateOne: "1 dag over",
       today: "i dag",
       tomorrow: "i morgen",

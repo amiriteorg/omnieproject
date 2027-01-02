@@ -120,6 +120,7 @@ export function ProjectTiles({
   const behind = stade !== null && typeof stade === "object" ? stade : null;
   // A project that lives in Omnie alone says what it lacks, each as the way to make it: its page is never only a DG.
   const ownOnly = row.plan === null && budgets !== null;
+  const makes = ownOnly && makePlan !== null;
   const noStade = ownOnly && stade === "none" ? makeStade : null;
   const noCrew = ownOnly && crew !== null && crew.length === 0 && !isClosed(row);
   // The last tile takes the room left in its row, two across on a phone and four on a wide window, so no hole is left.
@@ -211,7 +212,7 @@ export function ProjectTiles({
         dark={now}
         className="tile-money col-span-2"
       >
-        {ownOnly && makePlan ? (
+        {makes ? (
           <span className="mt-auto flex items-center gap-2 pt-2 font-semibold text-lead text-ink">
             <Icon name="plus" size={18} />
             {t.paymentPlans.project.make}
@@ -239,7 +240,7 @@ export function ProjectTiles({
         )}
         {plan && plan.length > 0 ? (
           <RateBar parts={plan} className="mt-3" />
-        ) : invoiced === null ? null : (
+        ) : invoiced === null || (makes && invoiced === 0) ? null : (
           <span aria-hidden="true" className="mt-3 block h-[32px] overflow-clip rounded-[8px] bg-[var(--track)]">
             <span
               className="block h-full rounded-[8px] bg-series-invoiced forced-colors:bg-[Highlight]"

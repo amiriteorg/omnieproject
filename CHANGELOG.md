@@ -19,6 +19,11 @@ repository on GitHub starts its own numbering.
   over budget, neither in the list nor in what there is to look at.
 - **A change order from the project's own page**, with the project and its next number filled in. One opened and left without a word is no longer kept as work
   not saved, nor is an estimate.
+- **When e-conomic is away.** The list keeps the figures e-conomic last gave and says when that was, and Hent nyeste says there was no answer. Before, every
+  project only in e-conomic was gone and the others fell back on their Budgetarks without a word: 96 projects became 37, and 8 over budget became 24.
+  A month isn't closed while e-conomic answers for none of it, as a close can't be changed afterwards.
+- **An instalment invoiced in e-conomic isn't asked for again.** Made there before its number was written in Omnie, it still stood as the next to send, on the
+  project's page, in I dag and in Nøgletal. It is now said to be invoiced in e-conomic, and only its number is asked for.
 - **Less said too soon.** A job won in January isn't asked for December's stade. Nøgletal says how many projects its DG is of where some are missing, as on
   a phone without the Budgetarks. An address of a project that isn't there yet opens it as it comes.
 - **Signed out over night, the work is still saved.** An estimate left open until the session ran out could only be read: signing in meant loading the page

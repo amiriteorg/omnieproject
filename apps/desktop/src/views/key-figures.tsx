@@ -51,6 +51,7 @@ import { useLook } from "../lib/look.ts";
 import { markedIn, notBooked } from "../lib/marked.ts";
 import { moneyFlow } from "../lib/money-flow.ts";
 import { hoursOf, periodSpan, readOrgSettings } from "../lib/org-settings.ts";
+import { cardInvoiced, withEconomic } from "../lib/payment-plan-record.ts";
 import { localToday } from "../lib/phases.ts";
 import { portfolioMonths, untilNow, within, withoutMonths } from "../lib/portfolio-months.ts";
 import { projectColours } from "../lib/project-colours.ts";
@@ -240,7 +241,12 @@ export function KeyFiguresView({
   const money$ = useMemo(() => whereTheMoneyIs(stadeMonths.map((s) => ({ rows: s.rows }))), [stadeMonths]);
   const decide = useMemo(() => (ready ? totals(ready.firms, today) : null), [ready, today]);
   const inOut = useMemo(() => (ready ? inAndOut(ready.plans, ready.firms, today) : null), [ready, today]);
-  const invoicing = useMemo(() => (ready ? toInvoice(ready.plans, today) : null), [ready, today]);
+  // What is left to send: an instalment e-conomic has invoiced isn't, though its number isn't on the plan yet.
+  const unsent = useMemo(
+    () => (ready?.plans ?? []).map((p) => withEconomic(p, cardInvoiced(projects?.find((x) => x.number === p.project)))),
+    [ready, projects],
+  );
+  const invoicing = useMemo(() => (ready ? toInvoice(unsent, today) : null), [ready, unsent, today]);
   // What the plans have marked invoiced and no month of a stade has yet, by project (lib/marked.ts).
   const sent = useMemo(() => {
     const marked = markedIn(ready?.plans ?? []);
@@ -256,10 +262,10 @@ export function KeyFiguresView({
   // Whose each amount on the tiles is: the same sums, a project at a time.
   const partsOf = useMemo(() => {
     return {
-      soon: perProject((ready?.plans ?? []).map((p) => [p.project ?? "", Number(toInvoice([p], today).soon)] as const)),
+      soon: perProject(unsent.map((p) => [p.project ?? "", Number(toInvoice([p], today).soon)] as const)),
       under: perProject(stadeMonths.map((s) => [s.kept.head.project ?? "", Number(stadeNow([s.rows]).under)] as const)),
     };
-  }, [ready, stadeMonths, today]);
+  }, [unsent, stadeMonths, today]);
   // With no payment plan, or instalments without a date that may fall in the 30 days or be overdue where none that is
   // dated does, the figure isn't known: said as "–" with why, never as 0,00 (the audit of 2026-12-21, charts 4).
   const noPlan = ready !== null && ready.plans.length === 0;
@@ -273,7 +279,7 @@ export function KeyFiguresView({
         ? lookAt({
             projects: projects ?? [],
             margins: m,
-            plans: ready.plans,
+            plans: unsent,
             stades: stadeMonths.map((s) => ({
               project: s.kept.head.project,
               flaws: stadeFlaws(s.kept.stade, s.rows, s.project, today),
@@ -283,7 +289,7 @@ export function KeyFiguresView({
             today,
           })
         : null,
-    [ready, projects, m, stadeMonths, today],
+    [ready, unsent, projects, m, stadeMonths, today],
   );
 
   if (!loaded.data || !projects) {
