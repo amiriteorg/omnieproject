@@ -70,13 +70,16 @@ export function warm(what: Place | "project"): void {
   if (what !== "projects") void loaders[what]().catch(() => {});
 }
 
-/** Long enough for the page opened first to have what it needs: on a phone the chunks of the others were half of what it
- * waited for (measured 2026-12-28). */
-const AFTER_FIRST = 2500;
+/** How long after the list stands, for the page opened first to have what it needs: on a phone the chunks of the others were
+ * half of what it waited for (measured 2026-12-28), and on a slow line they shared it with the list's own reader still on
+ * its way (2027-01-02). Begun all the same where the list takes longer than `AT_MOST`. */
+const AFTER_LIST = 1500;
+const AT_MOST = 20_000;
+let warming = false;
 
-/** Once the first page stands, every place's chunk, one per idle callback and the page most often opened next first, so
+/** Once the first page stands and its list is read (`listed`), every place's chunk, one per idle callback and the page most often opened next first, so
  * a place opens with its view already loaded, by a press as by a key. */
-export function warmWhenIdle(): void {
+export function warmWhenIdle(listed: boolean): () => void {
   const order = [
     "today",
     "project",
@@ -108,9 +111,15 @@ export function warmWhenIdle(): void {
         .finally(() => next(i + 1)),
     );
   };
-  setTimeout(() => {
-    // The words they are said in, too.
-    loadDesktopUi(storedLang()).catch(() => {});
-    next(0);
-  }, AFTER_FIRST);
+  const timer = setTimeout(
+    () => {
+      if (warming) return;
+      warming = true;
+      // The words they are said in, too.
+      loadDesktopUi(storedLang()).catch(() => {});
+      next(0);
+    },
+    listed ? AFTER_LIST : AT_MOST,
+  );
+  return () => clearTimeout(timer);
 }

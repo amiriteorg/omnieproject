@@ -24,6 +24,8 @@ repository on GitHub starts its own numbering.
   A month isn't closed while e-conomic answers for none of it, as a close can't be changed afterwards.
 - **An instalment invoiced in e-conomic isn't asked for again.** Made there before its number was written in Omnie, it still stood as the next to send, on the
   project's page, in I dag and in Nøgletal. It is now said to be invoiced in e-conomic, and only its number is asked for.
+- **The list sooner on a slow line.** The list's reader is fetched beside e-conomic's answer rather than after it, and the other pages wait until the list
+  stands: a first visit on a phone at 1.6 Mbit/s has its figures after about 11 s, where it took about 15.
 - **Less said too soon.** A job won in January isn't asked for December's stade. Nøgletal says how many projects its DG is of where some are missing, as on
   a phone without the Budgetarks. An address of a project that isn't there yet opens it as it comes.
 - **Signed out over night, the work is still saved.** An estimate left open until the session ran out could only be read: signing in meant loading the page

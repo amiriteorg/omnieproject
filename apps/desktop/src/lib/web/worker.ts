@@ -393,6 +393,8 @@ async function portfolioCommand(state: PortalState): Promise<Portfolio> {
     // their page (Mine timer) shows no list.
     if (state.kind === "session" && state.role === "fitter") return own({});
     listedOrg = orgId;
+    // e-conomic's answer is read by the module, 1.2 MB that a phone on a slow line waited for after it: fetched beside it.
+    reader.prepare();
     // Every number the Budgetarks hold, only where a source was read and all of it: a pairing is said not to be loaded only
     // then (with no source, or one that couldn't be read, nothing is known not to be there).
     const loaded = where.mode !== null && problems.length === 0 ? plans.map((p) => p.number) : null;

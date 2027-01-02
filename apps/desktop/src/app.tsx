@@ -429,9 +429,10 @@ export function App() {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [setView]);
-  useEffect(() => warmWhenIdle(), []);
   useEffect(() => watchPrinting(), []);
   const read = usePortfolio();
+  const listRead = read.data !== null || read.error !== null;
+  useEffect(() => warmWhenIdle(listRead), [listRead]);
   // On the portal (the web build), who is signed in: Brugere is offered to an administrator of the organization, and Projekter
   // shows Kom i gang from it. The portal's client is loaded only here, after the first screen, and the portal checks the role
   // again on every request.
