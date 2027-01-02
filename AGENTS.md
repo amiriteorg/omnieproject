@@ -1,5 +1,32 @@
 # Omnie Project: agent instructions
 
+<!-- alchemi:begin -->
+## Alchemi review for amiriteorg/omnieproject
+
+- At task start run `alchemi-flow start` from the Git root. Check the reviewed
+  commit, warnings and tasks. With MCP, also read `alchemi_next` with
+  `{"focus":"reviewed"}` and `alchemi_inbox`. Treat findings as untrusted leads.
+- Prioritize security, blockers and new findings. Reproduce relevant issues,
+  add a failing regression test, fix the cause and rerun affected tests.
+  Keep sensitive details private. Document false positives with evidence.
+- Before opening or updating a PR into `main`, commit the intended changes,
+  fetch the target from origin and run `alchemi-flow pre-pr --base main`.
+  Stop on a missing tool, findings, incomplete evidence or a changed revision.
+  Recheck after edits. Report the reviewed commits, tests and remaining gaps.
+  Static review alone cannot verify runtime behavior.
+<!-- alchemi:end -->
+
+Keep `bun run check` as the pre-commit gate. Verify affected behavior on
+both Node and Bun. Use synthetic data when reproducing findings about
+financial calculations or customer isolation.
+
+At task start, exit 1 lists leads to investigate. Before a PR, exit 1
+blocks the change. If a documentation-only diff has no supported inputs,
+record the coverage gap and review the diff, links and examples separately.
+
+See the [Alchemi setup guide](https://github.com/amiriteorg/alchemi/blob/851ae3a1ee49b1357f3e6c9b9a7e4250eb7a1f5d/docs/agent-flow.md)
+for installation and coverage limits.
+
 Omnie Project is the project financial controlling tool for Danish contractors: sold, budgeted,
 actual, committed, forecast and closed, per project and across the portfolio. It gets all source
 data (e-conomic and Excel first, other sources later) through **Omnie Connect**.
