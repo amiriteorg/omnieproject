@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type Ref, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { FIELD, SELECT } from "@/components/page.tsx";
+import { openAndClosed } from "@/lib/project-order.ts";
 import { cn } from "@/lib/utils.ts";
 import type { DesktopUi } from "../../../../packages/localization/src/index.ts";
 
@@ -27,7 +28,7 @@ export function ProjectField({
   t: DesktopUi;
   /** The label's `htmlFor`. */
   id: string;
-  projects: readonly { readonly number: string; readonly name: string }[];
+  projects: readonly { readonly number: string; readonly name: string; readonly economic?: { readonly closed?: boolean } | null }[];
   value: string | null;
   /** What the list says while none is chosen. */
   none: string;
@@ -49,6 +50,13 @@ export function ProjectField({
     if (follow.current) document.getElementById(id)?.focus();
     follow.current = false;
   }, [typing]);
+  const { open, closed } = openAndClosed(projects);
+  const options = (list: typeof projects) =>
+    list.map((p) => (
+      <option key={p.number} value={p.number}>
+        {`${p.number} ${p.name}`.trim()}
+      </option>
+    ));
   const unknown = value !== null && projects.length > 0 && !projects.some((p) => p.number === value);
   /** Taken once it is typed, not letter by letter: on the way to 0512 it isn't for 051. */
   const back = (keys: boolean) => {
@@ -116,13 +124,11 @@ export function ProjectField({
         }}
       >
         <option value="">{none}</option>
-        {projects.map((p) => (
-          <option key={p.number} value={p.number}>
-            {`${p.number} ${p.name}`.trim()}
-          </option>
-        ))}
-        {value !== null && !projects.some((p) => p.number === value) ? <option value={value}>{value}</option> : null}
+        {/* First: at the end of every project the firm has had, no one found it. */}
         <option value={OTHER}>{w.other}</option>
+        {options(open)}
+        {value !== null && !projects.some((p) => p.number === value) ? <option value={value}>{value}</option> : null}
+        {closed.length > 0 ? <optgroup label={w.closed}>{options(closed)}</optgroup> : null}
       </select>
       {unknown ? (
         <span id={`${id}-hint`} className="project-unknown text-note text-ink-3">

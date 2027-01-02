@@ -97,6 +97,7 @@ import {
 } from "../lib/ipc.ts";
 import { hint, MAC } from "../lib/platform.ts";
 import { plannedColours } from "../lib/project-colours.ts";
+import { openAndClosed } from "../lib/project-order.ts";
 import { recordsHere } from "../lib/records.ts";
 import { onRecordsNews } from "../lib/records-news.ts";
 import { type Finger, sideways } from "../lib/sideways.ts";
@@ -1852,11 +1853,13 @@ function AssignDialog({
                   : projectLabel(missing.project, missing.projectName)}
               </option>
             ) : null}
-            {projects.map((p) => (
-              <option key={p.key} value={p.number}>
-                {projectLabel(p.number, p.name)}
-              </option>
-            ))}
+            {Object.values(openAndClosed(projects))
+              .flat()
+              .map((p) => (
+                <option key={p.key} value={p.number}>
+                  {projectLabel(p.number, p.name)}
+                </option>
+              ))}
           </select>
         </label>
         {projects.length === 0 && !missing ? <p className="m-0 text-ink-3">{t.crew.noProjects}</p> : null}

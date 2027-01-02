@@ -699,7 +699,7 @@ export function toOre(text: string): bigint {
 }
 
 function status(row: Omit<ProjectRow, "status">): Status {
-  if (row.budgetLeft.state === "known" && row.budgetLeft.amount.startsWith("-")) return "over-budget";
+  if (!row.economic?.closed && row.budgetLeft.state === "known" && row.budgetLeft.amount.startsWith("-")) return "over-budget";
   if (row.plan?.needsAttention) return "needs-attention";
   if (row.plan === null) return row.economic?.closed ? "closed" : "no-budgetark";
   if (row.economic === null) return "not-in-economic";

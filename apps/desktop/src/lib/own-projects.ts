@@ -39,11 +39,11 @@ function less(a: Figure, b: Figure): Figure {
     : { state: "known", amount: decimal(from - take), source: "calculated" };
 }
 
-/** What overview.rs says of a project with a budget: over it first, then whether e-conomic has it. */
+/** What overview.rs says of a project with a budget: closed where it has ended, over it, then whether e-conomic has it. */
 function statusOf(row: Omit<ProjectRow, "status">): Status {
+  if (row.economic?.closed) return "closed";
   if (row.budgetLeft.state === "known" && row.budgetLeft.amount.startsWith("-")) return "over-budget";
-  if (!row.economic) return "not-in-economic";
-  return row.economic.closed ? "closed" : "on-track";
+  return row.economic ? "on-track" : "not-in-economic";
 }
 
 const markedFigure = (marks: readonly PlanMark[]): Figure => ({

@@ -166,17 +166,24 @@ export function budgetLinesOf(lines: readonly { readonly number: string | null; 
   return out;
 }
 
+/** What a line for the firm's own wages is numbered by, as it has no number in a Budgetark (lib/kalkyle.ts counts e-conomic's wages on it). */
+export const WAGES_LINE = "L";
+
 /** The lines a firm's own Budgetarks keep its costs on: those in at least half of them, in their order, each under the name
- * most of them give it. So a firm that starts in Omnie with its sheets writes them once more nowhere. */
+ * most of them give it. Its own wages, which a sheet has without a number, are L1. So a firm that starts in Omnie with its sheets writes them once more nowhere. */
 export function firmLines(
   sheets: readonly {
-    readonly groups: readonly { readonly lines: readonly { readonly number: string | null; readonly name: string }[] }[];
+    readonly groups: readonly {
+      readonly lines: readonly { readonly number: string | null; readonly name: string; readonly labour?: boolean }[];
+    }[];
   }[],
 ): BudgetLine[] {
   const counted = new Map<string, Map<string, number>>();
   let read = 0;
   for (const sheet of sheets) {
-    const lines = budgetLinesOf(sheet.groups.flatMap((g) => g.lines));
+    const all = sheet.groups.flatMap((g) => g.lines);
+    const wages = all.filter((l) => l.labour && !l.number?.trim());
+    const lines = budgetLinesOf(all.map((l) => (wages.includes(l) ? { ...l, number: `${WAGES_LINE}${wages.indexOf(l) + 1}` } : l)));
     if (lines.length === 0) continue;
     read += 1;
     for (const l of lines) {

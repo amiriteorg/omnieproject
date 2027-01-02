@@ -68,9 +68,21 @@ const NOT_ON_A_PHONE = "@max-[520px]/work:hidden";
 /** The change order open when the person went to another place: open again when they come back, as they left it. */
 let lastOpened: OpenedChangeOrder | null = null;
 
-/** Gå til asked for a new one: opened as the page is, or at once where it is the page already. */
-export function beginChangeOrder(): void {
-  lastOpened = { kind: "new", key: newId(), working: { order: newChangeOrder(""), project: null } };
+/** The key of one asked for elsewhere, until the page has opened it. */
+let begun: string | null = null;
+
+/** Gå til or a project's page asked for a new one: opened as the page is, or at once where it is the page already. */
+export function beginChangeOrder(project: string | null = null): void {
+  begun = newId();
+  lastOpened = { kind: "new", key: begun, working: { order: newChangeOrder(""), project } };
+}
+
+/** What to open again on coming back: not a blank one nothing was written in. */
+function toOpen(): OpenedChangeOrder | null {
+  const at = lastOpened;
+  const asked = at?.kind === "new" && at.key === begun;
+  begun = null;
+  return at?.kind === "new" && !asked && !keptChangeOrderDrafts().has(changeOrderDraftKey(at)) ? null : at;
 }
 
 type List = { readonly state: "loading" } | ChangeOrdersRead;
@@ -149,7 +161,7 @@ export function ChangeOrderRecordsPage({
   const [list, setList] = useState<List>({ state: "loading" });
   const [opened, setOpenedNow] = useState<{ readonly at: OpenedChangeOrder; readonly n: number } | null>(() => {
     const id = recordAsked("changeOrders");
-    const at = id === null ? lastOpened : { kind: "stored" as const, id };
+    const at = id === null ? toOpen() : { kind: "stored" as const, id };
     return at ? { at, n: 0 } : null;
   });
   const setOpened = (next: { readonly at: OpenedChangeOrder; readonly n: number } | null) => {
@@ -281,6 +293,7 @@ export function ChangeOrderRecordsPage({
           projects={projects}
           opened={opened.at}
           kept={ready?.kept ?? []}
+          listed={ready !== null}
           sheet={sheets.numbers}
           sheetLines={sheets.lines}
           sender={sender}

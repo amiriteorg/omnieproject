@@ -37,6 +37,8 @@ export const desktopDa: DesktopUi = {
     changePhase: "Skift fase",
     budgetLeftIsEconomic: "Omkostningsbudget − omkostning til dato ifølge e-conomic",
     toFix: "Ret i Budgetarket",
+    /** Its page's own button: a change order begun for it. */
+    newChangeOrder: "Aftaleseddel",
     toSign: "Til underskrift",
     toSignIs: "Ændringer, arket markerer som ikke underskrevet. Solgt medregner dem ikke, før de er underskrevet.",
     cell: "celle {cell}",
@@ -1820,6 +1822,8 @@ export const desktopDa: DesktopUi = {
     /** Nyt projektnummer chosen and none written. */
     unwritten: "Skriv projektnummeret, eller godkend igen for at vælge det senere.",
     other: "Nyt projektnummer…",
+    /** Over the jobs e-conomic has closed, last in the list. */
+    closed: "Lukket i e-conomic",
     number: "Projektnummer, fx 052",
     unknown: "Ikke i e-conomic endnu. Opret det dér med samme nummer.",
   },

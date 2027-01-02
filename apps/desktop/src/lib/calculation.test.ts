@@ -132,19 +132,22 @@ describe("changing a calculation", () => {
 // A full case, 2027-01-02: a firm with 36 Budgetarks was offered no budget line for its first estimate, and its budget was one
 // line, "1 Omkostninger", with nowhere to put what e-conomic booked.
 describe("the budget lines of a firm that comes with its Budgetarks", () => {
-  const sheet = (...lines: [string | null, string][]) => ({ groups: [{ lines: lines.map(([number, name]) => ({ number, name })) }] });
+  const sheet = (...lines: [string | null, string][]) => ({
+    groups: [{ lines: lines.map(([number, name]) => ({ number, name, labour: name.startsWith("Montage") })) }],
+  });
 
   it("are those in at least half of them, in order, by the name most give them", () => {
     expect(
       firmLines([
-        sheet(["10", "Kran"], ["2", "Stål"], [null, "Løn"]),
-        sheet(["2", "Stål"], ["10", "Kraner"], ["7", "Kun her"]),
+        sheet(["10", "Kran"], ["2", "Stål"], [null, "Montage (Timeløn)"], [null, "I alt"]),
+        sheet(["2", "Stål"], ["10", "Kraner"], ["7", "Kun her"], [null, "Montage (Timeløn)"]),
         sheet(["2", "Staal"], ["10", "Kran"]),
         sheet(),
       ]),
     ).toEqual([
       { number: "2", name: "Stål" },
       { number: "10", name: "Kran" },
+      { number: "L1", name: "Montage (Timeløn)" },
     ]);
     expect(firmLines([])).toEqual([]);
   });

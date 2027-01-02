@@ -775,6 +775,15 @@ export function App() {
       .then((m) => m.showInPaymentPlans(target))
       .catch(() => {})
       .finally(() => go("paymentPlans"));
+  // A change order begun, from Gå til or from its project's page.
+  const toNewChangeOrder = (project: string | null) =>
+    void import("./views/change-order-records.tsx")
+      .then((m) => m.beginChangeOrder(project))
+      .catch(() => {})
+      .finally(() => {
+        setRecordAsked((n) => n + 1);
+        go("changeOrders");
+      });
   // And Stade's, from the project's page: the project's stade, made where it has none.
   const toStade = (project: string) =>
     void import("./views/stade.tsx")
@@ -1237,6 +1246,7 @@ export function App() {
                     toStade={toStade}
                     toSubcontracts={toSubcontracts}
                     toHours={hours ? () => go("hours") : null}
+                    toNewChangeOrder={calculations && mayWrite(recordsRole, "change-order") ? toNewChangeOrder : null}
                   />
                 ) : refused(place) ? (
                   <NotForRole t={t} lang={lang} place={place} />
@@ -1473,13 +1483,7 @@ export function App() {
             calculations && mayWrite(recordsRole)
               ? () => {
                   setLanding((n) => n + 1);
-                  void import("./views/change-order-records.tsx")
-                    .then((m) => m.beginChangeOrder())
-                    .catch(() => {})
-                    .finally(() => {
-                      setRecordAsked((n) => n + 1);
-                      go("changeOrders");
-                    });
+                  toNewChangeOrder(null);
                 }
               : undefined
           }

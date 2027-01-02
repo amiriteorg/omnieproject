@@ -274,7 +274,7 @@ export interface PlanProject {
   readonly revenue?: Figure;
   readonly status?: Status;
   readonly key?: string;
-  readonly economic?: { readonly connectionId: string } | null;
+  readonly economic?: { readonly connectionId: string; readonly closed?: boolean } | null;
 }
 
 /** The approved revenue the project's Budgetark says, where it is known and above 0: what a plan for a project without a

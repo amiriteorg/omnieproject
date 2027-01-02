@@ -101,6 +101,7 @@ export function ChangeOrderEditor({
   projects,
   opened,
   kept,
+  listed,
   sheet,
   sheetLines,
   sender,
@@ -117,6 +118,8 @@ export function ChangeOrderEditor({
   opened: OpenedChangeOrder;
   /** The organization's change orders as the list last read them: the project's numbers. */
   kept: readonly KeptChangeOrder[];
+  /** `kept` is read: the next number can be told. */
+  listed: boolean;
   /** The numbers each project's Budgetark has given its own, by project: a new one goes on from them. */
   sheet: ReadonlyMap<string, readonly string[]>;
   /** The lines each project's Budgetark has: offered where the project has no budget in Omnie. */
@@ -141,6 +144,8 @@ export function ChangeOrderEditor({
   const [names, setNames] = useState<Names>({});
   const [saved, setSaved] = useState<ChangeOrderWorking | null>(null);
   const [working, setWorking] = useState<ChangeOrderWorking | null>(resumed?.working ?? (opened.kind === "new" ? opened.working : null));
+  /** What a new one opened as, before anything is written in it. */
+  const [blank, setBlank] = useState<ChangeOrderWorking | null>(opened.kind === "new" ? opened.working : null);
   const [undo, setUndo] = useState<{ readonly steps: readonly ChangeOrderWorking[]; readonly key: string | null }>({
     steps: [],
     key: null,
@@ -197,6 +202,8 @@ export function ChangeOrderEditor({
   }, []);
 
   const dirty = working !== null && (saved === null || !sameChangeOrder(working.order, saved.order) || working.project !== saved.project);
+  /** Opened blank and nothing written yet: nothing to keep, or to ask about. */
+  const untouched = saved === null && working !== null && working === blank;
   const signed = head?.state === "approved";
   const writes = mayWrite(role, CHANGE_ORDER_KIND);
   const editable = writes && !signed && viewing === null && loaded.state === "ready";
@@ -209,7 +216,9 @@ export function ChangeOrderEditor({
   keep.current = {
     key: changeOrderDraftKey(stored),
     draft:
-      dirty && working && viewing === null ? { opened: stored, from: head ? { id: head.id, version: head.version } : null, working } : null,
+      dirty && !untouched && working && viewing === null
+        ? { opened: stored, from: head ? { id: head.id, version: head.version } : null, working }
+        : null,
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: kept as it is when the editor goes.
   useEffect(() => {
@@ -217,13 +226,13 @@ export function ChangeOrderEditor({
     return () => keepDraft(keep.current.key, keep.current.draft);
   }, []);
   useEffect(() => {
-    editing = dirty;
+    editing = dirty && !untouched;
     guard();
     return () => {
       editing = false;
       guard();
     };
-  }, [dirty]);
+  }, [dirty, untouched]);
 
   const project = working?.project ?? null;
   // The project's budget in force: its lines are offered, and a line it doesn't have is said.
@@ -267,14 +276,22 @@ export function ChangeOrderEditor({
     setMessage({ text: c.discarded, undo: true });
   };
   /** A project chosen for a new change order: its number, where none is typed yet, the project's next. */
+  const numbered = (w: ChangeOrderWorking, next: string): ChangeOrderWorking => {
+    const numbers = kept.filter((k) => k.head.project === next && k.head.id !== id).map((k) => k.order.number);
+    numbers.push(...(sheet.get(next) ?? []));
+    return { project: next, order: w.order.number.trim() === "" ? setNumber(w.order, nextNumber(numbers)) : w.order };
+  };
   const chooseProject = (next: string | null) =>
-    step((w) => {
-      if (next === w.project) return w;
-      const numbers = kept.filter((k) => k.head.project === next && k.head.id !== id).map((k) => k.order.number);
-      if (next !== null) numbers.push(...(sheet.get(next) ?? []));
-      const order = next !== null && w.order.number.trim() === "" ? setNumber(w.order, nextNumber(numbers)) : w.order;
-      return { project: next, order };
-    });
+    step((w) => (next === w.project ? w : next === null ? { ...w, project: null } : numbered(w, next)));
+  // Begun from a project's page: its number is the project's next one, once the others are read.
+  const begunFor = untouched && listed && project !== null && working?.order.number.trim() === "" ? project : null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the others are read.
+  useEffect(() => {
+    if (begunFor === null || !working) return;
+    const first = numbered(working, begunFor);
+    setBlank(first);
+    setWorking(first);
+  }, [begunFor]);
 
   /** Puts the person in the field a fix is about, where it can be changed. */
   const goTo = (fix: string) => {
@@ -432,7 +449,6 @@ export function ChangeOrderEditor({
   // Rejected or withdrawn is a choice, not a fault: it is said only to whoever might sign it.
   const shownFlaws = flaws.filter((f) => f.kind !== "closed" || mayStillSign);
   // One just begun has everything missing: nothing is found wrong before a word is written.
-  const untouched = opened.kind === "new" && working === opened.working;
   // At a loss (as its flaw says: a price that doesn't pay its cost; a deduction lowers DB by its nature), DB and DG are in
   // the bad colour with the icon and say so, signed or not (the audit of 2026-12-20 found them in plain ink).
   const loss = figures?.margin.isNegative() === true && !figures.cost.plus(figures.margin).isNegative();

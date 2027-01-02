@@ -33,7 +33,7 @@ import { saveReport } from "../lib/save-report.ts";
 import { shortDay } from "../lib/short-day.ts";
 import { useFind } from "../lib/use-find.ts";
 import { cn } from "../lib/utils.ts";
-import { CalculationEditor, draftKey, keptDrafts, type Opened, type Unsaved, type Working } from "./calculation-editor.tsx";
+import { CalculationEditor, draftKey, keptDrafts, type Opened, type Unsaved, type Working, worthReopening } from "./calculation-editor.tsx";
 import { ImportButton, readCalculationFile } from "./calculation-file-actions.tsx";
 import { StageMark } from "./quote-card.tsx";
 import { amount, failureText, KIND } from "./record-words.tsx";
@@ -128,7 +128,7 @@ export function CalculationsView({
   const [list, setList] = useState<List>({ state: "loading" });
   const [opened, setOpenedNow] = useState<{ readonly at: Opened; readonly n: number } | null>(() => {
     const id = recordAsked("calculations");
-    const at = id === null ? lastOpened : { kind: "stored" as const, id };
+    const at = id === null ? worthReopening(lastOpened) : { kind: "stored" as const, id };
     return at ? { at, n: 0 } : null;
   });
   const setOpened = (next: { readonly at: Opened; readonly n: number } | null) => {

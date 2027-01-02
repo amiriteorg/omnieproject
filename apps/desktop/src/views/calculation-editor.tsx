@@ -130,6 +130,11 @@ export interface Unsaved {
 }
 const drafts = new Map<string, Unsaved>();
 export const draftKey = (opened: Opened): string => (opened.kind === "stored" ? opened.id : `new:${opened.key}`);
+/** A new one that was neither copied nor read from a file. */
+const blank = (opened: Opened): boolean => opened.kind === "new" && !opened.copied && opened.file === undefined;
+/** What to open again on coming back: not a blank one nothing was written in. */
+export const worthReopening = (opened: Opened | null): Opened | null =>
+  opened !== null && blank(opened) && !drafts.has(draftKey(opened)) ? null : opened;
 export const keptDrafts = (): ReadonlyMap<string, Unsaved> => drafts;
 let editing = false;
 const ask = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -284,6 +289,8 @@ export function CalculationEditor({
   // showed a DB of -91.904,90 in plain ink).
   const loss = figures?.margin.known === true && figures.margin.value.isNegative();
   const dirty = working !== null && (saved === null || !sameWorking(working, saved));
+  /** Opened blank and nothing written yet: nothing to keep, or to ask about. A copy, or one read from a file, is someone's work. */
+  const untouched = opened.kind === "new" && blank(opened) && saved === null && working === opened.working;
   const approved = head?.state === "approved";
   const editable = mayWrite(role) && !approved && viewing === null && loaded.state === "ready";
   // A new calculation, or a copy, opens in its title, selected, ready to be named: not three Tabs from the heading (the
@@ -305,7 +312,9 @@ export function CalculationEditor({
   keep.current = {
     key: draftKey(stored),
     draft:
-      dirty && working && viewing === null ? { opened: stored, from: head ? { id: head.id, version: head.version } : null, working } : null,
+      dirty && !untouched && working && viewing === null
+        ? { opened: stored, from: head ? { id: head.id, version: head.version } : null, working }
+        : null,
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: kept as it is when the editor goes.
   useEffect(() => {
@@ -313,13 +322,13 @@ export function CalculationEditor({
     return () => keepDraft(keep.current.key, keep.current.draft);
   }, []);
   useEffect(() => {
-    editing = dirty;
+    editing = dirty && !untouched;
     guard();
     return () => {
       editing = false;
       guard();
     };
-  }, [dirty]);
+  }, [dirty, untouched]);
   // What has been typed before, in this calculation and the others this page has read: offered as a line is described.
   const known = useMemo(
     () => (working ? knownItems([...[...seen.entries()].filter(([k]) => k !== id).map(([, v]) => v), working.calculation]) : new Map()),

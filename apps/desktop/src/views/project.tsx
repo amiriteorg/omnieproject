@@ -176,6 +176,7 @@ export function ProjectView({
   toStade = null,
   toSubcontracts = null,
   toHours = null,
+  toNewChangeOrder = null,
 }: {
   t: DesktopUi;
   lang: Lang;
@@ -213,6 +214,8 @@ export function ProjectView({
   toSubcontracts?: ToSubcontracts | null;
   /** The way to Timer (module 7), from the project's fitters; where `budgets` is and the person reads everyone's hours. */
   toHours?: (() => void) | null;
+  /** A change order begun for the project; where the person may write one. */
+  toNewChangeOrder?: ((project: string) => void) | null;
 }) {
   const fixes = fixesOf(t, lang, row);
   const original = soldAs(row);
@@ -374,6 +377,13 @@ export function ProjectView({
               }
               actions={
                 <>
+                  {/* Agreed where the work is: begun here, not from a menu and a list of every project. */}
+                  {toNewChangeOrder && !row.economic?.closed ? (
+                    <QuietButton onClick={() => toNewChangeOrder(row.number)}>
+                      <Icon name="plus" size={15} />
+                      {t.project.newChangeOrder}
+                    </QuietButton>
+                  ) : null}
                   <FreshButton t={t} lang={lang} tight also={read ? economic.fetchNow : undefined} />
                   {capabilities.ai ? (
                     <QuietButton ref={askButton} onClick={() => setAsking((a) => !a)} aria-expanded={asking}>
