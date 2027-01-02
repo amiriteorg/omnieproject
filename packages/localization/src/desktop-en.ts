@@ -2986,6 +2986,7 @@ const EN = {
     budgetCost: "Cost",
     budgetPrice: "Price",
     addBudgetLine: "Add budget line",
+    firmLines: "Use your {count} lines from Budgetarks",
     removeBudgetLine: "Remove budget line {number}",
     budgetNumberTaken: "Line {number} is already there.",
     budgetNumberBad: "A number is letters, digits, dots and dashes: at most 12.",

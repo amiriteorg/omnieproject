@@ -1,4 +1,4 @@
-import { type Dec, type OfferText, parseDecimal, type QuoteStage } from "@omnie/finance";
+import { type BudgetLine, type Dec, type OfferText, parseDecimal, type QuoteStage } from "@omnie/finance";
 import { type DesktopUi, fill, formatAmount, formatDateTime, type Lang } from "@omnie/localization";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Asked } from "../components/asked.tsx";
@@ -16,9 +16,10 @@ import { OUTLINE, type StageOf, Stages } from "../components/stages.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { useDone } from "../components/use-done.ts";
 import { Icon } from "../icons.tsx";
-import { calculationOf, newCalculation, newId } from "../lib/calculation.ts";
+import { calculationOf, firmLines, newCalculation, newId } from "../lib/calculation.ts";
 import { headlineAmount, headlineMoney } from "../lib/finances.ts";
 import type { FindIn } from "../lib/find.ts";
+import type { Plan } from "../lib/ipc.ts";
 import { useLook } from "../lib/look.ts";
 import { carriedOffer } from "../lib/offer-document.ts";
 import { localToday } from "../lib/phases.ts";
@@ -108,7 +109,7 @@ export function CalculationsView({
   /** The organization the page shows (the portal session's), whose records these are; null in the demo. */
   orgId: string | null;
   role: string | null;
-  projects: readonly { readonly number: string; readonly name: string }[];
+  projects: readonly { readonly number: string; readonly name: string; readonly plan?: Pick<Plan, "finances"> | null }[];
   /** The organization's name: who its offers are from. */
   sender: string;
   /** Budgetter, told to make an approved calculation into a budget (the QC of 2026-12-20: it was a way round by the
@@ -228,13 +229,19 @@ export function CalculationsView({
   const { find, set: setFind, shown } = useFind("calculations", all, inside, (r) => r.id);
   const begun = useState(false);
   const dropping = useFileDrop(Boolean(records) && mayWrite(role) && !opened, (file) => void fromFile(file));
+  // The lines the firm's Budgetarks keep its costs on, for a calculation with none of its own.
+  const firm = useMemo(() => firmLines(projects.flatMap((p) => (p.plan ? [p.plan.finances] : []))), [projects]);
   const startNew = () => {
     // A new one starts from the budget lines and the offer's words of the newest calculation, so a firm's lines, terms
-    // and payment are written once; never its offer's title, which is that job's.
+    // and payment are written once; never its offer's title, which is that job's. Where it has no lines, from the Budgetarks'.
     const newest = list.state === "ready" ? list.records[0] : undefined;
-    const fresh = (budgetLines: Parameters<typeof newCalculation>[0], from?: OfferText): Working => {
+    const fresh = (budgetLines: readonly BudgetLine[], from?: OfferText): Working => {
       const offer = carriedOffer(from);
-      return { calculation: { ...newCalculation(budgetLines), ...(offer ? { offer } : {}) }, title: c.newTitle, project: null };
+      return {
+        calculation: { ...newCalculation(budgetLines.length > 0 ? budgetLines : firm), ...(offer ? { offer } : {}) },
+        title: c.newTitle,
+        project: null,
+      };
     };
     if (!records || !newest) {
       open({ kind: "new", key: newId(), working: fresh([]), copied: false });
@@ -280,6 +287,7 @@ export function CalculationsView({
           records={records}
           role={role}
           projects={projects}
+          firm={firm}
           opened={opened.at}
           close={close}
           backLabel={wayBack ? (wayBackTo ?? t.quotes.here.back) : undefined}

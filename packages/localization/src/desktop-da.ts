@@ -2459,6 +2459,7 @@ export const desktopDa: DesktopUi = {
     budgetCost: "Kostpris",
     budgetPrice: "Salgspris",
     addBudgetLine: "Tilføj budgetlinje",
+    firmLines: "Brug jeres {count} linjer fra Budgetark",
     removeBudgetLine: "Fjern budgetlinje {number}",
     budgetNumberTaken: "Linje {number} findes allerede.",
     budgetNumberBad: "Et nummer er bogstaver, cifre, punktummer og bindestreger: højst 12.",

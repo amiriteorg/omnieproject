@@ -1,6 +1,6 @@
-import { budgetFromCalculation } from "@omnie/finance";
+import { budgetFromCalculation, calculate } from "@omnie/finance";
 import { budgetChains, readBudgets } from "./budget.ts";
-import { calculationOf } from "./calculation.ts";
+import { calculationOf, linesByText } from "./calculation.ts";
 import { numberKey } from "./commitments.ts";
 import type { ProjectRow } from "./ipc.ts";
 import type { OwnBudget, OwnStep, Sold } from "./kalkyle.ts";
@@ -35,14 +35,19 @@ export async function soldFromRecords(records: Records, project: string): Promis
   // One calculation only: with two approved and no budget made from either, which one it was sold on isn't known.
   const approved = read.calculations.filter((c) => c.state === "approved");
   const id = first?.budget.basis.kind === "calculation" ? first.budget.basis.id : approved.length === 1 ? approved[0]?.id : undefined;
-  return { sold: id === undefined ? null : await soldCalculation(records, id), budget };
+  const numbers = first?.budget.lines.map((l) => l.number) ?? [];
+  return { sold: id === undefined ? null : await soldCalculation(records, id, numbers), budget };
 }
 
-async function soldCalculation(records: Records, id: string): Promise<Sold | null> {
+/** `numbers`: the lines of the budget made from it. One priced without budget lines has a line for each of its descriptions there,
+ * unless it was made before they were (one line of everything). */
+async function soldCalculation(records: Records, id: string, numbers: readonly string[]): Promise<Sold | null> {
   const got = await records.get("calculation", id);
   const read = got.ok ? calculationOf(got.value.body) : null;
   if (!got.ok || !read) return null;
-  const made = budgetFromCalculation(read.calculation, read.figures, { id, version: got.value.head.version }, "");
+  const lined = linesByText(read.calculation);
+  const sold = lined.budgetLines.some((l) => numbers.includes(l.number)) ? lined : read.calculation;
+  const made = budgetFromCalculation(sold, calculate(sold), { id, version: got.value.head.version }, "");
   const { price, cost } = read.figures;
   return {
     from: "calculation",

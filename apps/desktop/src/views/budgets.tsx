@@ -21,7 +21,7 @@ import {
   soldTwice,
   stageName,
 } from "../lib/budget.ts";
-import { calculate, calculationOf, newId } from "../lib/calculation.ts";
+import { calculate, calculationOf, linesByText, newId } from "../lib/calculation.ts";
 import { headlineMoney } from "../lib/finances.ts";
 import { withSoldJobs } from "../lib/job-names.ts";
 import { recordAsked, sayRecord, useRecordHistory } from "../lib/record-history.ts";
@@ -208,12 +208,13 @@ export function BudgetsView({
       return;
     }
     const read = calculationOf(got.value.body);
-    const made = read
+    const sold = read && linesByText(read.calculation);
+    const made = sold
       ? budgetFromCalculation(
-          read.calculation,
-          calculate(read.calculation),
+          sold,
+          calculate(sold),
           { id: calculation.id, version: got.value.head.version },
-          read.calculation.budgetLines.length === 0 ? b.allCost : b.restCost,
+          sold.budgetLines.length === 0 ? b.allCost : b.restCost,
         )
       : null;
     if (!made?.ok) {

@@ -64,6 +64,7 @@ import {
   tidy,
   updateGroup,
   updateLine,
+  withFirmLines,
 } from "../lib/calculation.ts";
 import { withOfferWords } from "../lib/calculation-file.ts";
 import { holds } from "../lib/held.ts";
@@ -171,6 +172,7 @@ export function CalculationEditor({
   records,
   role,
   projects,
+  firm,
   opened,
   close,
   backLabel,
@@ -185,6 +187,8 @@ export function CalculationEditor({
   records: Records;
   role: string | null;
   projects: readonly { readonly number: string; readonly name: string }[];
+  /** The firm's own budget lines, from its Budgetarks (lib/calculation.ts firmLines): empty where it has none. */
+  firm: readonly BudgetLine[];
   opened: Opened;
   close: () => void;
   /** Where closing it goes, where that isn't the list of calculations. */
@@ -782,7 +786,7 @@ export function CalculationEditor({
         </div>
       </div>
 
-      <Budget t={t} lang={lang} calc={calc} figures={figures} editable={editable} change={change} />
+      <Budget t={t} lang={lang} calc={calc} figures={figures} firm={firm} editable={editable} change={change} />
       <OfferPanel
         t={t}
         lang={lang}
@@ -1033,7 +1037,11 @@ function Group({
         SELECT,
         NARROW,
         QUIET_FIELD,
-        "bg-none text-ink-2 hover:bg-[image:var(--chevron)] focus:bg-[image:var(--chevron)] hover:pr-[26px]",
+        // A cost on none of the lines there are is what the price can't be shared without.
+        line.budgetLine === null && calc.budgetLines.length > 0 && (line.kind === "percent" || line.unitCost !== "0")
+          ? "text-bad"
+          : "text-ink-2",
+        "bg-none hover:bg-[image:var(--chevron)] focus:bg-[image:var(--chevron)] hover:pr-[26px]",
       )}
       aria-label={`${c.budgetLine}, ${fill(c.lineActions, { n, group: name })}`}
       disabled={!editable}
@@ -1318,6 +1326,7 @@ function Budget({
   lang,
   calc,
   figures,
+  firm,
   editable,
   change,
 }: {
@@ -1325,6 +1334,7 @@ function Budget({
   lang: Lang;
   calc: Calculation;
   figures: CalculationFigures;
+  firm: readonly BudgetLine[];
   editable: boolean;
   change: (fn: (c: Calculation) => Calculation, key?: string | null) => void;
 }) {
@@ -1465,6 +1475,12 @@ function Budget({
             <Icon name="plus" />
             {c.addBudgetLine}
           </QuietButton>
+          {plainJob && firm.length > 0 ? (
+            <QuietButton type="button" onClick={() => change((x) => withFirmLines(x, firm))}>
+              <Icon name="folder" />
+              {fill(c.firmLines, { count: firm.length })}
+            </QuietButton>
+          ) : null}
           {problem ? (
             <p className="m-0 basis-full text-note text-bad" role="alert">
               {problem}
