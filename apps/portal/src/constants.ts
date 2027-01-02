@@ -50,9 +50,10 @@ export const LIMITS = {
   failureBaseMs: 1000,
   failureMaxMs: 15 * MINUTE,
   failureForgetMs: HOUR,
-  /** The Connect pass-through (W5): 60 requests per organization per minute, below e-conomic's 100 per organization per minute
-   * (ADR-0002), so the desktop app has room. */
-  connectPerOrg: { limit: 60, windowMs: MINUTE },
+  /** The Connect pass-through (W5): 240 requests per organization per minute. e-conomic itself counts tokens, for each app and agreement: some
+   * 2,000 at once, filled up by some 30 a second (docs/plans/w5-connect-pass-through.md, "Rate"). One of these takes 8 to 15 of them, so what it
+   * allows in a minute is this; past it e-conomic says how long to wait, and both Connect and the page do. */
+  connectPerOrg: { limit: 240, windowMs: MINUTE },
 } as const;
 
 export const COOKIE_NAME = "__Host-omnie_session";

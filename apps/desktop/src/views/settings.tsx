@@ -501,7 +501,12 @@ export function SettingsView({
                 </>
               ) : capabilities.browserStorage ? (
                 // The web build: served by the portal, e-conomic is connected through it (W5b); otherwise this shows nothing.
-                <PortalEconomic t={t} lang={lang} reload={loaded.reload} />
+                <PortalEconomic
+                  t={t}
+                  lang={lang}
+                  linked={data && !data.liveProblem && !data.readProblem ? data.connections.length > 0 : null}
+                  reload={loaded.reload}
+                />
               ) : null}
               {data?.readProblem ? (
                 <p className="banner warning m-0" role="status">

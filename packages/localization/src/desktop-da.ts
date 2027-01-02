@@ -1597,6 +1597,8 @@ export const desktopDa: DesktopUi = {
     reading: "Læser, om e-conomic er forbundet …",
     unknown: "Det kunne ikke læses, om e-conomic er forbundet. Indlæs siden igen om lidt.",
     connectedSince: "e-conomic er forbundet for {org} gennem portalen. Nøglen blev gemt {date}.",
+    /** The key is stored, but no e-conomic has been connected with it. */
+    keyOnly: "Nøglen blev gemt {date}. e-conomic er ikke forbundet for {org} endnu.",
     notConnected: "e-conomic er ikke forbundet for {org} endnu.",
     askAdmin: "En administrator i organisationen forbinder e-conomic.",
     tokenLabel: "Connect-nøgle",

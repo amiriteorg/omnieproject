@@ -429,6 +429,89 @@ describe("readProject", () => {
     expect(JSON.parse(h.given.economic_project?.[0] ?? "{}")).not.toHaveProperty("invoices");
   });
 
+  /** A clock that only waiting moves. */
+  const clocked = (fetch: EconomicDeps["fetch"], call: EconomicDeps["call"]) => {
+    const waits: number[] = [];
+    let at = 1_797_069_600_000;
+    return {
+      waits,
+      deps: {
+        fetch,
+        call,
+        now: () => at,
+        wait: async (ms: number) => {
+          waits.push(ms);
+          at += ms;
+        },
+      } satisfies EconomicDeps,
+    };
+  };
+  const tooOften = (after: string | null) => {
+    const refused = json({ error: "rate_limited" }, 429, null);
+    if (after !== null) refused.headers.set("retry-after", after);
+    return refused;
+  };
+
+  // A full case, 2027-01-02: four people opening Omnie in the same minute were refused 12 reads, and a close 132 of 192. Each was left out in silence:
+  // two people saw different figures for one project, and the close was kept without 66 projects' fingerprints.
+  it("waits for as long as it is told where it asked too often, and asks again", async () => {
+    let refusals = 1;
+    const p = portal({
+      [`${base}/cost-totals${query}`]: () => (refusals-- > 0 ? tooOften("7") : json({ c: 1 })),
+      [`${base}/invoiced${query}`]: () => json({ i: 1 }),
+    });
+    const c = clocked(p.fetch, glue({ economic_project: () => ({ ok: { total: "1" } }) }).call);
+    expect(await readProject(c.deps, ORG, paired, "2026-12-12")).toEqual({ total: "1" });
+    expect(p.asked).toHaveLength(3);
+    expect(c.waits).toEqual([7000]);
+  });
+
+  it("holds every other read back with the one that was refused", async () => {
+    const at: number[] = [];
+    const p = portal({
+      [`${base}/cost-totals${query}`]: () => {
+        at.push(c.deps.now());
+        return at.length === 1 ? tooOften("7") : json({});
+      },
+      [`${base}/invoiced${query}`]: () => json({}),
+    });
+    const c = clocked(p.fetch, glue({ economic_project: () => ({ ok: {} }) }).call);
+    const start = c.deps.now();
+    let opened = false;
+    let second: Promise<unknown> | null = null;
+    const held: EconomicDeps = {
+      ...c.deps,
+      wait: async (ms) => {
+        // Another project is opened while the first one waits.
+        if (!opened) {
+          opened = true;
+          second = readProject(held, ORG, paired, "2026-12-12");
+        }
+        await c.deps.wait(ms);
+      },
+    };
+    await readProject(held, ORG, paired, "2026-12-12");
+    await second;
+    expect(at).toHaveLength(3);
+    expect(at.slice(1).every((t) => t >= start + 7000)).toBe(true);
+  });
+
+  it("gives up after three times, or at once where it would have to wait more than a minute, and lets the module say so", async () => {
+    for (const [after, asked, waits] of [
+      ["2", 3, [2000, 2000]],
+      [null, 3, [5000, 10_000]],
+      ["soon", 3, [5000, 10_000]],
+      ["3600", 1, []],
+    ] as const) {
+      const p = portal({ [`${base}/cost-totals${query}`]: () => tooOften(after), [`${base}/invoiced${query}`]: () => json({}) });
+      const g = glue({ economic_project: () => ({ error: "economic-rate-limited" }) });
+      const c = clocked(p.fetch, g.call);
+      await expect(readProject(c.deps, ORG, paired, "2026-12-12")).rejects.toBe("economic-rate-limited");
+      expect(p.asked.filter((a) => a.url.includes("cost-totals"))).toHaveLength(asked);
+      expect(c.waits).toEqual(waits);
+    }
+  });
+
   it("rejects with the module's code, and says a 401, a 409 and another organization's answer itself", async () => {
     const refused = glue({ economic_project: () => ({ error: "economic-needs-reconnect" }) });
     const p = portal({ [`${base}/cost-totals${query}`]: () => json({}), [`${base}/invoiced${query}`]: () => json({}) });

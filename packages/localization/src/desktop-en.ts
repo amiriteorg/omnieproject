@@ -2116,6 +2116,7 @@ const EN = {
     reading: "Reading whether e-conomic is connected …",
     unknown: "Whether e-conomic is connected couldn't be read. Reload the page shortly.",
     connectedSince: "e-conomic is connected for {org} through the portal. The token was saved {date}.",
+    keyOnly: "The token was saved {date}. e-conomic isn't connected for {org} yet.",
     notConnected: "e-conomic isn't connected for {org} yet.",
     askAdmin: "An administrator of the organization connects e-conomic.",
     tokenLabel: "Connect token",

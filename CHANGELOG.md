@@ -6,6 +6,11 @@ repository on GitHub starts its own numbering.
 
 ## Unreleased
 
+- **A month is closed with every project in it.** With 96 projects Omnie refused its own reads of e-conomic past 60 a minute, and a close, which can't be
+  changed, was kept without 66 of them. The limit is now 240, far below e-conomic's own; a read refused all the same waits and is made again, and a close
+  reads three projects at a time. Four people opening Omnie in the same minute no longer see different figures for the same project.
+- **A project stays open when e-conomic gets it.** Hent nyeste on a job won in Omnie, set up in e-conomic meanwhile, went back to the list. And once the
+  Connect token is saved the link to e-conomic comes at once; until it is approved Indstillinger no longer says both that e-conomic is connected and that it isn't.
 - **Signed out over night, the work is still saved.** An estimate left open until the session ran out could only be read: signing in meant loading the page
   again, which threw it away. Omnie now asks for the passkey over the page, and what was being saved is saved. With something not saved yet it asks by
   itself. Someone else's passkey is refused.

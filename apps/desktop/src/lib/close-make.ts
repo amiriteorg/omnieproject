@@ -275,8 +275,11 @@ export function canFingerprint(row: ProjectRow, connections: readonly Connection
   return row.economic !== null && c?.canReadCosts === true && c.canReadInvoiced;
 }
 
+/** How many projects a close reads in e-conomic at once, as the list does (booked.ts): one after another, 96 took over a minute. */
+const AT_ONCE = 3;
+
 /** The close of `period` for every project on the list: Omnie's own figures, and for each paired project e-conomic's
- * fingerprint, read now, one project after another (the rate limit), up to the month's last day. A restatement where the month
+ * fingerprint, read now, `AT_ONCE` projects at a time, up to the month's last day, and kept in the rows' order. A restatement where the month
  * has a close: it names the newest. */
 export async function makeClose(input: {
   readonly rows: readonly ProjectRow[];
@@ -295,25 +298,29 @@ export async function makeClose(input: {
   const { rows, period, closes, connections } = input;
   const paired = rows.filter((r) => r.economic !== null);
   let done = 0;
-  const projects: ClosedProject[] = [];
-  for (const row of rows) {
-    let economic: ClosedProject["economic"] = null;
-    if (row.economic !== null) {
-      if (!canFingerprint(row, connections)) economic = { notRead: "economic-partial" };
-      else if (typeof input.key === "string") economic = { notRead: readCode(input.key) };
-      else {
-        input.progress?.(done, paired.length);
-        try {
-          economic = await fingerprint(await input.read(row.key, lastDay(period)), period, input.key);
-        } catch (e) {
-          economic = { notRead: readCode(input.code(e)) };
-        }
-      }
-      done++;
+  const said = new Map<ProjectRow, NonNullable<ClosedProject["economic"]>>();
+  const one = async (row: ProjectRow): Promise<NonNullable<ClosedProject["economic"]>> => {
+    if (!canFingerprint(row, connections)) return { notRead: "economic-partial" };
+    if (typeof input.key === "string") return { notRead: readCode(input.key) };
+    try {
+      return await fingerprint(await input.read(row.key, lastDay(period)), period, input.key);
+    } catch (e) {
+      return { notRead: readCode(input.code(e)) };
     }
-    projects.push({ ...snapshot(row, { edits: input.edits ?? null }), economic });
-  }
-  input.progress?.(done, paired.length);
+  };
+  const left = [...paired];
+  const next = async (): Promise<void> => {
+    for (let row = left.shift(); row; row = left.shift()) {
+      said.set(row, await one(row));
+      done++;
+      input.progress?.(done, paired.length);
+    }
+  };
+  input.progress?.(0, paired.length);
+  await Promise.all(Array.from({ length: Math.min(AT_ONCE, paired.length) }, next));
+  const projects = rows.map(
+    (row): ClosedProject => ({ ...snapshot(row, { edits: input.edits ?? null }), economic: said.get(row) ?? null }),
+  );
   return { id: newCloseId(), period, calculation: CALCULATION, restates: newestOf(closes, period)?.id ?? null, projects };
 }
 

@@ -369,6 +369,9 @@ describe("requests and answers", () => {
     const r = await alpha.admin.client.get("/connect/v1/connections");
     expect(r).toMatchObject({ status: 429, json: { error: "rate_limited", retryAfterSeconds: 7 } });
     expect(r.headers.get("retry-after")).toBe("7");
+    // As Connect's contract has it: within `error`.
+    world.connect = () => json({ error: { code: "rate_limited", message: "e-conomic is rate limiting", retryAfterSeconds: 9 } }, 429);
+    expect((await alpha.admin.client.get("/connect/v1/connections")).headers.get("retry-after")).toBe("9");
     world.connect = () => json({ error: "bad_request" }, 400);
     expect((await alpha.admin.client.get("/connect/v1/connections")).status).toBe(400);
   });
@@ -524,10 +527,10 @@ describe("no storage, and the quota", () => {
     expect(world.logs.join("\n")).toContain('"route":"connections"');
   });
 
-  it("allows 60 requests per organization per minute; one organization's use doesn't limit another's; refused requests don't count", async () => {
+  it("allows 240 requests per organization per minute; one organization's use doesn't limit another's; refused requests don't count", async () => {
     const { alpha, beta } = await setup();
     for (let i = 0; i < 20; i++) expect((await alpha.admin.client.get("/connect/v1/Connections")).status).toBe(404);
-    for (let i = 0; i < 60; i++) expect((await alpha.admin.client.get("/connect/v1/connections")).status, `request ${i + 1}`).toBe(200);
+    for (let i = 0; i < 240; i++) expect((await alpha.admin.client.get("/connect/v1/connections")).status, `request ${i + 1}`).toBe(200);
     const over = await alpha.admin.client.get("/connect/v1/connections");
     expect(over.status).toBe(429);
     expect(Number(over.headers.get("retry-after"))).toBeGreaterThan(0);

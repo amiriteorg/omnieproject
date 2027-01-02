@@ -2721,12 +2721,12 @@ async function child(url, fixtures) {
     await page.getByRole("button", { name: "Gem nøglen" }).click();
     const saved = await shows("Nøglen er gemt.");
     check(
-      "the token is sent once in its own request, then gone from the field, and the organization shows as connected",
+      "the token is sent once in its own request, then gone from the field, and e-conomic isn't said to be connected by it alone",
       saved &&
         JSON.parse(portal.puts.at(-1) ?? "{}").token === token &&
         (await field.inputValue()) === "" &&
         !(await field.getAttribute("value"))?.includes("omnie-pt-") &&
-        (await shows("e-conomic er forbundet for Testorg gennem portalen")),
+        (await shows(/^Nøglen blev gemt .+ e-conomic er ikke forbundet for Testorg endnu\.$/)),
     );
     const traces = await page.evaluate(async (t) => {
       const found = [];
@@ -2742,11 +2742,10 @@ async function child(url, fixtures) {
       return found;
     }, token);
     check("the token is nowhere in the browser's storage", traces.length === 0, traces.join(", "));
-    await page.getByRole("button", { name: "Forbind e-conomic" }).click();
     const open = page.getByRole("link", { name: "Åbn e-conomic og godkend" });
     await open.waitFor({ timeout: 15_000 });
     check(
-      "connecting gives a link the person opens themselves, in a new tab, with no way back to this page",
+      "the saved token gives the link to e-conomic at once, which the person opens themselves, in a new tab, with no way back to this page",
       (await open.getAttribute("href")) === "https://connect.example/connect/abc" &&
         (await open.getAttribute("target")) === "_blank" &&
         (await open.getAttribute("rel"))?.includes("noopener"),

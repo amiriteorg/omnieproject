@@ -33,6 +33,8 @@ export interface EconomicDeps {
   /** Calls into the module, as the worker's reader does: a trap rejects with "unexpected" and drops the instance. */
   readonly call: (use: (glue: EconomicGlue) => string) => Promise<string>;
   readonly now: () => number;
+  /** Waits, in milliseconds: setTimeout where it isn't given. */
+  readonly wait?: (ms: number) => Promise<void>;
 }
 
 /** What every request to the portal says: its own origin only, the session's cookie, nothing cached, no redirect. */
@@ -111,12 +113,44 @@ interface Answered {
 /** A pass-through answer as the module takes it, the status and the body's text, and the organization the portal says it
  * answered for (its Omnie-Organization header; null where there was no answer). A request that fails on the way is 502,
  * which the module reads as e-conomic unavailable. */
-async function answered(deps: EconomicDeps, path: string): Promise<{ readonly answer: Answered; readonly org: string | null }> {
+async function answered(deps: EconomicDeps, path: string): Promise<Got> {
   try {
     const response = await deps.fetch(`/connect/v1/${path}`, REQUEST);
-    return { answer: { status: response.status, body: await response.text() }, org: response.headers.get("omnie-organization") };
+    return {
+      answer: { status: response.status, body: await response.text() },
+      org: response.headers.get("omnie-organization"),
+      after: response.status === 429 ? Number(response.headers.get("retry-after") ?? Number.NaN) : null,
+    };
   } catch {
-    return { answer: { status: 502, body: "" }, org: null };
+    return { answer: { status: 502, body: "" }, org: null, after: null };
+  }
+}
+
+interface Got {
+  readonly answer: Answered;
+  readonly org: string | null;
+  /** In how many seconds it may be asked for again, where it was refused for being asked too often. */
+  readonly after: number | null;
+}
+
+/** Asked too often, it is asked for again when it may be, this many times; told to wait longer than this, in seconds, it is given up. */
+const TRIES = 3;
+const LONGEST_WAIT = 65;
+/** Until when nothing more is asked for: one read told to wait holds the others back with it, so they don't use up what is let through. */
+const held = new WeakMap<EconomicDeps, number>();
+
+/** As `answered`, but one refused for being asked too often (the portal's limit, or e-conomic's own) waits for as long as it is told, and is
+ * asked for again. A figure left out because several opened Omnie at once would be the Budgetark's own in its place, and another than a
+ * colleague sees; in a monthly close it would be missing for good. */
+async function answeredInTime(deps: EconomicDeps, path: string): Promise<Got> {
+  const wait = deps.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+  for (let tried = 1; ; tried++) {
+    for (let left = (held.get(deps) ?? 0) - deps.now(); left > 0; left = (held.get(deps) ?? 0) - deps.now()) await wait(left);
+    const got = await answered(deps, path);
+    if (got.answer.status !== 429 || tried === TRIES) return got;
+    const seconds = got.after !== null && got.after > 0 ? got.after : 5 * tried;
+    if (seconds > LONGEST_WAIT) return got;
+    held.set(deps, Math.max(held.get(deps) ?? 0, deps.now() + seconds * 1000));
   }
 }
 
@@ -324,9 +358,9 @@ export async function readProject(deps: EconomicDeps, orgId: string, paired: Pai
   const base = `connections/${encodeURIComponent(paired.connectionId)}/projects/${encodeURIComponent(paired.sourceProjectId)}`;
   const query = `?from=${FROM}&to=${encodeURIComponent(to)}`;
   const [costs, invoiced, each] = await Promise.all([
-    answered(deps, `${base}/cost-totals${query}`),
-    answered(deps, `${base}/invoiced${query}`),
-    invoices ? answered(deps, `${base}/invoices${query}`) : null,
+    answeredInTime(deps, `${base}/cost-totals${query}`),
+    answeredInTime(deps, `${base}/invoiced${query}`),
+    invoices ? answeredInTime(deps, `${base}/invoices${query}`) : null,
   ]);
   for (const got of each ? [costs, invoiced, each] : [costs, invoiced]) {
     if (got.org !== null && got.org !== orgId) throw "organization-changed";

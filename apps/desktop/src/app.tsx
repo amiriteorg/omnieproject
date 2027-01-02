@@ -42,6 +42,7 @@ import { useBooked } from "./lib/use-booked.ts";
 import { cn } from "./lib/utils.ts";
 import { sameView, stateOf, viewIn } from "./lib/view-history.ts";
 import type { PortalSession } from "./lib/web/portal.ts";
+import { projectShown } from "./lib/which-project.ts";
 import { useBudgetEdits } from "./views/budget-edit.tsx";
 // Types only, gone from the built page: Budgetter's chunk loads when it is opened.
 import type { BudgetsTarget } from "./views/budgets.tsx";
@@ -569,9 +570,14 @@ export function App() {
     before.current = view;
   }, [view]);
   numbers.current = useMemo(() => new Map(loaded.data?.projects.map((p) => [p.key, p.number])), [loaded.data]);
+  // The number each name has had, also one the list no longer uses.
+  const had = useRef(new Map<string, string>());
+  for (const p of loaded.data?.projects ?? []) had.current.set(p.key, p.number);
   const project =
-    view.kind === "project"
-      ? loaded.data?.projects.find((p) => p.key === view.key || (view.key.startsWith(BY_NUMBER) && `${BY_NUMBER}${p.number}` === view.key))
+    view.kind === "project" && loaded.data
+      ? view.key.startsWith(BY_NUMBER)
+        ? loaded.data.projects.find((p) => `${BY_NUMBER}${p.number}` === view.key)
+        : projectShown(loaded.data.projects, view.key, had.current.get(view.key))
       : undefined;
   // A project gone from a new read leaves its page for the place it was opened from, so it can't reopen by itself
   // when a later read brings it back.
@@ -582,7 +588,7 @@ export function App() {
       if (view.key.startsWith(BY_NUMBER)) setMissing(view.key.slice(BY_NUMBER.length));
       setView({ kind: view.from }, true);
     }
-    // Found by its number: known by its key from here on, as one opened in the app is.
+    // Found by its number: known by its key from here on, as one opened in the app is, or by its new one.
     else if (project.key !== view.key) setView({ ...view, key: project.key }, true);
   }, [view, loaded.data, project, setView]);
   // The place in the sidebar that is current: a project's page belongs to the place it was opened from.
